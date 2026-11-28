@@ -28,6 +28,7 @@ import {
   CollapseToggle,
   InlineAlert,
   Checkbox,
+  Dialog,
   type DesignTone,
   Txt,
 } from "../../ui";
@@ -662,9 +663,9 @@ export function ApplicationsView({ tenants, isPlatformAdmin, canTransferModels }
   // roles, so this is how such a tenant starts (owner decision 2026-11-09).
   const [firstAdmin, setFirstAdmin] = useState({ email: "", first_name: "", last_name: "" });
   const [firstAdminNote, setFirstAdminNote] = useState("");
-  // A temporary password instead of the invitation e-mail, for a first
-  // administrator the platform admin hands over itself (a demo tenant);
-  // offered where new accounts do not all get one anyway.
+  // A password instead of the invitation e-mail, for a first administrator
+  // who cannot receive e-mail (a demo tenant), kept by them; offered where
+  // new accounts do not all get a temporary one anyway.
   const offerFirstAdminPassword = !!me && !me.temporary_passwords;
   const [firstAdminPassword, setFirstAdminPassword] = useState(false);
   const [firstAdminHandover, setFirstAdminHandover] = useState<{ email: string; password: string } | null>(null);
@@ -790,8 +791,8 @@ export function ApplicationsView({ tenants, isPlatformAdmin, canTransferModels }
                 placeholder="Last name" aria-label="First administrator's last name" style={{ width: 140 }} />
               {offerFirstAdminPassword && (
                 <Checkbox
-                  label="Temporary password instead of an invitation e-mail"
-                  title="For an administrator you hand over yourself, such as a demo account: no e-mail is sent and the address is not confirmed. The password is shown once and is replaced at the first sign-in."
+                  label="Password instead of an invitation e-mail"
+                  title="For an administrator who cannot receive e-mail, such as a demo account: no e-mail is sent and the address is not confirmed. The password is shown once; they keep signing in with it, and the key on their row under Users sets a new one."
                   checked={firstAdminPassword}
                   onChange={e => setFirstAdminPassword(e.target.checked)}
                 />
@@ -807,22 +808,23 @@ export function ApplicationsView({ tenants, isPlatformAdmin, canTransferModels }
       ) : null}
 
       {firstAdminNote && <InlineAlert tone="info">{firstAdminNote}</InlineAlert>}
-      {firstAdminHandover && (
-        <div role="status" style={{ maxWidth: 640 }}>
-          <InlineAlert tone="success">
-            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              <span>
-                {firstAdminHandover.email} is the tenant's administrator. Their temporary password is shown only now:
-                they sign in with their e-mail address and choose their own password at their first sign-in.
-              </span>
-              <CopyField label="Temporary password" value={firstAdminHandover.password} />
-              <div>
-                <Button variant="ghost" onClick={() => setFirstAdminHandover(null)}>Done</Button>
-              </div>
+      {/* A dialog, as under Users: the password is shown only once, so it
+          opens in view and only Done or the close button ends it. */}
+      <Dialog open={!!firstAdminHandover} onClose={() => setFirstAdminHandover(null)} title="Password" locked>
+        {firstAdminHandover && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+            <span>
+              {firstAdminHandover.email} is the tenant's administrator. Their password is shown only now: they sign
+              in with their e-mail address and this password, as often as they need. If it is lost, the key on their
+              row under Users sets a new one.
+            </span>
+            <CopyField label="Password" value={firstAdminHandover.password} />
+            <div style={{ display: "flex", justifyContent: "flex-end" }}>
+              <Button variant="primary" onClick={() => setFirstAdminHandover(null)}>Done</Button>
             </div>
-          </InlineAlert>
-        </div>
-      )}
+          </div>
+        )}
+      </Dialog>
       {matches && shownTenants.length === 0 && (
         <EmptyState label={`No tenant, application, model or revision matches "${query.trim()}".`} />
       )}

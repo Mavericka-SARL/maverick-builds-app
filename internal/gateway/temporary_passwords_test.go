@@ -8,7 +8,10 @@ import (
 	"encoding/json"
 	"net/http"
 	"regexp"
+	"strings"
 	"testing"
+
+	"github.com/mavericks-engine/mavericks/pkg/keycloak"
 )
 
 func withTemporaryPasswords(d *Deps) { d.TemporaryPasswords = true }
@@ -228,36 +231,49 @@ func TestPlatformAdminAsksForTemporaryPassword(t *testing.T) {
 	if status != http.StatusOK {
 		t.Fatalf("create = %d, body %v", status, body)
 	}
+	// Kept, not replaced at the first sign-in (owner 2026-11-28: someone
+	// with no e-mail signs in with it as often as they need), and labelled
+	// as a platform admin's.
 	pw, _ := body["temporary_password"].(string)
 	sub := f.subFor(t, "demo@temp.test")
-	if !temporaryPasswordShape.MatchString(pw) || idp.passwords[sub] != pw || !idp.pending[sub] {
-		t.Fatalf("temporary_password %q; identity provider holds %q (temporary %v)", pw, idp.passwords[sub], idp.pending[sub])
+	if !temporaryPasswordShape.MatchString(pw) || idp.passwords[sub] != pw || idp.pending[sub] || idp.labels[sub] != keycloak.AdminPasswordLabel {
+		t.Fatalf("password %q; identity provider holds %q (must replace %v, label %q), want it kept and labelled",
+			pw, idp.passwords[sub], idp.pending[sub], idp.labels[sub])
 	}
 	if body["invited"] != false || len(idp.invited) != 0 {
 		t.Errorf("invited = %v, invitations %v: want no e-mail", body["invited"], idp.invited)
 	}
 
-	// The list offers a new one beside the invitation, and it is given while
-	// nobody has signed in…
+	// The list offers a new one beside the invitation, and it is given —
+	// before the first sign-in and after it, while the account still holds
+	// the password a platform admin set: its owner has no e-mail to reset
+	// it with.
 	userID, _ := body["id"].(string)
 	if p := f.listedPermissions(t, "demo@temp.test"); !p.TemporaryPassword || !p.Reinvite {
 		t.Errorf("permissions = %+v, want temporary_password and reinvite", p)
 	}
-	status, out := f.do(t, "POST", "/api/admin/users/"+userID+"/temporary-password", nil)
-	if second, _ := out["temporary_password"].(string); status != http.StatusOK || second == pw || idp.passwords[sub] != second {
-		t.Fatalf("reissue = %d (%v); identity provider holds %q", status, out, idp.passwords[sub])
-	}
-	// …never once the person chose their own, and the list stops offering it
-	// once they have signed in.
-	idp.passwords[sub], idp.pending[sub] = "chosen-by-owner", false
-	if status, out = f.do(t, "POST", "/api/admin/users/"+userID+"/temporary-password", nil); status != http.StatusConflict || idp.passwords[sub] != "chosen-by-owner" {
-		t.Errorf("reissue over an own password = %d (%v), password now %q", status, out, idp.passwords[sub])
-	}
 	if _, err := f.pool.Exec(context.Background(), `UPDATE identity.user SET last_seen_at = now() WHERE id = $1::uuid`, userID); err != nil {
 		t.Fatal(err)
 	}
+	if p := f.listedPermissions(t, "demo@temp.test"); !p.TemporaryPassword || !p.Reinvite {
+		t.Errorf("permissions after signing in with it = %+v, want temporary_password and reinvite", p)
+	}
+	status, out := f.do(t, "POST", "/api/admin/users/"+userID+"/temporary-password", nil)
+	second, _ := out["temporary_password"].(string)
+	if status != http.StatusOK || second == pw || idp.passwords[sub] != second || idp.pending[sub] || idp.labels[sub] != keycloak.AdminPasswordLabel {
+		t.Fatalf("new password = %d (%v); identity provider holds %q (must replace %v, label %q)",
+			status, out, idp.passwords[sub], idp.pending[sub], idp.labels[sub])
+	}
+	// …never once the person chose their own (which clears the label), and
+	// the list stops offering it then.
+	idp.passwords[sub], idp.pending[sub] = "chosen-by-owner", false
+	delete(idp.labels, sub)
+	status, out = f.do(t, "POST", "/api/admin/users/"+userID+"/temporary-password", nil)
+	if msg, _ := out["error"].(string); status != http.StatusConflict || idp.passwords[sub] != "chosen-by-owner" || !strings.Contains(msg, "Forgot password?") {
+		t.Errorf("new password over an own one = %d (%v), password now %q", status, out, idp.passwords[sub])
+	}
 	if p := f.listedPermissions(t, "demo@temp.test"); p.TemporaryPassword || !p.Reinvite {
-		t.Errorf("permissions after the first sign-in = %+v, want reinvite only", p)
+		t.Errorf("permissions once they chose their own = %+v, want reinvite only", p)
 	}
 	// Nor is an account that signs in its own way given one by re-creating it.
 	status, body = f.do(t, "POST", "/api/admin/users", map[string]any{

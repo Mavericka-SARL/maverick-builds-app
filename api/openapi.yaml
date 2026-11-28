@@ -1843,7 +1843,8 @@ components:
         On a deployment with temporary passwords instead of invitation
         e-mails, temporary_password takes reinvite's place and reinvite is
         false. Elsewhere a platform admin gets temporary_password beside
-        reinvite.
+        reinvite, for an account nobody has signed in to yet or one still
+        holding the password a platform admin set.
       required: [rename, delete, disable, reinvite, remove_from_tenant]
       properties:
         rename:             { type: boolean }
@@ -8695,10 +8696,13 @@ paths:
         `temporary_password` is then absent.
 
 
-        Elsewhere a platform admin may ask for the same with
-        `temporary_password: true` (an account it hands over itself, such as a
-        demo account): no invitation is sent and the address is not
-        confirmed. Anyone else asking is refused (403).
+        Elsewhere a platform admin may ask for a password with
+        `temporary_password: true`, for someone who cannot receive e-mail
+        (such as a demo account): no invitation is sent and the address is
+        not confirmed. That password is kept: the person signs in with it as
+        often as they need, and the platform admin may set a new one
+        (POST /api/admin/users/{id}/temporary-password) while it is still
+        the account's password. Anyone else asking is refused (403).
       requestBody:
         required: true
         content:
@@ -8949,7 +8953,7 @@ paths:
     post:
       operationId: issueAdminUserTemporaryPassword
       tags: [Admin]
-      summary: Give a new temporary password to an account that has not signed in yet
+      summary: Give a new password to an account that has not signed in yet, or still holds one a platform admin set
       description: >
         On a deployment with temporary passwords instead of invitation
         e-mails, or by a platform admin (409 for anyone else). Refused (403)
@@ -8957,7 +8961,12 @@ paths:
         (AdminUser.permissions.temporary_password). Refused (409) for an
         account that already signs in with a password of its own or through
         another identity provider: whoever set one could sign in as its
-        owner. The person chooses their own password at their first sign-in.
+        owner. On a deployment with temporary passwords the person chooses
+        their own at their first sign-in. A platform admin's, where
+        invitations are sent, is kept, and is also given to an account that
+        has signed in with the password a platform admin set (its owner has
+        no e-mail to reset it with) — never to one whose owner chose their
+        own since.
       parameters:
         - name: id
           in: path

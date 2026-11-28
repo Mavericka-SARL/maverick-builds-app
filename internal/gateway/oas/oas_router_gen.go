@@ -11165,7 +11165,7 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 													switch method {
 													case "POST":
 														r.name = IssueAdminUserTemporaryPasswordOperation
-														r.summary = "Give a new temporary password to an account that has not signed in yet"
+														r.summary = "Give a new password to an account that has not signed in yet, or still holds one a platform admin set"
 														r.operationID = "issueAdminUserTemporaryPassword"
 														r.operationGroup = ""
 														r.pathPattern = "/api/admin/users/{id}/temporary-password"

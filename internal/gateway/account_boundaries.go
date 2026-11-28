@@ -73,6 +73,10 @@ type accountFacts struct {
 	// SignedIn: the account has reached the gateway at least once
 	// (last_seen_at or last_login_at), so it signs in its own way.
 	SignedIn bool
+	// AdminSetPassword: a platform admin set the account's password
+	// (password_set_by_admin_at), which it may replace while it is still
+	// the one in use (keycloak.HoldsAdminPassword decides).
+	AdminSetPassword bool
 }
 
 // accountPermissions says which account-level actions the caller may take on
@@ -209,7 +213,8 @@ func (h *handler) loadAccountFacts(ctx context.Context, act *actor, scope, ids [
 		           WHERE o.id <> u.id AND o.disabled_at IS NULL AND `+tenantAdminOfSQL("o.id", "u.customer_id")+`),
 		       EXISTS (SELECT 1 FROM identity.role_assignment ra JOIN core.workspace w ON w.id = ra.workspace_id
 		               WHERE ra.user_id = u.id AND ra.role = 'tenant_admin' AND w.customer_id IS DISTINCT FROM u.customer_id),
-		       u.last_seen_at IS NOT NULL OR u.last_login_at IS NOT NULL
+		       u.last_seen_at IS NOT NULL OR u.last_login_at IS NOT NULL,
+		       u.password_set_by_admin_at IS NOT NULL
 		FROM identity."user" u
 		WHERE u.id = ANY($1::uuid[])`, ids, act.UserID, scope)
 	if err != nil {
@@ -222,7 +227,7 @@ func (h *handler) loadAccountFacts(ctx context.Context, act *actor, scope, ids [
 		var f accountFacts
 		var sub string
 		if err := rows.Scan(&f.ID, &sub, &f.Email, &f.CustomerID, &f.PlatformAdmin, &f.PlatformWide, &f.Self, &f.ScopeRoles, &f.Roles, &f.HoldsInScope,
-			&f.LastTenantAdmin, &f.TenantAdminElsewhere, &f.SignedIn); err != nil {
+			&f.LastTenantAdmin, &f.TenantAdminElsewhere, &f.SignedIn, &f.AdminSetPassword); err != nil {
 			return nil, err
 		}
 		out[f.ID] = f
@@ -346,10 +351,11 @@ func (h *handler) withUserPermissions(ctx context.Context, act *actor, tiers adm
 		if p := &users[i].Permissions; h.tempPasswords {
 			p.TemporaryPassword, p.Reinvite = p.Reinvite, false
 		} else if tiers.platform && h.kc != nil {
-			// A platform admin may hand over a temporary password beside
-			// the invitation (adminTemporaryPassword), offered for an
-			// account nobody has signed in to yet: any other is refused.
-			p.TemporaryPassword = p.Reinvite && !f.SignedIn
+			// A platform admin may hand over a password beside the
+			// invitation (adminTemporaryPassword), offered for an account
+			// nobody has signed in to yet or one still holding the
+			// password a platform admin set: any other is refused.
+			p.TemporaryPassword = p.Reinvite && (!f.SignedIn || f.AdminSetPassword)
 		}
 		users[i].GrantableRoles = unscopedGrantableRoles(ctx, act, tiers, f.CustomerID)
 		users[i].PlatformAccount = !tiers.platform && !f.Self && (f.PlatformAdmin || f.PlatformWide)

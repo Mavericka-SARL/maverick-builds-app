@@ -397,7 +397,9 @@ func main() {
 	// Retiring unused workspaces (internal/dormancy) deletes through the
 	// handler's one tenant deletion path.
 	tenantDeleter := gateway.NewTenantDeleter()
-	handler := otelhttp.NewHandler(
+	// Compress: JSON answers gzipped for a client that accepts it
+	// (internal/gateway/compress.go).
+	handler := otelhttp.NewHandler(gateway.Compress(
 		gateway.NewHandlerWithDeps(log, pool, jwks, gateway.Deps{
 			Plans:         planEnforcer,
 			TenantDeleter: tenantDeleter,
@@ -419,7 +421,7 @@ func main() {
 			TokenClients: splitList(c.TokenClients),
 			MCP:          mcpConfig(c, log),
 			ModelLinks:   modelLinks,
-		}),
+		})),
 		"gateway",
 		otelhttp.WithMessageEvents(otelhttp.ReadEvents, otelhttp.WriteEvents),
 	)

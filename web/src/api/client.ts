@@ -2790,6 +2790,57 @@ function tenantHeader(): Record<string, string> {
   return id ? { "X-Tenant-Id": id } : {};
 }
 
+// KPI tiles' totals, read together (api.getGridTotals). Each tile used to
+// read its own metric: on a dashboard of twelve figure cards over one
+// selection that was twelve reads, each working out the selection alone —
+// twelve times the server's work of one read naming all twelve (95 ms
+// either way in the kit, 2026-11-28), and on a 2-CPU gateway that takes
+// each tenant's reads in turns, a page filling card by card. Tiles asking
+// within TOTALS_BATCH_MS for the same revision, selection, tenant and model
+// now share one read of every metric they asked for, sorted, so the polls
+// that follow ask the same URL and come back as 304s (apiFetchRevalidated).
+// A tile that goes away leaves the read to the others; it is cancelled only
+// when every tile that asked has gone.
+type TotalsWaiter = { metricId: string; resolve: (g: GridData) => void; reject: (e: unknown) => void; signal?: AbortSignal };
+const totalsBatches = new Map<string, { revisionId: string; scope?: Record<string, string>; tenantId: string; waiters: TotalsWaiter[] }>();
+const TOTALS_BATCH_MS = 10;
+
+function batchedTotals(revisionId: string, metricId: string, scope: Record<string, string> | undefined, signal?: AbortSignal): Promise<GridData> {
+  if (signal?.aborted) return Promise.reject(new DOMException("Aborted", "AbortError"));
+  // The tenant a caller names only for the moment it calls (withTenant) is
+  // read now: the read itself is sent later.
+  const tenantId = actingTenantId || scopedTenantId;
+  const key = JSON.stringify([revisionId, scope ?? {}, tenantId, localStorage.getItem("selected_app_id") ?? "", localStorage.getItem("selected_model_id") ?? ""]);
+  return new Promise((resolve, reject) => {
+    let batch = totalsBatches.get(key);
+    if (!batch) {
+      batch = { revisionId, scope, tenantId, waiters: [] };
+      totalsBatches.set(key, batch);
+      setTimeout(() => sendTotalsBatch(key), TOTALS_BATCH_MS);
+    }
+    batch.waiters.push({ metricId, resolve, reject, signal });
+  });
+}
+
+function sendTotalsBatch(key: string) {
+  const batch = totalsBatches.get(key);
+  totalsBatches.delete(key);
+  if (!batch) return;
+  const aborted = () => new DOMException("Aborted", "AbortError");
+  const live = batch.waiters.filter((w) => !w.signal?.aborted);
+  for (const w of batch.waiters) if (w.signal?.aborted) w.reject(aborted());
+  if (live.length === 0) return;
+  const controller = new AbortController();
+  let waiting = live.length;
+  for (const w of live) w.signal?.addEventListener("abort", () => { if (--waiting === 0) controller.abort(); }, { once: true });
+  const metricIds = [...new Set(live.map((w) => w.metricId))].sort();
+  const read = () => api.getGrid(batch.revisionId, undefined, { totalsOnly: true, fields: "totals", metricIds, ...(batch.scope ? { scope: batch.scope } : {}), signal: controller.signal });
+  (batch.tenantId ? withTenant(batch.tenantId, read) : read()).then(
+    (g) => { for (const w of live) { if (w.signal?.aborted) w.reject(aborted()); else w.resolve(g); } },
+    (e) => { for (const w of live) w.reject(w.signal?.aborted ? aborted() : e); },
+  );
+}
+
 // authHeader reads the Keycloak singleton's token directly (see
 // ../auth/keycloak) rather than through React context, so it always has the
 // latest value — including a token ProdAuthProvider's background refresh
@@ -3066,12 +3117,21 @@ export const api = {
   // back empty. For a reader that has its metadata already (a KPI tile).
   // metricIds (with totalsOnly, no grid): only these metrics' totals, and a
   // scoped read works out only them and what they read.
-  getGrid: (revisionId: string, gridDefId?: string, opts?: { metaOnly?: boolean; totalsOnly?: boolean; fields?: "totals"; metricIds?: string[]; scope?: Record<string, string>; members?: Record<string, string[]>; signal?: AbortSignal }) => {
+  // fields "cells" (a grid's read, not totalsOnly): only the cells and what
+  // qualifies them (texts, totals, posted_from, withheld, recalc_pending) —
+  // for a grid widget that has its metadata from a metaOnly read; with
+  // metricIds, only those metrics' (the ones the widget shows).
+  getGrid: (revisionId: string, gridDefId?: string, opts?: { metaOnly?: boolean; totalsOnly?: boolean; fields?: "totals" | "cells"; metricIds?: string[]; scope?: Record<string, string>; members?: Record<string, string[]>; signal?: AbortSignal }) => {
     const params = new URLSearchParams({ revision_id: revisionId });
     if (gridDefId) params.set("grid_def_id", gridDefId);
     if (opts?.metaOnly) params.set("meta_only", "1");
     if (opts?.totalsOnly) params.set("totals_only", "1");
-    if (opts?.totalsOnly && opts?.fields) params.set("fields", opts.fields);
+    if (opts?.totalsOnly && opts?.fields === "totals") params.set("fields", "totals");
+    if (!opts?.totalsOnly && !opts?.metaOnly && gridDefId && opts?.fields === "cells") {
+      params.set("fields", "cells");
+      // A widget showing some of its grid's metrics reads those alone.
+      if (opts?.metricIds?.length) params.set("metric_ids", [...opts.metricIds].sort().join(","));
+    }
     if (opts?.totalsOnly && opts?.metricIds?.length) params.set("metric_ids", opts.metricIds.join(","));
     if (opts?.scope && Object.keys(opts.scope).length > 0) params.set("scope", JSON.stringify(opts.scope));
     // The members a grid following the dashboard's selection shows on an axis: read only those when the server can.
@@ -3080,6 +3140,13 @@ export const api = {
     // comes back as a 304 and is not worked out again (apiFetchRevalidated).
     return apiFetchRevalidated<GridData>(`/api/grid?${params.toString()}`, opts?.signal);
   },
+
+  // One metric's totals for a KPI tile, read together with every other tile
+  // asking for the same revision and selection at the same moment
+  // (batchedTotals): a dashboard of twelve figure cards sends one read, not
+  // twelve. The answer holds every asked metric; the tile picks its own.
+  getGridTotals: (revisionId: string, metricId: string, scope?: Record<string, string>, signal?: AbortSignal) =>
+    batchedTotals(revisionId, metricId, scope, signal),
 
   // Exports this grid's raw input-metric values (one row per dimension-member
   // combination, dimension/metric names as columns) — the same shape

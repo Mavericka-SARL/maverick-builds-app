@@ -526,7 +526,9 @@ export function MetricKpiWidget({ metricId, ctx, widgetProps, title }: { metricI
     // the server works out this tile's metric and what it reads, not every
     // metric of the model — a scoped read of a 60-metric OPEX budget took
     // over a second per tile (2026-11-22).
-    queryFn: ({ signal }) => api.getGrid(ctx.revision_id, undefined, { totalsOnly: true, fields: "totals", metricIds: [metricId], ...(scope ? { scope } : {}), signal }),
+    // Read with the dashboard's other tiles on this selection: one read
+    // names all their metrics (api.getGridTotals, 2026-11-28).
+    queryFn: ({ signal }) => api.getGridTotals(ctx.revision_id, metricId, scope, signal),
     enabled: valueReady,
     staleTime: 0,
     // Same cadence as the grid and chart widgets, so a change made elsewhere
@@ -560,7 +562,7 @@ export function MetricKpiWidget({ metricId, ctx, widgetProps, title }: { metricI
   const compareScope = compareOn ? { ...(scope ?? {}), [compare!.dimension_id]: compare!.member_code } : undefined;
   const { data: compareGrid } = useQuery({
     queryKey: ["kpi-totals", ctx.revision_id, JSON.stringify(compareScope ?? {}), metricId],
-    queryFn: ({ signal }) => api.getGrid(ctx.revision_id, undefined, { totalsOnly: true, fields: "totals", metricIds: [metricId], scope: compareScope, signal }),
+    queryFn: ({ signal }) => api.getGridTotals(ctx.revision_id, metricId, compareScope, signal),
     enabled: valueReady && compareOn,
     staleTime: 0,
     refetchInterval: (q) => ((q.state.data as GridData | undefined)?.recalc_pending ? 250 : 2000),

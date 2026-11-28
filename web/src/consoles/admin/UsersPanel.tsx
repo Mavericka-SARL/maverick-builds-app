@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { roleLabel } from "../../ui/roleLabel";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { KeyRound, Mail, Pencil, Plus, Trash2, UserCheck, UserMinus, UserX, X } from "lucide-react";
@@ -17,6 +17,7 @@ import {
   Badge,
   Button,
   Checkbox,
+  Dialog,
   Field,
   IconButton,
   InlineAlert,
@@ -301,6 +302,10 @@ export function UsersPanel({
   // closed.
   const [notice, setNotice] = useState<{ tone: "success" | "warning" | "danger"; text: string } | null>(null);
   const failed = (e: unknown) => setNotice({ tone: "danger", text: (e as Error).message });
+  // The message sits above the table, and the action that set it may be on a
+  // row far down the list: bring it into view (no scroll when it already is).
+  const noticeRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (notice) noticeRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, [notice]);
   // A temporary password to hand over, on a deployment with no e-mail: the
   // server returns it once, so it stays until dismissed.
   const [handover, setHandover] = useState<{ email: string; password: string } | null>(null);
@@ -425,6 +430,10 @@ export function UsersPanel({
   // account), except where every new account gets one anyway.
   const { data: me } = useQuery({ queryKey: ["me"], queryFn: api.getMe, enabled: callerIsPlatformAdmin });
   const offerTemporaryPassword = callerIsPlatformAdmin && !!me && !me.temporary_passwords;
+  // That password is kept: the person signs in with it as often as they
+  // need, and the key on their row sets a new one (owner 2026-11-28). Where
+  // every new account gets one, it is replaced at the first sign-in.
+  const passwordsKept = offerTemporaryPassword;
   // A platform admin's account has its roles changed only by a platform admin
   // (platformAccountRolesAllowed in the gateway), so nobody else is offered to.
   // The server says so (platform_account), for platform-wide builders and
@@ -591,13 +600,14 @@ export function UsersPanel({
             {offerTemporaryPassword && (
               <div style={{ marginBottom: 12 }}>
                 <Checkbox
-                  label="Temporary password instead of an invitation e-mail"
+                  label="Password instead of an invitation e-mail"
                   checked={newUser.temporary_password}
                   onChange={e => setNewUser(u => ({ ...u, temporary_password: e.target.checked }))}
                 />
                 <div className="mvx-admin-muted" style={{ fontSize: 13, marginTop: 4 }}>
-                  For an account you hand over yourself, such as a demo account: no e-mail is sent and the address
-                  is not confirmed. The password is shown once and is replaced at the first sign-in.
+                  For someone who cannot receive e-mail, such as a demo account: no e-mail is sent and the address
+                  is not confirmed. The password is shown once; they keep signing in with it, and the key on their
+                  row sets a new one.
                 </div>
               </div>
             )}
@@ -622,27 +632,36 @@ export function UsersPanel({
       </div>
 
       {notice && (
-        <div role={notice.tone === "danger" ? "alert" : "status"} style={{ marginBottom: 12 }}>
+        <div ref={noticeRef} role={notice.tone === "danger" ? "alert" : "status"} style={{ marginBottom: 12, scrollMarginTop: 16 }}>
           <InlineAlert tone={notice.tone}>{notice.text}</InlineAlert>
         </div>
       )}
 
-      {handover && (
-        <div role="status" style={{ marginBottom: 12, maxWidth: 640 }}>
-          <InlineAlert tone="success">
-            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      {/* A dialog, not a box above the table: the key icon sits on a row
+          that may be far down the list, and the password is shown only
+          once. Locked, so a stray click beside it or Esc cannot lose it;
+          Done or the close button ends it. */}
+      <Dialog open={!!handover} onClose={() => setHandover(null)} title={passwordsKept ? "Password" : "Temporary password"} locked>
+        {handover && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+            {passwordsKept ? (
+              <span>
+                Give {handover.email} this password; it is shown only now. They sign in with their e-mail address
+                and this password, as often as they need. If it is lost, the key on their row sets a new one.
+              </span>
+            ) : (
               <span>
                 Give {handover.email} this temporary password; it is shown only now. They sign in with their
                 e-mail address and choose their own password at their first sign-in.
               </span>
-              <CopyField label="Temporary password" value={handover.password} />
-              <div>
-                <Button variant="ghost" onClick={() => setHandover(null)}>Done</Button>
-              </div>
+            )}
+            <CopyField label={passwordsKept ? "Password" : "Temporary password"} value={handover.password} />
+            <div style={{ display: "flex", justifyContent: "flex-end" }}>
+              <Button variant="primary" onClick={() => setHandover(null)}>Done</Button>
             </div>
-          </InlineAlert>
-        </div>
-      )}
+          </div>
+        )}
+      </Dialog>
 
       <div className="mvx-table-wrap">
         <table className="mvx-table">
@@ -1039,8 +1058,10 @@ export function UsersPanel({
                       )}
                       {permissionsOf(u).temporary_password && (
                         <IconButton
-                          aria-label={`New temporary password for ${u.display_name}`}
-                          title="New temporary password: for someone who has not signed in yet"
+                          aria-label={passwordsKept ? `New password for ${u.display_name}` : `New temporary password for ${u.display_name}`}
+                          title={passwordsKept
+                            ? "New password: shown once, it replaces the one a platform admin set"
+                            : "New temporary password: for someone who has not signed in yet"}
                           size={28}
                           disabled={reissuePassword.isPending}
                           onClick={() => reissuePassword.mutate(u)}

@@ -18,6 +18,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"io"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -57,12 +58,15 @@ type fakeIDP struct {
 	pending   map[string]bool
 	linked    map[string]bool
 	failReset bool
+	// labels is each password's label; any change of password clears it,
+	// as Keycloak does (keycloak.AdminPasswordLabel).
+	labels map[string]string
 }
 
 func newFakeIDP(t *testing.T) *fakeIDP {
 	t.Helper()
 	f := &fakeIDP{users: map[string]string{}, roles: map[string][]string{},
-		passwords: map[string]string{}, pending: map[string]bool{}, linked: map[string]bool{}}
+		passwords: map[string]string{}, pending: map[string]bool{}, linked: map[string]bool{}, labels: map[string]string{}}
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("/realms/mavericks/protocol/openid-connect/token", func(w http.ResponseWriter, _ *http.Request) {
@@ -128,13 +132,24 @@ func newFakeIDP(t *testing.T) *fakeIDP {
 				return
 			}
 			f.passwords[sub], f.pending[sub] = cred.Value, cred.Temporary
+			delete(f.labels, sub)
 			w.WriteHeader(http.StatusNoContent)
 		case strings.HasSuffix(rest, "/credentials"):
+			sub := strings.TrimSuffix(rest, "/credentials")
 			out := []map[string]string{}
-			if f.passwords[strings.TrimSuffix(rest, "/credentials")] != "" {
-				out = append(out, map[string]string{"type": "password"})
+			if f.passwords[sub] != "" {
+				out = append(out, map[string]string{"id": "cred-" + sub, "type": "password", "userLabel": f.labels[sub]})
 			}
 			_ = json.NewEncoder(w).Encode(out)
+		case strings.HasSuffix(rest, "/userLabel") && r.Method == http.MethodPut:
+			sub, cred, _ := strings.Cut(strings.TrimSuffix(rest, "/userLabel"), "/credentials/")
+			label, _ := io.ReadAll(r.Body)
+			if cred != "cred-"+sub || f.passwords[sub] == "" || r.Header.Get("Content-Type") != "text/plain" {
+				http.Error(w, "no such credential", http.StatusNotFound)
+				return
+			}
+			f.labels[sub] = string(label)
+			w.WriteHeader(http.StatusNoContent)
 		case strings.HasSuffix(rest, "/federated-identity"):
 			out := []map[string]string{}
 			if f.linked[strings.TrimSuffix(rest, "/federated-identity")] {

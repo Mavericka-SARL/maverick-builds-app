@@ -3524,6 +3524,47 @@ type gridTotalsResponse struct {
 	RecalcPending bool               `json:"recalc_pending,omitempty"`
 }
 
+// keepAskedMetrics narrows a grid's metrics to the comma-separated ids
+// asked, in the grid's order. None asked, or none of the grid's: all of them,
+// as the widget then shows all (pickMetrics in the console).
+func keepAskedMetrics(metrics []metricRow, asked string) []metricRow {
+	want := map[string]bool{}
+	for _, id := range strings.Split(asked, ",") {
+		if id = strings.TrimSpace(id); id != "" {
+			want[id] = true
+		}
+	}
+	if len(want) == 0 {
+		return metrics
+	}
+	kept := make([]metricRow, 0, len(want))
+	for _, m := range metrics {
+		if want[m.ID] {
+			kept = append(kept, m)
+		}
+	}
+	if len(kept) == 0 {
+		return metrics
+	}
+	return kept
+}
+
+// gridCellsResponse is a grid read with fields=cells: the fields of
+// gridResponse a grid widget takes from its cells read (PlanningGrid), the
+// other required ones empty.
+type gridCellsResponse struct {
+	RevisionID    string             `json:"revision_id"`
+	Metrics       []metricRow        `json:"metrics"`
+	Dimensions    []gridDimension    `json:"dimensions"`
+	Departments   []deptRow          `json:"departments"`
+	Cells         map[string]float64 `json:"cells"`
+	Texts         map[string]string  `json:"texts,omitempty"`
+	PostedFrom    map[string]string  `json:"posted_from,omitempty"`
+	Totals        map[string]float64 `json:"totals"`
+	Withheld      []string           `json:"withheld,omitempty"`
+	RecalcPending bool               `json:"recalc_pending,omitempty"`
+}
+
 // emptyGridDimension is a grid dimension with no member: its name, display
 // name, and the table whose records are its members, when one keeps it.
 type emptyGridDimension struct {
@@ -4239,6 +4280,15 @@ func (h *handler) grid(w http.ResponseWriter, r *http.Request) {
 	revisionMetrics := allMetrics
 	metrics = applyMetricRules(metrics)
 	allMetrics = applyMetricRules(allMetrics)
+	// metric_ids with fields=cells: a grid widget showing some of its grid's
+	// metrics (widget_props.metric_ids) reads and is answered those alone.
+	// A portfolio grid of 13 metrics shown for one worked out 445,200 cells
+	// to draw 70 (2026-11-28). Only with fields=cells, whose answer carries
+	// no metadata: a read that describes the grid still lists all of it.
+	if gridDefID != "" && r.URL.Query().Get("fields") == "cells" && r.URL.Query().Get("meta_only") != "1" &&
+		r.URL.Query().Get("totals_only") != "1" {
+		metrics = keepAskedMetrics(metrics, r.URL.Query().Get("metric_ids"))
+	}
 
 	// ── cell values + is_input totals: single scoped pass ─────────────────────
 	// Fetch every fact in the revision (scalar and per-member alike) and, for
@@ -4945,6 +4995,18 @@ func (h *handler) grid(w http.ResponseWriter, r *http.Request) {
 		jsonOK(w, gridTotalsResponse{RevisionID: revisionID, Metrics: []metricRow{}, Dimensions: []gridDimension{},
 			Departments: []deptRow{}, Cells: map[string]float64{}, Totals: totals, Texts: bareTexts, Withheld: withheld,
 			RecalcPending: h.recalcPending(ctx, revisionID)})
+		return
+	}
+	if !metaOnly && !totalsOnly && gridDefID != "" && r.URL.Query().Get("fields") == "cells" {
+		// fields=cells (opt-in): a grid's cells and what qualifies them,
+		// without the model's metadata. A grid widget reads that apart
+		// (meta_only, every 30 s) and polls this every two seconds: on a
+		// 31-dimension model the metadata was ~950 KB of a ~1 MB answer whose
+		// cells were 60 KB, sent again by every grid of a dashboard as it
+		// opened (2026-11-28).
+		jsonOK(w, gridCellsResponse{RevisionID: revisionID, Metrics: []metricRow{}, Dimensions: []gridDimension{},
+			Departments: []deptRow{}, Cells: cells, Texts: texts, PostedFrom: postedFrom, Totals: totals,
+			Withheld: withheld, RecalcPending: h.recalcPending(ctx, revisionID)})
 		return
 	}
 	respDims := allDims
@@ -15832,10 +15894,10 @@ func (h *handler) adminUserAction(w http.ResponseWriter, r *http.Request) {
 			// say which — otherwise the new user is created with a role that
 			// grants no application access.
 			WorkspaceID string `json:"workspace_id"`
-			// Optional, a platform admin's only: a temporary password the
-			// caller hands over instead of an invitation e-mail, on a
-			// deployment that sends invitations — an account the operator
-			// sets up and hands over itself, such as a demo account
+			// Optional, a platform admin's only: a password the caller
+			// hands over instead of an invitation e-mail, on a deployment
+			// that sends invitations — for someone who cannot receive
+			// e-mail, such as a demo account. The person keeps it
 			// (temporary_passwords.go). Without it nothing changes.
 			TemporaryPassword bool `json:"temporary_password"`
 		}
@@ -16172,7 +16234,10 @@ func (h *handler) adminUserAction(w http.ResponseWriter, r *http.Request) {
 			var err error
 			hint := "check the realm's SMTP settings (a deployment with no e-mail sets TEMPORARY_PASSWORDS=true instead)"
 			if withPassword {
-				temporaryPassword, err = h.temporaryPasswordFor(ctx, sub, createdInKeycloak)
+				// A platform admin's, where invitations are sent, is kept
+				// (setGeneratedPassword); one on a deployment with no
+				// e-mail is replaced at the first sign-in.
+				temporaryPassword, err = h.temporaryPasswordFor(ctx, userID, sub, createdInKeycloak, !h.tempPasswords)
 				hint = "the temporary password could not be set"
 			} else {
 				err = h.sendInvitation(ctx, sub, h.adminInvitation(ctx, act, customerID))

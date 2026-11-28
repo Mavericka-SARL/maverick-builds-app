@@ -901,8 +901,13 @@ export function PlanningGrid({ ctx, gridDefId, defaultView, metricIds, showMembe
   // own answer is in (cellsLoading), every value reads as not yet known
   // ("…") and takes no input.
   const { data: cellsData, error: cellsError, isPlaceholderData } = useQuery({
-    queryKey: ["grid-cells", ctx.revision_id, gridDefId ?? "all", scopeKey, membersKey],
-    queryFn: ({ signal }) => api.getGrid(ctx.revision_id, gridDefId, { scope, members: readMembers, signal }),
+    queryKey: ["grid-cells", ctx.revision_id, gridDefId ?? "all", scopeKey, membersKey, metricIds?.join(",") ?? ""],
+    // fields "cells": the metadata comes from gridMeta above; the model's
+    // dimensions and metrics (~1 MB on a 31-dimension model) are not sent
+    // again with every grid's cells (2026-11-28).
+    // metricIds: a widget showing some of the grid's metrics reads those
+    // alone (pickMetrics shows the same ones).
+    queryFn: ({ signal }) => api.getGrid(ctx.revision_id, gridDefId, { scope, members: readMembers, fields: "cells", metricIds, signal }),
     enabled: pivotContextReady && membersReady,
     // While a write's dependents are being recalculated the grid asks every
     // 0.4 s instead of every 2 s, so the result shows as soon as it lands.

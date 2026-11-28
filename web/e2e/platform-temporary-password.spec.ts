@@ -1,7 +1,8 @@
 /**
- * A platform admin may hand over a temporary password instead of the
- * invitation e-mail, on a deployment that sends invitations (owner
- * 2026-11-28: a demo account on the Playground): an opt-in checkbox under
+ * A platform admin may hand over a password instead of the invitation
+ * e-mail, on a deployment that sends invitations (owner 2026-11-28: someone
+ * with no e-mail, such as a demo account on the Playground), which the person
+ * keeps and the key on their row replaces: an opt-in checkbox under
  * Users › Invite user and under New tenant › First administrator. Unticked,
  * the request is what it always was. Where every new account gets a password
  * anyway (/api/me temporary_passwords) there is nothing to choose, and a
@@ -10,7 +11,7 @@
 import { test, expect, type Page, type Request } from "@playwright/test";
 
 const json = (body: unknown) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
-const LABEL = "Temporary password instead of an invitation e-mail";
+const LABEL = "Password instead of an invitation e-mail";
 const PASSWORD = "AbCd-EfGh-JkMn-Pq23";
 
 async function open(page: Page, persona: "platform_admin" | "tenant_admin", me: Record<string, unknown> = {}) {
@@ -53,8 +54,10 @@ test("a platform admin invites with a temporary password, shown once to copy", a
 
   await expect.poll(() => created.length).toBe(1);
   expect(created[0].postDataJSON()).toMatchObject({ email: "demo@acme.test", role: "tenant_admin", workspace_id: "ws-1", temporary_password: true });
-  await expect(page.getByRole("textbox", { name: "Temporary password" })).toHaveValue(PASSWORD);
-  await expect(page.getByText("Give demo@acme.test this temporary password")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Password", exact: true })).toHaveValue(PASSWORD);
+  // Kept, not replaced at the first sign-in: someone with no e-mail signs in with it as often as they need.
+  await expect(page.getByText("Give demo@acme.test this password")).toBeVisible();
+  await expect(page.getByText("as often as they need")).toBeVisible();
 });
 
 test("unticked, the platform admin's invitation is sent as before", async ({ page }) => {
@@ -100,6 +103,34 @@ test("a new tenant's first administrator gets a temporary password when asked", 
   expect(created[0].headers()["x-tenant-id"]).toBe("t-new");
   expect(created[0].postDataJSON()).toEqual({ email: "demo@agency.test", first_name: "Demo", last_name: "Presenter",
     role: "tenant_admin", workspace_id: "ws-new", temporary_password: true });
-  await expect(page.getByRole("textbox", { name: "Temporary password" })).toHaveValue(PASSWORD);
+  await expect(page.getByRole("dialog", { name: "Password" }).getByRole("textbox", { name: "Password", exact: true })).toHaveValue(PASSWORD);
   await expect(page.getByText("demo@agency.test is the tenant's administrator.")).toBeVisible();
+});
+
+test("a new password from a row far down the list opens in view and stays until Done", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await open(page, "platform_admin");
+  const users = Array.from({ length: 40 }, (_, i) => ({
+    id: `u-${i}`, email: `person${i}@acme.test`, display_name: `Person ${i}`, created_at: "2026-11-28T00:00:00Z",
+    assignments: [], app_ids: [], model_ids: [], home_tenant: "own",
+    permissions: i === 39 ? { temporary_password: true } : {},
+  }));
+  await page.route("**/api/admin/users", (r) => r.fulfill(json(users)));
+  await page.route("**/api/admin/users/u-39/temporary-password", (r) =>
+    r.fulfill(json({ status: "issued", email: "person39@acme.test", temporary_password: PASSWORD })));
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: "Users" }).click();
+
+  const key = page.getByRole("button", { name: "New password for Person 39" });
+  await key.scrollIntoViewIfNeeded();
+  await key.click();
+
+  const dialog = page.getByRole("dialog", { name: "Password" });
+  await expect(dialog).toBeInViewport();
+  await expect(dialog.getByRole("textbox", { name: "Password", exact: true })).toHaveValue(PASSWORD);
+  await expect(dialog.getByText("Give person39@acme.test this password")).toBeVisible();
+  // Shown only once: Esc does not lose it, Done ends it.
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(dialog).toHaveCount(0);
 });

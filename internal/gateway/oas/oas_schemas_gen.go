@@ -1519,7 +1519,8 @@ func (s *AdminUserHomeTenant) UnmarshalText(data []byte) error {
 // no remove_from_tenant (its scope names no one tenant). The gateway has no disable endpoint;
 // "disable" states the rule for the account's own tenant (SCIM). On a deployment with temporary
 // passwords instead of invitation e-mails, temporary_password takes reinvite's place and reinvite is
-// false. Elsewhere a platform admin gets temporary_password beside reinvite.
+// false. Elsewhere a platform admin gets temporary_password beside reinvite, for an account nobody
+// has signed in to yet or one still holding the password a platform admin set.
 // Ref: #/components/schemas/AdminUserPermissions
 type AdminUserPermissions struct {
 	Rename            bool    `json:"rename"`

@@ -259,9 +259,11 @@ type Handler interface {
 	// sends no invitation: it sets a random temporary password on the new account and returns it once,
 	// as `temporary_password`, and the person chooses their own at their first sign-in. An address that
 	// already has an account gets none, and `temporary_password` is then absent.
-	// Elsewhere a platform admin may ask for the same with `temporary_password: true` (an account it
-	// hands over itself, such as a demo account): no invitation is sent and the address is not confirmed.
-	//  Anyone else asking is refused (403).
+	// Elsewhere a platform admin may ask for a password with `temporary_password: true`, for someone who
+	// cannot receive e-mail (such as a demo account): no invitation is sent and the address is not
+	// confirmed. That password is kept: the person signs in with it as often as they need, and the
+	// platform admin may set a new one (POST /api/admin/users/{id}/temporary-password) while it is still
+	// the account's password. Anyone else asking is refused (403).
 	//
 	// POST /api/admin/users
 	CreateAdminUser(ctx context.Context, req *CreateAdminUserReq) (CreateAdminUserRes, error)
@@ -1249,8 +1251,11 @@ type Handler interface {
 	// On a deployment with temporary passwords instead of invitation e-mails, or by a platform admin
 	// (409 for anyone else). Refused (403) as re-inviting is (AdminUser.permissions.temporary_password).
 	// Refused (409) for an account that already signs in with a password of its own or through another
-	// identity provider: whoever set one could sign in as its owner. The person chooses their own
-	// password at their first sign-in.
+	// identity provider: whoever set one could sign in as its owner. On a deployment with temporary
+	// passwords the person chooses their own at their first sign-in. A platform admin's, where
+	// invitations are sent, is kept, and is also given to an account that has signed in with the
+	// password a platform admin set (its owner has no e-mail to reset it with) — never to one whose
+	// owner chose their own since.
 	//
 	// POST /api/admin/users/{id}/temporary-password
 	IssueAdminUserTemporaryPassword(ctx context.Context, params IssueAdminUserTemporaryPasswordParams) (IssueAdminUserTemporaryPasswordRes, error)

@@ -162,6 +162,10 @@ type result struct {
 
 // do issues an authenticated admin-API request. body may be nil. The response
 // body is decoded into out when out is non-nil, and closed either way.
+// plainText is a request body sent as it is, as text/plain: what Keycloak
+// takes for a credential's label.
+type plainText string
+
 func (c *Client) do(ctx context.Context, method, path string, body, out any) (result, error) {
 	tok, err := c.accessToken(ctx)
 	if err != nil {
@@ -169,7 +173,10 @@ func (c *Client) do(ctx context.Context, method, path string, body, out any) (re
 	}
 
 	var rdr *bytes.Reader
-	if body != nil {
+	contentType := "application/json"
+	if text, ok := body.(plainText); ok {
+		rdr, contentType = bytes.NewReader([]byte(text)), "text/plain"
+	} else if body != nil {
 		b, err := json.Marshal(body)
 		if err != nil {
 			return result{}, fmt.Errorf("marshal request body: %w", err)
@@ -186,7 +193,7 @@ func (c *Client) do(ctx context.Context, method, path string, body, out any) (re
 	}
 	req.Header.Set("Authorization", "Bearer "+tok)
 	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Content-Type", contentType)
 	}
 
 	resp, err := c.http.Do(req)
@@ -378,6 +385,81 @@ func (c *Client) SetTemporaryPassword(ctx context.Context, sub, password string)
 		return fmt.Errorf("set temporary password: %w", err)
 	}
 	return nil
+}
+
+// AdminPasswordLabel is the label SetAdminPassword gives the password it sets.
+// Keycloak clears a credential's label whenever its password changes — the
+// owner choosing their own, or anyone resetting it — so the label still
+// being there means the account still holds the password an admin set
+// (HoldsAdminPassword). Checked against Keycloak 24 on 2026-11-28.
+const AdminPasswordLabel = "Set by a platform admin"
+
+// SetAdminPassword gives the account a password its owner keeps: no
+// UPDATE_PASSWORD action, so they sign in with it as often as they need. It
+// is a platform admin's way in for someone who cannot receive e-mail, such
+// as a demo account; the credential is labelled AdminPasswordLabel, so the
+// platform admin may later set a new one while it is still the one in use.
+func (c *Client) SetAdminPassword(ctx context.Context, sub, password string) error {
+	body := map[string]any{"type": "password", "value": password, "temporary": false}
+	if _, err := c.do(ctx, http.MethodPut, "/users/"+url.PathEscape(sub)+"/reset-password", body, nil); err != nil {
+		return fmt.Errorf("set password: %w", err)
+	}
+	var creds []struct {
+		ID   string `json:"id"`
+		Type string `json:"type"`
+	}
+	if _, err := c.do(ctx, http.MethodGet, "/users/"+url.PathEscape(sub)+"/credentials", nil, &creds); err != nil {
+		return fmt.Errorf("label the password: %w", err)
+	}
+	for _, cr := range creds {
+		if cr.Type != "password" {
+			continue
+		}
+		path := "/users/" + url.PathEscape(sub) + "/credentials/" + url.PathEscape(cr.ID) + "/userLabel"
+		if _, err := c.do(ctx, http.MethodPut, path, plainText(AdminPasswordLabel), nil); err != nil {
+			return fmt.Errorf("label the password: %w", err)
+		}
+		return nil
+	}
+	return fmt.Errorf("label the password: no password credential on %s", sub)
+}
+
+// HoldsAdminPassword reports whether the account signs in only with the
+// password an admin set (SetAdminPassword), unchanged since: its only
+// credentials are passwords labelled AdminPasswordLabel, and it has no link
+// to another identity provider or to a user federation. Whoever set that
+// password may set a new one; an account holding one its owner chose may not.
+func (c *Client) HoldsAdminPassword(ctx context.Context, sub string) (bool, error) {
+	u, err := c.GetUser(ctx, sub)
+	if err != nil {
+		return false, err
+	}
+	if u == nil {
+		return false, fmt.Errorf("identity provider account %s not found", sub)
+	}
+	if u.FederationLink != "" {
+		return false, nil
+	}
+	links, err := c.FederatedIdentities(ctx, sub)
+	if err != nil {
+		return false, err
+	}
+	if len(links) > 0 {
+		return false, nil
+	}
+	var creds []struct {
+		Type      string `json:"type"`
+		UserLabel string `json:"userLabel"`
+	}
+	if _, err := c.do(ctx, http.MethodGet, "/users/"+url.PathEscape(sub)+"/credentials", nil, &creds); err != nil {
+		return false, err
+	}
+	for _, cr := range creds {
+		if cr.Type != "password" || cr.UserLabel != AdminPasswordLabel {
+			return false, nil
+		}
+	}
+	return len(creds) > 0, nil
 }
 
 // AwaitsFirstSignIn reports whether the account has no sign-in of its own
