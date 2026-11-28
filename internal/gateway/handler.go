@@ -1983,7 +1983,7 @@ func (h *handler) me(w http.ResponseWriter, r *http.Request) {
 		cid = h.requestCustomerID(ctx, r, act)
 	}
 	jsonOK(w, meResponse{actor: act, Plan: h.planStateFor(ctx, cid), ContactURL: h.signupCfg.ContactURL, Preferences: h.preferencesFor(personalCtx(ctx, act), act.UserID),
-		JoinNewTenant: !act.onControl && h.joinNewTenantRefusal(act) == ""})
+		JoinNewTenant: !act.onControl && h.joinNewTenantRefusal(act) == "", TemporaryPasswords: h.tempPasswords})
 }
 
 func (h *handler) demo(w http.ResponseWriter, r *http.Request) {
@@ -15832,11 +15832,25 @@ func (h *handler) adminUserAction(w http.ResponseWriter, r *http.Request) {
 			// say which — otherwise the new user is created with a role that
 			// grants no application access.
 			WorkspaceID string `json:"workspace_id"`
+			// Optional, a platform admin's only: a temporary password the
+			// caller hands over instead of an invitation e-mail, on a
+			// deployment that sends invitations — an account the operator
+			// sets up and hands over itself, such as a demo account
+			// (temporary_passwords.go). Without it nothing changes.
+			TemporaryPassword bool `json:"temporary_password"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			jsonErr(w, fmt.Errorf("invalid body"), http.StatusBadRequest)
 			return
 		}
+		if body.TemporaryPassword && !h.tempPasswords && !tiers.platform {
+			jsonErr(w, errTemporaryPasswordPlatformOnly, http.StatusForbidden)
+			return
+		}
+		// withPassword: this account gets a temporary password, not an
+		// invitation — on a deployment with no e-mail always, elsewhere when
+		// a platform admin asked for one.
+		withPassword := h.tempPasswords || body.TemporaryPassword
 		// Anyone but a platform admin invites with a role inside a workspace
 		// (decided 2026-09-30). An address that already has an account is
 		// only ever added that way (addExistingAccount), so an invitation
@@ -16157,7 +16171,7 @@ func (h *handler) adminUserAction(w http.ResponseWriter, r *http.Request) {
 		if h.kc != nil && !heldElsewhere {
 			var err error
 			hint := "check the realm's SMTP settings (a deployment with no e-mail sets TEMPORARY_PASSWORDS=true instead)"
-			if h.tempPasswords {
+			if withPassword {
 				temporaryPassword, err = h.temporaryPasswordFor(ctx, sub, createdInKeycloak)
 				hint = "the temporary password could not be set"
 			} else {
@@ -16176,7 +16190,7 @@ func (h *handler) adminUserAction(w http.ResponseWriter, r *http.Request) {
 				abort(http.StatusBadGateway, fmt.Errorf("%w — no user was created; %s", err, hint))
 				return
 			}
-			invited = !h.tempPasswords
+			invited = !withPassword
 		}
 
 		auditlog.Log(ctx, h.db.For(ctx), h.log, auditlog.Fields{

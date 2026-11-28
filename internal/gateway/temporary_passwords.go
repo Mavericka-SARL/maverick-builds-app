@@ -10,6 +10,12 @@ package gateway
 // the administrator who made the account, and Keycloak makes the person choose
 // their own at their first sign-in.
 //
+// A platform admin may ask for one on any deployment, the Playground too
+// (temporary_password on POST /api/admin/users): the operator, who could set
+// any password in the sign-in service's administration anyway, sets up an
+// account it hands over itself — a demo account. The same rules hold: only an
+// account just created or one with no sign-in of its own gets one.
+//
 // What that gives up, and why it is a deployment's opt-in and never the
 // Playground's or a deployment with public sign-up (Deps.TemporaryPasswords):
 // whoever hands the password over can sign in first, and the address is never
@@ -83,6 +89,12 @@ func (h *handler) temporaryPasswordFor(ctx context.Context, sub string, created 
 	return pw, nil
 }
 
+// errTemporaryPasswordPlatformOnly refuses temporary_password to anyone but a
+// platform admin on a deployment that sends invitations: a tenant admin there
+// would hold a password to an address nobody proved, and could sign in as it.
+var errTemporaryPasswordPlatformOnly = errors.New("forbidden: on this deployment only a platform admin gives a " +
+	"temporary password; everyone else invites by e-mail")
+
 // errOwnPassword refuses a new temporary password for an account that signs
 // in its own way: whoever set it could sign in as the owner.
 var errOwnPassword = errors.New("this person already signs in with a password of their own (or through another " +
@@ -93,9 +105,10 @@ var errOwnPassword = errors.New("this person already signs in with a password of
 // a new temporary password for an account that has not signed in yet — one
 // whose first was lost before it was used. Whoever may re-invite the account
 // elsewhere may (accountPermissions.Reinvite); the list offers it as
-// temporary_password (withUserPermissions).
+// temporary_password (withUserPermissions). On a deployment that sends
+// invitations, a platform admin only.
 func (h *handler) adminTemporaryPassword(ctx context.Context, w http.ResponseWriter, act *actor, tiers adminTiers, userID string) {
-	if h.kc == nil || !h.tempPasswords {
+	if h.kc == nil || !h.tempPasswords && !tiers.platform {
 		jsonErr(w, errors.New("this deployment gives new accounts an invitation e-mail, not a temporary password"), http.StatusConflict)
 		return
 	}

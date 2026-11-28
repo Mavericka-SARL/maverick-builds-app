@@ -240,7 +240,7 @@ export function UsersPanel({
   const tenantOfUser = useMemo(() => new Map(users.map((u) => [u.id, u.tenant_id ?? ""])), [users]);
   const atUser = <T,>(userId: string, call: () => Promise<T>): Promise<T> => address(tenantOfUser.get(userId), call);
   const [showCreate, setShowCreate] = useState(false);
-  const [newUser, setNewUser] = useState({ email: "", first_name: "", last_name: "", role: "", workspace_id: "" });
+  const [newUser, setNewUser] = useState({ email: "", first_name: "", last_name: "", role: "", workspace_id: "", temporary_password: false });
   const [editId, setEditId] = useState<string | null>(null);
   // An account a revoke or a removal takes out of the list stops being
   // edited: its row used to reopen in edit mode if it was listed again later.
@@ -306,7 +306,7 @@ export function UsersPanel({
   const [handover, setHandover] = useState<{ email: string; password: string } | null>(null);
 
   const createUser = useMutation({
-    mutationFn: (body: typeof newUser) =>
+    mutationFn: (body: Parameters<typeof api.createAdminUser>[0]) =>
       address(workspaces.find((w) => w.id === body.workspace_id)?.tenant_id, () => api.createAdminUser(body)),
     onMutate: () => { setNotice(null); setHandover(null); },
     // Worded from what was asked, never from the reply: an address that
@@ -317,7 +317,7 @@ export function UsersPanel({
     onSuccess: (res, body) => {
       inv();
       setShowCreate(false);
-      setNewUser({ email: "", first_name: "", last_name: "", role: "", workspace_id: "" });
+      setNewUser({ email: "", first_name: "", last_name: "", role: "", workspace_id: "", temporary_password: false });
       if (res.temporary_password) {
         setHandover({ email: body.email.trim(), password: res.temporary_password });
         return;
@@ -420,6 +420,11 @@ export function UsersPanel({
   // Only a platform admin may assign platform_admin (computeAssignableRoles),
   // so this is exactly "the caller is a platform admin".
   const callerIsPlatformAdmin = assignableRoles.includes("platform_admin");
+  // A platform admin may hand over a temporary password instead of the
+  // invitation e-mail (an account it sets up itself, such as a demo
+  // account), except where every new account gets one anyway.
+  const { data: me } = useQuery({ queryKey: ["me"], queryFn: api.getMe, enabled: callerIsPlatformAdmin });
+  const offerTemporaryPassword = callerIsPlatformAdmin && !!me && !me.temporary_passwords;
   // A platform admin's account has its roles changed only by a platform admin
   // (platformAccountRolesAllowed in the gateway), so nobody else is offered to.
   // The server says so (platform_account), for platform-wide builders and
@@ -583,9 +588,26 @@ export function UsersPanel({
                 </Field>
               )}
             </div>
+            {offerTemporaryPassword && (
+              <div style={{ marginBottom: 12 }}>
+                <Checkbox
+                  label="Temporary password instead of an invitation e-mail"
+                  checked={newUser.temporary_password}
+                  onChange={e => setNewUser(u => ({ ...u, temporary_password: e.target.checked }))}
+                />
+                <div className="mvx-admin-muted" style={{ fontSize: 13, marginTop: 4 }}>
+                  For an account you hand over yourself, such as a demo account: no e-mail is sent and the address
+                  is not confirmed. The password is shown once and is replaced at the first sign-in.
+                </div>
+              </div>
+            )}
             <Button
               variant="primary"
-              onClick={() => createUser.mutate(newUser)}
+              onClick={() => {
+                // Asked for only when ticked: unticked, the request is what it always was.
+                const { temporary_password, ...invite } = newUser;
+                createUser.mutate(offerTemporaryPassword && temporary_password ? { ...invite, temporary_password: true } : invite);
+              }}
               disabled={rolesLoading || !newUser.email || !newUser.first_name || !newUser.last_name ||
                 (inviteNeedsRoleAndWorkspace && !newUser.role) ||
                 (inviteNeedsWorkspace(newUser.role) && !newUser.workspace_id)}

@@ -154,7 +154,9 @@ func TestReissueTemporaryPassword(t *testing.T) {
 }
 
 // Without the setting, and wherever tenants do not trust one another, the
-// invitation e-mail stays the only way in.
+// invitation e-mail stays the way in unless a platform admin asks otherwise
+// (TestPlatformAdminAsksForTemporaryPassword); anyone else is offered no
+// temporary password (TestTemporaryPasswordOnRequestIsPlatformAdminOnly).
 func TestTemporaryPasswordsOnlyWhereOptedIn(t *testing.T) {
 	for name, opt := range map[string]func(*Deps){
 		"not set":    func(*Deps) {},
@@ -169,10 +171,6 @@ func TestTemporaryPasswordsOnlyWhereOptedIn(t *testing.T) {
 			})
 			if status != http.StatusOK || body["invited"] != true || body["temporary_password"] != nil || len(idp.invited) != 1 {
 				t.Fatalf("create = %d, body %v, invitations %v: want an invitation and no password", status, body, idp.invited)
-			}
-			userID, _ := body["id"].(string)
-			if status, out := f.do(t, "POST", "/api/admin/users/"+userID+"/temporary-password", nil); status != http.StatusConflict {
-				t.Errorf("reissue = %d (%v), want 409", status, out)
 			}
 			if len(idp.passwords) != 0 {
 				t.Errorf("passwords set: %v", idp.passwords)
@@ -212,4 +210,164 @@ func TestUserListOffersTemporaryPasswordInsteadOfReinvite(t *testing.T) {
 		}
 	}
 	t.Fatalf("listed@temp.test not in the list")
+}
+
+func onPlayground(d *Deps) { d.Signup.Playground = true }
+
+// Owner 2026-11-28: on the Playground, which sends invitations, a platform
+// admin sets up an account it hands over itself — a demo account — with a
+// temporary password and no e-mail. Asked for, never by default.
+func TestPlatformAdminAsksForTemporaryPassword(t *testing.T) {
+	idp := newFakeIDP(t)
+	f := setupProvFixture(t, idp, onPlayground)
+
+	status, body := f.do(t, "POST", "/api/admin/users", map[string]any{
+		"email": "demo@temp.test", "first_name": "Demo", "last_name": "Account", "role": "developer",
+		"temporary_password": true,
+	})
+	if status != http.StatusOK {
+		t.Fatalf("create = %d, body %v", status, body)
+	}
+	pw, _ := body["temporary_password"].(string)
+	sub := f.subFor(t, "demo@temp.test")
+	if !temporaryPasswordShape.MatchString(pw) || idp.passwords[sub] != pw || !idp.pending[sub] {
+		t.Fatalf("temporary_password %q; identity provider holds %q (temporary %v)", pw, idp.passwords[sub], idp.pending[sub])
+	}
+	if body["invited"] != false || len(idp.invited) != 0 {
+		t.Errorf("invited = %v, invitations %v: want no e-mail", body["invited"], idp.invited)
+	}
+
+	// The list offers a new one beside the invitation, and it is given while
+	// nobody has signed in…
+	userID, _ := body["id"].(string)
+	if p := f.listedPermissions(t, "demo@temp.test"); !p.TemporaryPassword || !p.Reinvite {
+		t.Errorf("permissions = %+v, want temporary_password and reinvite", p)
+	}
+	status, out := f.do(t, "POST", "/api/admin/users/"+userID+"/temporary-password", nil)
+	if second, _ := out["temporary_password"].(string); status != http.StatusOK || second == pw || idp.passwords[sub] != second {
+		t.Fatalf("reissue = %d (%v); identity provider holds %q", status, out, idp.passwords[sub])
+	}
+	// …never once the person chose their own, and the list stops offering it
+	// once they have signed in.
+	idp.passwords[sub], idp.pending[sub] = "chosen-by-owner", false
+	if status, out = f.do(t, "POST", "/api/admin/users/"+userID+"/temporary-password", nil); status != http.StatusConflict || idp.passwords[sub] != "chosen-by-owner" {
+		t.Errorf("reissue over an own password = %d (%v), password now %q", status, out, idp.passwords[sub])
+	}
+	if _, err := f.pool.Exec(context.Background(), `UPDATE identity.user SET last_seen_at = now() WHERE id = $1::uuid`, userID); err != nil {
+		t.Fatal(err)
+	}
+	if p := f.listedPermissions(t, "demo@temp.test"); p.TemporaryPassword || !p.Reinvite {
+		t.Errorf("permissions after the first sign-in = %+v, want reinvite only", p)
+	}
+	// Nor is an account that signs in its own way given one by re-creating it.
+	status, body = f.do(t, "POST", "/api/admin/users", map[string]any{
+		"email": "demo@temp.test", "first_name": "Demo", "last_name": "Account", "role": "developer",
+		"temporary_password": true,
+	})
+	if _, ok := body["temporary_password"]; status != http.StatusOK || ok || idp.passwords[sub] != "chosen-by-owner" {
+		t.Errorf("re-create over an own password = %d (%v), password now %q", status, body, idp.passwords[sub])
+	}
+
+	// Without asking, the invitation as before.
+	status, body = f.do(t, "POST", "/api/admin/users", map[string]any{
+		"email": "invited@temp.test", "first_name": "In", "last_name": "Vited", "role": "developer",
+	})
+	if status != http.StatusOK || body["invited"] != true || body["temporary_password"] != nil || len(idp.invited) != 1 {
+		t.Errorf("create without asking = %d, body %v, invitations %v", status, body, idp.invited)
+	}
+}
+
+// Anyone else on such a deployment is refused, before anything is made: a
+// tenant admin would hold a password to an address nobody proved.
+func TestTemporaryPasswordOnRequestIsPlatformAdminOnly(t *testing.T) {
+	idp := newFakeIDP(t)
+	f := setupProvFixture(t, idp, onPlayground)
+	ctx := context.Background()
+	var cust, ws, ta string
+	_ = f.pool.QueryRow(ctx, `INSERT INTO core.customer (name, plan) VALUES ('Acme', 'enterprise') RETURNING id::text`).Scan(&cust)
+	_ = f.pool.QueryRow(ctx, `INSERT INTO core.workspace (customer_id, name) VALUES ($1::uuid, 'ws') RETURNING id::text`, cust).Scan(&ws)
+	if err := f.pool.QueryRow(ctx, `INSERT INTO identity.user (keycloak_sub, email, display_name, customer_id)
+		VALUES ('temp-ta', 'ta@acme.test', 'TA', $1::uuid) RETURNING id::text`, cust).Scan(&ta); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, `INSERT INTO identity.role_assignment (user_id, role, workspace_id) VALUES ($1::uuid, 'tenant_admin', $2::uuid)`, ta, ws); err != nil {
+		t.Fatal(err)
+	}
+	admin := *f
+	admin.adminSub = "temp-ta"
+
+	status, body := admin.do(t, "POST", "/api/admin/users", map[string]any{
+		"email": "taken@temp.test", "first_name": "Ta", "last_name": "Ken", "role": "developer", "workspace_id": ws,
+		"temporary_password": true,
+	})
+	if status != http.StatusForbidden {
+		t.Fatalf("tenant admin asking = %d (%v), want 403", status, body)
+	}
+	if f.subFor(t, "taken@temp.test") != "" || len(idp.users) != 0 || len(idp.passwords) != 0 {
+		t.Errorf("something was made: row %q, identity provider %v, passwords %v", f.subFor(t, "taken@temp.test"), idp.users, idp.passwords)
+	}
+
+	// Its invitation still works, and gives it no reissue.
+	status, body = admin.do(t, "POST", "/api/admin/users", map[string]any{
+		"email": "invitee@temp.test", "first_name": "In", "last_name": "Vitee", "role": "developer", "workspace_id": ws,
+	})
+	if status != http.StatusOK || body["invited"] != true {
+		t.Fatalf("tenant admin invitation = %d (%v)", status, body)
+	}
+	userID, _ := body["id"].(string)
+	if status, out := admin.do(t, "POST", "/api/admin/users/"+userID+"/temporary-password", nil); status != http.StatusConflict {
+		t.Errorf("tenant admin reissue = %d (%v), want 409", status, out)
+	}
+	if p := admin.listedPermissions(t, "invitee@temp.test"); p.TemporaryPassword || !p.Reinvite {
+		t.Errorf("tenant admin's permissions = %+v, want reinvite only", p)
+	}
+	if len(idp.passwords) != 0 {
+		t.Errorf("passwords set: %v", idp.passwords)
+	}
+}
+
+// /api/me says whether the deployment gives every new account a password, so
+// the console offers the choice only where there is one.
+func TestMeSaysWhetherDeploymentGivesTemporaryPasswords(t *testing.T) {
+	for name, tc := range map[string]struct {
+		opt  func(*Deps)
+		want any
+	}{
+		"temporary passwords": {withTemporaryPasswords, true},
+		"playground":          {onPlayground, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := setupProvFixture(t, newFakeIDP(t), tc.opt)
+			status, me := f.do(t, "GET", "/api/me", nil)
+			if status != http.StatusOK || me["temporary_passwords"] != tc.want {
+				t.Errorf("/api/me = %d, temporary_passwords %v, want %v", status, me["temporary_passwords"], tc.want)
+			}
+		})
+	}
+}
+
+// listedPermissions is the account's permissions in the caller's users list.
+func (f *provFixture) listedPermissions(t *testing.T, email string) accountPermissions {
+	t.Helper()
+	req, _ := http.NewRequestWithContext(context.Background(), "GET", f.srv.URL+"/api/admin/users", nil)
+	req.Header.Set("X-Dev-User", f.adminSub)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close() //nolint:errcheck
+	var users []struct {
+		Email       string             `json:"email"`
+		Permissions accountPermissions `json:"permissions"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&users); err != nil {
+		t.Fatal(err)
+	}
+	for _, u := range users {
+		if u.Email == email {
+			return u.Permissions
+		}
+	}
+	t.Fatalf("%s not in the list", email)
+	return accountPermissions{}
 }

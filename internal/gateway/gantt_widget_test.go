@@ -47,7 +47,11 @@ func TestGanttWidgetNamesTheTablesFields(t *testing.T) {
 		}
 	}
 	if st, raw := add(map[string]any{"start_field": "start", "end_field": "finish", "label_field": "title", "progress_field": "done",
-		"predecessor_field": "after", "color_field": "status"}); st != http.StatusOK && st != http.StatusCreated {
+		"predecessor_field": "after", "color_field": "status", "drag_dates": true}); st != http.StatusOK && st != http.StatusCreated {
 		t.Errorf("a Gantt widget naming the table's fields: %d %s", st, raw)
+	}
+	// Dragging bars to change dates is the widget's own choice, kept as set (owner 2026-11-28).
+	if st, raw := d.req("GET", "/api/dashboards/"+dash, d.dev, nil); st != http.StatusOK || !strings.Contains(string(raw), `"drag_dates":true`) {
+		t.Errorf("the dashboard read back: %d, drag_dates not kept: %s", st, raw)
 	}
 }

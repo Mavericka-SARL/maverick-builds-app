@@ -8,6 +8,7 @@ import { downloadJSON } from "../../api/download";
 import { accessRemovalNotice } from "../admin/accessRemoval";
 import { forgetOpenTab } from "../../router/sections";
 import { DetailsEditor } from "../DetailsEditor";
+import { CopyField } from "../../shell/ChatConnectorDialog";
 import {
   Button,
   IconButton,
@@ -661,6 +662,12 @@ export function ApplicationsView({ tenants, isPlatformAdmin, canTransferModels }
   // roles, so this is how such a tenant starts (owner decision 2026-11-09).
   const [firstAdmin, setFirstAdmin] = useState({ email: "", first_name: "", last_name: "" });
   const [firstAdminNote, setFirstAdminNote] = useState("");
+  // A temporary password instead of the invitation e-mail, for a first
+  // administrator the platform admin hands over itself (a demo tenant);
+  // offered where new accounts do not all get one anyway.
+  const offerFirstAdminPassword = !!me && !me.temporary_passwords;
+  const [firstAdminPassword, setFirstAdminPassword] = useState(false);
+  const [firstAdminHandover, setFirstAdminHandover] = useState<{ email: string; password: string } | null>(null);
   const [query, setQuery] = useState("");
   const matches = tenancyMatches(tenants, query);
   const shownTenants = matches ? tenants.filter(t => matches.has(`tenant:${t.id}`)) : tenants;
@@ -680,7 +687,8 @@ export function ApplicationsView({ tenants, isPlatformAdmin, canTransferModels }
       if (join || !email) return { tenant, admin: null };
       try {
         const admin = await api.createAdminUser({ email, first_name: firstAdmin.first_name.trim(), last_name: firstAdmin.last_name.trim(),
-          role: "tenant_admin", workspace_id: tenant.workspace_id }, tenant.id);
+          role: "tenant_admin", workspace_id: tenant.workspace_id,
+          ...(offerFirstAdminPassword && firstAdminPassword ? { temporary_password: true } : {}) }, tenant.id);
         return { tenant, admin, email };
       } catch (e) {
         // The tenant stands; the invitation can be sent again from Users.
@@ -691,11 +699,12 @@ export function ApplicationsView({ tenants, isPlatformAdmin, canTransferModels }
       // Roles are read once, at sign-in: start the console again so it is
       // composed from every role just taken, and opens on the tour.
       if (join) { forgetOpenTab(); window.location.assign("/"); return; }
+      setFirstAdminHandover(res.admin?.temporary_password && res.email ? { email: res.email, password: res.admin.temporary_password } : null);
       setFirstAdminNote(res.adminError
         ? `The tenant was created, but ${res.email} could not be made its administrator: ${res.adminError}. Add them under Users.`
-        : res.admin?.temporary_password
-          ? `${res.email} is the tenant's administrator. Temporary password (shown once): ${res.admin.temporary_password}`
+        : res.admin?.temporary_password ? ""
           : res.admin ? `${res.email} is the tenant's administrator and was sent an invitation.` : "");
+      setFirstAdminPassword(false);
       inv(); setAddTenant(false); setTenantName(""); setTenantPlan(""); setGettingStarted(true);
       setFirstAdmin({ email: "", first_name: "", last_name: "" });
     },
@@ -779,6 +788,14 @@ export function ApplicationsView({ tenants, isPlatformAdmin, canTransferModels }
                 placeholder="First name" aria-label="First administrator's first name" style={{ width: 140 }} />
               <TextInput value={firstAdmin.last_name} onChange={e => setFirstAdmin(a => ({ ...a, last_name: e.target.value }))}
                 placeholder="Last name" aria-label="First administrator's last name" style={{ width: 140 }} />
+              {offerFirstAdminPassword && (
+                <Checkbox
+                  label="Temporary password instead of an invitation e-mail"
+                  title="For an administrator you hand over yourself, such as a demo account: no e-mail is sent and the address is not confirmed. The password is shown once and is replaced at the first sign-in."
+                  checked={firstAdminPassword}
+                  onChange={e => setFirstAdminPassword(e.target.checked)}
+                />
+              )}
             </div>
           )}
           {createTenant.isError && <span className="mvx-admin-error">{(createTenant.error as Error).message}</span>}
@@ -790,6 +807,22 @@ export function ApplicationsView({ tenants, isPlatformAdmin, canTransferModels }
       ) : null}
 
       {firstAdminNote && <InlineAlert tone="info">{firstAdminNote}</InlineAlert>}
+      {firstAdminHandover && (
+        <div role="status" style={{ maxWidth: 640 }}>
+          <InlineAlert tone="success">
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              <span>
+                {firstAdminHandover.email} is the tenant's administrator. Their temporary password is shown only now:
+                they sign in with their e-mail address and choose their own password at their first sign-in.
+              </span>
+              <CopyField label="Temporary password" value={firstAdminHandover.password} />
+              <div>
+                <Button variant="ghost" onClick={() => setFirstAdminHandover(null)}>Done</Button>
+              </div>
+            </div>
+          </InlineAlert>
+        </div>
+      )}
       {matches && shownTenants.length === 0 && (
         <EmptyState label={`No tenant, application, model or revision matches "${query.trim()}".`} />
       )}

@@ -843,7 +843,8 @@ stage, tasks by status, requests by team). A "gantt" widget (ref_id: the table) 
 timeline: widget_props {"gantt": {"start_field": <date field, required>, "end_field" (none: a milestone),
 "label_field", "baseline_start_field"/"baseline_end_field" (a thinner bar under it: planned against current),
 "group_field" (rows under a project, a work package), "color_field" (a field or "status"), "progress_field" (0–100),
-"predecessor_field" (the field naming the record it follows — an arrow, red when it starts first)}, "record_filters",
+"predecessor_field" (the field naming the record it follows — an arrow, red when it starts first), "drag_dates": true
+(people move a bar or stretch its ends to change the dates of records they may edit; off: the timeline only shows)}, "record_filters",
 "record_follows"} — an activity plan. Widgets on a dashboard share its selection, one member per dimension (the
 selector bar's, a synced grid's): a records widget over a table that keeps a dimension selects the member of the
 record clicked with "record_selects": true, and a records widget or board shows only the records whose dimension

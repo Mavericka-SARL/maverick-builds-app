@@ -206,6 +206,10 @@ type GanttSettings struct {
 	ColorField         string `json:"color_field,omitempty"`
 	ProgressField      string `json:"progress_field,omitempty"`
 	PredecessorField   string `json:"predecessor_field,omitempty"`
+	// DragDates lets people move a bar, or stretch either end, to change the
+	// start and end dates of the records they may edit (owner 2026-11-28).
+	// Saved as an edit in the record: PUT /api/records/{id} checks it.
+	DragDates bool `json:"drag_dates,omitempty"`
 }
 
 // checkGantt refuses settings naming no start date, or fields the table

@@ -779,9 +779,15 @@ func (s *Actor) encodeFields(e *jx.Encoder) {
 			s.JoinNewTenant.Encode(e)
 		}
 	}
+	{
+		if s.TemporaryPasswords.Set {
+			e.FieldStart("temporary_passwords")
+			s.TemporaryPasswords.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfActor = [9]string{
+var jsonFieldsNameOfActor = [10]string{
 	0: "user_id",
 	1: "email",
 	2: "display_name",
@@ -791,6 +797,7 @@ var jsonFieldsNameOfActor = [9]string{
 	6: "contact_url",
 	7: "preferences",
 	8: "join_new_tenant",
+	9: "temporary_passwords",
 }
 
 // Decode decodes Actor from json.
@@ -907,6 +914,16 @@ func (s *Actor) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"join_new_tenant\"")
+			}
+		case "temporary_passwords":
+			if err := func() error {
+				s.TemporaryPasswords.Reset()
+				if err := s.TemporaryPasswords.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"temporary_passwords\"")
 			}
 		default:
 			return d.Skip()
@@ -17824,15 +17841,22 @@ func (s *CreateAdminUserReq) encodeFields(e *jx.Encoder) {
 			s.WorkspaceID.Encode(e)
 		}
 	}
+	{
+		if s.TemporaryPassword.Set {
+			e.FieldStart("temporary_password")
+			s.TemporaryPassword.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfCreateAdminUserReq = [6]string{
+var jsonFieldsNameOfCreateAdminUserReq = [7]string{
 	0: "email",
 	1: "display_name",
 	2: "first_name",
 	3: "last_name",
 	4: "role",
 	5: "workspace_id",
+	6: "temporary_password",
 }
 
 // Decode decodes CreateAdminUserReq from json.
@@ -17907,6 +17931,16 @@ func (s *CreateAdminUserReq) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"workspace_id\"")
+			}
+		case "temporary_password":
+			if err := func() error {
+				s.TemporaryPassword.Reset()
+				if err := s.TemporaryPassword.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"temporary_password\"")
 			}
 		default:
 			return d.Skip()

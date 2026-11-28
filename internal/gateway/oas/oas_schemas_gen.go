@@ -295,15 +295,16 @@ func (s *ActiveRevisionRequest) SetRevisionName(val string) {
 
 // Ref: #/components/schemas/Actor
 type Actor struct {
-	UserID        uuid.UUID         `json:"user_id"`
-	Email         string            `json:"email"`
-	DisplayName   string            `json:"display_name"`
-	Roles         []string          `json:"roles"`
-	CustomerID    OptUUID           `json:"customer_id"`
-	Plan          OptPlanState      `json:"plan"`
-	ContactURL    OptString         `json:"contact_url"`
-	Preferences   OptNilPreferences `json:"preferences"`
-	JoinNewTenant OptBool           `json:"join_new_tenant"`
+	UserID             uuid.UUID         `json:"user_id"`
+	Email              string            `json:"email"`
+	DisplayName        string            `json:"display_name"`
+	Roles              []string          `json:"roles"`
+	CustomerID         OptUUID           `json:"customer_id"`
+	Plan               OptPlanState      `json:"plan"`
+	ContactURL         OptString         `json:"contact_url"`
+	Preferences        OptNilPreferences `json:"preferences"`
+	JoinNewTenant      OptBool           `json:"join_new_tenant"`
+	TemporaryPasswords OptBool           `json:"temporary_passwords"`
 }
 
 // GetUserID returns the value of UserID.
@@ -351,6 +352,11 @@ func (s *Actor) GetJoinNewTenant() OptBool {
 	return s.JoinNewTenant
 }
 
+// GetTemporaryPasswords returns the value of TemporaryPasswords.
+func (s *Actor) GetTemporaryPasswords() OptBool {
+	return s.TemporaryPasswords
+}
+
 // SetUserID sets the value of UserID.
 func (s *Actor) SetUserID(val uuid.UUID) {
 	s.UserID = val
@@ -394,6 +400,11 @@ func (s *Actor) SetPreferences(val OptNilPreferences) {
 // SetJoinNewTenant sets the value of JoinNewTenant.
 func (s *Actor) SetJoinNewTenant(val OptBool) {
 	s.JoinNewTenant = val
+}
+
+// SetTemporaryPasswords sets the value of TemporaryPasswords.
+func (s *Actor) SetTemporaryPasswords(val OptBool) {
+	s.TemporaryPasswords = val
 }
 
 func (*Actor) getMeRes() {}
@@ -1508,7 +1519,7 @@ func (s *AdminUserHomeTenant) UnmarshalText(data []byte) error {
 // no remove_from_tenant (its scope names no one tenant). The gateway has no disable endpoint;
 // "disable" states the rule for the account's own tenant (SCIM). On a deployment with temporary
 // passwords instead of invitation e-mails, temporary_password takes reinvite's place and reinvite is
-// false.
+// false. Elsewhere a platform admin gets temporary_password beside reinvite.
 // Ref: #/components/schemas/AdminUserPermissions
 type AdminUserPermissions struct {
 	Rename            bool    `json:"rename"`
@@ -7376,8 +7387,8 @@ type CreateAdminUserOK struct {
 	Status OptString `json:"status"`
 	// Whether an invitation email was sent.
 	Invited OptBool `json:"invited"`
-	// Only on a deployment with temporary passwords, for a new account: the password to hand over, shown
-	// this once.
+	// On a deployment with temporary passwords, or when a platform admin asked for one, for a new
+	// account: the password to hand over, shown this once.
 	TemporaryPassword OptString `json:"temporary_password"`
 }
 
@@ -7432,6 +7443,9 @@ type CreateAdminUserReq struct {
 	// The workspace the role is held in, and whose tenant the new account belongs to. Required, with
 	// role, for anyone but a platform admin.
 	WorkspaceID OptUUID `json:"workspace_id"`
+	// A platform admin's only: a temporary password instead of the invitation e-mail. Implied on a
+	// deployment with temporary passwords.
+	TemporaryPassword OptBool `json:"temporary_password"`
 }
 
 // GetEmail returns the value of Email.
@@ -7464,6 +7478,11 @@ func (s *CreateAdminUserReq) GetWorkspaceID() OptUUID {
 	return s.WorkspaceID
 }
 
+// GetTemporaryPassword returns the value of TemporaryPassword.
+func (s *CreateAdminUserReq) GetTemporaryPassword() OptBool {
+	return s.TemporaryPassword
+}
+
 // SetEmail sets the value of Email.
 func (s *CreateAdminUserReq) SetEmail(val string) {
 	s.Email = val
@@ -7492,6 +7511,11 @@ func (s *CreateAdminUserReq) SetRole(val OptString) {
 // SetWorkspaceID sets the value of WorkspaceID.
 func (s *CreateAdminUserReq) SetWorkspaceID(val OptUUID) {
 	s.WorkspaceID = val
+}
+
+// SetTemporaryPassword sets the value of TemporaryPassword.
+func (s *CreateAdminUserReq) SetTemporaryPassword(val OptBool) {
+	s.TemporaryPassword = val
 }
 
 type CreateAdminUserServiceUnavailable Error

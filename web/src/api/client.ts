@@ -452,6 +452,9 @@ export interface Me {
    *  a platform administrator with no tenant yet, in a single-database
    *  deployment — a self-hosted deployment's first administrator. */
   join_new_tenant?: boolean;
+  /** This deployment gives every new account a temporary password instead of
+   *  an invitation e-mail (TEMPORARY_PASSWORDS): there is no choice to offer. */
+  temporary_passwords?: boolean;
 }
 
 export interface Preferences {
@@ -1656,6 +1659,8 @@ export interface GanttSettings {
   progress_field?: string;
   /** A field naming the record (by code) this one follows: drawn as an arrow, red when it starts before that one ends. */
   predecessor_field?: string;
+  /** People move a bar, or stretch either end, to change the start and end dates of records they may edit. Off when absent. */
+  drag_dates?: boolean;
 }
 
 export interface BoardSettings {
@@ -3563,10 +3568,11 @@ export const api = {
   // and a role or workspace left out is refused only
   // for an existing account.
   // A deployment with no e-mail returns a new account's temporary_password
-  // instead of inviting it: shown once, to be handed over.
+  // instead of inviting it: shown once, to be handed over. Elsewhere a
+  // platform admin asks for one with temporary_password (a demo account).
   // tenantId addresses another tenant than the console's (X-Tenant-Id): a
   // tenant just created, whose database holds its workspace.
-  createAdminUser: (body: { email: string; first_name: string; last_name: string; role: string; workspace_id?: string }, tenantId?: string) =>
+  createAdminUser: (body: { email: string; first_name: string; last_name: string; role: string; workspace_id?: string; temporary_password?: boolean }, tenantId?: string) =>
     apiFetch<{ id: string; status: string; invited?: boolean; temporary_password?: string }>("/api/admin/users", {
       method: "POST", body: JSON.stringify(body), ...(tenantId ? { headers: { "X-Tenant-Id": tenantId } } : {}) }),
   resendAdminUserInvite: (id: string) =>

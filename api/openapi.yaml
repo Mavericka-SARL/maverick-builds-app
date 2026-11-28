@@ -516,6 +516,9 @@ components:
         # /api/me only: a tenant this person creates can be their own, with
         # every tenant role (CreateTenantRequest.join).
         join_new_tenant: { type: boolean }
+        # /api/me only: this deployment gives every new account a temporary
+        # password instead of an invitation e-mail (TEMPORARY_PASSWORDS).
+        temporary_passwords: { type: boolean }
 
     # A person's own display choices, kept on their account. Only these keys
     # are stored; an absent key means the console default.
@@ -1839,7 +1842,8 @@ components:
         "disable" states the rule for the account's own tenant (SCIM).
         On a deployment with temporary passwords instead of invitation
         e-mails, temporary_password takes reinvite's place and reinvite is
-        false.
+        false. Elsewhere a platform admin gets temporary_password beside
+        reinvite.
       required: [rename, delete, disable, reinvite, remove_from_tenant]
       properties:
         rename:             { type: boolean }
@@ -8689,6 +8693,12 @@ paths:
         `temporary_password`, and the person chooses their own at their first
         sign-in. An address that already has an account gets none, and
         `temporary_password` is then absent.
+
+
+        Elsewhere a platform admin may ask for the same with
+        `temporary_password: true` (an account it hands over itself, such as a
+        demo account): no invitation is sent and the address is not
+        confirmed. Anyone else asking is refused (403).
       requestBody:
         required: true
         content:
@@ -8709,6 +8719,12 @@ paths:
                     The workspace the role is held in, and whose tenant the
                     new account belongs to. Required, with role, for anyone
                     but a platform admin.
+                temporary_password:
+                  type: boolean
+                  description: >-
+                    A platform admin's only: a temporary password instead of
+                    the invitation e-mail. Implied on a deployment with
+                    temporary passwords.
       responses:
         "200":
           description: >-
@@ -8727,8 +8743,9 @@ paths:
                   temporary_password:
                     type: string
                     description: >-
-                      Only on a deployment with temporary passwords, for a new
-                      account: the password to hand over, shown this once.
+                      On a deployment with temporary passwords, or when a
+                      platform admin asked for one, for a new account: the
+                      password to hand over, shown this once.
         "400": { $ref: "#/components/responses/BadRequest" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "502":
@@ -8934,8 +8951,9 @@ paths:
       tags: [Admin]
       summary: Give a new temporary password to an account that has not signed in yet
       description: >
-        Only on a deployment with temporary passwords instead of invitation
-        e-mails (409 elsewhere). Refused (403) as re-inviting is
+        On a deployment with temporary passwords instead of invitation
+        e-mails, or by a platform admin (409 for anyone else). Refused (403)
+        as re-inviting is
         (AdminUser.permissions.temporary_password). Refused (409) for an
         account that already signs in with a password of its own or through
         another identity provider: whoever set one could sign in as its

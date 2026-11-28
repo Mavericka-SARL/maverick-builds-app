@@ -1,5 +1,5 @@
 import type { FormDef, GanttSettings } from "../../api/client";
-import { Field, Select } from "../../ui";
+import { Checkbox, Field, Select } from "../../ui";
 
 /**
  * A Gantt widget's fields (widget_props.gantt, GanttPanel.tsx): the date
@@ -38,6 +38,10 @@ export function GanttSettingsEditor({ form, value, onChange }: {
       {pick("color_field", "Colour bars by", any, "A status, a priority.")}
       {pick("progress_field", "Progress (%)", numbers, "Fills the part done.")}
       {pick("predecessor_field", "Follows", any, "A field naming the record this one follows: an arrow, red when it starts before that one ends.")}
+      <Field label="Changing dates" description="Moving a bar, or stretching either end, changes its record's start and end dates: for whoever may edit the record, saved as an edit in it, with Undo. Off: the timeline only shows.">
+        <Checkbox label="Drag bars to change dates" checked={!!value.drag_dates}
+          onChange={e => onChange({ ...value, drag_dates: e.target.checked || undefined })} />
+      </Field>
     </>
   );
 }

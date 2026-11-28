@@ -279,6 +279,9 @@ type Invoker interface {
 	// sends no invitation: it sets a random temporary password on the new account and returns it once,
 	// as `temporary_password`, and the person chooses their own at their first sign-in. An address that
 	// already has an account gets none, and `temporary_password` is then absent.
+	// Elsewhere a platform admin may ask for the same with `temporary_password: true` (an account it
+	// hands over itself, such as a demo account): no invitation is sent and the address is not confirmed.
+	//  Anyone else asking is refused (403).
 	//
 	// POST /api/admin/users
 	CreateAdminUser(ctx context.Context, request *CreateAdminUserReq) (CreateAdminUserRes, error)
@@ -1263,11 +1266,11 @@ type Invoker interface {
 	IntegrationOAuthCallback(ctx context.Context, params IntegrationOAuthCallbackParams) error
 	// IssueAdminUserTemporaryPassword invokes issueAdminUserTemporaryPassword operation.
 	//
-	// Only on a deployment with temporary passwords instead of invitation e-mails (409 elsewhere).
-	// Refused (403) as re-inviting is (AdminUser.permissions.temporary_password). Refused (409) for an
-	// account that already signs in with a password of its own or through another identity provider:
-	// whoever set one could sign in as its owner. The person chooses their own password at their first
-	// sign-in.
+	// On a deployment with temporary passwords instead of invitation e-mails, or by a platform admin
+	// (409 for anyone else). Refused (403) as re-inviting is (AdminUser.permissions.temporary_password).
+	// Refused (409) for an account that already signs in with a password of its own or through another
+	// identity provider: whoever set one could sign in as its owner. The person chooses their own
+	// password at their first sign-in.
 	//
 	// POST /api/admin/users/{id}/temporary-password
 	IssueAdminUserTemporaryPassword(ctx context.Context, params IssueAdminUserTemporaryPasswordParams) (IssueAdminUserTemporaryPasswordRes, error)
@@ -6314,6 +6317,10 @@ func (c *Client) sendCreateAdminRevision(ctx context.Context, request *CreateAdm
 // sends no invitation: it sets a random temporary password on the new account and returns it once,
 // as `temporary_password`, and the person chooses their own at their first sign-in. An address that
 // already has an account gets none, and `temporary_password` is then absent.
+// Elsewhere a platform admin may ask for the same with `temporary_password: true` (an account it
+// hands over itself, such as a demo account): no invitation is sent and the address is not confirmed.
+//
+//	Anyone else asking is refused (403).
 //
 // POST /api/admin/users
 func (c *Client) CreateAdminUser(ctx context.Context, request *CreateAdminUserReq) (CreateAdminUserRes, error) {
@@ -23802,11 +23809,11 @@ func (c *Client) sendIntegrationOAuthCallback(ctx context.Context, params Integr
 
 // IssueAdminUserTemporaryPassword invokes issueAdminUserTemporaryPassword operation.
 //
-// Only on a deployment with temporary passwords instead of invitation e-mails (409 elsewhere).
-// Refused (403) as re-inviting is (AdminUser.permissions.temporary_password). Refused (409) for an
-// account that already signs in with a password of its own or through another identity provider:
-// whoever set one could sign in as its owner. The person chooses their own password at their first
-// sign-in.
+// On a deployment with temporary passwords instead of invitation e-mails, or by a platform admin
+// (409 for anyone else). Refused (403) as re-inviting is (AdminUser.permissions.temporary_password).
+// Refused (409) for an account that already signs in with a password of its own or through another
+// identity provider: whoever set one could sign in as its owner. The person chooses their own
+// password at their first sign-in.
 //
 // POST /api/admin/users/{id}/temporary-password
 func (c *Client) IssueAdminUserTemporaryPassword(ctx context.Context, params IssueAdminUserTemporaryPasswordParams) (IssueAdminUserTemporaryPasswordRes, error) {

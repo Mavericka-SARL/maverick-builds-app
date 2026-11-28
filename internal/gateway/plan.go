@@ -261,6 +261,10 @@ type meResponse struct {
 	// administrator with no tenant yet, as a self-hosted deployment's first
 	// administrator is.
 	JoinNewTenant bool `json:"join_new_tenant,omitempty"`
+	// TemporaryPasswords: this deployment gives every new account a
+	// temporary password instead of an invitation e-mail
+	// (TEMPORARY_PASSWORDS), so the console offers no choice between them.
+	TemporaryPasswords bool `json:"temporary_passwords,omitempty"`
 }
 
 // ── administration ───────────────────────────────────────────────────────────
