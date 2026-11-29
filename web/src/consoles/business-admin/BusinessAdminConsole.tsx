@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useMemo } from "react";
+import { groupTick } from "../../ui/rangeTicks";
+import { useCellPaste, pasteHint } from "../../ui/cellPaste";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Plus, Pencil, Trash2, X } from "lucide-react";
 import { api, type Task, type HistoryInstance, type BARole, type BARoleModelUse, type BARoleRenamedIn, type BAUser, type BAAvailableItem, type UserAccessRule } from "../../api/client";
@@ -430,12 +432,13 @@ export function RolesTab({ variant = "business-admin", revisionId, builds = fals
     return dashboardDraft[role.id] ?? role.dashboard_ids;
   }
 
-  function toggleDashboard(role: BARole, dashId: string) {
-    const current = assignedDashboards(role);
-    const next = current.includes(dashId)
-      ? current.filter(d => d !== dashId)
-      : [...current, dashId];
-    setDashboardDraft(prev => ({ ...prev, [role.id]: next }));
+  // Several at once (2026-11-29): see RoleDashboardChecklist.
+  function tickDashboards(role: BARole, ids: string[], on: boolean) {
+    const next = new Set(assignedDashboards(role));
+    for (const id of ids) {
+      if (on) next.add(id); else next.delete(id);
+    }
+    setDashboardDraft(prev => ({ ...prev, [role.id]: [...next] }));
   }
 
   return (
@@ -566,57 +569,10 @@ export function RolesTab({ variant = "business-admin", revisionId, builds = fals
                     Visible Dashboards
                   </div>
                   {allDashboards.length === 0 && <p className="mvx-admin-muted">No dashboards yet</p>}
-                  {(() => {
-                    const hasGroups = allDashboards.some(d => d.group);
-                    // One dashboard per line: inline, a label ran into the
-                    // next box ("☑ Budget entry☐ Budget vs actual").
-                    const oneEach: React.CSSProperties = { display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 6 };
-                    if (!hasGroups) {
-                      return (
-                        <div style={oneEach}>
-                          {allDashboards.map(d => (
-                            <Checkbox
-                              key={d.id}
-                              label={d.name}
-                              checked={assignedDashboards(role).includes(d.id)}
-                              onChange={() => toggleDashboard(role, d.id)}
-                            />
-                          ))}
-                        </div>
-                      );
-                    }
-                    // Group by category
-                    const groups = new Map<string, BAAvailableItem[]>();
-                    allDashboards.forEach(d => {
-                      const key = d.group ?? "";
-                      if (!groups.has(key)) groups.set(key, []);
-                      groups.get(key)!.push(d);
-                    });
-                    const sortedKeys = [...groups.keys()].sort((a, b) => {
-                      if (a === "") return 1;
-                      if (b === "") return -1;
-                      return a.localeCompare(b);
-                    });
-                    return sortedKeys.map(cat => (
-                      <div key={cat} style={{ marginBottom: 12 }}>
-                        {cat && (
-                          <div className="mvx-admin-revisions__label" style={{ marginBottom: 6 }}>
-                            {cat}
-                          </div>
-                        )}
-                        <div style={{ ...oneEach, paddingLeft: cat ? 8 : 0 }}>
-                          {(groups.get(cat) ?? []).map(d => (
-                            <Checkbox
-                              key={d.id}
-                              label={d.name}
-                              checked={assignedDashboards(role).includes(d.id)}
-                              onChange={() => toggleDashboard(role, d.id)}
-                            />
-                          ))}
-                        </div>
-                      </div>
-                    ));
-                  })()}
+                  <RoleDashboardChecklist role={role} dashboards={allDashboards} assigned={assignedDashboards(role)}
+                    tick={(ids, on) => tickDashboards(role, ids, on)}
+                    others={shownRoles.filter(r => r.id !== role.id).map(r => ({ id: r.id, name: r.name, dashboardIds: assignedDashboards(r) }))}
+                    copyFrom={ids => setDashboardDraft(prev => ({ ...prev, [role.id]: [...ids] }))} />
                 </div>
 
                 {/* Members */}
@@ -868,6 +824,21 @@ export function AccessRulesTab() {
     saveRules.mutate(rules);
   }
 
+  // One row's level pasted onto any rows chosen, as in a spreadsheet
+  // (useCellPaste, 2026-11-29): click a row's name or change its level,
+  // ⌘/Ctrl+C; choose others — Shift-click a range of names, ⌘/Ctrl-click one
+  // by one — and ⌘/Ctrl+V. A draft like any change, applied by Save.
+  const rowKeys = groups.flatMap(g => (query || groupsOpen.isExpanded(g.key)) ? g.items.map(m => `${g.type}:${m.id}`) : []);
+  const levelOf = (key: string) => getAccess(key.slice(0, key.indexOf(":")), key.slice(key.indexOf(":") + 1));
+  const { scope: pasteRef, ...cells } = useCellPaste(rowKeys, levelOf, (keys, level: AccessLevel) => {
+    setDraft(d => {
+      const next = { ...d };
+      for (const k of keys) next[k] = level;
+      return next;
+    });
+    setDirty(true);
+  });
+
   function accessSelect(type: string, id: string) {
     const val = getAccess(type, id);
     const role = fromRoles[`${type}:${id}`];
@@ -875,7 +846,7 @@ export function AccessRulesTab() {
       <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
         <Select
           value={val}
-          onChange={e => setAccess(type, id, e.target.value as AccessLevel)}
+          onChange={e => { setAccess(type, id, e.target.value as AccessLevel); cells.click(`${type}:${id}`, {}); }}
           style={{ color: ACCESS_COLOR[val] }}
           aria-label="Access level"
         >
@@ -951,7 +922,8 @@ export function AccessRulesTab() {
       )}
 
       {selectedUser && (
-        <div className="mvx-table-wrap">
+        <div className="mvx-table-wrap" ref={pasteRef} tabIndex={-1} onKeyDown={cells.onKeyDown} style={{ outline: "none" }}>
+          <p className="mvx-admin-muted" style={{ fontSize: 11, margin: "0 0 6px" }}>{pasteHint("name or level")}</p>
           <table className="mvx-table mvx-table--compact">
             <thead>
               <tr>
@@ -986,13 +958,18 @@ export function AccessRulesTab() {
                         </span>
                       </td>
                     </tr>
-                    {open && g.items.map(m => (
-                      <tr key={m.id}>
-                        <td style={{ paddingLeft: 24 }}>{m.name}</td>
+                    {open && g.items.map(m => {
+                      const key = `${g.type}:${m.id}`;
+                      const chosen = cells.isChosen(key) && cells.chosen.size > 1;
+                      return (
+                      <tr key={m.id} data-chosen={chosen || undefined} style={chosen ? { background: "var(--color-selected-bg)" } : undefined}>
+                        <td style={{ paddingLeft: 24, cursor: "pointer", userSelect: "none" }}
+                          onClick={e => cells.click(key, e)}>{m.name}</td>
                         <td className="mvx-admin-muted">{g.typeLabel}</td>
                         <td>{accessSelect(g.type, m.id)}</td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </React.Fragment>
                 );
               })}
@@ -1000,6 +977,83 @@ export function AccessRulesTab() {
           </table>
         </div>
       )}
+    </div>
+  );
+}
+
+// A role's Visible Dashboards, ticked several at once (2026-11-29): a heading's
+// box ticks or clears its whole area (half-ticked while only some are), and,
+// as in a spreadsheet, one box's tick is copied and pasted onto any chosen
+// boxes — Shift-click a range, ⌘/Ctrl-click one by one (useCellPaste);
+// "Copy from role…" starts from another role's. Every change is a draft,
+// applied by the panel's one Save.
+function RoleDashboardChecklist({ role, dashboards, assigned, tick, others, copyFrom }: {
+  role: BARole;
+  dashboards: BAAvailableItem[];
+  assigned: string[];
+  tick: (ids: string[], on: boolean) => void;
+  others: { id: string; name: string; dashboardIds: string[] }[];
+  copyFrom: (ids: string[]) => void;
+}) {
+  const ticked = (id: string) => assigned.includes(id);
+  const hasGroups = dashboards.some(d => d.group);
+  const groups = new Map<string, BAAvailableItem[]>();
+  dashboards.forEach(d => {
+    const key = hasGroups ? (d.group ?? "") : "";
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key)!.push(d);
+  });
+  const keys = [...groups.keys()].sort((a, b) => (a === "" ? 1 : b === "" ? -1 : a.localeCompare(b)));
+  const ordered = keys.flatMap(k => (groups.get(k) ?? []).map(d => d.id));
+  const { scope: pasteRef, ...cells } = useCellPaste(ordered, ticked, tick);
+  // One dashboard per line: inline, a label ran into the next box
+  // ("☑ Budget entry☐ Budget vs actual").
+  const oneEach: React.CSSProperties = { display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 6 };
+  if (dashboards.length === 0) return null;
+  return (
+    <div ref={pasteRef} tabIndex={-1} onKeyDown={cells.onKeyDown} style={{ outline: "none" }}>
+      {dashboards.length > 1 && (
+        <div style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap", marginBottom: 8 }}>
+          <Checkbox label="All dashboards" {...groupTick(ordered, ticked)} onChange={e => tick(ordered, e.target.checked)} />
+          {others.length > 0 && (
+            <Select aria-label={`Copy dashboards from a role to ${role.name}`} value=""
+              onChange={e => { const from = others.find(r => r.id === e.target.value); if (from) copyFrom(from.dashboardIds); }}
+              style={{ maxWidth: 220 }}>
+              <option value="">Copy from role…</option>
+              {others.map(r => <option key={r.id} value={r.id}>{r.name} ({r.dashboardIds.length})</option>)}
+            </Select>
+          )}
+        </div>
+      )}
+      {keys.map(cat => {
+        const ids = (groups.get(cat) ?? []).map(d => d.id);
+        return (
+          <div key={cat} style={{ marginBottom: 12 }}>
+            {cat && (
+              <div className="mvx-admin-revisions__label" style={{ marginBottom: 6 }}>
+                <Checkbox label={cat} {...groupTick(ids, ticked)} aria-label={`All of ${cat}`} onChange={e => tick(ids, e.target.checked)} />
+              </div>
+            )}
+            <div style={{ ...oneEach, paddingLeft: cat ? 8 : 0 }}>
+              {(groups.get(cat) ?? []).map(d => (
+                <div key={d.id} data-chosen={cells.isChosen(d.id) || undefined}
+                  style={{ borderRadius: 4, padding: "0 4px", background: cells.isChosen(d.id) && cells.chosen.size > 1 ? "var(--color-selected-bg)" : undefined }}>
+                  <Checkbox
+                    label={d.name}
+                    checked={ticked(d.id)}
+                    onClick={e => {
+                      if (cells.click(d.id, e)) { e.preventDefault(); return; }
+                      tick([d.id], !ticked(d.id));
+                    }}
+                    onChange={() => {}}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      })}
+      {dashboards.length > 2 && <p className="mvx-admin-muted" style={{ fontSize: 11, margin: "4px 0 0" }}>{pasteHint("box")}</p>}
     </div>
   );
 }

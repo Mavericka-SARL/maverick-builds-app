@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -238,5 +239,46 @@ func TestAccessRulesApplyOnTheNextRead(t *testing.T) {
 	}
 	if !inList("US") || !inGrid("US") {
 		t.Errorf("US still hidden on the read after the rule was removed")
+	}
+}
+
+// TestDashboardNamesChartDimensions: a business dashboard's answer names each
+// chart widget's grid dimensions (grid_dimension_ids), so the chart sends
+// the page's selector values on them without reading its grid's description
+// first; other widgets carry none.
+func TestDashboardNamesChartDimensions(t *testing.T) {
+	d := setupSalesDemo(t)
+	dash := idOf(d.call("POST", "/api/developer/dashboards", d.dev, map[string]any{"name": "Dims", "revision_id": d.revID}))
+	chart := idOf(d.call("POST", "/api/developer/dashboards/"+dash+"/widgets", d.dev, map[string]any{
+		"widget_type": "chart", "ref_id": d.gridID, "widget_props": map[string]any{"chart": map[string]any{
+			"chart_type": "bar", "dimension_id": d.periodDim, "metric_ids": []string{d.metric["margin"]}}}}))
+	grid := idOf(d.call("POST", "/api/developer/dashboards/"+dash+"/widgets", d.dev, map[string]any{"widget_type": "grid", "ref_id": d.gridID}))
+	status, raw := d.req("GET", "/api/dashboards/"+dash, d.ro, nil)
+	if status != 200 {
+		t.Fatalf("dashboard: %d %s", status, raw)
+	}
+	var got struct {
+		Widgets []struct {
+			ID               string   `json:"id"`
+			GridDimensionIDs []string `json:"grid_dimension_ids"`
+		} `json:"widgets"`
+	}
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{d.geoDim, d.prodDim, d.periodDim}
+	slices.Sort(want)
+	for _, w := range got.Widgets {
+		dims := slices.Sorted(slices.Values(w.GridDimensionIDs))
+		switch w.ID {
+		case chart:
+			if !slices.Equal(dims, want) {
+				t.Errorf("chart widget names %v, want the grid's %v", dims, want)
+			}
+		case grid:
+			if len(dims) != 0 {
+				t.Errorf("grid widget names %v, want none", dims)
+			}
+		}
 	}
 }

@@ -17825,6 +17825,11 @@ type dashboardWidget struct {
 	PosY        int             `json:"pos_y"`
 	SizeW       int             `json:"size_w"`
 	SizeH       int             `json:"size_h"`
+	// GridDimensionIDs: a chart widget's grid's dimensions, in a business
+	// dashboard's answer — the chart sends the page's selector values on
+	// them alone, and no longer reads its grid's description first to learn
+	// them (one request less before every chart's data, 2026-11-29).
+	GridDimensionIDs []string `json:"grid_dimension_ids,omitempty"`
 }
 
 type dashboardDefResponse struct {
@@ -18769,7 +18774,11 @@ func (h *handler) businessDashboardDetail(w http.ResponseWriter, r *http.Request
 	}
 
 	wRows, err := h.db.Query(ctx,
-		`SELECT id::text, widget_type, ref_id, content, title, show_title, widget_props, sort_order, col_start, col_span, pos_x, pos_y, size_w, size_h FROM model.dashboard_widget WHERE dashboard_id=$1::uuid ORDER BY pos_y, pos_x`, dashID)
+		`SELECT w.id::text, w.widget_type, w.ref_id, w.content, w.title, w.show_title, w.widget_props, w.sort_order, w.col_start, w.col_span, w.pos_x, w.pos_y, w.size_w, w.size_h,
+		        CASE WHEN w.widget_type = 'chart' THEN
+		          (SELECT array_agg(gd.dimension_id::text ORDER BY gd.dimension_id) FROM model.grid_dimension gd WHERE gd.grid_id::text = w.ref_id)
+		        END
+		   FROM model.dashboard_widget w WHERE w.dashboard_id=$1::uuid ORDER BY w.pos_y, w.pos_x`, dashID)
 	if err != nil {
 		jsonErr(w, err, http.StatusInternalServerError)
 		return
@@ -18778,7 +18787,7 @@ func (h *handler) businessDashboardDetail(w http.ResponseWriter, r *http.Request
 	var widgets []dashboardWidget
 	for wRows.Next() {
 		var w dashboardWidget
-		_ = wRows.Scan(&w.ID, &w.WidgetType, &w.RefID, &w.Content, &w.Title, &w.ShowTitle, &w.WidgetProps, &w.SortOrder, &w.ColStart, &w.ColSpan, &w.PosX, &w.PosY, &w.SizeW, &w.SizeH)
+		_ = wRows.Scan(&w.ID, &w.WidgetType, &w.RefID, &w.Content, &w.Title, &w.ShowTitle, &w.WidgetProps, &w.SortOrder, &w.ColStart, &w.ColSpan, &w.PosX, &w.PosY, &w.SizeW, &w.SizeH, &w.GridDimensionIDs)
 		widgets = append(widgets, w)
 	}
 	if widgets == nil {

@@ -40,7 +40,7 @@ test("the Data Export editor previews a spec and saves it as a file_export", asy
   await page.getByRole("button", { name: "New export" }).click();
 
   const dialog = page.getByRole("dialog");
-  await dialog.getByPlaceholder("e.g. Sales to ERP").fill("OPEX feed");
+  await dialog.getByPlaceholder("e.g. Sales to the accounting system").fill("OPEX feed");
   await dialog.getByRole("button", { name: "Excel" }).click();
   await expect(page.getByTestId("export-preview")).toContainText("1200.5");
   await expect(dialog.getByText("OPEX_feed.xlsx")).toBeVisible();
@@ -70,7 +70,7 @@ test("a spec the server refuses lists every problem and cannot be saved", async 
   await page.getByRole("button", { name: /Data Export/ }).click();
   await page.getByRole("button", { name: "New export" }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByPlaceholder("e.g. Sales to ERP").fill("Broken");
+  await dialog.getByPlaceholder("e.g. Sales to the accounting system").fill("Broken");
   await expect(dialog.getByText("a pivot layout needs pivot_dimension")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Create export" })).toBeDisabled();
 });

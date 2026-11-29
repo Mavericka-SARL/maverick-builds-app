@@ -88,3 +88,30 @@ test("closing with unsaved changes asks first", async ({ page }) => {
   await page.getByRole("alertdialog").getByRole("button", { name: "Discard changes" }).click();
   await expect(page.getByLabel("Search metrics")).toHaveCount(0);
 });
+
+// One box's tick pasted onto chosen ones, as in a spreadsheet (owner,
+// 2026-11-29): tick Revenue and copy it, ⌘/Ctrl-click Gross Margin and Margin
+// Pct (chosen, unchanged), paste — both in the grid; untick Total OPEX, copy,
+// ⌘/Ctrl-click the other OPEX metrics, paste — the OPEX metrics out.
+test("a metric's tick is copied and pasted onto chosen metrics", async ({ page }) => {
+  await openGridConfig(page);
+  const box = (name: RegExp) => page.getByRole("checkbox", { name });
+  await box(/^Revenue/).click();
+  await page.keyboard.press("ControlOrMeta+c");
+  await box(/^Gross Margin/).click({ modifiers: ["ControlOrMeta"] });
+  await box(/^Margin Pct/).click({ modifiers: ["ControlOrMeta"] });
+  await expect(box(/^Gross Margin/)).not.toBeChecked();
+  await page.keyboard.press("ControlOrMeta+v");
+  await expect(box(/^Gross Margin/)).toBeChecked();
+  await expect(box(/^Margin Pct/)).toBeChecked();
+  await expect(page.getByText(/^In this grid \(6\)$/).first()).toBeVisible();
+
+  // Untick Total OPEX (it moves to Available) and copy that; ⌘/Ctrl-click the other two OPEX metrics; paste.
+  await box(/^Total OPEX/).click();
+  await page.keyboard.press("ControlOrMeta+c");
+  await box(/^Marketing OPEX/).click({ modifiers: ["ControlOrMeta"] });
+  await box(/^People OPEX/).click({ modifiers: ["ControlOrMeta"] });
+  await page.keyboard.press("ControlOrMeta+v");
+  for (const n of [/^Marketing OPEX/, /^People OPEX/, /^Total OPEX/]) await expect(box(n)).not.toBeChecked();
+  await expect(page.getByText(/^In this grid \(3\)$/).first()).toBeVisible();
+});

@@ -8,6 +8,8 @@ interface TextareaProps extends React.TextareaHTMLAttributes<HTMLTextAreaElement
 
 interface CheckboxProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, "type"> {
   label: React.ReactNode;
+  /** Some of what it stands for is ticked, not all (a group's heading): drawn half-ticked. */
+  indeterminate?: boolean;
 }
 
 interface SwitchProps {
@@ -30,10 +32,12 @@ export function Textarea({ error, className, ...rest }: TextareaProps) {
   );
 }
 
-export function Checkbox({ label, className, ...rest }: CheckboxProps) {
+export function Checkbox({ label, className, indeterminate, ...rest }: CheckboxProps) {
   return (
     <label className={["mvx-checkbox-row", className].filter(Boolean).join(" ")}>
-      <input {...rest} type="checkbox" className="mvx-checkbox" />
+      <input {...rest} type="checkbox" className="mvx-checkbox"
+        ref={el => { if (el) el.indeterminate = !!indeterminate; }}
+        aria-checked={indeterminate ? "mixed" : undefined} />
       <span>{label}</span>
     </label>
   );

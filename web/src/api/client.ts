@@ -1255,6 +1255,9 @@ export interface DashboardWidget {
   pos_y: number;
   size_w: number;
   size_h: number;
+  /** A chart widget's grid's dimensions (business dashboard answer): the page's selector values it sends are those
+      on these, known without reading the grid's description first. */
+  grid_dimension_ids?: string[];
 }
 
 export interface DashboardFolder {

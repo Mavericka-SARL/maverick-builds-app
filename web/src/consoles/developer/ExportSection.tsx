@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, Pencil, Plus, Trash2 } from "lucide-react";
 import {
   api, type DevDimension, type DevMetric, type ExportPreview, type ExportSpec, type ExportPackSheet, type GridDef, type IntegrationDef,
 } from "../../api/client";
+import { TickList } from "../../ui/TickList";
 import {
   Button, Checkbox, Dialog, EmptyState, Field, FilterChip, IconButton, InlineAlert, SectionHeader, SegmentedControl,
   Select, StatusBadge, TagInput, TextInput, useConfirm,
@@ -216,7 +217,7 @@ function ExportEditor({ revisionId, grids, existing, onClose, onSaved }: {
       <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12 }}>
           <Field label="Name" required>
-            <TextInput value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Sales to ERP" />
+            <TextInput value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Sales to the accounting system" />
           </Field>
           <Field label="Grid" description={existing ? "An export stays on its grid — create a new one for another grid." : undefined}>
             <Select value={gridId} disabled={!!existing} onChange={e => { setGridId(e.target.value); setSpec({ format, layout: "wide" }); }}>
@@ -254,12 +255,15 @@ function ExportEditor({ revisionId, grids, existing, onClose, onSaved }: {
             <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
               <Checkbox label="All of the grid's metrics (including ones added later)" checked={!spec.metrics}
                 onChange={e => set({ metrics: e.target.checked ? undefined : gridMetrics.map(m => m.name) })} />
-              {spec.metrics && gridMetrics.map(m => (
-                <Checkbox key={m.id} label={m.label || m.name} checked={spec.metrics!.includes(m.name)}
-                  onChange={e => set({ metrics: e.target.checked
-                    ? gridMetrics.map(x => x.name).filter(n => n === m.name || spec.metrics!.includes(n))
-                    : spec.metrics!.filter(n => n !== m.name) })} />
-              ))}
+              {/* One box's tick copied onto chosen ones (TickList). */}
+              {spec.metrics && (
+                <TickList ariaLabel="Exported metrics" style={{ gap: 4 }}
+                  items={gridMetrics.map(m => ({ id: m.name, label: m.label || m.name }))}
+                  isTicked={name => spec.metrics!.includes(name)}
+                  set={(names, on) => set({ metrics: on
+                    ? gridMetrics.map(x => x.name).filter(n => names.includes(n) || spec.metrics!.includes(n))
+                    : spec.metrics!.filter(n => !names.includes(n)) })} />
+              )}
             </div>
           </Field>
 

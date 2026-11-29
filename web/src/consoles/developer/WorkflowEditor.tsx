@@ -1,4 +1,8 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useRef } from "react";
+import { ColumnResizeHandle } from "../../ui/ColumnResize";
+import { useColumnWidth } from "../../ui/columnWidth";
+import { useCanvasZoom } from "../../ui/canvasZoom";
+import { ZoomControls } from "../../ui/ZoomControls";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { StatusBadge as UiStatusBadge, useConfirm, Txt } from "../../ui";
 import { api } from "../../api/client";
@@ -50,6 +54,16 @@ export function WorkflowEditor({ defId, applicationId, revisionId, onBack }: Edi
   const qc = useQueryClient();
   const { confirm, confirmElement } = useConfirm();
   const [selectedStepId, setSelectedStepId] = useState<string | null>(null);
+  // The steps column and the properties panel are dragged wider or narrower on
+  // their inner edges, and the process zoomed in and out (2026-11-29); each is
+  // remembered in this browser.
+  const stepsColumn = useRef<HTMLDivElement>(null);
+  const stepsWidth = useColumnWidth("mvx.workflow.steps.width", 240, 180, 480);
+  const propsColumn = useRef<HTMLDivElement>(null);
+  const propsWidth = useColumnWidth("mvx.workflow.properties.width", 300, 240, 640);
+  const canvasScroller = useRef<HTMLDivElement>(null);
+  const canvasContent = useRef<HTMLDivElement>(null);
+  const canvasZoom = useCanvasZoom("mvx.workflow.zoom", canvasScroller, canvasContent);
   const [propertiesSection, setPropertiesSection] = useState<"properties" | "context" | "usage" | "instances">("properties");
 
   // Staged local state
@@ -320,7 +334,7 @@ export function WorkflowEditor({ defId, applicationId, revisionId, onBack }: Edi
       <div style={{ display: "flex", flex: 1, overflow: "hidden" }}>
 
         {/* Left: step list */}
-        <div style={{ width: 240, borderRight: "1px solid var(--color-border)", display: "flex", flexDirection: "column", overflow: "hidden", background: "var(--color-grid-row-alt-bg)" }}>
+        <div ref={stepsColumn} style={{ width: stepsWidth.width, flexShrink: 0, borderRight: "1px solid var(--color-border)", display: "flex", flexDirection: "column", overflow: "hidden", background: "var(--color-grid-row-alt-bg)" }}>
           <div style={{ padding: "12px 14px 8px", fontWeight: 600, fontSize: 12, color: "var(--color-text-quiet)", textTransform: "uppercase", letterSpacing: "0.05em" }}>
             Steps
           </div>
@@ -356,17 +370,23 @@ export function WorkflowEditor({ defId, applicationId, revisionId, onBack }: Edi
           </div>
         </div>
 
-        {/* Center: process canvas */}
-        <div style={{ flex: 1, overflowY: "auto", background: "var(--color-surface-faint)" }}>
-          <ProcessCanvas
-            steps={effective.steps}
-            selectedId={selectedStepId}
-            onSelect={setSelectedStepId}
-          />
+        <ColumnResizeHandle label="Resize the steps column" column={stepsColumn} size={stepsWidth} />
+
+        {/* Center: process canvas, zoomed (⌘/Ctrl + scroll, or the controls) */}
+        <div ref={canvasScroller} style={{ flex: 1, minWidth: 0, overflow: "auto", background: "var(--color-surface-faint)" }}>
+          <ZoomControls z={canvasZoom} />
+          <div ref={canvasContent} data-zoom={canvasZoom.zoom} style={{ zoom: canvasZoom.zoom, width: "max-content", margin: "0 auto" }}>
+            <ProcessCanvas
+              steps={effective.steps}
+              selectedId={selectedStepId}
+              onSelect={setSelectedStepId}
+            />
+          </div>
         </div>
 
+        <ColumnResizeHandle label="Resize the properties panel" column={propsColumn} size={propsWidth} columnAfter />
         {/* Right: properties panel */}
-        <div style={{ width: 300, borderLeft: "1px solid var(--color-border)", overflowY: "auto", background: "var(--color-surface)" }}>
+        <div ref={propsColumn} style={{ width: propsWidth.width, flexShrink: 0, borderLeft: "1px solid var(--color-border)", overflowY: "auto", background: "var(--color-surface)" }}>
           {selectedStep ? (
             <StepPropertiesPanel
               step={selectedStep}

@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, type DevDimension, type DevMetric, type GridDef, type SampleSpec } from "../../api/client";
 import { downloadBlob } from "../business/blobUtils";
 import { invalidateModelData } from "../modelDataQueries";
+import { pasteHint, useCellPaste } from "../../ui/cellPaste";
 import { Button, Checkbox, Dialog, Field, InlineAlert, Tabs, TextInput, useConfirm, Txt } from "../../ui";
 
 /**
@@ -64,6 +65,9 @@ export function GridValuesDialog({ grid, metrics, dims, open, onClose }: {
   });
   const error = [preview, download, fill, count, clear].find(m => m.isError)?.error as Error | undefined;
   const set = (id: string, patch: Partial<MetricDraft>) => setDrafts(d => ({ ...d, [id]: { ...d[id], ...patch } }));
+  // One metric's tick copied onto chosen ones, as in a spreadsheet (useCellPaste, 2026-11-29).
+  const { scope: pasteRef, ...ticks } = useCellPaste(inputs.map(m => m.id), id => !!drafts[id]?.on, (ids, on) =>
+    setDrafts(d => Object.fromEntries(Object.entries(d).map(([id, v]) => [id, ids.includes(id) ? { ...v, on } : v]))));
 
   return (
     <Dialog open={open} onClose={onClose} title={`Values of ${grid.name}`} width={680}>
@@ -71,13 +75,17 @@ export function GridValuesDialog({ grid, metrics, dims, open, onClose }: {
         <Tabs<Mode> tabs={[{ id: "fill", label: "Fill with sample values" }, { id: "clear", label: "Clear values" }]} active={mode}
           onChange={(m) => { setMode(m); setMessage(null); }} />
         {inputs.length === 0 && <InlineAlert tone="info">This grid has no numeric input metric.</InlineAlert>}
+        <div ref={pasteRef} tabIndex={-1} onKeyDown={ticks.onKeyDown} style={{ outline: "none" }}>
         <table className="mvx-table mvx-table--compact" aria-label="Metrics">
           <tbody>
             {inputs.map(m => {
               const d = drafts[m.id];
               return (
-                <tr key={m.id}>
-                  <td><Checkbox label={m.label || m.name} checked={d.on} onChange={e => set(m.id, { on: e.target.checked })} /></td>
+                <tr key={m.id} data-chosen={(ticks.isChosen(m.id) && ticks.chosen.size > 1) || undefined}
+                  style={ticks.isChosen(m.id) && ticks.chosen.size > 1 ? { background: "var(--color-selected-bg)" } : undefined}>
+                  <td><Checkbox label={m.label || m.name} checked={d.on}
+                    onClick={e => { if (ticks.click(m.id, e)) { e.preventDefault(); return; } set(m.id, { on: !d.on }); }}
+                    onChange={() => {}} /></td>
                   {mode === "fill" && (
                     <td>
                       <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
@@ -98,6 +106,8 @@ export function GridValuesDialog({ grid, metrics, dims, open, onClose }: {
             })}
           </tbody>
         </table>
+        </div>
+        {inputs.length > 4 && <p style={{ fontSize: 11, color: "var(--color-text-quiet)", margin: 0 }}>{pasteHint("box")}</p>}
         {gridDims.map(dim => (
           <Field key={dim.id} label={`${dim.name}: under members (codes, comma-separated; empty for all)`}>
             <TextInput aria-label={`${dim.name} members`} value={memberText[dim.id] ?? ""} placeholder="all"

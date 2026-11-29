@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, useReducer, useMemo } from "react";
 import { TimeWindowFields } from "./TimeWindowFields";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, X, Copy, Trash2 } from "lucide-react";
+import { TickList } from "../../ui/TickList";
 import { api, dimLabel, type WidgetProps, type SelectorsPosition, type WidgetBackground, type GridChartConfig, type DashboardWidget, type DashboardDef, type DemoContext, type GridDef, type FormDef, type AutomationRule, type IntegrationDef, type Metric, type DevDimension, type GridDefaultView, type ButtonCorners, type GanttSettings, type RowSort } from "../../api/client";
 import { useDemo } from "../../api/useDemo";
 import { ChartWidgetEditor } from "../dashboard/ChartWidgetEditor";
@@ -2045,26 +2046,26 @@ export function DashboardCanvas({ dashId, dashName, revisionId, onBack }: { dash
                     return (
                       <>
                         <div className="mvx-prop-section" style={{ marginTop: 12 }}>Metrics shown</div>
-                        <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-                          {ordered.map(id => {
+                        {/* One box's tick copied onto chosen ones (TickList); a paste that would leave none shown is not taken. */}
+                        <TickList ariaLabel="Metrics shown"
+                          isTicked={id => shown.includes(id)}
+                          set={(ids, on) => {
+                            const next = on ? [...shown, ...ids.filter(id => !shown.includes(id))] : shown.filter(x => !ids.includes(x));
+                            if (next.length > 0) setShown(next);
+                          }}
+                          items={ordered.map(id => {
                             const on = shown.includes(id);
                             const i = shown.indexOf(id);
-                            return (
-                              <div key={id} style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                                <div style={{ flex: 1, minWidth: 0 }}>
-                                  <Checkbox label={labelOf(id)} checked={on} disabled={on && shown.length === 1}
-                                    onChange={() => setShown(on ? shown.filter(x => x !== id) : [...shown, id])} />
-                                </div>
-                                {on && (
-                                  <>
-                                    <IconButton size={22} aria-label={`Move ${labelOf(id)} up`} title="Move up" disabled={i === 0} onClick={() => move(id, -1)}>↑</IconButton>
-                                    <IconButton size={22} aria-label={`Move ${labelOf(id)} down`} title="Move down" disabled={i === shown.length - 1} onClick={() => move(id, 1)}>↓</IconButton>
-                                  </>
-                                )}
-                              </div>
-                            );
-                          })}
-                        </div>
+                            return {
+                              id, label: labelOf(id), disabled: on && shown.length === 1,
+                              after: on && (
+                                <>
+                                  <IconButton size={22} aria-label={`Move ${labelOf(id)} up`} title="Move up" disabled={i === 0} onClick={() => move(id, -1)}>↑</IconButton>
+                                  <IconButton size={22} aria-label={`Move ${labelOf(id)} down`} title="Move down" disabled={i === shown.length - 1} onClick={() => move(id, 1)}>↓</IconButton>
+                                </>
+                              ),
+                            };
+                          })} />
                       </>
                     );
                   })()}
@@ -2111,26 +2112,26 @@ export function DashboardCanvas({ dashId, dashName, revisionId, onBack }: { dash
                         <Checkbox label="All members" checked={chosen.length === 0}
                           onChange={e => setChosen(e.target.checked ? null : (roots.length > 0 ? roots : allCodes.slice(0, 1)))} />
                         {chosen.length > 0 && (
-                          <div style={{ display: "flex", flexDirection: "column", gap: 2, maxHeight: 240, overflowY: "auto", marginTop: 4 }}>
-                            {ordered.map(code => {
+                          /* One box's tick copied onto chosen ones (TickList); a paste that would leave none is not taken. */
+                          <TickList ariaLabel={`${dim.name} members shown`} style={{ maxHeight: 240, overflowY: "auto", marginTop: 4 }}
+                            isTicked={code => chosen.includes(code)}
+                            set={(codes, on) => {
+                              const next = on ? [...chosen, ...codes.filter(c => !chosen.includes(c))] : chosen.filter(x => !codes.includes(x));
+                              if (next.length > 0) setChosen(next);
+                            }}
+                            items={ordered.map(code => {
                               const on = chosen.includes(code);
                               const i = chosen.indexOf(code);
-                              return (
-                                <div key={code} style={{ display: "flex", alignItems: "center", gap: 4, paddingLeft: on ? 0 : depth(code) * 12 }}>
-                                  <div style={{ flex: 1, minWidth: 0 }}>
-                                    <Checkbox label={labelOf(code)} checked={on} disabled={on && chosen.length === 1}
-                                      onChange={() => setChosen(on ? chosen.filter(x => x !== code) : [...chosen, code])} />
-                                  </div>
-                                  {on && (
-                                    <>
-                                      <IconButton size={22} aria-label={`Move ${labelOf(code)} up`} title="Move up" disabled={i === 0} onClick={() => move(code, -1)}>↑</IconButton>
-                                      <IconButton size={22} aria-label={`Move ${labelOf(code)} down`} title="Move down" disabled={i === chosen.length - 1} onClick={() => move(code, 1)}>↓</IconButton>
-                                    </>
-                                  )}
-                                </div>
-                              );
-                            })}
-                          </div>
+                              return {
+                                id: code, label: labelOf(code), disabled: on && chosen.length === 1, indent: on ? 0 : depth(code),
+                                after: on && (
+                                  <>
+                                    <IconButton size={22} aria-label={`Move ${labelOf(code)} up`} title="Move up" disabled={i === 0} onClick={() => move(code, -1)}>↑</IconButton>
+                                    <IconButton size={22} aria-label={`Move ${labelOf(code)} down`} title="Move down" disabled={i === chosen.length - 1} onClick={() => move(code, 1)}>↓</IconButton>
+                                  </>
+                                ),
+                              };
+                            })} />
                         )}
                       </div>
                     );

@@ -17,6 +17,8 @@ import {
   Txt, RichText,
 } from "../../ui";
 import { parsePastedTable } from "./pastedTable";
+import { ColumnResizeHandle } from "../../ui/ColumnResize";
+import { useColumnWidth } from "../../ui/columnWidth";
 import { buildAdvice } from "./aiBuildAdvice";
 
 // ── Settings panel ────────────────────────────────────────────────────────────
@@ -1162,6 +1164,9 @@ export function AIAssistant({ revisionId, revisionName, onSelectRevision }: {
   const [proposalWarnings, setProposalWarnings] = useState<string[]>([]);
   const abortRef = useRef<AbortController | null>(null);
   const [showSettings, setShowSettings] = useState(false);
+  // The Sessions column's width: dragged on its right edge, remembered in this browser.
+  const sessionsColumn = useRef<HTMLDivElement>(null);
+  const sessionsWidth = useColumnWidth("mvx.ai.sessions.width", 200, 160, 480);
   const [error, setError]           = useState<string | null>(null);
   const [hoveredSession, setHoveredSession] = useState<string | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
@@ -1754,9 +1759,9 @@ export function AIAssistant({ revisionId, revisionName, onSelectRevision }: {
   return (
     <div style={{ display: "flex", height: "100%", gap: 0 }}>
 
-      {/* ── Session sidebar ── */}
-      <div style={{
-        width: 200, borderRight: "1px solid var(--color-border)", padding: "16px 12px",
+      {/* ── Session sidebar: its width dragged on its right edge, remembered ── */}
+      <div ref={sessionsColumn} style={{
+        width: sessionsWidth.width, borderRight: "1px solid var(--color-border)", padding: "16px 12px",
         display: "flex", flexDirection: "column", gap: 6, flexShrink: 0,
         overflowY: "auto",
       }}>
@@ -1906,6 +1911,7 @@ export function AIAssistant({ revisionId, revisionName, onSelectRevision }: {
           </div>
         )}
       </div>
+      <ColumnResizeHandle label="Resize the sessions column" column={sessionsColumn} size={sessionsWidth} />
 
       {/* ── Chat area ── */}
       <div style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0 }}>

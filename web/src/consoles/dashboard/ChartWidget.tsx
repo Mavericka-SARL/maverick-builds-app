@@ -83,6 +83,22 @@ function makeAxisFormatter(format: string | undefined, currencySymbol: string, d
 
 // ── Empty / error states ──────────────────────────────────────────────────────
 
+// A chart's frame while its data loads: axes, and bars shimmering where the
+// chart will be, instead of a line of text in an empty box (2026-11-29).
+const SKELETON_BARS = [0.45, 0.7, 0.55, 0.85, 0.6, 0.75, 0.5];
+function ChartSkeleton() {
+  return (
+    <div role="status" aria-label="Loading chart" style={{ position: "absolute", inset: 0, padding: "12px 16px 28px 44px", display: "flex" }}>
+      <div style={{ flex: 1, display: "flex", alignItems: "flex-end", gap: "5%", padding: "0 4%",
+        borderLeft: "1px solid var(--color-border)", borderBottom: "1px solid var(--color-border)" }}>
+        {SKELETON_BARS.map((h, i) => (
+          <div key={i} className="mvx-skeleton" style={{ flex: 1, height: `${h * 100}%`, borderRadius: "3px 3px 0 0" }} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function EmptyState({ message }: { message: string }) {
   return (
     <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100%", color: "var(--color-text-muted)", fontSize: 13, textAlign: "center", padding: 16 }}>
@@ -514,16 +530,20 @@ export function ChartWidget({ widget, ctx }: { widget: DashboardWidget; ctx: Dem
   // it before each chart could ask for its data (2026-11-29). Its own key
   // ("own"), still under "grid-meta" so it refreshes with the model's data:
   // a grid widget's description of the same grid carries all of them.
+  // A business dashboard's answer names them (grid_dimension_ids): then the
+  // chart asks for its data straight away, without this read first.
+  const knownDims = widget.grid_dimension_ids;
   const { data: gridMeta, isError: gridMetaFailed } = useQuery({
     queryKey: ["grid-meta", ctx.revision_id, widget.ref_id ?? "all", "own"],
     queryFn: () => api.getGrid(ctx.revision_id, widget.ref_id ?? undefined, { metaOnly: true, fields: "grid" }),
     staleTime: 30_000,
-    enabled: !!pageValues && !!widget.ref_id,
+    enabled: !!pageValues && !!widget.ref_id && !knownDims,
   });
   const ownDims = React.useMemo(() => {
+    if (knownDims) return new Set(knownDims);
     const ds = (gridMeta as { dimensions?: { id: string }[] } | undefined)?.dimensions;
     return ds ? new Set(ds.map(d => d.id)) : null;
-  }, [gridMeta]);
+  }, [gridMeta, knownDims]);
   const plotted = chartConfig?.dimension_id;
   const shared = React.useMemo(() => {
     if (!pageValues || !ownDims) return pageValues;
@@ -652,7 +672,7 @@ export function ChartWidget({ widget, ctx }: { widget: DashboardWidget; ctx: Dem
       {/* Chart body */}
       <div style={{ flex: 1, minHeight: 0, position: "relative" }}>
         {isPending && !chartData && (
-          <EmptyState message="Loading chart…" />
+          <ChartSkeleton />
         )}
         {isError && (
           <EmptyState message="Unable to load chart data. Retry." />

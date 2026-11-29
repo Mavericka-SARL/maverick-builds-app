@@ -1,10 +1,16 @@
 import { useMemo, useState } from "react";
+import { PasteScope } from "../../ui/PasteScope";
+import type { useCellPaste } from "../../ui/cellPaste";
+
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, Pencil, Plus, Trash2 } from "lucide-react";
 import { api, type GridDef, type DevDimension } from "../../api/client";
 import { GridValuesDialog } from "./GridValuesDialog";
 import { ValuesMemberDialog, type ValuesMemberNeed } from "./ValuesMemberDialog";
 import { Toolbar, ToolbarGroup, Button, Field, TextInput, SearchInput, EmptyState, IconButton, Checkbox, StatusBadge, Select, FilterChip, TagInput, TagFilter, useConfirm, UnsavedChangesBar, useUnsavedGuard, InlineAlert } from "../../ui";
+
+// What a picker row's click needs (PasteScope).
+type PasteCells = Omit<ReturnType<typeof useCellPaste<boolean>>, "scope">;
 
 /** What the open grid's picker will save: its metrics in order, its dimensions and their levels. */
 interface GridDraft {
@@ -196,6 +202,10 @@ export function GridsTab({ revisionId }: { revisionId?: string }) {
   const toggleMetric = (metricId: string) => edit(d => ({
     ...d, metric_ids: d.metric_ids.includes(metricId) ? d.metric_ids.filter(x => x !== metricId) : [...d.metric_ids, metricId],
   }));
+  // Several in or out at once: one box's tick pasted onto chosen ones (PasteScope).
+  const setMetrics = (metricIds: string[], on: boolean) => edit(d => ({
+    ...d, metric_ids: on ? [...d.metric_ids, ...metricIds.filter(id => !d.metric_ids.includes(id))] : d.metric_ids.filter(x => !metricIds.includes(x)),
+  }));
   const toggleDim = (dimId: string) => edit(d => ({
     ...d, dimension_ids: d.dimension_ids.includes(dimId) ? d.dimension_ids.filter(x => x !== dimId) : [...d.dimension_ids, dimId],
   }));
@@ -358,14 +368,16 @@ export function GridsTab({ revisionId }: { revisionId?: string }) {
                       const q = metricFilter.trim().toLowerCase();
                       const matches = model.metrics.filter(m =>
                         !q || (m.label || "").toLowerCase().includes(q) || m.name.toLowerCase().includes(q));
-                      const renderMetric = (m: typeof matches[number]) => {
+                      const renderMetric = (m: typeof matches[number], cells: PasteCells) => {
                         const included = view.metric_ids.includes(m.id);
                         const position = view.metric_ids.indexOf(m.id);
+                        const chosen = cells.isChosen(m.id) && cells.chosen.size > 1;
                         const box = (
                           <Checkbox
                             key={m.id}
                             checked={included}
-                            onChange={() => toggleMetric(m.id)}
+                            onClick={e => { if (cells.click(m.id, e)) { e.preventDefault(); return; } toggleMetric(m.id); }}
+                            onChange={() => {}}
                             label={
                               <>
                                 {m.label || m.name}{" "}
@@ -374,9 +386,9 @@ export function GridsTab({ revisionId }: { revisionId?: string }) {
                             }
                           />
                         );
-                        if (!included) return box;
+                        if (!included) return <div key={m.id} data-chosen={chosen || undefined} style={chosen ? { background: "var(--color-selected-bg)", borderRadius: 4 } : undefined}>{box}</div>;
                         return (
-                          <div key={m.id} style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                          <div key={m.id} data-chosen={chosen || undefined} style={{ display: "flex", alignItems: "center", gap: 4, ...(chosen ? { background: "var(--color-selected-bg)", borderRadius: 4 } : {}) }}>
                             <div style={{ flex: 1 }}>{box}</div>
                             <IconButton aria-label={`Move ${m.name} up`} title="Move up" size={24}
                               disabled={position <= 0}
@@ -397,14 +409,19 @@ export function GridsTab({ revisionId }: { revisionId?: string }) {
                         .filter((m): m is typeof matches[number] => m !== undefined);
                       const available = matches.filter(m => !view.metric_ids.includes(m.id));
                       return (
-                        <>
-                          <PickerSection label="In this grid" count={inGrid.length}>
-                            {inGrid.map(renderMetric)}
-                          </PickerSection>
-                          <PickerSection label="Available" count={available.length}>
-                            {available.map(renderMetric)}
-                          </PickerSection>
-                        </>
+                        <PasteScope ids={[...inGrid, ...available].map(m => m.id)} hint="box"
+                          valueOf={id => view.metric_ids.includes(id)} paste={setMetrics}>
+                          {cells => (
+                            <>
+                              <PickerSection label="In this grid" count={inGrid.length}>
+                                {inGrid.map(m => renderMetric(m, cells))}
+                              </PickerSection>
+                              <PickerSection label="Available" count={available.length}>
+                                {available.map(m => renderMetric(m, cells))}
+                              </PickerSection>
+                            </>
+                          )}
+                        </PasteScope>
                       );
                     })()}
                   </div>

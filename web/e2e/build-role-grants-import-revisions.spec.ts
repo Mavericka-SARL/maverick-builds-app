@@ -195,3 +195,64 @@ test("Business Admin › Roles › Configure lists each dashboard on its own lin
   expect(first && second).toBeTruthy();
   expect(second!.y).toBeGreaterThan(first!.y + first!.height / 2);
 });
+
+// Several dashboards at once (2026-11-29): an area heading's tick takes every
+// dashboard under it (half-ticked while only some are), one box's tick is
+// copied and pasted onto chosen boxes (a Shift-click range, ⌘/Ctrl-click one
+// by one), and "Copy from role…" starts from another role's dashboards —
+// each a draft, saved by one Save.
+test("Business Admin › Roles ticks a whole area, pastes one box onto chosen ones, or copies another role's", async ({ page }) => {
+  await mockApi(page);
+  const bodies: string[][] = [];
+  await page.route("**/api/business-admin/roles/*/dashboards*", (route) => {
+    if (route.request().method() !== "PUT") return route.fallback();
+    bodies.push([...(route.request().postDataJSON()?.dashboard_ids ?? [])].sort());
+    return route.fulfill(json({ status: "ok" }));
+  });
+  await loadAs(page, "finance");
+  await page.getByRole("button", { name: "Roles", exact: true }).click();
+  const role = page.locator(".mvx-admin-object", { hasText: "Finance Editors" }).first();
+  await role.getByRole("button", { name: "Configure" }).click();
+  // Saved once the bar is gone (the save then reads the roles again and clears the draft).
+  const save = async () => {
+    await page.getByRole("button", { name: "Save dashboard access" }).click();
+    await expect(page.getByRole("button", { name: "Save dashboard access" })).toHaveCount(0);
+  };
+
+  // finance holds OPEX 2, OPEX Dashboard (ticked) and OPEX form 2 (not): half-ticked.
+  const finance = role.getByLabel("All of finance");
+  await expect(finance).toHaveJSProperty("indeterminate", true);
+  await finance.check();
+  await expect(role.getByLabel("OPEX form 2", { exact: true })).toBeChecked();
+  await save();
+  await expect.poll(() => bodies.length).toBe(1);
+  expect(bodies[0]).toEqual(["dash-1", "dash-2", "dash-3"]);
+
+  // Copy one box onto chosen ones, as in a spreadsheet (back to the saved OPEX 2 and OPEX Dashboard: the
+  // mock keeps no save). Tick OPEX form 2 and copy it; ⌘/Ctrl-click Sales Pipeline — chosen, not changed —
+  // and paste: ticked.
+  await role.getByLabel("OPEX form 2", { exact: true }).click();
+  await page.keyboard.press("ControlOrMeta+c");
+  await role.getByLabel("Sales Pipeline", { exact: true }).click({ modifiers: ["ControlOrMeta"] });
+  await expect(role.getByLabel("Sales Pipeline", { exact: true })).not.toBeChecked();
+  await page.keyboard.press("ControlOrMeta+v");
+  await expect(role.getByLabel("Sales Pipeline", { exact: true })).toBeChecked();
+  // Untick OPEX Dashboard and copy that; Shift-click OPEX 2 chooses the range between, unchanged; paste
+  // unticks both.
+  await role.getByLabel("OPEX Dashboard", { exact: true }).click();
+  await page.keyboard.press("ControlOrMeta+c");
+  await role.getByLabel("OPEX 2", { exact: true }).click({ modifiers: ["Shift"] });
+  await expect(role.getByLabel("OPEX 2", { exact: true })).toBeChecked();
+  await page.keyboard.press("ControlOrMeta+v");
+  await expect(role.getByLabel("OPEX 2", { exact: true })).not.toBeChecked();
+  await save();
+  await expect.poll(() => bodies.length).toBe(2);
+  expect(bodies[1]).toEqual(["dash-3", "dash-4"]);
+
+  // Copy Sales Viewers' dashboards.
+  await role.getByLabel("Copy dashboards from a role to Finance Editors").selectOption({ label: "Sales Viewers (1)" });
+  await expect(role.getByLabel("Sales Pipeline", { exact: true })).toBeChecked();
+  await save();
+  await expect.poll(() => bodies.length).toBe(3);
+  expect(bodies[2]).toEqual(["dash-4"]);
+});

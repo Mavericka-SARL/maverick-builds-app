@@ -742,6 +742,7 @@
 <tr><td><b>Validate</b></td><td>Checks the on-screen draft without saving and opens <b>Validation Results</b>: "✓ Workflow is valid" or a list of problems.</td></tr>
 <tr><td><b>Test Run</b></td><td>Only after saving. Asks for the context variables and starts an instance in test mode: real routing, no notifications, no data written. Shows instance id, status and the step it stopped at.</td></tr>
 <tr><td><b>Save</b> / <b>Cancel</b></td><td>Save writes name, description, trigger, subject, steps, context and concurrency. Cancel discards the draft.</td></tr>
+<tr><td>Pane edges and zoom</td><td>Drag the edge between the step list and the canvas, or between the canvas and the properties panel, to widen or narrow that pane (← and → with the edge focused; a double-click puts it back). Over the canvas's top right corner: zoom out, the zoom (a click goes back to 100%), zoom in and <b>Fit to width</b>; ⌘/Ctrl with the scroll wheel, or a trackpad pinch, zooms too. Widths and zoom are kept in this browser.</td></tr>
 <tr><td><b>Publish</b></td><td>Shown while not published; needs a clean save. Makes the workflow startable in its own revision: business users can start it once that revision is live (<b>Set active</b>). There is no unpublish; archive from the list instead. Publishing a workflow that is already published (through the API) changes nothing and answers it as it is; an archived one is refused.</td></tr>
 </table>
 <div class="note warn"><b>Published workflows and running instances.</b> Saving a published workflow applies to instances started afterwards. A running instance keeps the definition it started with. Changes across revisions belong to the revision.</div>
@@ -1042,6 +1043,9 @@
 <tr><td>Revisions</td><td>Export and import of a revision package (tenant and platform administrators only); a separate "version" axis.</td></tr>
 <tr><td>Audit</td><td>No audit screen for the developer role.</td></tr>
 </table>
+
+<h2 id="ticking-several">Ticking several boxes at once</h2>
+<p>Every list of boxes that can run long — a grid's metrics, a widget's <b>Metrics shown</b> and members shown, the members a selector offers or a chart plots, an export's metrics, a role's dashboards, a person's applications and models — and the levels in <b>Access rules</b> work as in a spreadsheet: tick or untick one box (or set one row's level) and press ⌘C (Ctrl+C); choose other boxes — Shift-click for a range, ⌘-click (Ctrl-click) one by one; choosing changes nothing — and press ⌘V (Ctrl+V): each chosen box takes the copied tick or level. Esc clears the choice. Where a screen waits for <b>Save</b>, the paste waits too. A role's dashboards also have a box on each area's heading, <b>All dashboards</b> and <b>Copy from role…</b>.</p>
 
 <h2 id="troubleshooting">Troubleshooting</h2>
 <table>

@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
+import { ChipPicks } from "../../ui/ChipPicks";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, dimLabel, type GridData } from "../../api/client";
 import { useDemo } from "../../api/useDemo";
 import { invalidateModelData } from "../modelDataQueries";
-import { Button, Card, EmptyState, Field, FilterChip, LoadingState, Select, Txt } from "../../ui";
+import { Button, Card, EmptyState, Field, LoadingState, Select, Txt } from "../../ui";
 
 /**
  * Business Admin › Copy values: the values typed into one member written to
@@ -39,7 +40,9 @@ export function CopyValuesTab() {
     const g = meta as GridData | undefined;
     return (g?.all_metrics ?? g?.metrics ?? []).filter(m => m.is_input && (m.dimension_ids ?? []).includes(dimId));
   }, [meta, dimId]);
-  const toggle = (list: string[], v: string) => list.includes(v) ? list.filter(x => x !== v) : [...list, v];
+  // Several on or off at once (a chip, or a paste onto chosen chips).
+  const setMany = (list: string[], vs: string[], on: boolean) =>
+    on ? [...list, ...vs.filter(v => !list.includes(v))] : list.filter(x => !vs.includes(x));
   const leaves = useMemo(() => {
     const parents = new Set((dim?.members ?? []).map(m => m.parent_code).filter(Boolean));
     return (dim?.members ?? []).filter(m => !parents.has(m.code));
@@ -101,26 +104,21 @@ export function CopyValuesTab() {
                   <option value="">— every member of the other dimensions —</option>
                   {dims.filter(d => d.id !== dimId).map(d => <option key={d.id} value={d.id}>{dimLabel(d)}</option>)}
                 </Select>
+                {/* One chip's state copied onto chosen ones (ChipPicks), as in a spreadsheet. */}
                 {onlyDim && (
-                  <div role="group" aria-label={`Only these members of ${dimLabel(onlyDim)}`}
-                    style={{ display: "flex", flexWrap: "wrap", gap: 4, maxHeight: 132, overflowY: "auto" }}>
-                    {onlyDim.members.filter(m => !m.formula).map(m => (
-                      <FilterChip key={m.code} active={onlyCodes.includes(m.code)} aria-pressed={onlyCodes.includes(m.code)}
-                        onClick={() => { setOnlyCodes(c => toggle(c, m.code)); reset(); }}>{m.label || m.code}</FilterChip>
-                    ))}
-                  </div>
+                  <ChipPicks ariaLabel={`Only these members of ${dimLabel(onlyDim)}`} style={{ maxHeight: 132, overflowY: "auto" }}
+                    items={onlyDim.members.filter(m => !m.formula).map(m => ({ id: m.code, label: m.label || m.code }))}
+                    isOn={code => onlyCodes.includes(code)}
+                    set={(codes, on) => { setOnlyCodes(c => setMany(c, codes, on)); reset(); }} />
                 )}
               </div>
             </Field>
             {inputs.length > 1 && (
               <Field label="Only these metrics (optional)">
-                <div role="group" aria-label="Only these metrics"
-                  style={{ display: "flex", flexWrap: "wrap", gap: 4, maxHeight: 132, overflowY: "auto" }}>
-                  {inputs.map(m => (
-                    <FilterChip key={m.id} active={metricIds.includes(m.id)} aria-pressed={metricIds.includes(m.id)}
-                      onClick={() => { setMetricIds(ids => toggle(ids, m.id)); reset(); }}>{m.label || m.name}</FilterChip>
-                  ))}
-                </div>
+                <ChipPicks ariaLabel="Only these metrics" style={{ maxHeight: 132, overflowY: "auto" }}
+                  items={inputs.map(m => ({ id: m.id, label: m.label || m.name }))}
+                  isOn={id => metricIds.includes(id)}
+                  set={(ids, on) => { setMetricIds(cur => setMany(cur, ids, on)); reset(); }} />
               </Field>
             )}
             <span className="mvx-admin-muted" style={{ fontSize: 12 }}>

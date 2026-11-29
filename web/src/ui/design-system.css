@@ -868,6 +868,40 @@
   outline: none;
 }
 
+/* The same handle on any column's right edge (ColumnResizeHandle): the AI
+   developer's Sessions column. */
+.mvx-col-resize {
+  position: absolute;
+  top: 0;
+  left: -4px;
+  width: 8px;
+  height: 100%;
+  cursor: col-resize;
+  touch-action: none;
+  z-index: 2;
+}
+
+.mvx-col-resize::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 2px;
+  background: transparent;
+  transition: background var(--motion-fast);
+}
+
+.mvx-col-resize:hover::after,
+.mvx-col-resize:focus-visible::after,
+.mvx-col-resize[data-dragging]::after {
+  background: var(--color-brand-500);
+}
+
+.mvx-col-resize:focus-visible {
+  outline: none;
+}
+
 .mvx-app-shell--resizing {
   cursor: col-resize;
   user-select: none;

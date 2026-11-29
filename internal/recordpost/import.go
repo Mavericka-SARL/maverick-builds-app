@@ -414,7 +414,7 @@ func (ps *Poster) Import(ctx context.Context, req ImportRequest) (res ImportResu
 				// file replaces: the row is kept to add it anew then. It used to
 				// be skipped here and its record deleted, so a corrected month
 				// loaded again lost every row it held unchanged (2,340 of 4,335
-				// ERP actuals, 2026-11-27).
+				// accounting-system actuals, 2026-11-27).
 				if replaceBy == nil {
 					res.Unchanged++
 					continue

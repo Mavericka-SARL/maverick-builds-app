@@ -192,3 +192,43 @@ test("editor follow-ups: one name field, rule badge, trigger fields in Context, 
   await objectType.selectOption("grid_metric");
   await expect(page.locator("select").filter({ has: page.locator('option[value="grid-1"]') }).first()).toHaveValue("grid-1");
 });
+
+// The editor's columns are dragged wider and the process zoomed (owner,
+// 2026-11-29: "here also add adjustable and central part zoom in zoom out").
+test("the steps column and properties panel resize, and the process zooms in, out and back to 100%", async ({ page }) => {
+  const log: string[] = [];
+  await mockEditor(page, log);
+  await openEditor(page);
+  // Two steps, so the process has something to zoom.
+  await page.getByRole("button", { name: /Task/ }).first().click();
+  await page.getByRole("button", { name: /Task/ }).first().click();
+
+  const steps = page.getByRole("separator", { name: "Resize the steps column" });
+  const props = page.getByRole("separator", { name: "Resize the properties panel" });
+  await steps.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(steps).toHaveAttribute("aria-valuenow", "256");
+  await props.focus();
+  await page.keyboard.press("ArrowLeft"); // the panel is right of its handle: ← widens it
+  await expect(props).toHaveAttribute("aria-valuenow", "316");
+
+  const zoom = page.getByRole("toolbar", { name: "Zoom" });
+  const level = () => zoom.getByRole("button", { name: "Reset zoom to 100%" });
+  await expect(level()).toHaveText("100%");
+  const process = page.locator("[data-zoom]");
+  const before = (await process.boundingBox())!.width;
+  await zoom.getByRole("button", { name: "Zoom out" }).click();
+  await zoom.getByRole("button", { name: "Zoom out" }).click();
+  await expect(level()).toHaveText("80%");
+  expect((await process.boundingBox())!.width).toBeLessThan(before * 0.85);
+  await zoom.getByRole("button", { name: "Zoom in" }).click();
+  await expect(level()).toHaveText("90%");
+  await level().click();
+  await expect(level()).toHaveText("100%");
+  // ⌘/Ctrl + the wheel over the process.
+  await process.hover();
+  await page.keyboard.down("Control");
+  await page.mouse.wheel(0, -200);
+  await page.keyboard.up("Control");
+  await expect(level()).not.toHaveText("100%");
+});

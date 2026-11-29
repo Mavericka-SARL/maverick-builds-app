@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { pasteHint, useCellPaste } from "../../ui/cellPaste";
 import { roleLabel } from "../../ui/roleLabel";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { KeyRound, Mail, Pencil, Plus, Trash2, UserCheck, UserMinus, UserX, X } from "lucide-react";
@@ -918,58 +919,12 @@ export function UsersPanel({
                           {canManageResourceAccess && tenant.applications.length === 0 && (
                             <div className="mvx-admin-muted" style={{ padding: "8px 12px" }}>No applications.</div>
                           )}
-                          {canManageResourceAccess && tenant.applications.map((app, ai) => {
-                            const appChecked = appIds.includes(app.id);
-                            const appUnrestricted = appIds.length === 0;
-                            const appVisible = appChecked || appUnrestricted;
-
-                            return (
-                              <div key={app.id} style={{ borderBottom: ai < tenant.applications.length - 1 ? "1px solid var(--color-border)" : "none" }}>
-                                <div style={{ padding: "7px 12px 7px 16px" }}>
-                                  <Checkbox
-                                    checked={appChecked}
-                                    title={appUnrestricted && !appChecked ? "Currently unrestricted - check to restrict to specific apps" : undefined}
-                                    onChange={() => {
-                                      if (appChecked) revokeAppAccess.mutate({ userId: u.id, appId: app.id });
-                                      else grantAppAccess.mutate({ userId: u.id, appId: app.id });
-                                    }}
-                                    label={
-                                      <>
-                                        <span style={{ fontSize: 12, fontWeight: 600 }}>{app.name}</span>
-                                        {appUnrestricted && <span className="mvx-admin-muted" style={{ fontStyle: "italic", marginLeft: 6 }}>unrestricted</span>}
-                                      </>
-                                    }
-                                  />
-                                </div>
-                                {appVisible && app.models.length > 0 && (
-                                  <div style={{ paddingLeft: 44, paddingBottom: 6 }}>
-                                    {app.models.map(model => {
-                                      const modelChecked = modelIds.includes(model.id);
-                                      const modelUnrestricted = modelIds.length === 0;
-                                      return (
-                                        <div key={model.id} style={{ padding: "3px 0" }}>
-                                          <Checkbox
-                                            checked={modelChecked}
-                                            title={modelUnrestricted && !modelChecked ? "Currently unrestricted - check to restrict to specific models" : undefined}
-                                            onChange={() => {
-                                              if (modelChecked) revokeModelAccess.mutate({ userId: u.id, modelId: model.id });
-                                              else grantModelAccess.mutate({ userId: u.id, modelId: model.id });
-                                            }}
-                                            label={
-                                              <>
-                                                <span style={{ fontSize: 11 }}>{model.name}</span>
-                                                {modelUnrestricted && <span className="mvx-admin-muted" style={{ fontStyle: "italic", marginLeft: 6 }}>unrestricted</span>}
-                                              </>
-                                            }
-                                          />
-                                        </div>
-                                      );
-                                    })}
-                                  </div>
-                                )}
-                              </div>
-                            );
-                          })}
+                          {/* Apps and models: one box's tick copied onto chosen ones, as in a spreadsheet (2026-11-29). */}
+                          {canManageResourceAccess && (
+                            <UserResourceTicks applications={tenant.applications} appIds={appIds} modelIds={modelIds}
+                              setApp={(appId, on) => (on ? grantAppAccess : revokeAppAccess).mutate({ userId: u.id, appId })}
+                              setModel={(modelId, on) => (on ? grantModelAccess : revokeModelAccess).mutate({ userId: u.id, modelId })} />
+                          )}
                         </div>
                       );
                     })}
@@ -1157,6 +1112,85 @@ export function UsersPanel({
         </table>
       </div>
       {confirmElement}
+    </div>
+  );
+}
+
+// A person's applications and models (Tenant admin › Users): each tick saves
+// at once, as before; one box's tick is also copied and pasted onto any boxes
+// chosen, as in a spreadsheet (useCellPaste, 2026-11-29) — Shift-click a range,
+// ⌘/Ctrl-click one by one — each box whose state differs granted or revoked.
+function UserResourceTicks({ applications, appIds, modelIds, setApp, setModel }: {
+  applications: { id: string; name: string; models: { id: string; name: string }[] }[];
+  appIds: string[];
+  modelIds: string[];
+  setApp: (appId: string, on: boolean) => void;
+  setModel: (modelId: string, on: boolean) => void;
+}) {
+  const appUnrestricted = appIds.length === 0;
+  const modelUnrestricted = modelIds.length === 0;
+  const visible = (appId: string) => appIds.includes(appId) || appUnrestricted;
+  const keys = applications.flatMap(app => [`app:${app.id}`, ...(visible(app.id) ? app.models.map(m => `model:${m.id}`) : [])]);
+  const isOn = (key: string) => key.startsWith("app:") ? appIds.includes(key.slice(4)) : modelIds.includes(key.slice(6));
+  const apply = (key: string, on: boolean) => {
+    if (isOn(key) === on) return;
+    if (key.startsWith("app:")) setApp(key.slice(4), on); else setModel(key.slice(6), on);
+  };
+  const { scope: pasteRef, ...cells } = useCellPaste(keys, isOn, (ks, on) => ks.forEach(k => apply(k, on)));
+  const tick = (key: string) => (e: React.MouseEvent<HTMLInputElement>) => {
+    if (cells.click(key, e)) { e.preventDefault(); return; }
+    apply(key, !isOn(key));
+  };
+  const chosenStyle = (key: string): React.CSSProperties | undefined =>
+    cells.isChosen(key) && cells.chosen.size > 1 ? { background: "var(--color-selected-bg)", borderRadius: 4 } : undefined;
+  if (applications.length === 0) return null; // said above ("No applications.")
+  return (
+    <div ref={pasteRef} tabIndex={-1} onKeyDown={cells.onKeyDown} style={{ outline: "none" }}>
+      {applications.map((app, ai) => {
+        const appChecked = appIds.includes(app.id);
+        return (
+          <div key={app.id} style={{ borderBottom: ai < applications.length - 1 ? "1px solid var(--color-border)" : "none" }}>
+            <div style={{ padding: "7px 12px 7px 16px", ...chosenStyle(`app:${app.id}`) }}>
+              <Checkbox
+                checked={appChecked}
+                title={appUnrestricted && !appChecked ? "Currently unrestricted - check to restrict to specific apps" : undefined}
+                onClick={tick(`app:${app.id}`)}
+                onChange={() => {}}
+                label={
+                  <>
+                    <span style={{ fontSize: 12, fontWeight: 600 }}>{app.name}</span>
+                    {appUnrestricted && <span className="mvx-admin-muted" style={{ fontStyle: "italic", marginLeft: 6 }}>unrestricted</span>}
+                  </>
+                }
+              />
+            </div>
+            {visible(app.id) && app.models.length > 0 && (
+              <div style={{ paddingLeft: 44, paddingBottom: 6 }}>
+                {app.models.map(model => {
+                  const modelChecked = modelIds.includes(model.id);
+                  return (
+                    <div key={model.id} style={{ padding: "3px 0", ...chosenStyle(`model:${model.id}`) }}>
+                      <Checkbox
+                        checked={modelChecked}
+                        title={modelUnrestricted && !modelChecked ? "Currently unrestricted - check to restrict to specific models" : undefined}
+                        onClick={tick(`model:${model.id}`)}
+                        onChange={() => {}}
+                        label={
+                          <>
+                            <span style={{ fontSize: 11 }}>{model.name}</span>
+                            {modelUnrestricted && <span className="mvx-admin-muted" style={{ fontStyle: "italic", marginLeft: 6 }}>unrestricted</span>}
+                          </>
+                        }
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        );
+      })}
+      {keys.length > 4 && <p className="mvx-admin-muted" style={{ fontSize: 11, margin: "4px 12px 6px" }}>{pasteHint("box")}</p>}
     </div>
   );
 }

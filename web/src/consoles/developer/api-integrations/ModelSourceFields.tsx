@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
+import { TickList } from "../../../ui/TickList";
 import { api, type ApiModelSource } from "../../../api/client";
-import { Checkbox, Field, InlineAlert, Select } from "../../../ui";
+import { Field, InlineAlert, Select } from "../../../ui";
 
 // The model-link side of the Request step: a grid of another model of this
 // tenant, read in that model's active revision as the link's owner — the
@@ -63,16 +64,14 @@ export function ModelSourceFields({ source, onSource }: {
       {grid && (
         <>
           <Field label="Metrics" description="None ticked = every metric of the grid. Calculated metrics come as the values they show.">
-            <div role="group" aria-label="Source metrics" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))", gap: 4 }}>
-              {grid.metrics.map(m => (
-                <Checkbox key={m.name} label={m.label && m.label !== m.name ? `${m.label} (${m.name})` : m.name}
-                  checked={metrics.includes(m.name)}
-                  onChange={e => {
-                    const next = e.target.checked ? [...metrics, m.name] : metrics.filter(x => x !== m.name);
-                    patch({ metrics: next.length > 0 ? next : undefined });
-                  }} />
-              ))}
-            </div>
+            {/* One box's tick copied onto chosen ones (TickList). */}
+            <TickList ariaLabel="Source metrics" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))", gap: 4 }}
+              items={grid.metrics.map(m => ({ id: m.name, label: m.label && m.label !== m.name ? `${m.label} (${m.name})` : m.name }))}
+              isTicked={name => metrics.includes(name)}
+              set={(names, on) => {
+                const next = on ? [...metrics, ...names.filter(n => !metrics.includes(n))] : metrics.filter(x => !names.includes(x));
+                patch({ metrics: next.length > 0 ? next : undefined });
+              }} />
           </Field>
           <Field label="Filters" description="Keep only these members (a parent keeps every member under it). None chosen = all.">
             <div style={{ display: "grid", gap: 8 }}>
