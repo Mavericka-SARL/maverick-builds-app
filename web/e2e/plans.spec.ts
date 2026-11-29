@@ -44,12 +44,37 @@ test("platform admin: the tenant card shows the edition and changes it", async (
   await loadAs(page, "platform_admin");
   await expect(page.getByTestId("tenant-meta-tenant-1")).toContainText("Small");
   await expect(page.getByTestId("tenant-meta-tenant-1")).not.toContainText(/trial/i);
+  await page.getByRole("button", { name: "Expand tenant Acme Corp" }).click();
   await page.getByRole("button", { name: "Change edition of Acme Corp" }).click();
   const controls = page.getByTestId("tenant-plan-tenant-1");
   await controls.getByLabel("Edition").selectOption("enterprise");
   const patched = page.waitForRequest((r) => r.method() === "PATCH" && r.url().endsWith("/api/admin/tenants/tenant-1"));
   await controls.getByRole("button", { name: "Save" }).click();
   expect((await patched).postDataJSON()).toEqual({ plan: "enterprise" });
+});
+
+// A platform admin's tenants start collapsed, their edition and size in the
+// header; a search that finds something inside one opens it; a tenant opened
+// stays open in this browser (owner, 2026-11-29).
+test("platform admin: tenants start collapsed, open on a search match and stay as left", async ({ page }) => {
+  await mockApi(page, { plan: smallPlanState() });
+  await loadAs(page, "platform_admin");
+  await expect(page.getByTestId("tenant-meta-tenant-1")).toContainText("Small");
+  await expect(page.getByRole("button", { name: "Change edition of Acme Corp" })).toHaveCount(0);
+  await expect(page.getByText("Planning", { exact: true })).toHaveCount(0);
+
+  const search = page.getByPlaceholder("Search tenants, applications, models and revisions…");
+  await search.fill("Finance Model");
+  await expect(page.getByText("Finance Model").first()).toBeVisible();
+  await search.fill("");
+  await expect(page.getByRole("button", { name: "Change edition of Acme Corp" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Expand tenant Acme Corp" }).click();
+  await expect(page.getByRole("button", { name: "Change edition of Acme Corp" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Change edition of Acme Corp" })).toBeVisible();
+  await page.getByRole("button", { name: "Collapse tenant Acme Corp" }).click();
+  await expect(page.getByRole("button", { name: "Change edition of Acme Corp" })).toHaveCount(0);
 });
 
 test("platform admin: Editions lists the catalog and saves a changed limit", async ({ page }) => {

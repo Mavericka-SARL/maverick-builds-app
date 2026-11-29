@@ -251,7 +251,9 @@ func (h *handler) gridSeries(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	result, err := query.NewChartResolver(h.db.For(ctx)).Resolve(ctx, &cfg, requested, modelID, revisionID, gridDefID, act.UserID)
+	// Calculated values from their persisted rows unless a recalculation is
+	// pending, as the dashboard chart reads them (WithStoredRows).
+	result, err := query.NewChartResolver(h.db.For(ctx)).WithStoredRows(!h.recalcPending(ctx, revisionID)).Resolve(ctx, &cfg, requested, modelID, revisionID, gridDefID, act.UserID)
 	if err != nil {
 		if msg := err.Error(); strings.Contains(msg, "context member") {
 			jsonErr(w, errContextMemberUnavailable, http.StatusBadRequest)

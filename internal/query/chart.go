@@ -183,10 +183,24 @@ type metricLabel struct {
 // ChartResolver evaluates chart data from grid facts and calculated values.
 type ChartResolver struct {
 	pool *pgxpool.Pool
+	// storedRows: a calculated metric is read from its persisted row at a
+	// point where there is one (chartCalc.storedAt). WithStoredRows.
+	storedRows bool
 }
 
 func NewChartResolver(pool *pgxpool.Pool) *ChartResolver {
 	return &ChartResolver{pool: pool}
+}
+
+// WithStoredRows sets whether a calculated metric is read from the row the
+// scheduler persisted at a point (chartCalc.storedAt) instead of worked out
+// from its inputs there. Those rows are the formulas' values only once the
+// revision's recalculation has landed: a viewer's read passes on whenever
+// none is pending; a reader that must see a write it just made (a workflow
+// condition, a reconciliation) leaves it off.
+func (r *ChartResolver) WithStoredRows(on bool) *ChartResolver {
+	r.storedRows = on
+	return r
 }
 
 // dimMember is one dimension member loaded from the model.
@@ -960,31 +974,111 @@ func (r *ChartResolver) loadInputFactMapNow(ctx context.Context, modelID, revisi
 }
 
 // storedCalcs is storedInputs' twin over runtime.calc_result: a calculated
-// metric's persisted per-combo rows (latest per combo), loaded once per metric.
+// metric's persisted per-combo rows (latest per combo), loaded once per metric
+// and kept, as the inputs' facts are, for every read of the same data
+// generation (calculation.MemoFloats).
 func (r *ChartResolver) storedCalcs(modelID, revisionID string) *storedValues {
 	return newStoredValues(func(ctx context.Context, metricID string) (map[string]float64, error) {
-		rows, err := r.pool.Query(ctx, `
-			SELECT DISTINCT ON (dim_members) value, dim_members
-			FROM runtime.calc_result
-			WHERE model_id=$1::uuid AND revision_id=$2::uuid AND metric_id=$3::uuid
-			ORDER BY dim_members, calc_at DESC, id DESC
-		`, modelID, revisionID, metricID)
-		if err != nil {
+		return calculation.MemoFloats(ctx, "chart_calc_rows", []string{modelID, revisionID, metricID}, func() (map[string]float64, error) {
+			return r.loadCalcRows(ctx, modelID, revisionID, metricID)
+		})
+	})
+}
+
+func (r *ChartResolver) loadCalcRows(ctx context.Context, modelID, revisionID, metricID string) (map[string]float64, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT DISTINCT ON (dim_members) value, dim_members
+		FROM runtime.calc_result
+		WHERE model_id=$1::uuid AND revision_id=$2::uuid AND metric_id=$3::uuid
+		ORDER BY dim_members, calc_at DESC, id DESC
+	`, modelID, revisionID, metricID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	fm := map[string]float64{}
+	for rows.Next() {
+		var val float64
+		var dm map[string]string
+		if err := rows.Scan(&val, &dm); err != nil {
 			return nil, err
 		}
-		defer rows.Close()
-		fm := map[string]float64{}
-		for rows.Next() {
-			var val float64
-			var dm map[string]string
-			if err := rows.Scan(&val, &dm); err != nil {
+		key, _ := json.Marshal(dm)
+		fm[string(key)] = val
+	}
+	return fm, rows.Err()
+}
+
+// storedNumbers is storedCalcs for storedAt: a calculated metric's persisted
+// numeric rows (latest per combo; a combo whose latest row is a text result is
+// absent), loaded once per metric and kept for every read of the same data
+// generation (calculation.MemoFloats), so a dashboard's charts share them.
+func (r *ChartResolver) storedNumbers(modelID, revisionID string) *storedValues {
+	return newStoredValues(func(ctx context.Context, metricID string) (map[string]float64, error) {
+		return calculation.MemoFloats(ctx, "chart_calc_numbers", []string{modelID, revisionID, metricID}, func() (map[string]float64, error) {
+			rows, err := r.pool.Query(ctx, `
+				SELECT value, dim_members FROM (
+					SELECT DISTINCT ON (dim_members) value, dim_members, text_value
+					FROM runtime.calc_result
+					WHERE model_id=$1::uuid AND revision_id=$2::uuid AND metric_id=$3::uuid
+					ORDER BY dim_members, calc_at DESC, id DESC
+				) latest
+				WHERE text_value IS NULL AND value IS NOT NULL
+			`, modelID, revisionID, metricID)
+			if err != nil {
 				return nil, err
 			}
-			key, _ := json.Marshal(dm)
-			fm[string(key)] = val
-		}
-		return fm, rows.Err()
+			defer rows.Close()
+			fm := map[string]float64{}
+			for rows.Next() {
+				var val float64
+				var dm map[string]string
+				if err := rows.Scan(&val, &dm); err != nil {
+					return nil, err
+				}
+				key, _ := json.Marshal(dm)
+				fm[string(key)] = val
+			}
+			return fm, rows.Err()
+		})
 	})
+}
+
+// storedAt is a calculated metric's value at point as the scheduler
+// persisted it, for a viewer with no hidden member: the row at the point's
+// members of the metric's own dimensions, a pin on a dimension's sole root
+// dropped (it constrains nothing, as in the grid's scope) — a leaf, a
+// rollup combination, a one-dimension slice or the '{}' total. Working the
+// value out again from every leaf under the point is what the scheduler
+// already did to write that row: a funding chart summed a region sum of a
+// category sum of a project sum, leaf by leaf, for each bar (0.6–1.5 s a
+// chart, 2026-11-29). ok is false when there is no such row — a point whose
+// formula is blank or fails there, a text result, a pin on a dimension
+// related to the metric's own (no row is keyed by it), a viewer with a
+// hidden member (the rows' totals include what is hidden): the caller then
+// works the point out as before, so a missing row costs time, never a value.
+func (cc *chartCalc) storedAt(ctx context.Context, def *fullMetricDef, point map[string]string, allDims map[string]*rollup.Dimension) (float64, bool) {
+	if cc.numbers == nil || cc.reads.Restricted() {
+		return 0, false
+	}
+	own := make(map[string]string, len(point))
+	for dimID, code := range point {
+		if !slices.Contains(def.DimensionIDs, dimID) {
+			return 0, false
+		}
+		if d := allDims[dimID]; d == nil {
+			return 0, false
+		} else if _, isCalc := d.CalculatedCode(code); isCalc {
+			return 0, false
+		} else if !soleRoot(d, code) {
+			own[dimID] = code
+		}
+	}
+	v, ok, err := cc.numbers.fetch(ctx, def.ID, own)
+	if err != nil || !ok {
+		return 0, false
+	}
+	return v, true
 }
 
 // buildDimMembers constructs the dim_members map for a specific plotted member.
@@ -1194,6 +1288,9 @@ func (r *ChartResolver) evalCalcMetricVisited(
 
 	if v, ok, err, handled := r.rateAt(ctx, def, dimMembers, allDims, cc, visited); handled {
 		return v, ok, err
+	}
+	if v, ok := cc.storedAt(ctx, def, dimMembers, allDims); ok {
+		return v, true, nil
 	}
 	if leafWise(def.AggRule, dimConditional) {
 		// The scheduler evaluates such a metric at each LEAF and combines
@@ -1631,6 +1728,9 @@ type chartCalc struct {
 	// calcs and inputs are the stored rows fetchCalc and fetchInput look
 	// up, which can list their coordinates (rollup.WithRecorded).
 	calcs, inputs *storedValues
+	// numbers is the calculated metrics' persisted numeric rows storedAt
+	// reads; nil reads none (every point worked out).
+	numbers *storedValues
 	// leafCoords is, per metric worked out at each leaf, the leaves its
 	// inputs have facts at (leafInputCoords); nil inside: not only those.
 	leafCoords map[string]*leafCoordSet
@@ -1721,6 +1821,9 @@ func (r *ChartResolver) loadChartCalc(ctx context.Context, modelID, revisionID s
 		fetchInput: inputs.fetch,
 		calcs:      calcs,
 		inputs:     inputs,
+	}
+	if r.storedRows {
+		cc.numbers = r.storedNumbers(modelID, revisionID)
 	}
 	hidden := map[string]map[string]bool{}
 	for dimID, d := range unfiltered {

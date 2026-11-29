@@ -6,8 +6,9 @@ import type { AdminTenant } from "../../api/client";
  * everything shows. A tenant, application or model whose name matches shows
  * with everything under it; a revision matches by name or by the start of its
  * id (the list shows the first eight characters). The parents of a match show
- * too, and "open:app:<id>" / "open:model:<id>" mark the ones that must be
- * expanded for the match to be seen, whatever the viewer collapsed.
+ * too, and "open:tenant:<id>" / "open:app:<id>" / "open:model:<id>" mark the
+ * ones that must be expanded for the match to be seen, whatever the viewer
+ * collapsed (a platform admin's tenants start collapsed).
  */
 export function tenancyMatches(tenants: AdminTenant[], query: string): Set<string> | null {
   const q = query.trim().toLowerCase();
@@ -40,6 +41,7 @@ export function tenancyMatches(tenants: AdminTenant[], query: string): Set<strin
       }
       if (!appShown) continue;
       shown.add(`app:${a.id}`);
+      if (!tenantHit) shown.add(`open:tenant:${t.id}`);
       tenantShown = true;
     }
     if (tenantShown) shown.add(`tenant:${t.id}`);

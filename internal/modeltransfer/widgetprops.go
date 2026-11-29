@@ -36,6 +36,7 @@ import (
 //	metric_ids[]              the metrics a grid widget shows, in order
 //	show_members              KEYS are dimension IDs, values the member codes
 //	                          a grid widget's axis shows, in order
+//	row_sort.metric_id        the metric a grid widget's rows are sorted by
 //
 // A stale default_view is the quiet failure of the lot: the planning grid
 // filters its saved axes down to IDs it recognises, so the widget still
@@ -167,6 +168,9 @@ func RemapWidgetPropsIDs(props []byte, metricMap, dimMap map[string]string) ([]b
 	}
 
 	remapKeys(dimMap, root, "show_members")
+	if rs, ok := root["row_sort"].(map[string]any); ok {
+		remapStr(metricMap, rs, "metric_id")
+	}
 	// A rolling window (grid and chart): the time dimension and the date metric
 	// it starts at (2026-11-20).
 	if win, ok := root["time_window"].(map[string]any); ok {

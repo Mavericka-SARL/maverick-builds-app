@@ -178,6 +178,8 @@ var widgetPropRefs = map[string]string{
 	"follow_rows": "data", "follow_columns": "data",
 	"kpi_compare": "names a dimension", "kpi_good": "data", "number_scale": "data", "decimals": "data",
 	"hide_total_row": "data", "label_width": "data", "hide_legend": "data", "hide_badges": "data", "footer": "data",
+	// A grid widget's row order: the metric its rows are sorted by.
+	"row_sort": "sort",
 
 	"chart.chart_type": "data", "chart.dimension_id": "dimension", "chart.metric_ids": "metric list",
 	"chart.x_metric_id": "metric", "chart.y_metric_id": "metric", "chart.context_defaults": "dimension-keyed",
@@ -234,6 +236,8 @@ func TestWidgetPropKeysAreClassified(t *testing.T) {
 			value = map[string]any{"dimension_id": "d-old", "member_code": "N"}
 		case "window":
 			value = map[string]any{"dimension_id": "d-old", "from_metric_id": "m-old", "periods": 13}
+		case "sort":
+			value = map[string]any{"metric_id": "m-old", "desc": true}
 		case "layout":
 			value = map[string]any{"rows": []any{"d-old"}, "cols": []any{"__metrics__"}, "context": []any{}, "filter_sel": map[string]any{"d-old": "N"}}
 		default:

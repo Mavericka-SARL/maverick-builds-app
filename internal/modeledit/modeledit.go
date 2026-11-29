@@ -530,7 +530,8 @@ func SplitIfFirstChild(ctx context.Context, db DB, dimID, parentMemberID, childC
 // over a deleted resource showed a confident 0 or failed to load forever.
 // A chart names its metrics inside widget_props, not in ref_id: the id is
 // dropped from every chart's list, and a chart left plotting nothing is
-// removed; a grid widget's chosen metric_ids lose it too. The errors of the statements that failed are joined.
+// removed; a grid widget's chosen metric_ids lose it too, and a grid widget
+// sorted by it its row_sort. The errors of the statements that failed are joined.
 func DropWidgetsReferencing(ctx context.Context, db DB, refID string) error {
 	if refID == "" {
 		return nil
@@ -568,10 +569,26 @@ func DropWidgetsReferencing(ctx context.Context, db DB, refID string) error {
 		WHERE jsonb_typeof(widget_props->'metric_ids') = 'array' AND widget_props->'metric_ids' ? $1::text`, refID); err != nil {
 		errs = append(errs, fmt.Errorf("drop %s from grid widgets: %w", refID, err))
 	}
+	// A grid widget sorted by it keeps its members' order.
+	if _, err := db.Exec(ctx, `UPDATE model.dashboard_widget SET widget_props = widget_props - 'row_sort'
+		WHERE widget_props->'row_sort'->>'metric_id' = $1`, refID); err != nil {
+		errs = append(errs, fmt.Errorf("drop %s from sorted grid widgets: %w", refID, err))
+	}
 	if len(emptied) > 0 {
 		if _, err := db.Exec(ctx, `DELETE FROM model.dashboard_widget WHERE id::text = ANY($1)`, emptied); err != nil {
 			errs = append(errs, fmt.Errorf("drop charts left without metrics: %w", err))
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// DropGridRowSort is what taking metricID off gridID leaves of the grid's
+// widgets sorted by it: their members' order (widget_props.row_sort goes, as
+// a grid widget sorts only by its grid's metrics — CheckGridRowSort).
+func DropGridRowSort(ctx context.Context, db DB, gridID, metricID string) error {
+	if _, err := db.Exec(ctx, `UPDATE model.dashboard_widget SET widget_props = widget_props - 'row_sort'
+		WHERE widget_type = 'grid' AND ref_id = $1 AND widget_props->'row_sort'->>'metric_id' = $2`, gridID, metricID); err != nil {
+		return fmt.Errorf("drop the row order by the metric taken off the grid: %w", err)
+	}
+	return nil
 }

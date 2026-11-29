@@ -16083,12 +16083,18 @@ type GetGridFields string
 
 const (
 	GetGridFieldsTotals GetGridFields = "totals"
+	GetGridFieldsCells  GetGridFields = "cells"
+	GetGridFieldsGrid   GetGridFields = "grid"
+	GetGridFieldsModel  GetGridFields = "model"
 )
 
 // AllValues returns all GetGridFields values.
 func (GetGridFields) AllValues() []GetGridFields {
 	return []GetGridFields{
 		GetGridFieldsTotals,
+		GetGridFieldsCells,
+		GetGridFieldsGrid,
+		GetGridFieldsModel,
 	}
 }
 
@@ -16096,6 +16102,12 @@ func (GetGridFields) AllValues() []GetGridFields {
 func (s GetGridFields) MarshalText() ([]byte, error) {
 	switch s {
 	case GetGridFieldsTotals:
+		return []byte(s), nil
+	case GetGridFieldsCells:
+		return []byte(s), nil
+	case GetGridFieldsGrid:
+		return []byte(s), nil
+	case GetGridFieldsModel:
 		return []byte(s), nil
 	default:
 		return nil, errors.Errorf("invalid value: %q", s)
@@ -16107,6 +16119,15 @@ func (s *GetGridFields) UnmarshalText(data []byte) error {
 	switch GetGridFields(data) {
 	case GetGridFieldsTotals:
 		*s = GetGridFieldsTotals
+		return nil
+	case GetGridFieldsCells:
+		*s = GetGridFieldsCells
+		return nil
+	case GetGridFieldsGrid:
+		*s = GetGridFieldsGrid
+		return nil
+	case GetGridFieldsModel:
+		*s = GetGridFieldsModel
 		return nil
 	default:
 		return errors.Errorf("invalid value: %q", data)
@@ -18445,8 +18466,15 @@ type GridData struct {
 	// see: cell keys in the cells format, and bare metric IDs for totals. They are absent from cells and
 	// totals; a client must not rebuild a parent value from children when any of them is withheld.
 	// Omitted when nothing is withheld.
-	Withheld    []string           `json:"withheld"`
-	AccessRules OptGridAccessRules `json:"access_rules"`
+	Withheld []string `json:"withheld"`
+	// With fields=cells and collapse: each context dimension the read added up at its selected member,
+	// by dimension id — the member's code and the metrics that add up (agg_rule sum) whose cells under
+	// the member became one cell at it, the sum of its leaves' cells. A client reads that cell where it
+	// would add the member's leaves up. Cells under the member of metrics worked out at the aggregate
+	// (formula, rate, an evaluated average) are left out: their cell at the member is the value. Omitted
+	// when nothing was added up.
+	Collapsed   OptGridDataCollapsed `json:"collapsed"`
+	AccessRules OptGridAccessRules   `json:"access_rules"`
 	// Workflow locks in force over this grid's input metrics (writes into them are refused). A cell is
 	// locked when its metric is in metric_ids and, for every field whose dimensions the cell has, its
 	// member on one of them is listed, with at least one field's dimensions in the cell. Omitted when
@@ -18519,6 +18547,11 @@ func (s *GridData) GetPostedFrom() OptGridDataPostedFrom {
 // GetWithheld returns the value of Withheld.
 func (s *GridData) GetWithheld() []string {
 	return s.Withheld
+}
+
+// GetCollapsed returns the value of Collapsed.
+func (s *GridData) GetCollapsed() OptGridDataCollapsed {
+	return s.Collapsed
 }
 
 // GetAccessRules returns the value of AccessRules.
@@ -18601,6 +18634,11 @@ func (s *GridData) SetWithheld(val []string) {
 	s.Withheld = val
 }
 
+// SetCollapsed sets the value of Collapsed.
+func (s *GridData) SetCollapsed(val OptGridDataCollapsed) {
+	s.Collapsed = val
+}
+
 // SetAccessRules sets the value of AccessRules.
 func (s *GridData) SetAccessRules(val OptGridAccessRules) {
 	s.AccessRules = val
@@ -18627,6 +18665,48 @@ func (s *GridDataCells) init() GridDataCells {
 		*s = m
 	}
 	return m
+}
+
+// With fields=cells and collapse: each context dimension the read added up at its selected member,
+// by dimension id — the member's code and the metrics that add up (agg_rule sum) whose cells under
+// the member became one cell at it, the sum of its leaves' cells. A client reads that cell where it
+// would add the member's leaves up. Cells under the member of metrics worked out at the aggregate
+// (formula, rate, an evaluated average) are left out: their cell at the member is the value. Omitted
+// when nothing was added up.
+type GridDataCollapsed map[string]GridDataCollapsedItem
+
+func (s *GridDataCollapsed) init() GridDataCollapsed {
+	m := *s
+	if m == nil {
+		m = map[string]GridDataCollapsedItem{}
+		*s = m
+	}
+	return m
+}
+
+type GridDataCollapsedItem struct {
+	Code      string   `json:"code"`
+	MetricIds []string `json:"metric_ids"`
+}
+
+// GetCode returns the value of Code.
+func (s *GridDataCollapsedItem) GetCode() string {
+	return s.Code
+}
+
+// GetMetricIds returns the value of MetricIds.
+func (s *GridDataCollapsedItem) GetMetricIds() []string {
+	return s.MetricIds
+}
+
+// SetCode sets the value of Code.
+func (s *GridDataCollapsedItem) SetCode(val string) {
+	s.Code = val
+}
+
+// SetMetricIds sets the value of MetricIds.
+func (s *GridDataCollapsedItem) SetMetricIds(val []string) {
+	s.MetricIds = val
 }
 
 type GridDataDimensionsWithoutMembersItem struct {
@@ -29991,6 +30071,52 @@ func (o OptGridAccessRules) Get() (v GridAccessRules, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o OptGridAccessRules) Or(d GridAccessRules) GridAccessRules {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptGridDataCollapsed returns new OptGridDataCollapsed with value set to v.
+func NewOptGridDataCollapsed(v GridDataCollapsed) OptGridDataCollapsed {
+	return OptGridDataCollapsed{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptGridDataCollapsed is optional GridDataCollapsed.
+type OptGridDataCollapsed struct {
+	Value GridDataCollapsed
+	Set   bool
+}
+
+// IsSet returns true if OptGridDataCollapsed was set.
+func (o OptGridDataCollapsed) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptGridDataCollapsed) Reset() {
+	var v GridDataCollapsed
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptGridDataCollapsed) SetTo(v GridDataCollapsed) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptGridDataCollapsed) Get() (v GridDataCollapsed, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptGridDataCollapsed) Or(d GridDataCollapsed) GridDataCollapsed {
 	if v, ok := o.Get(); ok {
 		return v
 	}

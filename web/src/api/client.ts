@@ -187,6 +187,9 @@ export interface GridData {
    * built from it (a parent, a total) may be shown as a partial sum.
    */
   withheld?: string[];
+  /** A cells read with collapse: the context dimensions the server added up at their selected member, each with the
+      sum metrics whose cells under it became one cell at it — read where the grid would expand the member. */
+  collapsed?: Record<string, { code: string; metric_ids: string[] }>;
   /** The viewer's own rules, hidden ones left out (they would name what is hidden). */
   access_rules: {
     dim_members: Record<string, string>; // memberID → "write"|"read"
@@ -972,6 +975,14 @@ export interface HistogramChartData {
 
 export type ChartData = CategoryChartData | ScatterChartData | HistogramChartData;
 
+/** A grid widget's row order: by the figure of one of its grid's metrics in each row — the metric's column, or
+    its last one when a dimension also runs across the columns — smallest first, or largest first with desc. Rows
+    under a parent sort among themselves; rows with no figure go last. */
+export interface RowSort {
+  metric_id: string;
+  desc?: boolean;
+}
+
 export interface WidgetProps {
   // Where a grid/chart/KPI widget shows its context selectors: along the
   // top edge (default), the bottom edge, or as a column on the left/right.
@@ -1008,6 +1019,8 @@ export interface WidgetProps {
   record_columns?: string[];
   /** Records widgets: the order the records are listed in. */
   record_sort?: { field: string; desc?: boolean };
+  /** Grid widgets: the rows in the order of one metric's figure (see RowSort). Absent: the members' own order. */
+  row_sort?: RowSort;
   /** Records widgets over a table that keeps a dimension: a record clicked selects its member for the whole
       dashboard, as the selector bar does; widgets following that dimension follow it. */
   record_selects?: boolean;
@@ -3121,16 +3134,25 @@ export const api = {
   // qualifies them (texts, totals, posted_from, withheld, recalc_pending) —
   // for a grid widget that has its metadata from a metaOnly read; with
   // metricIds, only those metrics' (the ones the widget shows).
-  getGrid: (revisionId: string, gridDefId?: string, opts?: { metaOnly?: boolean; totalsOnly?: boolean; fields?: "totals" | "cells"; metricIds?: string[]; scope?: Record<string, string>; members?: Record<string, string[]>; signal?: AbortSignal }) => {
+  // fields "grid" (metaOnly, a grid): the grid's own description, without the
+  // model's dimensions and metrics (all_dimensions and all_metrics are empty)
+  // — a dashboard widget, which takes those from modelMetaQuery's answer.
+  // fields "model" (metaOnly, no grid): the model's dimensions and metrics in
+  // all_dimensions and all_metrics only (dimensions and metrics are empty).
+  getGrid: (revisionId: string, gridDefId?: string, opts?: { metaOnly?: boolean; totalsOnly?: boolean; fields?: "totals" | "cells" | "grid" | "model"; metricIds?: string[]; scope?: Record<string, string>; members?: Record<string, string[]>; collapse?: string[]; signal?: AbortSignal }) => {
     const params = new URLSearchParams({ revision_id: revisionId });
     if (gridDefId) params.set("grid_def_id", gridDefId);
     if (opts?.metaOnly) params.set("meta_only", "1");
+    if (opts?.metaOnly && gridDefId && opts?.fields === "grid") params.set("fields", "grid");
+    if (opts?.metaOnly && !gridDefId && opts?.fields === "model") params.set("fields", "model");
     if (opts?.totalsOnly) params.set("totals_only", "1");
     if (opts?.totalsOnly && opts?.fields === "totals") params.set("fields", "totals");
     if (!opts?.totalsOnly && !opts?.metaOnly && gridDefId && opts?.fields === "cells") {
       params.set("fields", "cells");
       // A widget showing some of its grid's metrics reads those alone.
       if (opts?.metricIds?.length) params.set("metric_ids", [...opts.metricIds].sort().join(","));
+      // Context dimensions added up at their selected member by the server (GridData.collapsed).
+      if (opts?.collapse?.length) params.set("collapse", [...opts.collapse].sort().join(","));
     }
     if (opts?.totalsOnly && opts?.metricIds?.length) params.set("metric_ids", opts.metricIds.join(","));
     if (opts?.scope && Object.keys(opts.scope).length > 0) params.set("scope", JSON.stringify(opts.scope));

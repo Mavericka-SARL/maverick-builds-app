@@ -510,13 +510,20 @@ function TenantUse({ tenantId }: { tenantId: string }) {
   );
 }
 
+// A platform admin's tenants start collapsed: every tenant of the platform
+// opened in full, its edition, use and applications, a long page to find one
+// tenant in (owner, 2026-11-29). A tenant admin's own tenant starts open.
+const tenantStartsCollapsed = (key: string) => key.startsWith("tenant:");
+
 function TenantSection({ tenant, onDelete, isPlatformAdmin, canTransferModels }: { tenant: AdminTenant; onDelete: () => void; isPlatformAdmin: boolean; canTransferModels: boolean }) {
   const qc = useQueryClient();
+  const { isCollapsed, toggle } = useCollapsed(isPlatformAdmin ? tenantStartsCollapsed : undefined);
   const [addApp, setAddApp] = useState(false);
   const [appName, setAppName] = useState("");
   const [editing, setEditing] = useState(false);
   const [editName, setEditName] = useState(tenant.name);
   const matches = useContext(SearchMatches);
+  const tenantOpen = !!matches?.has(`open:tenant:${tenant.id}`) || !isCollapsed(`tenant:${tenant.id}`);
 
   const inv = () => invalidateTenancy(qc);
 
@@ -539,6 +546,7 @@ function TenantSection({ tenant, onDelete, isPlatformAdmin, canTransferModels }:
   return (
     <div className="mvx-admin-object mvx-admin-object--tenant">
       <div className="mvx-admin-object__header mvx-admin-object__header--tenant">
+        <CollapseToggle expanded={tenantOpen} onToggle={() => toggle(`tenant:${tenant.id}`)} label={`tenant ${tenant.name}`} />
         <div className="mvx-admin-avatar mvx-admin-avatar--tenant">{tenant.name[0].toUpperCase()}</div>
         {editing ? (
           <div className="mvx-admin-inline-form" style={{ flex: 1 }}>
@@ -594,7 +602,7 @@ function TenantSection({ tenant, onDelete, isPlatformAdmin, canTransferModels }:
         )}
       </div>
 
-      <div className="mvx-admin-object__body">
+      {tenantOpen && <div className="mvx-admin-object__body">
         {isPlatformAdmin && <TenantPlanControls key={tenant.plan} tenant={tenant} />}
         {isPlatformAdmin && <TenantUse tenantId={tenant.id} />}
         {addApp ? (
@@ -633,7 +641,7 @@ function TenantSection({ tenant, onDelete, isPlatformAdmin, canTransferModels }:
         {deleteApp.isError && <p className="mvx-admin-error">{(deleteApp.error as Error).message}</p>}
         {deleteApp.isSuccess && <RemovalNotice result={deleteApp.data} />}
 
-      </div>
+      </div>}
       {confirmElement}
     </div>
   );

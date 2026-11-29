@@ -4,12 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"strings"
+	"sync"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/mavericks-engine/mavericks/internal/calculation"
 	"github.com/mavericks-engine/mavericks/internal/formula"
 )
 
@@ -164,8 +167,94 @@ func RulesForRevision(ctx context.Context, q Querier, userID, revisionID string)
 }
 
 // RuleMaps is RulesForRevision split into the two maps most callers want:
-// member id -> access and metric id -> access, both in revisionID.
+// member id -> access and metric id -> access, both in revisionID. A read
+// that names its data generation (calculation.WithReadGeneration: a grid,
+// KPI or chart read) shares them with every other read of the model at that
+// generation, which counts every table they are worked out from (users,
+// roles, access rules, records, members, metrics — migration 198); any
+// other caller, a write among them, reads them from the database.
+//
+// Within a read request (WithReadRules), a part that names no generation of
+// its own — a list of tables, dimensions, metrics or records — takes the
+// revision's model's from the request's scope before the rules are read, and
+// so shares them too: a dashboard's lists worked them out once each, 6 times
+// for a development-programme project manager whose rules took 0.2–0.6 s.
 func RuleMaps(ctx context.Context, q Querier, userID, revisionID string) (dimRules, metricRules map[string]string, err error) {
+	rr, _ := ctx.Value(requestRulesKey{}).(*requestRules)
+	load := func() (map[string]string, map[string]string, error) {
+		memoCtx := ctx
+		if rr != nil && rr.scope != nil && revisionID != "" && !calculation.HasReadGeneration(ctx) {
+			if scope, ok := rr.scope(ctx, revisionID); ok {
+				memoCtx = calculation.WithReadGeneration(ctx, scope)
+			}
+		}
+		return calculation.MemoStringMaps(memoCtx, "access_rule_maps", []string{userID, revisionID}, func() (map[string]string, map[string]string, error) {
+			return ruleMaps(ctx, q, userID, revisionID)
+		})
+	}
+	if rr != nil {
+		return rr.get(userID, revisionID, load)
+	}
+	return load()
+}
+
+// requestRulesKey marks a request whose access rules are worked out once
+// (WithRequestRules).
+type requestRulesKey struct{}
+
+// requestRules is a request's access rules, per user and revision, each
+// worked out by the first part of the request that asks.
+type requestRules struct {
+	mu      sync.Mutex
+	entries map[[2]string]*requestRuleEntry
+	// scope names a revision's model and its data generation, read now
+	// (calculation.WithReadGeneration); nil, or false, where none.
+	scope func(ctx context.Context, revisionID string) (string, bool)
+}
+
+type requestRuleEntry struct {
+	once             sync.Once
+	dimRules, metric map[string]string
+	err              error
+}
+
+// WithRequestRules makes RuleMaps work each user's rules in a revision out
+// once for everything ctx serves — a read request, whose parts (each table of
+// a list, each widget of an answer) asked for them again; every caller gets
+// its own copy. Only for a request that changes no rule: a rule it changed
+// would not be seen by its later parts.
+func WithRequestRules(ctx context.Context) context.Context {
+	return WithReadRules(ctx, nil)
+}
+
+// WithReadRules is WithRequestRules for a request that changes nothing at
+// all (a GET): what reads the rules with no data generation of its own takes
+// the revision's model's from scope, so the rules are shared with every read
+// of the model at that generation (see RuleMaps). The generation is read
+// before the rules, so a rule committing in between is a newer generation
+// than the one they are kept under — never the other way round. Never for a
+// request that writes: rules read inside its transaction may not be what the
+// generation counts.
+func WithReadRules(ctx context.Context, scope func(ctx context.Context, revisionID string) (string, bool)) context.Context {
+	return context.WithValue(ctx, requestRulesKey{}, &requestRules{entries: map[[2]string]*requestRuleEntry{}, scope: scope})
+}
+
+func (rr *requestRules) get(userID, revisionID string, load func() (map[string]string, map[string]string, error)) (map[string]string, map[string]string, error) {
+	rr.mu.Lock()
+	e, ok := rr.entries[[2]string{userID, revisionID}]
+	if !ok {
+		e = &requestRuleEntry{}
+		rr.entries[[2]string{userID, revisionID}] = e
+	}
+	rr.mu.Unlock()
+	e.once.Do(func() { e.dimRules, e.metric, e.err = load() })
+	if e.err != nil {
+		return nil, nil, e.err
+	}
+	return maps.Clone(e.dimRules), maps.Clone(e.metric), nil
+}
+
+func ruleMaps(ctx context.Context, q Querier, userID, revisionID string) (dimRules, metricRules map[string]string, err error) {
 	rules, err := RulesForRevision(ctx, q, userID, revisionID)
 	if err != nil {
 		return nil, nil, err

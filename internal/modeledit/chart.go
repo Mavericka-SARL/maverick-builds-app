@@ -1,6 +1,7 @@
 package modeledit
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -10,13 +11,60 @@ import (
 
 // CheckWidgetProps refuses widget props naming metrics or dimensions the
 // widget's grid does not hold: a chart's series and plotted dimension
-// (CheckChartMetrics), a grid widget's chosen metrics (CheckGridWidgetMetrics).
+// (CheckChartMetrics), a grid widget's chosen metrics (CheckGridWidgetMetrics)
+// and the metric its rows are sorted by (CheckGridRowSort).
 func CheckWidgetProps(ctx context.Context, db DB, widgetType, gridID string, widgetProps json.RawMessage) error {
 	switch widgetType {
 	case "chart":
 		return CheckChartMetrics(ctx, db, gridID, widgetProps)
 	case "grid":
-		return CheckGridWidgetMetrics(ctx, db, gridID, widgetProps)
+		if err := CheckGridWidgetMetrics(ctx, db, gridID, widgetProps); err != nil {
+			return err
+		}
+		return CheckGridRowSort(ctx, db, gridID, widgetProps)
+	}
+	return nil
+}
+
+// CheckGridRowSort refuses a grid widget's row_sort — {"metric_id": id,
+// "desc": bool}, the rows in the order of that metric's figure — that names
+// no metric, or one its grid does not hold: the console would keep the
+// members' order without a word.
+func CheckGridRowSort(ctx context.Context, db DB, gridID string, widgetProps json.RawMessage) error {
+	if len(widgetProps) == 0 || string(widgetProps) == "null" {
+		return nil
+	}
+	var props map[string]json.RawMessage
+	if json.Unmarshal(widgetProps, &props) != nil {
+		return nil
+	}
+	raw, ok := props["row_sort"]
+	if !ok || string(raw) == "null" {
+		return nil
+	}
+	var rs struct {
+		MetricID string `json:"metric_id"`
+		Desc     *bool  `json:"desc"`
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&rs); err != nil || rs.MetricID == "" {
+		return fmt.Errorf(`row_sort is {"metric_id": "<a metric of the grid>", "desc": true for largest first}`)
+	}
+	if gridID == "" {
+		return nil
+	}
+	var gridName string
+	if err := db.QueryRow(ctx, `SELECT name FROM model.grid_def WHERE id=$1::uuid`, gridID).Scan(&gridName); err != nil {
+		return nil // not a grid id: the widget's own ref check speaks to that
+	}
+	onGrid, err := gridMetricSet(ctx, db, gridID)
+	if err != nil {
+		return err
+	}
+	if !onGrid[rs.MetricID] {
+		return fmt.Errorf("row_sort names %s, which grid %q does not hold: a grid widget's rows sort by one of its grid's metrics",
+			metricName(ctx, db, rs.MetricID), gridName)
 	}
 	return nil
 }
@@ -273,7 +321,7 @@ var (
 		"record_selects": true, "record_follows": true, "follow_rows": true, "follow_columns": true,
 		"kpi_compare": true, "kpi_good": true, "number_scale": true, "decimals": true,
 		"hide_total_row": true, "label_width": true, "hide_legend": true, "hide_badges": true, "footer": true,
-		"hide_empty_rows": true}
+		"hide_empty_rows": true, "row_sort": true}
 	ChartSettingKeys = map[string]bool{"chart_type": true, "dimension_id": true, "metric_ids": true, "x_metric_id": true,
 		"y_metric_id": true, "context_defaults": true, "bin_count": true, "show_legend": true, "show_values": true,
 		"value_format": true, "refresh_seconds": true, "hide_rollup_members": true, "y_axis_from_zero": true,

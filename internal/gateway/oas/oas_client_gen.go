@@ -18305,6 +18305,23 @@ func (c *Client) sendGetGrid(ctx context.Context, params GetGridParams) (res Get
 			return res, errors.Wrap(err, "encode query")
 		}
 	}
+	{
+		// Encode "collapse" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "collapse",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.Collapse.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
 	u.RawQuery = q.Values().Encode()
 
 	stage = "EncodeRequest"

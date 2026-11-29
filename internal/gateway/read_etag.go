@@ -148,5 +148,24 @@ func (h *handler) withReadGeneration(ctx context.Context, modelID string) contex
 	if !ok {
 		return ctx
 	}
-	return calculation.WithReadGeneration(ctx, tenantdb.TenantFrom(ctx)+"|"+modelID+"|"+strconv.FormatInt(gen, 10))
+	return calculation.WithReadGeneration(ctx, readScope(ctx, modelID, gen))
+}
+
+// readScope names the routed database, a model and its data generation: what
+// a memoised read's answer is kept under (calculation.WithReadGeneration).
+func readScope(ctx context.Context, modelID string, gen int64) string {
+	return tenantdb.TenantFrom(ctx) + "|" + modelID + "|" + strconv.FormatInt(gen, 10)
+}
+
+// revisionReadScope is readScope for revisionID's model, its generation read
+// now; false where it cannot be read (writeguard.WithReadRules).
+func (h *handler) revisionReadScope(ctx context.Context, revisionID string) (string, bool) {
+	var modelID string
+	var gen int64
+	if err := h.db.For(ctx).QueryRow(ctx, `
+		SELECT r.model_id::text, runtime.data_generation(r.model_id) FROM model.revision r WHERE r.id = $1::uuid`,
+		revisionID).Scan(&modelID, &gen); err != nil {
+		return "", false
+	}
+	return readScope(ctx, modelID, gen), true
 }

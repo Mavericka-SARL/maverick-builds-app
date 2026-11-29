@@ -1,4 +1,19 @@
 import type { QueryClient } from "@tanstack/react-query";
+import { api } from "../api/client";
+
+// The model-wide description every widget of a page shares (one read per
+// revision): every dimension with the members this viewer may see, and every
+// metric, in all_dimensions and all_metrics. A grid widget reads its own
+// grid's description apart (fields "grid") and takes these from here: each
+// grid carried its own copy, 1.25 MB on a 31-dimension model, and a dashboard
+// of four grids read the same members four times over (2026-11-29). Every
+// reader of the "grid-meta" revision key must ask this same question.
+export function modelMetaQuery(revisionId: string) {
+  return {
+    queryKey: ["grid-meta", revisionId] as const,
+    queryFn: () => api.getGrid(revisionId, undefined, { metaOnly: true, fields: "model" }),
+  };
+}
 
 // Every query whose result is derived from a revision's facts — grid cells
 // and totals, KPI totals, chart series. Anything that writes facts (a cell

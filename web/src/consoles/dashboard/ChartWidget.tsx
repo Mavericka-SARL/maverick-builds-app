@@ -509,9 +509,14 @@ export function ChartWidget({ widget, ctx }: { widget: DashboardWidget; ctx: Dem
   // chart lacks (Global portfolio, beside a chart by region) sent it again,
   // two or three loads of every chart on a dashboard's first opening
   // (2026-11-27). Until the description arrives, the chart waits for it.
+  // Only the grid's own description (fields "grid"): the model's dimensions
+  // with every member, 1.25 MB on the development-programme model, came with
+  // it before each chart could ask for its data (2026-11-29). Its own key
+  // ("own"), still under "grid-meta" so it refreshes with the model's data:
+  // a grid widget's description of the same grid carries all of them.
   const { data: gridMeta, isError: gridMetaFailed } = useQuery({
-    queryKey: ["grid-meta", ctx.revision_id, widget.ref_id ?? "all"],
-    queryFn: () => api.getGrid(ctx.revision_id, widget.ref_id ?? undefined, { metaOnly: true }),
+    queryKey: ["grid-meta", ctx.revision_id, widget.ref_id ?? "all", "own"],
+    queryFn: () => api.getGrid(ctx.revision_id, widget.ref_id ?? undefined, { metaOnly: true, fields: "grid" }),
     staleTime: 30_000,
     enabled: !!pageValues && !!widget.ref_id,
   });

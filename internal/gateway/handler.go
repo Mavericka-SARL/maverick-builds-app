@@ -282,7 +282,23 @@ func NewHandlerWithDeps(log zerolog.Logger, pool *pgxpool.Pool, jwks *identity.J
 	if deps.ModelLinks != nil {
 		deps.ModelLinks.h, deps.ModelLinks.api = h, api
 	}
-	return limitRequestBodies(legalTrailingSlash(h.mountMCP(api)))
+	return limitRequestBodies(legalTrailingSlash(h.rulesOncePerRead(h.mountMCP(api))))
+}
+
+// rulesOncePerRead lets a read (GET or HEAD) work a person's access rules
+// out once, however many of its parts ask, and share them with every read of
+// the model until its data changes (writeguard.WithReadRules): the tables list
+// resolved each table's permissions with the rules read again, 16 times for a
+// development-programme project manager whose rules took 0.2–0.6 s, and each
+// list of a dashboard (tables, dimensions, metrics, records) once more
+// (2026-11-29). A read changes no rule; a write reads them afresh.
+func (h *handler) rulesOncePerRead(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet || r.Method == http.MethodHead {
+			r = r.WithContext(writeguard.WithReadRules(r.Context(), h.revisionReadScope))
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // maxRequestBodyBytes caps every request body the gateway reads. It is the
@@ -2121,7 +2137,7 @@ func (h *handler) metrics(w http.ResponseWriter, r *http.Request) {
 
 	// Metric rules resolve by lineage against the requested revision, so
 	// a metric hidden in the active revision stays hidden in an older one.
-	_, metricRules, err := loadUserAccessRules(ctx, h.db, a.UserID, revisionID)
+	dimRules, metricRules, err := loadUserAccessRules(ctx, h.db, a.UserID, revisionID)
 	if err != nil {
 		jsonErr(w, fmt.Errorf("load access rules: %w", err), http.StatusInternalServerError)
 		return
@@ -2130,6 +2146,16 @@ func (h *handler) metrics(w http.ResponseWriter, r *http.Request) {
 	for id, access := range metricRules {
 		if access == "hidden" {
 			hiddenMetricIDs = append(hiddenMetricIDs, id)
+		}
+	}
+	// Whether a member of this revision is hidden from the caller, from the
+	// rules just read, as a grid read decides it: asking the rule view again
+	// took 0.2 s for a project manager, on every dashboard (2026-11-29).
+	anyHidden := false
+	for _, access := range dimRules {
+		if access == "hidden" {
+			anyHidden = true
+			break
 		}
 	}
 
@@ -2142,38 +2168,36 @@ func (h *handler) metrics(w http.ResponseWriter, r *http.Request) {
 			  AND fi.dim_members = '{}'::jsonb
 			  AND fi.revision_id = $1::uuid
 			ORDER BY fi.metric_id, fi.entered_at DESC, fi.id DESC
-		),
-		latest_calc AS (
-			SELECT DISTINCT ON (cr.metric_id)
-				cr.metric_id, cr.value::float8
-			FROM runtime.calc_result cr
-			WHERE cr.model_id = $2::uuid
-			  AND cr.dim_members = '{}'::jsonb
-			  AND cr.revision_id = $1::uuid
-			ORDER BY cr.metric_id, cr.calc_at DESC
-		),
-		-- A calculated value is the scheduler's whole-model '{}' total,
-		-- computed over every member: a caller with any hidden member gets
-		-- null, never a number that includes what they cannot see.
-		restricted AS (
-			SELECT EXISTS (
-				SELECT 1 FROM identity.effective_access_rule ar
-				WHERE ar.user_id = $3::uuid AND ar.rule_type = 'dimension_member' AND ar.access = 'hidden'
-			) AS any_hidden
 		)
+		-- A calculated value is the scheduler's whole-model '{}' total,
+		-- computed over every member: a caller with any hidden member ($3)
+		-- gets null, never a number that includes what they cannot see.
+		-- Each metric's latest total is looked up through the result index;
+		-- picking them out of every result of the revision scanned a
+		-- million rows, 0.25 s, per caller (2026-11-29).
 		SELECT m.id::text, m.name, m.is_input, m.formula,
 		       m.format, m.format_decimals, m.format_currency, m.time_summary,
 		       CASE WHEN m.is_input THEN li.value
-		            WHEN (SELECT any_hidden FROM restricted) THEN NULL
+		            WHEN $3::boolean THEN NULL
 		            ELSE lc.value END AS value
 		FROM model.metric_def m
 		LEFT JOIN latest_input li ON li.metric_id = m.id
-		LEFT JOIN latest_calc  lc ON lc.metric_id = m.id
+		LEFT JOIN LATERAL (
+			SELECT cr.value::float8 AS value
+			FROM runtime.calc_result cr
+			WHERE cr.model_id = $2::uuid
+			  AND cr.revision_id = $1::uuid
+			  AND cr.metric_id = m.id
+			  AND cr.dim_members = '{}'::jsonb
+			  AND NOT m.is_input
+			ORDER BY cr.calc_at DESC
+			LIMIT 1
+		) lc ON true
 		WHERE m.model_id = $2::uuid
 		  AND m.revision_id = $1::uuid
 		  AND NOT (m.id::text = ANY($4::text[]))
 		ORDER BY m.is_input DESC, m.name
-	`, revisionID, modelID, a.UserID, hiddenMetricIDs)
+	`, revisionID, modelID, anyHidden, hiddenMetricIDs)
 	if err != nil {
 		jsonErr(w, err, http.StatusInternalServerError)
 		return
@@ -3563,6 +3587,10 @@ type gridCellsResponse struct {
 	Totals        map[string]float64 `json:"totals"`
 	Withheld      []string           `json:"withheld,omitempty"`
 	RecalcPending bool               `json:"recalc_pending,omitempty"`
+	// Collapsed: the context dimensions the read added up at their selected
+	// member (collapse=), each with the sum metrics whose cells under it
+	// became one cell at it.
+	Collapsed map[string]collapsedDim `json:"collapsed,omitempty"`
 }
 
 // emptyGridDimension is a grid dimension with no member: its name, display
@@ -5004,20 +5032,42 @@ func (h *handler) grid(w http.ResponseWriter, r *http.Request) {
 		// 31-dimension model the metadata was ~950 KB of a ~1 MB answer whose
 		// cells were 60 KB, sent again by every grid of a dashboard as it
 		// opened (2026-11-28).
+		// collapse= (opt-in): context dimensions added up at their selected
+		// member, as the console would (collapseContext).
+		collapsed := collapseContext(r.URL.Query().Get("collapse"), r.URL.Query().Get("scope"), cells, postedFrom, withheld,
+			dims, metrics, metricDims)
 		jsonOK(w, gridCellsResponse{RevisionID: revisionID, Metrics: []metricRow{}, Dimensions: []gridDimension{},
 			Departments: []deptRow{}, Cells: cells, Texts: texts, PostedFrom: postedFrom, Totals: totals,
-			Withheld: withheld, RecalcPending: h.recalcPending(ctx, revisionID)})
+			Withheld: withheld, RecalcPending: h.recalcPending(ctx, revisionID), Collapsed: collapsed})
 		return
 	}
 	respDims := allDims
 	if !metaOnly && gridDefID != "" && r.URL.Query().Get("all_members") != "1" {
 		respDims = leanAllDimensions(allDims, dims, metrics)
 	}
+	respAllMetrics, respMetrics, respGridDims := allMetrics, metrics, dims
+	if metaOnly && gridDefID != "" && r.URL.Query().Get("fields") == "grid" {
+		// fields=grid (opt-in, with meta_only): the grid's own description —
+		// its dimensions, metrics, access and locks — without every dimension
+		// and metric of the model, which a dashboard's widgets take from the
+		// model-wide description they share (fields=model). Each grid and
+		// chart carried its own copy of the model's members, 1.25 MB on the
+		// development-programme model, 0.2–0.7 s apiece as a dashboard
+		// opened (2026-11-29).
+		respDims, respAllMetrics = []gridDimension{}, []metricRow{}
+	}
+	if metaOnly && gridDefID == "" && r.URL.Query().Get("fields") == "model" {
+		// fields=model (opt-in, with meta_only and no grid): the model's
+		// dimensions and metrics once, in all_dimensions and all_metrics.
+		// Without a grid, dimensions and metrics repeat them: 48% of the
+		// answer.
+		respGridDims, respMetrics = []gridDimension{}, []metricRow{}
+	}
 	jsonOK(w, gridResponse{
 		RevisionID:         revisionID,
-		Metrics:            metrics,
-		AllMetrics:         allMetrics,
-		Dimensions:         dims,
+		Metrics:            respMetrics,
+		AllMetrics:         respAllMetrics,
+		Dimensions:         respGridDims,
 		AllDimensions:      respDims,
 		Departments:        depts,
 		Cells:              cells,
@@ -17390,6 +17440,10 @@ func (h *handler) developerGridAction(w http.ResponseWriter, r *http.Request) {
 				jsonErr(w, err, http.StatusInternalServerError)
 				return
 			}
+			if err := modeledit.DropGridRowSort(ctx, h.db, gridID, subID); err != nil {
+				jsonErr(w, err, http.StatusInternalServerError)
+				return
+			}
 			h.auditGridUpdated(ctx, r, gridID, "metric_detached", map[string]string{"metric_id": subID})
 			jsonOK(w, map[string]string{"status": "deleted"})
 		default:
@@ -21540,7 +21594,10 @@ func (h *handler) dashboardWidgetAction(w http.ResponseWriter, r *http.Request) 
 			cfg.PlottedMembers = windowedMembers(codes, cfg.PlottedMembers)
 		}
 	}
-	resolver := query.NewChartResolver(h.db.For(ctx))
+	// Calculated values from their persisted rows unless a recalculation is
+	// pending (WithStoredRows): what the grid and the KPI tiles show, without
+	// working each point out again from every leaf under it.
+	resolver := query.NewChartResolver(h.db.For(ctx)).WithStoredRows(!h.recalcPending(ctx, revisionID))
 	result, err := resolver.Resolve(ctx, cfg, req.Context, modelID, revisionID, gridDefID, a.UserID)
 	if err != nil {
 		msg := err.Error()

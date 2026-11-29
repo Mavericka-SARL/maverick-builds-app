@@ -596,6 +596,9 @@ func (e *WriteExecutor) removeGridMetric(ctx context.Context, raw json.RawMessag
 	if tag.RowsAffected() == 0 {
 		return "", "", fmt.Errorf("that metric is not on this grid (call list_grids)")
 	}
+	if err := modeledit.DropGridRowSort(ctx, e.pool, gridID, metricID); err != nil {
+		return "", "", err
+	}
 	return "Metric removed from the grid", "", nil
 }
 

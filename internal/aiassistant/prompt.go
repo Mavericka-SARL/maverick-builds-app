@@ -1391,7 +1391,10 @@ Example — developer says "build a dashboard with KPI tiles over a chart and a 
   the row-label column so labels do not wrap; "hide_legend": true and "hide_badges": true leave out the legend under
   it and the INPUT/CALC tags (a read-only statement); "footer": a line of text under it (a source, a unit);
   "hide_empty_rows": true leaves out rows whose every shown cell is blank or zero at the selected period and members
-  (a table's records of other periods, accounts with nothing booked); "follow_rows" / "follow_columns": true shows on
+  (a table's records of other periods, accounts with nothing booked); "row_sort": {"metric_id": "<a metric of the
+  grid, id or name>", "desc": true} orders the rows by that metric's figure in each row, largest first with desc
+  (a list by rank: {"metric_id": "Rank"}; the biggest overspend first: {"metric_id": "Variance", "desc": true}) —
+  rows under a parent sort among themselves, rows with no figure last; "follow_rows" / "follow_columns": true shows on
   that axis only what is under the member another widget selected on the dashboard (a department's row label clicked
   in one grid, its cabinets in this one: the member's descendants, a declared child dimension's members, a grouping's
   members; nothing selected, every member). A chart's other dimensions start at

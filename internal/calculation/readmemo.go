@@ -33,6 +33,10 @@ func WithReadGeneration(ctx context.Context, scope string) context.Context {
 	return context.WithValue(ctx, readGenKey{}, scope)
 }
 
+// HasReadGeneration reports whether ctx names a data generation
+// (WithReadGeneration).
+func HasReadGeneration(ctx context.Context) bool { return readGenFrom(ctx) != "" }
+
 func readGenFrom(ctx context.Context) string {
 	s, _ := ctx.Value(readGenKey{}).(string)
 	return s
@@ -150,6 +154,34 @@ func cloneNestedFloatMap(m map[string]map[string]float64) map[string]map[string]
 	out := make(map[string]map[string]float64, len(m))
 	for k, inner := range m {
 		out[k] = cloneFloatMap(inner)
+	}
+	return out
+}
+
+// MemoStringMaps is memoRead for a caller outside this package with two
+// map[string]string answers: a reader's access rules (writeguard.RuleMaps),
+// member id -> access and metric id -> access. Every read of a dashboard
+// loaded them again, though they change only with the users, roles, rules,
+// records and members the data generation counts: a development-programme
+// project manager's took 0.2–0.6 s on each (2026-11-29).
+func MemoStringMaps(ctx context.Context, kind string, args []string, load func() (map[string]string, map[string]string, error)) (map[string]string, map[string]string, error) {
+	v, err := memoRead(ctx, kind, args, func() ([2]map[string]string, error) {
+		a, b, err := load()
+		return [2]map[string]string{a, b}, err
+	}, func(v [2]map[string]string) int { return len(v[0]) + len(v[1]) },
+		func(v [2]map[string]string) [2]map[string]string {
+			return [2]map[string]string{cloneStringMap(v[0]), cloneStringMap(v[1])}
+		})
+	return v[0], v[1], err
+}
+
+func cloneStringMap(m map[string]string) map[string]string {
+	if m == nil {
+		return nil
+	}
+	out := make(map[string]string, len(m))
+	for k, v := range m {
+		out[k] = v
 	}
 	return out
 }

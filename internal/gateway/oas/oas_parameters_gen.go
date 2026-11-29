@@ -7649,12 +7649,26 @@ type GetGridParams struct {
 	TotalsOnly OptGetGridTotalsOnly `json:",omitempty,omitzero"`
 	// "totals" with totals_only=1 answers with the totals, texts, withheld and recalc_pending only;
 	// metrics, dimensions, departments and cells are empty (a KPI tile polling, its metadata read once
-	// with meta_only).
+	// with meta_only). "cells" with a grid_def_id (not meta_only, not totals_only) answers with the
+	// cells and what qualifies them (texts, totals, posted_from, withheld, recalc_pending); metrics,
+	// dimensions and departments are empty (a grid widget, its metadata read with meta_only). "grid"
+	// with meta_only=1 and a grid_def_id answers with the grid's own description; all_dimensions and
+	// all_metrics are empty (a dashboard widget, the model's dimensions and metrics read once with
+	// fields=model). "model" with meta_only=1 and no grid_def_id answers with the model's dimensions and
+	// metrics in all_dimensions and all_metrics only; dimensions and metrics, which would repeat them,
+	// are empty.
 	Fields OptGetGridFields `json:",omitempty,omitzero"`
 	// Comma-separated metric ids, with totals_only=1 and no grid_def_id: the answer carries these
 	// metrics' totals alone, and a scoped read works out only them and the metrics they read (a KPI
-	// tile). Absent: every metric.
+	// tile). With fields=cells and a grid_def_id: the cells of these of the grid's metrics alone (a
+	// widget showing some of them). Absent: every metric.
 	MetricIds OptString `json:",omitempty,omitzero"`
+	// Comma-separated dimension ids, with fields=cells and a grid_def_id: each of them that scope pins
+	// to a member with members under it (not a time dimension) is added up at that member for the
+	// metrics that allow it — see collapsed in the answer. A widget whose context selects "All
+	// projects" then reads one cell per row and column instead of one per project. Absent: the cells
+	// under the member are sent as they are.
+	Collapse OptString `json:",omitempty,omitzero"`
 	// The ETag of an earlier answer to the same read. While nothing the answer depends on has changed
 	// (the model's data generation — a save in another model leaves it as it is — the reader, the
 	// request, the gateway's code, a ten-minute clock bucket), the read is answered 304 Not Modified
@@ -7733,6 +7747,15 @@ func unpackGetGridParams(packed middleware.Parameters) (params GetGridParams) {
 		}
 		if v, ok := packed[key]; ok {
 			params.MetricIds = v.(OptString)
+		}
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "collapse",
+			In:   "query",
+		}
+		if v, ok := packed[key]; ok {
+			params.Collapse = v.(OptString)
 		}
 	}
 	{
@@ -8119,6 +8142,47 @@ func decodeGetGridParams(args [0]string, argsEscaped bool, r *http.Request) (par
 	}(); err != nil {
 		return params, &ogenerrors.DecodeParamError{
 			Name: "metric_ids",
+			In:   "query",
+			Err:  err,
+		}
+	}
+	// Decode query: collapse.
+	if err := func() error {
+		cfg := uri.QueryParameterDecodingConfig{
+			Name:    "collapse",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.HasParam(cfg); err == nil {
+			if err := q.DecodeParam(cfg, func(d uri.Decoder) error {
+				var paramsDotCollapseVal string
+				if err := func() error {
+					val, err := d.DecodeValue()
+					if err != nil {
+						return err
+					}
+
+					c, err := conv.ToString(val)
+					if err != nil {
+						return err
+					}
+
+					paramsDotCollapseVal = c
+					return nil
+				}(); err != nil {
+					return err
+				}
+				params.Collapse.SetTo(paramsDotCollapseVal)
+				return nil
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "collapse",
 			In:   "query",
 			Err:  err,
 		}

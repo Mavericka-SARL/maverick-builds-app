@@ -347,24 +347,34 @@ func (e *WriteExecutor) remapGridWidgetMetrics(ctx context.Context, raw json.Raw
 		}
 		delete(props, "metrics")
 	}
-	v, ok := props["metric_ids"]
-	if !ok || v == nil {
+	// row_sort's metric (the rows in the order of its figure), by id or name.
+	if rs, ok := props["row_sort"].(map[string]any); ok {
+		if name, _ := rs["metric_id"].(string); name != "" {
+			mapped, err := e.requireInModel(ctx, "metric", name)
+			if err != nil {
+				return nil, fmt.Errorf("grid widget row_sort: %w", err)
+			}
+			rs["metric_id"] = mapped
+		}
+	}
+	if v, ok := props["metric_ids"]; ok && v != nil {
+		ids, ok := v.([]any)
+		if !ok {
+			return nil, fmt.Errorf("metric_ids is the list of metrics the grid widget shows, in order (ids or names)")
+		}
+		for i, item := range ids {
+			id, _ := item.(string)
+			if id == "" {
+				return nil, fmt.Errorf("metric_ids[%d] is not a metric id or name", i)
+			}
+			mapped, err := e.requireInModel(ctx, "metric", id)
+			if err != nil {
+				return nil, fmt.Errorf("grid widget metric_ids[%d]: %w", i, err)
+			}
+			ids[i] = mapped
+		}
+	} else if _, sorted := props["row_sort"]; !sorted {
 		return raw, nil
-	}
-	ids, ok := v.([]any)
-	if !ok {
-		return nil, fmt.Errorf("metric_ids is the list of metrics the grid widget shows, in order (ids or names)")
-	}
-	for i, item := range ids {
-		id, _ := item.(string)
-		if id == "" {
-			return nil, fmt.Errorf("metric_ids[%d] is not a metric id or name", i)
-		}
-		mapped, err := e.requireInModel(ctx, "metric", id)
-		if err != nil {
-			return nil, fmt.Errorf("grid widget metric_ids[%d]: %w", i, err)
-		}
-		ids[i] = mapped
 	}
 	out, err := json.Marshal(props)
 	if err != nil {
@@ -2874,6 +2884,9 @@ func (e *WriteExecutor) addDashboardWidget(ctx context.Context, raw json.RawMess
 			gridRef = *p.RefID
 		}
 		if err := modeledit.CheckGridWidgetMetrics(ctx, e.pool, gridRef, p.WidgetProps); err != nil {
+			return "", "", err
+		}
+		if err := modeledit.CheckGridRowSort(ctx, e.pool, gridRef, p.WidgetProps); err != nil {
 			return "", "", err
 		}
 		if err := modeledit.CheckGridWidgetView(ctx, e.pool, gridRef, p.WidgetProps); err != nil {

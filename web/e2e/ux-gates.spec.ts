@@ -81,7 +81,9 @@ test("confirm dialog is an accessible alertdialog and cancels", async ({ page })
   await mockApi(page);
   await loadAs(page, "platform_admin");
 
-  // Deleting a model opens the shared ConfirmDialog.
+  // Deleting a model opens the shared ConfirmDialog (a platform admin's
+  // tenants start collapsed).
+  await page.getByRole("button", { name: "Expand tenant Acme Corp" }).click();
   await page.getByRole("button", { name: /Delete model/ }).first().click();
   const dialog = page.getByRole("alertdialog");
   await expect(dialog).toBeVisible();

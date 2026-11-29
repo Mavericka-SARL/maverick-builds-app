@@ -18,6 +18,7 @@ import { runParametersOf } from "../runParameters";
 import { groupWidgetsIntoRows, INTRINSIC_HEIGHT_WIDGET_TYPES, BUTTON_WIDGET_TYPES, FIT_HEIGHT_WIDGET_TYPES, buttonRadius, defaultLeafCode } from "../dashboardLayout";
 import { readKeptChoice, writeKeptChoice } from "../keptChoice";
 import { DashboardContextSyncProvider } from "../DashboardContextSyncProvider";
+import { modelMetaQuery } from "../modelDataQueries";
 import { ChartWidget } from "../dashboard/lazyChart";
 import { FormPanel } from "./FormPanel";
 import { BoardPanel } from "./BoardPanel";
@@ -242,8 +243,7 @@ function DashboardSelectorBar({ entries, ctx, below, inline }: { entries: Select
   // The same model-wide meta read the KPI tiles use (shared cache): every
   // dimension with the members this viewer may see.
   const { data: meta } = useQuery({
-    queryKey: ["grid-meta", ctx.revision_id],
-    queryFn: () => api.getGrid(ctx.revision_id, undefined, { metaOnly: true }),
+    ...modelMetaQuery(ctx.revision_id),
     staleTime: 30_000,
   });
   const m = meta as GridData | undefined;
@@ -357,7 +357,7 @@ export function WidgetRenderer({ widget, ctx, onOpenInstance }: { widget: Dashbo
     // goes INTO the grid's own toolbar row (beside the ··· actions) instead
     // of a separate header bar — see the show_title branch below, which
     // deliberately skips grid widgets.
-    inner = <WindowedGrid ctx={ctx} gridDefId={widget.ref_id} timeWindow={widget.widget_props?.time_window} defaultView={widget.widget_props?.default_view} metricIds={widget.widget_props?.metric_ids} showMembers={widget.widget_props?.show_members} syncContext={widget.widget_props?.sync_context !== false} selectorsPosition={widget.widget_props?.selectors_position} rowsCollapsed={widget.widget_props?.rows_collapsed} multiSelect={widget.widget_props?.multi_select} hideSearch={widget.widget_props?.hide_search} numberScale={widget.widget_props?.number_scale} decimals={widget.widget_props?.decimals} hideTotalRow={widget.widget_props?.hide_total_row} hideEmptyRows={widget.widget_props?.hide_empty_rows} labelWidth={widget.widget_props?.label_width} hideLegend={widget.widget_props?.hide_legend} hideBadges={widget.widget_props?.hide_badges} footer={widget.widget_props?.footer} followRows={!!widget.widget_props?.follow_rows} followColumns={!!widget.widget_props?.follow_columns} title={widget.show_title && widget.title ? widget.title : undefined} />;
+    inner = <WindowedGrid ctx={ctx} gridDefId={widget.ref_id} timeWindow={widget.widget_props?.time_window} defaultView={widget.widget_props?.default_view} metricIds={widget.widget_props?.metric_ids} showMembers={widget.widget_props?.show_members} syncContext={widget.widget_props?.sync_context !== false} selectorsPosition={widget.widget_props?.selectors_position} rowsCollapsed={widget.widget_props?.rows_collapsed} multiSelect={widget.widget_props?.multi_select} hideSearch={widget.widget_props?.hide_search} numberScale={widget.widget_props?.number_scale} decimals={widget.widget_props?.decimals} hideTotalRow={widget.widget_props?.hide_total_row} hideEmptyRows={widget.widget_props?.hide_empty_rows} labelWidth={widget.widget_props?.label_width} hideLegend={widget.widget_props?.hide_legend} hideBadges={widget.widget_props?.hide_badges} footer={widget.widget_props?.footer} followRows={!!widget.widget_props?.follow_rows} followColumns={!!widget.widget_props?.follow_columns} rowSort={widget.widget_props?.row_sort} title={widget.show_title && widget.title ? widget.title : undefined} />;
   } else if (widget.widget_type === "text" && widget.content) {
     const wp = widget.widget_props ?? {};
     // Explanatory copy needs headings, emphasis, lists and links, so the
@@ -467,8 +467,7 @@ export function MetricKpiWidget({ metricId, ctx, widgetProps, title }: { metricI
   // Meta-only read: dimensions + metrics with no cells/totals, so it stays
   // fast on large models and gives us the metric's own dims for the selectors.
   const { data: meta } = useQuery({
-    queryKey: ["grid-meta", ctx.revision_id],
-    queryFn: () => api.getGrid(ctx.revision_id, undefined, { metaOnly: true }),
+    ...modelMetaQuery(ctx.revision_id),
     staleTime: 30_000,
   });
   const m = meta as GridData | undefined;
@@ -941,8 +940,7 @@ function useFollowSelection(form: FormDef | undefined, follows: string[] | undef
   const following = (follows?.length ?? 0) > 0 && !!sync;
   // The model's dimensions as the grids and the selector bar read them (shared cache).
   const { data: meta } = useQuery({
-    queryKey: ["grid-meta", revisionId],
-    queryFn: () => api.getGrid(revisionId, undefined, { metaOnly: true }),
+    ...modelMetaQuery(revisionId),
     staleTime: 30_000,
     enabled: following,
   });

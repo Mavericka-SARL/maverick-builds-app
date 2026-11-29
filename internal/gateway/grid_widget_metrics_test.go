@@ -65,6 +65,33 @@ func TestGridWidgetChosenMetrics(t *testing.T) {
 	if status, raw := call("PATCH", widgets+"/"+pair, map[string]any{"widget_props": map[string]any{"metric_ids": []string{price, price}}}); status != http.StatusBadRequest {
 		t.Errorf("a metric named twice: %d %s, want 400", status, raw)
 	}
+	// The rows sort by a metric of the grid, shown or not; anything else is refused.
+	sortBy := func(rs any) map[string]any {
+		return map[string]any{"widget_props": map[string]any{"metric_ids": []string{price, f.amountMetricID}, "row_sort": rs}}
+	}
+	if status, raw := call("PATCH", widgets+"/"+pair, sortBy(map[string]any{"metric_id": stray})); status != http.StatusBadRequest || !strings.Contains(raw, "stray") {
+		t.Errorf("rows sorted by a metric the grid does not hold: %d %s, want 400 naming stray", status, raw)
+	}
+	if status, raw := call("PATCH", widgets+"/"+pair, sortBy(map[string]any{"metric": price})); status != http.StatusBadRequest || !strings.Contains(raw, "row_sort") {
+		t.Errorf("a row_sort without metric_id: %d %s, want 400 naming row_sort", status, raw)
+	}
+	if status, raw := call("PATCH", widgets+"/"+pair, sortBy(map[string]any{"metric_id": qty, "desc": true})); status != http.StatusOK {
+		t.Errorf("rows sorted by qty, on the grid though not shown: %d %s", status, raw)
+	}
+	if status, raw := call("PATCH", widgets+"/"+pair, sortBy(map[string]any{"metric_id": price, "desc": true})); status != http.StatusOK {
+		t.Fatalf("rows sorted by price: %d %s", status, raw)
+	}
+	sortedBy := func(where, widgetID string) string {
+		t.Helper()
+		var id *string
+		if err := f.pool.QueryRow(ctx, `SELECT widget_props->'row_sort'->>'metric_id' FROM model.dashboard_widget WHERE id=$1::uuid`, widgetID).Scan(&id); err != nil {
+			t.Fatalf("%s: %v", where, err)
+		}
+		if id == nil {
+			return ""
+		}
+		return *id
+	}
 
 	chosen := func(where, widgetID string) []string {
 		t.Helper()
@@ -99,6 +126,9 @@ func TestGridWidgetChosenMetrics(t *testing.T) {
 		if got := chosen(where, widgetID); !slices.Equal(got, []string{wantPrice, wantAmount}) {
 			t.Errorf("%s: metric_ids = %v, want the copy's [price amount] = [%s %s]", where, got, wantPrice, wantAmount)
 		}
+		if got := sortedBy(where, widgetID); got != wantPrice {
+			t.Errorf("%s: row_sort names %q, want the copy's price %s", where, got, wantPrice)
+		}
 	}
 	revID := must("POST", "/api/developer/revisions", map[string]any{"name": "Chosen copy", "source_revision_id": f.workingRevID})
 	assertCopied("duplicated revision", f.modelID, revID)
@@ -118,6 +148,17 @@ func TestGridWidgetChosenMetrics(t *testing.T) {
 	must("DELETE", "/api/developer/metrics/"+price, nil)
 	if got := chosen("after deleting price", pair); !slices.Equal(got, []string{f.amountMetricID}) {
 		t.Errorf("after deleting price: metric_ids = %v, want [amount]", got)
+	}
+	if got := sortedBy("after deleting price", pair); got != "" {
+		t.Errorf("after deleting price: rows still sorted by %s, want the members' order", got)
+	}
+	// Taken off the grid, a metric no longer sorts its widgets' rows.
+	if status, raw := call("PATCH", widgets+"/"+only, map[string]any{"widget_props": map[string]any{"metric_ids": []string{qty}, "row_sort": map[string]any{"metric_id": qty}}}); status != http.StatusOK {
+		t.Fatalf("rows sorted by qty: %d %s", status, raw)
+	}
+	must("DELETE", "/api/developer/grids/"+f.gridStaffID+"/metrics/"+qty, nil)
+	if got := sortedBy("after taking qty off the grid", only); got != "" {
+		t.Errorf("after taking qty off the grid: rows still sorted by %s", got)
 	}
 	must("DELETE", "/api/developer/metrics/"+qty, nil)
 	var hasKey bool

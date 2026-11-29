@@ -2,7 +2,7 @@ import { useState, useRef, useEffect, useReducer, useMemo } from "react";
 import { TimeWindowFields } from "./TimeWindowFields";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, X, Copy, Trash2 } from "lucide-react";
-import { api, dimLabel, type WidgetProps, type SelectorsPosition, type WidgetBackground, type GridChartConfig, type DashboardWidget, type DashboardDef, type DemoContext, type GridDef, type FormDef, type AutomationRule, type IntegrationDef, type Metric, type DevDimension, type GridDefaultView, type ButtonCorners, type GanttSettings } from "../../api/client";
+import { api, dimLabel, type WidgetProps, type SelectorsPosition, type WidgetBackground, type GridChartConfig, type DashboardWidget, type DashboardDef, type DemoContext, type GridDef, type FormDef, type AutomationRule, type IntegrationDef, type Metric, type DevDimension, type GridDefaultView, type ButtonCorners, type GanttSettings, type RowSort } from "../../api/client";
 import { useDemo } from "../../api/useDemo";
 import { ChartWidgetEditor } from "../dashboard/ChartWidgetEditor";
 import { chartConfigFromDraft, isChartConfigComplete } from "../dashboard/chartTypes";
@@ -1473,6 +1473,33 @@ export function DashboardCanvas({ dashId, dashName, revisionId, onBack }: { dash
                     For a row dimension with a hierarchy: users open and close
                     each parent row by clicking its arrow.
                   </p>
+                  {(selectedGridData?.metrics ?? []).length > 0 && (() => {
+                    const setSort = (rs: RowSort | undefined) => {
+                      const wid = selectedWidget!.id;
+                      setPropsDraft(prev => ({ ...prev, [wid]: { ...prev[wid], widget_props: { ...wp, row_sort: rs } } }));
+                    };
+                    return (
+                      <Field label="Sort rows by" description="Each row's figure in that metric's column — its last column when a dimension also runs across the columns. Rows under a parent sort among themselves; rows without a figure come last.">
+                        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                          <Select value={wp.row_sort?.metric_id ?? ""} aria-label="Sort rows by"
+                            onChange={e => setSort(e.target.value ? { metric_id: e.target.value, desc: wp.row_sort?.desc } : undefined)}>
+                            <option value="">Members' own order</option>
+                            {(selectedGridData?.metrics ?? []).map(m => <option key={m.id} value={m.id}>{m.label || m.name}</option>)}
+                            {wp.row_sort && !(selectedGridData?.metrics ?? []).some(m => m.id === wp.row_sort!.metric_id) && (
+                              <option value={wp.row_sort.metric_id}>A metric no longer on this grid</option>
+                            )}
+                          </Select>
+                          {wp.row_sort && (
+                            <Select value={wp.row_sort.desc ? "desc" : "asc"} aria-label="Sort direction"
+                              onChange={e => setSort({ metric_id: wp.row_sort!.metric_id, desc: e.target.value === "desc" || undefined })}>
+                              <option value="asc">Ascending (smallest, A first)</option>
+                              <option value="desc">Descending (largest, Z first)</option>
+                            </Select>
+                          )}
+                        </div>
+                      </Field>
+                    );
+                  })()}
                   <div className="mvx-prop-section" style={{ marginTop: 12 }}>Search</div>
                   <Checkbox
                     checked={!wp.hide_search}

@@ -23415,6 +23415,10 @@ func (s *Server) handleGetGridRequest(args [0]string, argsEscaped bool, w http.R
 					In:   "query",
 				}: params.MetricIds,
 				{
+					Name: "collapse",
+					In:   "query",
+				}: params.Collapse,
+				{
 					Name: "If-None-Match",
 					In:   "header",
 				}: params.IfNoneMatch,

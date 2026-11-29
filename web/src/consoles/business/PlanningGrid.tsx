@@ -5,7 +5,7 @@ import { useDateFormat } from "../dateFormat";
 import { DateInput } from "../DateInput";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, GripVertical, Download, MoreVertical, Rows3, X as XIcon } from "lucide-react";
-import { api, dimLabel, memberTotalRule, type DemoContext, type GridData, type Metric, type DimMember, type DimInfo, type GridDefaultView , type SelectorsPosition, type HighlightRule, type HighlightTone, type NumberScale, type CellExpected } from "../../api/client";
+import { api, dimLabel, memberTotalRule, type DemoContext, type GridData, type Metric, type DimMember, type DimInfo, type GridDefaultView , type SelectorsPosition, type HighlightRule, type HighlightTone, type NumberScale, type CellExpected, type RowSort } from "../../api/client";
 import { CellHistoryDrawer, type CellRef } from "../../ee/cellhistory/CellHistoryDrawer";
 import { AddMemberRow, MemberLabel } from "./BusinessMemberControls";
 import { LoadingState, ErrorState, Toolbar, ToolbarGroup, Select, PropertyPanel, IconButton, SearchInput, Txt } from "../../ui";
@@ -13,7 +13,7 @@ import { defaultLeafCode } from "../dashboardLayout";
 import { HierarchicalMemberSelect } from "../HierarchicalMemberSelect";
 import { evalMemberFormula } from "./memberFormula";
 import { scaleFor, scales, type Scale } from "../numberScale";
-import { invalidateModelData, refreshAfterRecalc } from "../modelDataQueries";
+import { invalidateModelData, modelMetaQuery, refreshAfterRecalc } from "../modelDataQueries";
 import { DashboardContextSyncContext, foreignSelection, useFollowsBar, useSelectorOwnership, useSyncSetter, useWidgetContextSync } from "../dashboardContextSync";
 import { selectionScope } from "../selectionScope";
 import { downloadBlob } from "./blobUtils";
@@ -568,7 +568,7 @@ function pickMetrics<T extends { id: string }>(all: T[], ids?: string[]): T[] {
   return picked.length > 0 ? picked : all;
 }
 
-export function PlanningGrid({ ctx, gridDefId, defaultView, metricIds, showMembers, syncContext, title, selectorsPosition, rowsCollapsed, multiSelect, hideSearch, numberScale, decimals, hideTotalRow, hideEmptyRows, labelWidth, hideLegend, hideBadges, footer, followRows, followColumns }: { ctx: DemoContext; gridDefId?: string; defaultView?: GridDefaultView; metricIds?: string[]; showMembers?: Record<string, string[]>; syncContext?: boolean; title?: string; selectorsPosition?: SelectorsPosition;
+export function PlanningGrid({ ctx, gridDefId, defaultView, metricIds, showMembers, syncContext, title, selectorsPosition, rowsCollapsed, multiSelect, hideSearch, numberScale, decimals, hideTotalRow, hideEmptyRows, labelWidth, hideLegend, hideBadges, footer, followRows, followColumns, rowSort }: { ctx: DemoContext; gridDefId?: string; defaultView?: GridDefaultView; metricIds?: string[]; showMembers?: Record<string, string[]>; syncContext?: boolean; title?: string; selectorsPosition?: SelectorsPosition;
   /** Amounts in thousands or millions (widget_props.number_scale "k"/"m"); "auto" is a tile's, a grid keeps every digit. */
   numberScale?: NumberScale;
   /** The widget's Decimals setting (widget_props.decimals): every amount is written with exactly these. */
@@ -594,7 +594,9 @@ export function PlanningGrid({ ctx, gridDefId, defaultView, metricIds, showMembe
   footer?: string;
   /** Rows / columns show only what is under the dashboard's selection (widget_props.follow_rows / follow_columns). */
   followRows?: boolean;
-  followColumns?: boolean }) {
+  followColumns?: boolean;
+  /** Rows in the order of one metric's figure, smallest first or, with desc, largest first (widget_props.row_sort). */
+  rowSort?: RowSort }) {
   const qc = useQueryClient();
   // A grid divides by one unit throughout ("k", "m"); "auto" sizes a tile's
   // single number, and a table keeps its every digit then.
@@ -633,11 +635,31 @@ export function PlanningGrid({ ctx, gridDefId, defaultView, metricIds, showMembe
   // 500-member grid sub-second — the old single whole-model read returned the
   // entire cross-product (~120k cells, ~9s) on every 2s poll.
   const [pivotContextReady, setPivotContextReady] = useState(false);
-  const { data: gridMeta, isLoading: metaLoading, error: metaError } = useQuery({
-    queryKey: ["grid-meta", ctx.revision_id, gridDefId ?? "all"],
-    queryFn: () => api.getGrid(ctx.revision_id, gridDefId, { metaOnly: true }),
+  // A grid's own description (fields "grid", the one its charts read too) and
+  // the model's dimensions and metrics from the description every widget of
+  // the page shares (modelMetaQuery), merged into what one read gave before:
+  // each grid carried its own copy of the model's members (2026-11-29).
+  const { data: ownMeta, isLoading: ownLoading, error: ownError } = useQuery({
+    queryKey: gridDefId ? ["grid-meta", ctx.revision_id, gridDefId, "own"] : ["grid-meta", ctx.revision_id, "all"],
+    queryFn: () => gridDefId
+      ? api.getGrid(ctx.revision_id, gridDefId, { metaOnly: true, fields: "grid" })
+      : api.getGrid(ctx.revision_id, undefined, { metaOnly: true }),
     refetchInterval: 30000, // structure changes rarely
   });
+  const following = !!(followRows || followColumns);
+  const followSync = useContext(DashboardContextSyncContext);
+  const { data: modelMeta, isLoading: modelLoading, error: modelError } = useQuery({
+    ...modelMetaQuery(ctx.revision_id),
+    refetchInterval: 30000,
+    enabled: !!gridDefId || (following && !!followSync),
+  });
+  const gridMeta = useMemo(() => {
+    if (!ownMeta || !gridDefId) return ownMeta;
+    if (!modelMeta) return undefined;
+    return { ...ownMeta, all_dimensions: modelMeta.all_dimensions, all_metrics: modelMeta.all_metrics };
+  }, [ownMeta, modelMeta, gridDefId]);
+  const metaLoading = ownLoading || (!!gridDefId && modelLoading);
+  const metaError = ownError ?? (gridDefId ? modelError : null);
 
   // Optimistic overlay: the value the user just committed, keyed like
   // g.cells, shown (and summed into the client-side rollups) from the moment
@@ -860,20 +882,13 @@ export function PlanningGrid({ ctx, gridDefId, defaultView, metricIds, showMembe
   // in the same dimension, a parent dimension or a grouping. This grid's own
   // clicks select for the others, never narrow it: it reads, per dimension,
   // the newest member someone else selected.
-  const following = !!(followRows || followColumns);
   // It follows the selection the selector bar drives: the bar stands above it
   // (the bar stood half-way down a project dashboard, above its first chart,
   // while the activity grids above it already showed the bar's project).
   useFollowsBar(following);
-  const followSync = useContext(DashboardContextSyncContext);
   const selfId = useId();
   const foreignSel = useMemo(() => (following && followSync ? foreignSelection(followSync, selfId) : {}), [following, followSync, selfId]);
-  const { data: modelDims } = useQuery({
-    queryKey: ["grid-meta", ctx.revision_id],
-    queryFn: () => api.getGrid(ctx.revision_id, undefined, { metaOnly: true }),
-    staleTime: 30_000,
-    enabled: following && !!followSync,
-  });
+  const modelDims = modelMeta;
   // The members a followed axis shows go with the read (members): served from
   // stored rows, the server reads only those — a project's eleven activities,
   // not the portfolio's 1,200 (2026-11-27). Until the model's dimensions are
@@ -892,6 +907,10 @@ export function PlanningGrid({ ctx, gridDefId, defaultView, metricIds, showMembe
   }, [following, followSync, modelDims, foreignSel, followRows, followColumns, pivotRows, pivotCols]);
   const membersReady = !following || !followSync || !!modelDims;
   const membersKey = readMembers ? JSON.stringify(readMembers) : "";
+  // The metrics read: those shown, and the one the rows are sorted by when it
+  // is not among them.
+  const readMetricIds = metricIds && metricIds.length > 0 && rowSort?.metric_id && !metricIds.includes(rowSort.metric_id)
+    ? [...metricIds, rowSort.metric_id] : metricIds;
 
   // While a new scope loads, the last scope's answer is kept for the grid's
   // layout. Its cells are keyed by the members chosen before, so no cell of
@@ -901,13 +920,16 @@ export function PlanningGrid({ ctx, gridDefId, defaultView, metricIds, showMembe
   // own answer is in (cellsLoading), every value reads as not yet known
   // ("…") and takes no input.
   const { data: cellsData, error: cellsError, isPlaceholderData } = useQuery({
-    queryKey: ["grid-cells", ctx.revision_id, gridDefId ?? "all", scopeKey, membersKey, metricIds?.join(",") ?? ""],
+    queryKey: ["grid-cells", ctx.revision_id, gridDefId ?? "all", scopeKey, membersKey, readMetricIds?.join(",") ?? ""],
     // fields "cells": the metadata comes from gridMeta above; the model's
     // dimensions and metrics (~1 MB on a 31-dimension model) are not sent
     // again with every grid's cells (2026-11-28).
     // metricIds: a widget showing some of the grid's metrics reads those
     // alone (pickMetrics shows the same ones).
-    queryFn: ({ signal }) => api.getGrid(ctx.revision_id, gridDefId, { scope, members: readMembers, fields: "cells", metricIds, signal }),
+    // collapse: each pinned context dimension is added up at its member by
+    // the server where it can (GridData.collapsed) — one cell per row and
+    // column, not one per project under "All projects" (2026-11-29).
+    queryFn: ({ signal }) => api.getGrid(ctx.revision_id, gridDefId, { scope, members: readMembers, fields: "cells", metricIds: readMetricIds, collapse: Object.keys(scope), signal }),
     enabled: pivotContextReady && membersReady,
     // While a write's dependents are being recalculated the grid asks every
     // 0.4 s instead of every 2 s, so the result shows as soon as it lands.
@@ -953,6 +975,10 @@ export function PlanningGrid({ ctx, gridDefId, defaultView, metricIds, showMembe
   // viewer — fail-closed, see GridData.withheld. Everything that would be
   // built from one renders blank.
   const withheld = useMemo(() => new Set(cellsData?.withheld ?? []), [cellsData]);
+  // The context dimensions the server added up at their selected member, and
+  // for which metrics: their cell AT the member stands for every leaf under it.
+  const collapsedAt = useMemo(() => new Map(Object.entries(cellsData?.collapsed ?? {})
+    .map(([dimId, c]) => [dimId, { code: c.code, metrics: new Set(c.metric_ids) }])), [cellsData]);
   const isLoading = metaLoading;
   const error = metaError ?? cellsError;
 
@@ -1485,6 +1511,9 @@ export function PlanningGrid({ ctx, gridDefId, defaultView, metricIds, showMembe
     const key = getKey(metricId, fc);
     if (withheld.has(key)) { out.set(key, undefined); return false; }
     for (let i = 0; i < dims.length; i++) {
+      // Added up by the server at this member (collapse): its own cell holds its leaves' sum.
+      const added = collapsedAt.get(dims[i].id);
+      if (added && added.code === fc[i]?.code && added.metrics.has(metricId)) continue;
       const children = dims[i].members.filter(m => m.parent_code === fc[i]?.code);
       if (children.length === 0) continue;
       let aggPeriod = i === timeDimIdx;
@@ -1720,6 +1749,45 @@ export function PlanningGrid({ ctx, gridDefId, defaultView, metricIds, showMembe
   const colSlots: { cc: DimMember[]; m: Metric; edge: boolean }[] = metricsOuter
     ? gridMetrics.flatMap((m, mi) => effectiveColCombos.map((cc, ci) => ({ cc, m, edge: mi > 0 && ci === 0 })))
     : effectiveColCombos.flatMap((cc, ci) => gridMetrics.map((m, mi) => ({ cc, m, edge: hasColDims && ci > 0 && mi === 0 })));
+  // ── Row order (widget_props.row_sort) ──────────────────────────────────────
+  // The rows in the order of one metric's figure in each row: in the metric's
+  // column, or its last one when a dimension runs across the columns too (a
+  // year's total after its months). Rows under a parent sort among
+  // themselves, the parent above them; rows with no figure (blank, withheld,
+  // not loaded yet) go last either way; equal figures keep the members' order.
+  // Not with the metrics down the rows: they are the rows.
+  const sortMetric = rowSort?.metric_id && !metricsInRows ? g.metrics.find(m => m.id === rowSort.metric_id) : undefined;
+  const sortCol = effectiveColCombos[effectiveColCombos.length - 1] ?? [];
+  function sortFigure(rc: DimMember[]): number | string | undefined {
+    if (!sortMetric || cellsLoading) return undefined;
+    const fc = fullCombo(rc, sortCol);
+    if (isTextMetric(sortMetric)) {
+      const t = g.texts?.[getKey(sortMetric.id, fc)];
+      return t && t.trim() !== "" ? t : undefined;
+    }
+    const v = sortMetric.is_input ? getVal(sortMetric.id, fc) : resolveCell(sortMetric.id, fc);
+    if (typeof v !== "number") return undefined;
+    if (sortMetric.format === "picklist") return sortMetric.picklist_options?.find(o => o.key === v)?.label ?? undefined;
+    return v;
+  }
+  function inFigureOrder<T>(items: T[], combo: (t: T) => DimMember[]): T[] {
+    if (!sortMetric) return items;
+    const desc = !!rowSort?.desc;
+    return items.map((t, i) => ({ t, i, v: sortFigure(combo(t)) }))
+      .sort((a, b) => {
+        if (a.v === undefined || b.v === undefined) return (a.v === undefined ? 1 : 0) - (b.v === undefined ? 1 : 0) || a.i - b.i;
+        const d = typeof a.v === "number" && typeof b.v === "number" ? a.v - b.v
+          : String(a.v).localeCompare(String(b.v), undefined, { numeric: true, sensitivity: "base" });
+        return (desc ? -d : d) || a.i - b.i;
+      })
+      .map(x => x.t);
+  }
+  const sortTree = (nodes: MemberTreeNode[]): MemberTreeNode[] =>
+    inFigureOrder(nodes, n => [n.member]).map(n => ({ ...n, children: sortTree(n.children) }));
+  const shownRowEntries = sortMetric && hasRowHierarchy && rowTree
+    ? flattenTree(sortTree(rowTree), findQuery ? () => false : rowCollapsed)
+    : flatRowEntries;
+  const shownRowCombos = inFigureOrder(rowCombos, rc => rc);
   // One metric to choose is no choice: its name shows as text instead.
   const metricChoice = metricsInContext && visibleMetrics.length > 1;
   // Nothing for the toolbar row but the ··· menu: no row, the menu moves to
@@ -2422,8 +2490,8 @@ export function PlanningGrid({ ctx, gridDefId, defaultView, metricIds, showMembe
               </>)}
               </thead>
               <tbody>
-                {(hasRowHierarchy && flatRowEntries
-                  ? flatRowEntries.map(({ member, level, isLeaf }) => {
+                {(hasRowHierarchy && shownRowEntries
+                  ? shownRowEntries.map(({ member, level, isLeaf }) => {
                       const rc = [member];
                       return (
                         <tr key={member.code}
@@ -2456,7 +2524,7 @@ export function PlanningGrid({ ctx, gridDefId, defaultView, metricIds, showMembe
                         </tr>
                       );
                     })
-                  : rowCombos.map((rc, ri) => (
+                  : shownRowCombos.map((rc, ri) => (
                       <tr key={comboKey(rc) || `row-${ri}`}
                         style={{ borderBottom: "1px solid var(--color-surface-muted)", background: ri % 2 === 1 ? "var(--color-grid-row-alt-bg)" : undefined }}>
                         <td {...pickComboProps(rc, rowDims)} style={{ ...td, fontWeight: 600, color: rc.length === 0 ? "var(--color-disabled)" : "var(--color-text-strong)" }}>
