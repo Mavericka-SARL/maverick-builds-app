@@ -87,6 +87,28 @@ func TestChartReadsStoredRowsUnlessRecalcPending(t *testing.T) {
 	if sum, pct := q1Values(); !nearly(sum, storedSum+1000) || !nearly(pct, storedPct+1000) {
 		t.Errorf("with the rows changed: Q1 margin %v, margin_pct %v, want the rows' %v, %v", sum, pct, storedSum+1000, storedPct+1000)
 	}
+	// A second row at the point (2026-11-30: the stored rows are read plainly,
+	// a pass leaving one per cell): an older one never shows, a newer one does
+	// — what the latest-per-cell query answered.
+	second := func(delta float64, at string) {
+		t.Helper()
+		raw, _ := json.Marshal(q1)
+		for m, v := range map[string]float64{"margin": storedSum + delta, "margin_pct": storedPct + delta} {
+			if _, err := d.pool.Exec(ctx, `INSERT INTO runtime.calc_result (model_id, revision_id, metric_id, dim_members, value, calc_at)
+				VALUES ($1::uuid, $2::uuid, $3::uuid, $4::jsonb, $5, now() + $6::interval)`,
+				d.modelID, d.revID, d.metric[m], string(raw), v, at); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	second(-5000, "-1 hour")
+	if sum, pct := q1Values(); !nearly(sum, storedSum+1000) || !nearly(pct, storedPct+1000) {
+		t.Errorf("with an older second row: Q1 margin %v, margin_pct %v, want the latest rows' %v, %v", sum, pct, storedSum+1000, storedPct+1000)
+	}
+	second(2000, "1 hour")
+	if sum, pct := q1Values(); !nearly(sum, storedSum+2000) || !nearly(pct, storedPct+2000) {
+		t.Errorf("with a newer second row: Q1 margin %v, margin_pct %v, want the latest rows' %v, %v", sum, pct, storedSum+2000, storedPct+2000)
+	}
 	// A recalculation pending: the rows may be behind a write, so every point
 	// is worked out from the inputs.
 	if _, err := d.pool.Exec(ctx, `

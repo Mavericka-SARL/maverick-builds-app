@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mavericks-engine/mavericks/internal/calculation"
@@ -986,27 +987,79 @@ func (r *ChartResolver) storedCalcs(modelID, revisionID string) *storedValues {
 }
 
 func (r *ChartResolver) loadCalcRows(ctx context.Context, modelID, revisionID, metricID string) (map[string]float64, error) {
+	// Read plainly, the old latest-per-cell query only when a cell shows
+	// twice (calculation.scanFirstDimValueMap says why).
 	rows, err := r.pool.Query(ctx, `
+		SELECT value, dim_members
+		FROM runtime.calc_result
+		WHERE model_id=$1::uuid AND revision_id=$2::uuid AND metric_id=$3::uuid
+	`, modelID, revisionID, metricID)
+	fm, dup, err := scanChartCalcRows(rows, err, false)
+	if err != nil || !dup {
+		return fm, err
+	}
+	rows, err = r.pool.Query(ctx, `
 		SELECT DISTINCT ON (dim_members) value, dim_members
 		FROM runtime.calc_result
 		WHERE model_id=$1::uuid AND revision_id=$2::uuid AND metric_id=$3::uuid
 		ORDER BY dim_members, calc_at DESC, id DESC
 	`, modelID, revisionID, metricID)
+	fm, _, err = scanChartCalcRows(rows, err, false)
+	return fm, err
+}
+
+// scanChartCalcRows reads a metric's stored rows keyed as the charts key
+// them (the members as JSON). numbersOnly reads (value, members, is a text
+// result) and leaves out a cell whose row is a text result or holds no
+// value, as storedNumbers always has. dup reports a cell read twice — a
+// plain read assumes one row per cell, as a calculation pass leaves it — and
+// the scan stops there for the caller to read again the old way.
+func scanChartCalcRows(rows pgx.Rows, err error, numbersOnly bool) (map[string]float64, bool, error) {
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	defer rows.Close()
 	fm := map[string]float64{}
+	var left map[string]struct{} // cells left out (numbersOnly), still seen
 	for rows.Next() {
 		var val float64
+		var num *float64
 		var dm map[string]string
-		if err := rows.Scan(&val, &dm); err != nil {
-			return nil, err
+		var text bool
+		var serr error
+		if numbersOnly {
+			serr = rows.Scan(&num, &dm, &text)
+		} else {
+			serr = rows.Scan(&val, &dm)
 		}
-		key, _ := json.Marshal(dm)
-		fm[string(key)] = val
+		if serr != nil {
+			return nil, false, serr
+		}
+		k, _ := json.Marshal(dm)
+		key := string(k)
+		if numbersOnly {
+			if _, seen := left[key]; seen {
+				return nil, true, nil
+			}
+			if text || num == nil {
+				if _, seen := fm[key]; seen {
+					return nil, true, nil
+				}
+				if left == nil {
+					left = map[string]struct{}{}
+				}
+				left[key] = struct{}{}
+				continue
+			}
+			val = *num
+		}
+		n := len(fm)
+		fm[key] = val
+		if len(fm) == n {
+			return nil, true, nil
+		}
 	}
-	return fm, rows.Err()
+	return fm, false, rows.Err()
 }
 
 // storedNumbers is storedCalcs for storedAt: a calculated metric's persisted
@@ -1017,7 +1070,16 @@ func (r *ChartResolver) storedNumbers(modelID, revisionID string) *storedValues 
 	return newStoredValues(func(ctx context.Context, metricID string) (map[string]float64, error) {
 		return calculation.MemoFloats(ctx, "chart_calc_numbers", []string{modelID, revisionID, metricID}, func() (map[string]float64, error) {
 			rows, err := r.pool.Query(ctx, `
-				SELECT value, dim_members FROM (
+				SELECT value, dim_members, text_value IS NOT NULL
+				FROM runtime.calc_result
+				WHERE model_id=$1::uuid AND revision_id=$2::uuid AND metric_id=$3::uuid
+			`, modelID, revisionID, metricID)
+			fm, dup, err := scanChartCalcRows(rows, err, true)
+			if err != nil || !dup {
+				return fm, err
+			}
+			rows, err = r.pool.Query(ctx, `
+				SELECT value, dim_members, false FROM (
 					SELECT DISTINCT ON (dim_members) value, dim_members, text_value
 					FROM runtime.calc_result
 					WHERE model_id=$1::uuid AND revision_id=$2::uuid AND metric_id=$3::uuid
@@ -1025,21 +1087,8 @@ func (r *ChartResolver) storedNumbers(modelID, revisionID string) *storedValues 
 				) latest
 				WHERE text_value IS NULL AND value IS NOT NULL
 			`, modelID, revisionID, metricID)
-			if err != nil {
-				return nil, err
-			}
-			defer rows.Close()
-			fm := map[string]float64{}
-			for rows.Next() {
-				var val float64
-				var dm map[string]string
-				if err := rows.Scan(&val, &dm); err != nil {
-					return nil, err
-				}
-				key, _ := json.Marshal(dm)
-				fm[string(key)] = val
-			}
-			return fm, rows.Err()
+			fm, _, err = scanChartCalcRows(rows, err, true)
+			return fm, err
 		})
 	})
 }

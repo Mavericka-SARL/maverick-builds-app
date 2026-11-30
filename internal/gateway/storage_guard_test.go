@@ -38,6 +38,13 @@ func TestStorageLimitRefusesTheWriteThatWouldCrossIt(t *testing.T) {
 	app := seedApp(t, tctx, pool, id, workspace)
 	kept := seedModel(t, tctx, pool, app, "Kept", 3000)
 	deleted := seedModel(t, tctx, pool, app, "To delete", 60000)
+	// The revisions' own parts now, as the background compaction would make them at any moment
+	// (runtime.add_revision_parts, migration 177): moving 63,000 rows out of the default part and
+	// building their part's indexes changed the figure by several MB while the test ran, across the
+	// 2 MB margin below (CI, 2026-11-30, with migration 204's hash index).
+	if _, err := pool.Exec(tctx, `SELECT runtime.add_revision_parts(id) FROM model.revision`); err != nil {
+		t.Fatal(err)
+	}
 	analyze(t, tctx, pool)
 	f.seed(t, tctx, "pg-dev", "dev@playground.test", "Dana", "developer", workspace)
 	dev := call{persona: "pg-dev", tenant: id, app: app}

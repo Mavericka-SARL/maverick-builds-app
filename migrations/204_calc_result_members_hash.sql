@@ -1,0 +1,16 @@
+-- A calculated metric's total, and its total under a pinned context, are
+-- read by their members alone: calculation.loadCalcTotals asks every
+-- metric's row at dim_members = '{}' (KPI tiles, totals-only grid reads),
+-- calculation.loadCalcSlice every metric's row at one slice
+-- ({"scenario": "BASE"} under a dashboard's scenario selector). Neither names
+-- a metric, so the btree (model_id, revision_id, metric_id, dim_members, …)
+-- cannot serve them and each was a sequential scan of the revision's whole
+-- part — 124 ms for 186 rows of a 1.09 M-row revision on the Playground
+-- (2026-11-30), growing with the model, not the answer.
+--
+-- A hash index on dim_members finds those rows directly (equality only, as
+-- both reads ask): on a copy of that revision 118 → 2 ms for the totals and
+-- 56 → 0.4 ms for a slice; 32 MB for a million rows, built in about 2 s.
+-- Made on the parent, it is made on every revision's part now and on every
+-- part attached later (runtime.add_revision_parts).
+CREATE INDEX IF NOT EXISTS calc_result_members_hash ON runtime.calc_result USING hash (dim_members);

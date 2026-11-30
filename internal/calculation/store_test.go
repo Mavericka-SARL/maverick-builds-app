@@ -210,3 +210,74 @@ func mapKeys(m map[string]map[string]float64) []string {
 	}
 	return out
 }
+
+// TestCalcReadsKeepEachCellsLatestRow proves the plain calculated-value reads
+// (no DISTINCT ON, no ORDER BY: a pass leaves one row per cell) answer as the
+// old latest-per-cell queries did when a cell has a second row all the same:
+// an older row never shows, a newer one does — for one metric, one metric
+// pinned, and every metric at once.
+func TestCalcReadsKeepEachCellsLatestRow(t *testing.T) {
+	store, cleanup := setupDB(t)
+	defer cleanup()
+	ctx := context.Background()
+
+	const model = "00000000-0000-0000-0000-000000000031"
+	const rev = "00000000-0000-0000-0031-000000000031"
+
+	dimID := insertDim(t, store, ctx, model, "department")
+	insertMember(t, store, ctx, dimID, "OK", "OK")
+	insertMember(t, store, ctx, dimID, "BAD", "BAD")
+	baseID := insertMetric(t, store, ctx, model, rev, "base", "", true)
+	doubleID := insertMetric(t, store, ctx, model, rev, "double", `=base * 2`, false)
+	insertDep(t, store, ctx, doubleID, baseID)
+	insertGridSetup(t, store, ctx, model, []string{dimID}, []string{baseID, doubleID})
+	insertFact(t, store, ctx, model, rev, baseID, `{"`+dimID+`": "OK"}`, 10)
+	insertFact(t, store, ctx, model, rev, baseID, `{"`+dimID+`": "BAD"}`, 20)
+	runRecalc(t, store, ctx, model, rev, []string{baseID})
+
+	ok := func() string { b, _ := json.Marshal(map[string]string{dimID: "OK"}); return string(b) }()
+	bad := func() string { b, _ := json.Marshal(map[string]string{dimID: "BAD"}); return string(b) }()
+	check := func(when string, wantOK float64) {
+		t.Helper()
+		one, err := store.LoadCalcValueMap(ctx, model, rev, doubleID)
+		if err != nil {
+			t.Fatalf("%s: LoadCalcValueMap: %v", when, err)
+		}
+		pinned, err := store.LoadCalcValueMapPinned(ctx, model, rev, doubleID, map[string]string{dimID: "OK"})
+		if err != nil {
+			t.Fatalf("%s: LoadCalcValueMapPinned: %v", when, err)
+		}
+		all, err := store.LoadAllCalcValueMaps(ctx, model, rev)
+		if err != nil {
+			t.Fatalf("%s: LoadAllCalcValueMaps: %v", when, err)
+		}
+		for name, m := range map[string]map[string]float64{"one metric": one, "pinned": pinned, "all metrics": all[doubleID]} {
+			if v := m[ok]; v != wantOK {
+				t.Errorf("%s, %s: double[OK] = %v, want %v", when, name, v, wantOK)
+			}
+		}
+		for name, m := range map[string]map[string]float64{"one metric": one, "all metrics": all[doubleID]} {
+			if v := m[bad]; v != 40 {
+				t.Errorf("%s, %s: double[BAD] = %v, want 40", when, name, v)
+			}
+			if len(m) != 3 { // OK, BAD and the total
+				t.Errorf("%s, %s: %d cells, want 3: %v", when, name, len(m), m)
+			}
+		}
+	}
+	check("one row per cell", 20)
+
+	second := func(value float64, at string) {
+		t.Helper()
+		if _, err := store.Pool().Exec(ctx, `
+			INSERT INTO runtime.calc_result (model_id, revision_id, metric_id, dim_members, value, calc_at)
+			VALUES ($1::uuid, $2::uuid, $3::uuid, jsonb_build_object($4::text, 'OK'), $5, now() + $6::interval)`,
+			model, rev, doubleID, dimID, value, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	second(999, "-1 hour")
+	check("an older second row", 20)
+	second(777, "1 hour")
+	check("a newer second row", 777)
+}

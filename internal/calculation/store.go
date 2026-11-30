@@ -917,6 +917,14 @@ func (s *Store) LoadCalcValueMap(ctx context.Context, modelID, revisionID, metri
 }
 
 func (s *Store) loadCalcValueMap(ctx context.Context, modelID, revisionID, metricID string) (map[string]float64, error) {
+	out, dup, err := scanFirstDimValueMap(s.db.Query(ctx, `
+		SELECT dim_members::text, value
+		FROM runtime.calc_result
+		WHERE model_id=$1::uuid AND revision_id=$2::uuid AND metric_id=$3::uuid
+	`, modelID, revisionID, metricID))
+	if err != nil || !dup {
+		return out, err
+	}
 	rows, err := s.db.Query(ctx, `
 		SELECT DISTINCT ON (dim_members) dim_members::text, value
 		FROM runtime.calc_result
@@ -968,6 +976,13 @@ func (s *Store) LoadCalcValueMapAmong(ctx context.Context, modelID, revisionID, 
 			args = append(args, d, among[d])
 			n := len(args)
 			cond += fmt.Sprintf(" AND (NOT (dim_members ? $%d) OR dim_members->>$%d = ANY($%d))", n-1, n-1, n)
+		}
+		out, dup, err := scanFirstDimValueMap(s.db.Query(ctx, `
+			SELECT dim_members::text, value
+			FROM runtime.calc_result
+			WHERE model_id=$1::uuid AND revision_id=$2::uuid AND metric_id=$3::uuid AND dim_members @> $4::jsonb`+cond, args...))
+		if err != nil || !dup {
+			return out, err
 		}
 		rows, err := s.db.Query(ctx, `
 			SELECT DISTINCT ON (dim_members) dim_members::text, value
@@ -1073,33 +1088,92 @@ func (s *Store) LoadAllCalcValueMapsScoped(ctx context.Context, modelID, revisio
 
 func (s *Store) loadAllCalcValueMapsScoped(ctx context.Context, modelID, revisionID, scopeSQL string, scopeArgs []any) (map[string]map[string]float64, error) {
 	args := append([]any{modelID, revisionID}, scopeArgs...)
-	rows, err := s.db.Query(ctx, `
+	out, dup, err := scanMetricDimValueMaps(s.db.Query(ctx, `
+		SELECT metric_id::text, dim_members::text, value
+		FROM runtime.calc_result
+		WHERE model_id=$1::uuid AND revision_id=$2::uuid`+scopeSQL, args...))
+	if err != nil || !dup {
+		return out, err
+	}
+	out, _, err = scanMetricDimValueMaps(s.db.Query(ctx, `
 		SELECT DISTINCT ON (metric_id, dim_members) metric_id::text, dim_members::text, value
 		FROM runtime.calc_result
 		WHERE model_id=$1::uuid AND revision_id=$2::uuid`+scopeSQL+`
 		ORDER BY metric_id, dim_members, calc_at DESC
-	`, args...)
+	`, args...))
+	return out, err
+}
+
+// scanMetricDimValueMaps reads (metric id, members, value) rows into one map
+// per metric keyed by dimKey; dup reports a metric's cell read twice (see
+// scanFirstDimValueMap), the scan then stopping there.
+func scanMetricDimValueMaps(rows pgx.Rows, err error) (out map[string]map[string]float64, dup bool, _ error) {
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	defer rows.Close()
-	out := make(map[string]map[string]float64)
+	out = make(map[string]map[string]float64)
 	for rows.Next() {
 		var metricID, raw string
 		var value float64
 		if err := rows.Scan(&metricID, &raw, &value); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		k, ok := keyOf(raw)
 		if !ok {
 			continue
 		}
-		if out[metricID] == nil {
-			out[metricID] = make(map[string]float64)
+		m := out[metricID]
+		if m == nil {
+			m = make(map[string]float64)
+			out[metricID] = m
 		}
-		out[metricID][k] = value
+		n := len(m)
+		m[k] = value
+		if len(m) == n {
+			return nil, true, nil
+		}
 	}
-	return out, rows.Err()
+	return out, false, rows.Err()
+}
+
+// scanFirstDimValueMap is scanDimValueMap for a plain read of
+// runtime.calc_result — no DISTINCT ON, no ORDER BY. A calculation pass
+// leaves one row per cell (ReplaceResultsTx and replaceResultsByCopy replace
+// a metric's rows under the revision's pass lock; ApplyResultsDiffTx counts
+// them after and falls back to a replace), so sorting a metric's rows to keep each cell's
+// latest bought nothing and cost a read most of its time: the sort ran on
+// the members' text in the database's collation (the output column
+// dim_members::text keeps the input's name, and ORDER BY / DISTINCT ON take
+// the output column), and no index can give that order. On the Playground
+// (2026-11-30) one metric of 121,319 rows took 861 ms, 207 ms read plainly;
+// a whole revision of 1.09 M rows 4.1 s, 1.9 s. dup reports a cell read
+// twice: the caller then reads again the old way, the database keeping each
+// cell's latest row, so a second row — however it came — never changes an
+// answer.
+func scanFirstDimValueMap(rows pgx.Rows, err error) (out map[string]float64, dup bool, _ error) {
+	if err != nil {
+		return nil, false, err
+	}
+	defer rows.Close()
+	out = make(map[string]float64)
+	for rows.Next() {
+		var raw string
+		var value float64
+		if err := rows.Scan(&raw, &value); err != nil {
+			return nil, false, err
+		}
+		k, ok := keyOf(raw)
+		if !ok {
+			continue
+		}
+		n := len(out)
+		out[k] = value
+		if len(out) == n {
+			return nil, true, nil
+		}
+	}
+	return out, false, rows.Err()
 }
 
 func scanDimValueMap(rows pgx.Rows, err error) (map[string]float64, error) {
