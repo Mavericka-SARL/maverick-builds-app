@@ -6,7 +6,7 @@ import { api, statusFieldOf, type Metric, type DevDimension, type FormDef, type 
 import { ActionsMenu, Button, Dialog, InlineAlert, LoadingState, IconButton, Field, Select, TextInput, SearchInput, FilterBar, FilterBarGroup, FilterChip, Txt } from "../../ui";
 import { downloadBlob, fileToBase64 } from "./blobUtils";
 import { canCreateRecords, canSyncForm, createStatusesOf, createStatusFor, syncFailure, syncRefused, syncResultMessage, type SyncMessage } from "./formPermissions";
-import { cellClass, defaultsOf, describeFilter, filterOps, inSentence, listColumns, listQuery, localDate, memberCodeOf, memberLabels, newRecordLabel, nextSort, postsMember, recordTitle, statusLabel, type FilterOp, type ListColumn, type ListSort } from "./recordList";
+import { cellClass, defaultsOf, describeFilter, filterOps, inSentence, isToken, listColumns, listQuery, localDate, memberCodeOf, memberLabels, newRecordLabel, nextSort, postsMember, recordTitle, statusLabel, type FilterOp, type ListColumn, type ListSort } from "./recordList";
 import { RecordStatusBadge } from "./RecordFieldInput";
 import { useDateFormat } from "../dateFormat";
 import { DateInput } from "../DateInput";
@@ -216,6 +216,9 @@ export function FormPanel({ form, revisionId, title, newRecordButton = false, fi
     placeholderData: keepPreviousData,
   });
   const records: FormRecord[] = page?.records ?? [];
+  // The text columns whose values on this page are all single words (codes): cellClass.
+  const tokenCols = new Set(records.length === 0 ? [] : cols
+    .filter(c => c.field?.type === "text" && records.every(r => isToken(r.data[c.key]))).map(c => c.key));
   const total = page?.total ?? 0;
   // The record being edited, read from the live list so its status and
   // permissions are the server's current answer.
@@ -529,7 +532,7 @@ export function FormPanel({ form, revisionId, title, newRecordButton = false, fi
       {/* Records table */}
       {recLoading ? <LoadingState /> : (
         <div className="mvx-table-wrap" style={{ overflowY: "auto", flex: "1 1 auto", minHeight: 120, marginBottom: 12 }}>
-          <table className="mvx-table mvx-table--compact">
+          <table className="mvx-table mvx-table--compact mvx-records-table">
             <thead>
               <tr>
                 {cols.map((c) => {
@@ -592,7 +595,7 @@ export function FormPanel({ form, revisionId, title, newRecordButton = false, fi
                       if (c.key === "created_at") {
                         return <td key={c.key} className="mvx-admin-muted mvx-cell--nowrap">{localDate(rec.created_at, dateFormat)}</td>;
                       }
-                      return <td key={c.key} className={cellClass(c)}>{c.field ? <RecordFieldValue form={form} f={c.field} data={rec.data} dims={dims} metrics={metrics} /> : String(rec.data[c.key] ?? "—")}</td>;
+                      return <td key={c.key} className={cellClass(c, tokenCols.has(c.key))}>{c.field ? <RecordFieldValue form={form} f={c.field} data={rec.data} dims={dims} metrics={metrics} /> : String(rec.data[c.key] ?? "—")}</td>;
                     })}
                     <td style={{ whiteSpace: "nowrap" }}>
                       <div style={{ display: "flex", gap: 2 }}>

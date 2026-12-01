@@ -319,13 +319,23 @@ export function newRecordLabel(form: Pick<FormDef, "label">): string {
 
 /**
  * How a column's cells lay out: a number aligns right, a code, date or
- * yes/no stays on one line, free text keeps a readable width.
+ * yes/no stays on one line, free text keeps a readable width. A text column
+ * whose values are all single words (token: codes such as PRG-BJ1) keeps
+ * each on one line too, and in a narrow list is only as wide as they are
+ * (design-system.css, .mvx-records-table).
  */
-export function cellClass(c: ListColumn): string | undefined {
+export function cellClass(c: ListColumn, token = false): string | undefined {
   if (c.kind === "number") return "mvx-cell--num";
   if (c.kind === "date" || c.kind === "datetime" || c.kind === "boolean" || c.field?.type === "autocode") return "mvx-cell--nowrap";
+  if (c.field?.type === "text" && token) return "mvx-cell--text mvx-cell--token";
   if (c.field?.type === "text" || c.field?.type === "longtext") return "mvx-cell--text";
   return undefined;
+}
+
+/** A value that reads as one word — a code such as PRG-BJ1: no space, at most 24 characters — or no value. */
+export function isToken(v: unknown): boolean {
+  if (v == null || v === "") return true;
+  return typeof v === "string" && v.length <= 24 && !/\s/.test(v);
 }
 
 const pad2 = (n: number) => String(n).padStart(2, "0");

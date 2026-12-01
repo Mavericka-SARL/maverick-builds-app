@@ -2379,7 +2379,7 @@ td[data-sel] .mvx-cell-input { background: transparent; }
 /* A records widget fills its box; in a dashboard box that is at most as tall
    as designed (FIT_HEIGHT_WIDGET_TYPES), the panel and its list take the
    records' height, and the list scrolls once that is more than the box. */
-.mvx-records-box { height: 100%; }
+.mvx-records-box { height: 100%; container: records / inline-size; }
 .mvx-dash-cell__body--fit > .mvx-records-box {
   height: auto;
   min-height: 0;
@@ -2387,6 +2387,24 @@ td[data-sel] .mvx-cell-input { background: transparent; }
   flex-direction: column;
 }
 .mvx-dash-cell__body--fit > .mvx-records-box > .mvx-records-fill { height: auto; }
+
+/* A records list's columns take the width their values need, so nothing runs
+   past the widget's edge (owner 2026-11-21: nothing is cut). A header wraps
+   between its words when the list has no room for it whole, rather than
+   widening its column ("COUNTRY (OR MULTI-COUNTRY)" over two-letter codes) or
+   squeezing the names (owner 2026-12-01, wide lists too); a list with room
+   keeps one-line headers. A column of codes (.mvx-cell--token,
+   recordList.cellClass) stays on one line. In a narrow widget (a list beside
+   another: the records box under 720 px) the cells are tighter, free text
+   keeps 110 px instead of 140, and a column of codes is only as wide as its
+   codes. */
+.mvx-records-table th { white-space: normal; padding-top: 6px; padding-bottom: 6px; line-height: 1.3; }
+.mvx-records-table .mvx-cell--token { white-space: nowrap; }
+@container records (max-width: 720px) {
+  .mvx-records-table th, .mvx-records-table.mvx-table--compact td { padding-left: 6px; padding-right: 6px; }
+  .mvx-records-table .mvx-cell--text { min-width: 110px; }
+  .mvx-records-table .mvx-cell--token { min-width: 0; }
+}
 
 /* A pick-list cell: a member chosen from a list. */
 .mvx-cell-select {
