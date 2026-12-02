@@ -28,7 +28,7 @@ file can reach existing models: every ID in it is replaced on import.
 3. Open the file and check what remains: names of dimension members, metrics
    and dashboards, and the settings of any integrations (endpoint addresses,
    never credentials, which stay in the installation that holds them).
-4. Post it in [**Show and tell**](https://github.com/Mavericka-SARL/maverick-builds-app/discussions/categories/show-and-tell)
+4. Post it in [**Models**](https://github.com/Mavericka-SARL/maverick-builds-app/discussions/categories/models)
    with a sentence on what the model is for and the release you exported it from.
 
 ## How the example here is made

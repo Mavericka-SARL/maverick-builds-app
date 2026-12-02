@@ -13,7 +13,7 @@ commit there. That shapes what you can send us.
 | Report a bug or a documentation error | [Issues](https://github.com/Mavericka-SARL/maverick-builds-app/issues/new/choose), bug report form |
 | Ask for a feature you know you need | [Issues](https://github.com/Mavericka-SARL/maverick-builds-app/issues/new/choose), feature request form |
 | Float an idea, or upvote someone else's | [Discussions › Ideas](https://github.com/Mavericka-SARL/maverick-builds-app/discussions/categories/ideas) |
-| Share a model you built | [Discussions › Show and tell](https://github.com/Mavericka-SARL/maverick-builds-app/discussions/categories/show-and-tell) |
+| Share a model you built | [Discussions › Models](https://github.com/Mavericka-SARL/maverick-builds-app/discussions/categories/models) |
 | Ask how to install, configure or use it | [Discussions › Q&A](https://github.com/Mavericka-SARL/maverick-builds-app/discussions/categories/q-a) |
 | Report a security problem | Privately, as [SECURITY.md](SECURITY.md) explains, never in public |
 

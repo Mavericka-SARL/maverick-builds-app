@@ -239,7 +239,7 @@ it, switched off until a signed, offline license key switches it on; see
 ## Community
 
 - **Share a model:** export it definitions only and post it in
-  [Show and tell](https://github.com/Mavericka-SARL/maverick-builds-app/discussions/categories/show-and-tell);
+  [Models](https://github.com/Mavericka-SARL/maverick-builds-app/discussions/categories/models);
   [examples/](examples/README.md) has one to import and the steps.
 - **Report a bug:** [open an issue](https://github.com/Mavericka-SARL/maverick-builds-app/issues/new/choose).
 - **Suggest a feature:** post or upvote it in
