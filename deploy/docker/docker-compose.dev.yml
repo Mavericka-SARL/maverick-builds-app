@@ -3,6 +3,11 @@
 #   make dev-up          — core services (Postgres, PgBouncer, Keycloak, MinIO)
 #   make obs-up          — observability stack (Prometheus, Loki, Tempo, Grafana, OTel Collector)
 #   make dev-down        — stop everything
+#
+# Every published port is bound to 127.0.0.1: the credentials below are the
+# well-known dev ones, and a bare "5432:5432" publishes on every interface, so
+# anyone on the same Wi-Fi could open the databases and the admin consoles.
+# Containers still reach them through host.docker.internal.
 
 services:
 
@@ -40,7 +45,7 @@ services:
       WALG_S3_PREFIX: s3://mavericks-backups/wal
       WALG_COMPRESSION_METHOD: lz4
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     depends_on:
@@ -92,7 +97,7 @@ services:
       PGBOUNCER_MAX_CLIENT_CONN: 200
       PGBOUNCER_DEFAULT_POOL_SIZE: 20
     ports:
-      - "5433:5433"
+      - "127.0.0.1:5433:5433"
     depends_on:
       postgres:
         condition: service_healthy
@@ -115,7 +120,7 @@ services:
       # Keycloak cannot find it and quietly serves its own login page.
       - ./config/keycloak/themes/maverickbuilds:/opt/keycloak/themes/maverickbuilds:ro
     ports:
-      - "8180:8080"
+      - "127.0.0.1:8180:8080"
     healthcheck:
       test: ["CMD-SHELL", "curl -sf http://localhost:8080/health/ready || exit 1"]
       interval: 10s
@@ -134,8 +139,8 @@ services:
       MINIO_ROOT_USER: mavericks
       MINIO_ROOT_PASSWORD: mavericks123
     ports:
-      - "9000:9000"   # S3 API
-      - "9001:9001"   # web console
+      - "127.0.0.1:9000:9000"   # S3 API
+      - "127.0.0.1:9001:9001"   # web console
     volumes:
       - minio_data:/data
     healthcheck:
@@ -152,9 +157,9 @@ services:
     volumes:
       - ./config/otel-collector.yml:/etc/otel/otel-collector.yml
     ports:
-      - "4317:4317"   # OTLP gRPC
-      - "4318:4318"   # OTLP HTTP
-      - "8888:8888"   # collector self-metrics (Prometheus scrape)
+      - "127.0.0.1:4317:4317"   # OTLP gRPC
+      - "127.0.0.1:4318:4318"   # OTLP HTTP
+      - "127.0.0.1:8888:8888"   # collector self-metrics (Prometheus scrape)
     depends_on:
       - prometheus
       - loki
@@ -172,7 +177,7 @@ services:
       - ./config/prometheus.yml:/etc/prometheus/prometheus.yml
       - prometheus_data:/prometheus
     ports:
-      - "9090:9090"
+      - "127.0.0.1:9090:9090"
     profiles: [observability]
 
   loki:
@@ -182,7 +187,7 @@ services:
       - ./config/loki.yml:/etc/loki/loki.yml
       - loki_data:/loki
     ports:
-      - "3100:3100"
+      - "127.0.0.1:3100:3100"
     profiles: [observability]
 
   tempo:
@@ -192,8 +197,8 @@ services:
       - ./config/tempo.yml:/etc/tempo/tempo.yml
       - tempo_data:/var/tempo
     ports:
-      - "3200:3200"   # Tempo HTTP API
-      - "9411:9411"   # Zipcon (optional)
+      - "127.0.0.1:3200:3200"   # Tempo HTTP API
+      - "127.0.0.1:9411:9411"   # Zipcon (optional)
     profiles: [observability]
 
   grafana:
@@ -207,7 +212,7 @@ services:
       - ./config/grafana/provisioning:/etc/grafana/provisioning
       - grafana_data:/var/lib/grafana
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     depends_on:
       - prometheus
       - loki

@@ -6,9 +6,11 @@ import (
 	"github.com/mavericks-engine/mavericks/ee/aikeys"
 	"github.com/mavericks-engine/mavericks/ee/auditexport"
 	"github.com/mavericks-engine/mavericks/ee/branding"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -63,9 +65,12 @@ const (
 
 type cfg struct {
 	config.BaseConfig `mapstructure:",squash"`
-	HTTPPort          int    `mapstructure:"HTTP_PORT"`
-	OTelEndpoint      string `mapstructure:"OTEL_EXPORTER_OTLP_ENDPOINT"`
-	ServiceVersion    string `mapstructure:"SERVICE_VERSION"`
+	HTTPPort          int `mapstructure:"HTTP_PORT"`
+	// HTTPHost is the address the gateway listens on. Empty: every interface,
+	// except in DEV_MODE, where it is 127.0.0.1 (listenHost).
+	HTTPHost       string `mapstructure:"HTTP_HOST"`
+	OTelEndpoint   string `mapstructure:"OTEL_EXPORTER_OTLP_ENDPOINT"`
+	ServiceVersion string `mapstructure:"SERVICE_VERSION"`
 	// License key for the commercial/enterprise editions (pkg/license). The
 	// key itself, or a file holding it; empty runs the community edition.
 	// The keys it is verified against are compiled in; there is no setting
@@ -175,9 +180,15 @@ func main() {
 	if c.BackupRetentionDays <= 0 {
 		c.BackupRetentionDays = 14
 	}
+	// No database by default: a gateway started without DATABASE_URL used to
+	// fall back to the dev stack's main database and apply its branch's
+	// migrations there (2026-11-14), where every other checkout then met
+	// them. dev.sh names that database itself.
 	if c.DatabaseURL == "" {
-		c.DatabaseURL = "postgres://mavericks:mavericks@localhost:5432/mavericks?sslmode=disable"
+		log.Fatal().Msg("DATABASE_URL is not set: name the database this gateway runs on (dev.sh sets the dev stack's)")
+		os.Exit(1)
 	}
+	log.Info().Str("database", databaseLabel(c.DatabaseURL)).Msg("database")
 	// OpenTelemetry exports traces and metrics to the collector at
 	// OTEL_EXPORTER_OTLP_ENDPOINT, and only when one is named: it used to
 	// default to localhost:4317, where no deployment runs a collector, and
@@ -427,7 +438,7 @@ func main() {
 	)
 
 	srv := &http.Server{
-		Addr:              fmt.Sprintf(":%d", c.HTTPPort),
+		Addr:              net.JoinHostPort(listenHost(c.HTTPHost, devMode), strconv.Itoa(c.HTTPPort)),
 		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       60 * time.Second,
@@ -560,7 +571,7 @@ func main() {
 	signal.Notify(stop, syscall.SIGTERM, syscall.SIGINT)
 
 	go func() {
-		log.Info().Int("port", c.HTTPPort).Msg("HTTP gateway listening")
+		log.Info().Str("address", srv.Addr).Msg("HTTP gateway listening")
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatal().Err(err).Msg("gateway error")
 		}

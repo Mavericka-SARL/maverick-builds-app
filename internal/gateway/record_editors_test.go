@@ -122,3 +122,77 @@ func TestPersonFieldNamesWhoChangesEachRecord(t *testing.T) {
 		t.Errorf("after clearing, the east rep renames the west rep's project: %d, want 200", st)
 	}
 }
+
+// Who changes each record, two groupings above the cells: divisions group
+// teams, teams group outputs, and a division's record names its director.
+// A division manager could write another division's outputs — one cell or a
+// batch — while that division's record was read-only to them (CRU
+// work-planning build, 2026-12-01): the read-only scope stopped at the teams.
+func TestPersonFieldReachesThroughAChainOfGroupings(t *testing.T) {
+	d := setupSalesDemo(t)
+	ctx := context.Background()
+	dims := "/api/developer/dimensions"
+	output := idOf(d.call("POST", dims, d.dev, map[string]any{"name": "output", "revision_id": d.revID}))
+	d.call("POST", dims+"/"+output+"/properties", d.dev, map[string]any{"name": "team", "data_type": "text"})
+	for code, team := range map[string]string{"O1": "T1", "O2": "T2", "O3": "T3"} {
+		m := idOf(d.call("POST", dims+"/"+output+"/members", d.dev, map[string]any{"code": code, "label": code}))
+		d.call("PATCH", dims+"/"+output+"/members/"+m, d.dev, map[string]any{"code": code, "label": code, "properties": map[string]string{"team": team}})
+	}
+	team := idOf(d.call("POST", dims, d.dev, map[string]any{"name": "team", "revision_id": d.revID,
+		"source_dimension_id": output, "source_property": "team"}))
+	d.call("POST", dims+"/"+team+"/properties", d.dev, map[string]any{"name": "division", "data_type": "text"})
+	for code, division := range map[string]string{"T1": "CPP", "T2": "CPP", "T3": "OPS"} {
+		m := idOf(d.call("POST", dims+"/"+team+"/members", d.dev, map[string]any{"code": code, "label": code}))
+		d.call("PATCH", dims+"/"+team+"/members/"+m, d.dev, map[string]any{"code": code, "label": code, "properties": map[string]string{"division": division}})
+	}
+	divDim := idOf(d.call("POST", dims, d.dev, map[string]any{"name": "division", "revision_id": d.revID,
+		"source_dimension_id": team, "source_property": "division"}))
+	table := idOf(d.call("POST", "/api/forms", d.dev, map[string]any{
+		"name": "divisions", "label": "Divisions", "edit_access": "everyone",
+		"fields": []map[string]any{
+			{"name": "code", "label": "Division ID", "type": "text", "code": true, "core": true},
+			{"name": "name", "label": "Division", "type": "text", "required": true},
+			{"name": "director", "label": "Director", "type": "person"},
+		},
+		"keeps_dimension_id": divDim, "member_label_field": "name",
+	}))
+	d.call("POST", "/api/forms/"+table+"/records", d.dev, map[string]any{"data": map[string]any{"code": "CPP", "name": "Programmes", "director": d.westRepID}})
+	d.call("POST", "/api/forms/"+table+"/records", d.dev, map[string]any{"data": map[string]any{"code": "OPS", "name": "Operations", "director": d.eastRepID}})
+	var roleID string
+	if err := d.pool.QueryRow(ctx, `INSERT INTO identity.business_role (workspace_id, name) VALUES ($1::uuid, 'Division Manager') RETURNING id::text`, d.wsID).Scan(&roleID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.pool.Exec(ctx, `INSERT INTO identity.business_role_member (role_id, user_id) VALUES ($1::uuid, $2::uuid)`, roleID, d.westRepID); err != nil {
+		t.Fatal(err)
+	}
+	if st, raw := d.req("PATCH", "/api/forms/"+table, d.dev, map[string]any{"editor_field": "director", "editor_roles": []string{"Division Manager"}}); st != http.StatusOK {
+		t.Fatalf("set the editor field: %d %s", st, raw)
+	}
+	effort := idOf(d.call("POST", "/api/developer/metrics", d.dev, map[string]any{"name": "o_effort", "label": "Effort", "is_input": true,
+		"revision_id": d.revID, "format": "number", "agg_rule": "sum"}))
+	grid := idOf(d.call("POST", "/api/developer/grids", d.dev, map[string]any{"name": "Output effort", "revision_id": d.revID}))
+	d.call("POST", "/api/developer/grids/"+grid+"/dimensions/"+output, d.dev, nil)
+	d.call("POST", "/api/developer/grids/"+grid+"/metrics/"+effort, d.dev, nil)
+	write := func(code string) int {
+		st, _ := d.req("POST", "/api/cells", d.westRep, map[string]any{"model_id": d.modelID, "revision_id": d.revID, "metric_id": effort,
+			"dim_codes": map[string]string{output: code}, "value": 5})
+		return st
+	}
+	if st := write("O1"); st != http.StatusOK {
+		t.Errorf("the CPP director writes a CPP output: %d, want 200", st)
+	}
+	if st := write("O3"); st == http.StatusOK {
+		t.Errorf("the CPP director writes an OPS output: %d, want a refusal", st)
+	}
+	st, raw := d.req("POST", "/api/cells/batch", d.westRep, map[string]any{"model_id": d.modelID, "revision_id": d.revID, "cells": []map[string]any{
+		{"metric_id": effort, "dim_codes": map[string]string{output: "O2"}, "value": 1},
+		{"metric_id": effort, "dim_codes": map[string]string{output: "O3"}, "value": 1},
+	}})
+	if st == http.StatusOK && !strings.Contains(string(raw), "read-only") {
+		t.Errorf("a batch with an OPS output from the CPP director: %d %s, want O3 refused", st, raw)
+	}
+	var stored int
+	if err := d.pool.QueryRow(ctx, `SELECT count(*) FROM runtime.fact_input WHERE metric_id = $1::uuid AND dim_members->>$2 = 'O3'`, effort, output).Scan(&stored); err != nil || stored != 0 {
+		t.Errorf("O3 has %d stored values (%v), want none", stored, err)
+	}
+}

@@ -168,8 +168,12 @@ Common environment variables come from `pkg/config.BaseConfig`:
 - `METRICS_PORT`
 - `LOG_LEVEL`
 
-Gateway-specific variables include `HTTP_PORT`,
+Gateway-specific variables include `HTTP_PORT`, `HTTP_HOST`,
 `OTEL_EXPORTER_OTLP_ENDPOINT`, `SERVICE_VERSION`, and `DEV_MODE`. The gateway
+does not start without `DATABASE_URL` (`dev.sh` sets the dev stack's). With
+`DEV_MODE=true` it listens on 127.0.0.1 only, because dev mode trusts the
+`X-Dev-User` header; `HTTP_HOST=0.0.0.0` opens it to the network on purpose.
+Otherwise it listens on every interface, or on `HTTP_HOST` when set. The gateway
 exports traces and metrics only when `OTEL_EXPORTER_OTLP_ENDPOINT` names a
 collector: `localhost:4317` for the stack `make obs-up` starts; unset, it
 exports nothing. With

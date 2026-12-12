@@ -46,6 +46,17 @@ func TestAccessRules203SameRows(t *testing.T) {
 		t.Fatal("200 no longer creates the view")
 	}
 	exec(strings.Replace(string(src[i:]), head, "CREATE VIEW identity.effective_access_rule_200 AS", 1))
+	// 203's own view under another name too: 207 replaced it and reaches
+	// further on purpose (chains of groupings, allow-lists through
+	// groupings), so the live view is no longer the one compared here.
+	src, err = fs.ReadFile(migrations.FS, "203_access_rules_grouping_join.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if i = strings.Index(string(src), head); i < 0 {
+		t.Fatal("203 no longer creates the view")
+	}
+	exec(strings.Replace(string(src[i:]), head, "CREATE VIEW identity.effective_access_rule_203 AS", 1))
 
 	model, rev1, rev2 := uuid.NewString(), uuid.NewString(), uuid.NewString()
 	dim := func(rev, name, source, property string) string {
@@ -114,19 +125,33 @@ func TestAccessRules203SameRows(t *testing.T) {
 		return n
 	}
 	const cols = `user_id, rule_type, ref_id, access, ref_lineage_id, role_id`
-	rows := count(`SELECT count(*) FROM identity.effective_access_rule`)
+	rows := count(`SELECT count(*) FROM identity.effective_access_rule_203`)
 	if want := count(`SELECT count(*) FROM identity.effective_access_rule_200`); rows != want {
 		t.Errorf("%d rows, 200 gives %d", rows, want)
 	}
-	if n := count(`SELECT count(*) FROM (SELECT ` + cols + ` FROM identity.effective_access_rule EXCEPT ALL SELECT ` + cols + ` FROM identity.effective_access_rule_200) x`); n != 0 {
+	if n := count(`SELECT count(*) FROM (SELECT ` + cols + ` FROM identity.effective_access_rule_203 EXCEPT ALL SELECT ` + cols + ` FROM identity.effective_access_rule_200) x`); n != 0 {
 		t.Errorf("%d rows 200 does not give", n)
 	}
-	if n := count(`SELECT count(*) FROM (SELECT ` + cols + ` FROM identity.effective_access_rule_200 EXCEPT ALL SELECT ` + cols + ` FROM identity.effective_access_rule) x`); n != 0 {
+	if n := count(`SELECT count(*) FROM (SELECT ` + cols + ` FROM identity.effective_access_rule_200 EXCEPT ALL SELECT ` + cols + ` FROM identity.effective_access_rule_203) x`); n != 0 {
 		t.Errorf("%d of 200's rows missing", n)
 	}
 	// The groupings did reach: P1 read by lineage reaches A1 and A3 in both
 	// revisions.
-	if n := count(`SELECT count(*) FROM identity.effective_access_rule WHERE user_id = '` + u1 + `' AND access = 'read' AND ref_lineage_id IN ('` + lin["A1"] + `', '` + lin["A3"] + `')`); n < 4 {
+	if n := count(`SELECT count(*) FROM identity.effective_access_rule_203 WHERE user_id = '` + u1 + `' AND access = 'read' AND ref_lineage_id IN ('` + lin["A1"] + `', '` + lin["A3"] + `')`); n < 4 {
 		t.Errorf("P1's read rule reached %d activity rows, want A1 and A3 in both revisions", n)
+	}
+	// 207 only adds: every rule 203 gives, the live view gives too. Here
+	// (one grouping step everywhere) the only additions are the
+	// allow-listed groupings': u3 allowed region N alone, region S's
+	// activities (A2, A3) are hidden as region S is, in both revisions; u2,
+	// through the role, region S alone, so region N's.
+	if n := count(`SELECT count(*) FROM (SELECT ` + cols + ` FROM identity.effective_access_rule_203 EXCEPT SELECT ` + cols + ` FROM identity.effective_access_rule) x`); n != 0 {
+		t.Errorf("the live view lost %d of 203's rules", n)
+	}
+	if n := count(`SELECT count(*) FROM (SELECT ` + cols + ` FROM identity.effective_access_rule EXCEPT SELECT ` + cols + ` FROM identity.effective_access_rule_203) x WHERE user_id NOT IN ('` + u2 + `', '` + u3 + `')`); n != 0 {
+		t.Errorf("the live view adds %d rules for people with no chain or allow-listed grouping", n)
+	}
+	if n := count(`SELECT count(*) FROM identity.effective_access_rule WHERE user_id = '` + u3 + `' AND access = 'hidden' AND ref_lineage_id IN ('` + lin["A2"] + `', '` + lin["A3"] + `')`); n != 4 {
+		t.Errorf("u3 (only region N, by lineage) has %d rows hiding region S's activities, want A2 and A3 in both revisions", n)
 	}
 }

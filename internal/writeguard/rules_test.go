@@ -462,6 +462,127 @@ func TestReadOnlyGroupingMemberMakesItsMembersReadOnly(t *testing.T) {
 	}
 }
 
+// A chain of groupings: divisions group teams by their division property,
+// teams group outputs by their team property. A rule on a division reached
+// its teams and stopped there (CRU work-planning build, 2026-12-01): a
+// division manager read-only on another division could still write its
+// outputs, and a hidden division's outputs stayed readable. The rule now
+// follows the chain to its end, for hidden and read-only alike, and a cycle
+// of groupings still ends.
+// divisionChain builds divisions grouping teams by their division property,
+// and teams grouping outputs by their team property: CPP holds T1 and T2
+// (outputs O1, O2), OPS holds T3 (output O3). It returns each member's id by
+// code, and the outputs' and divisions' dimension ids.
+func divisionChain(lf *lineageFixture) (ids map[string]string, outputs, divisions string) {
+	ids = map[string]string{}
+	outputs = lf.dim(lf.revA, "Outputs", "")
+	for code, team := range map[string]string{"O1": "T1", "O2": "T2", "O3": "T3"} {
+		ids[code] = lf.member(outputs, code, "")
+		lf.exec(`UPDATE model.dimension_member SET properties = jsonb_build_object('team', $2::text) WHERE id = $1::uuid`, ids[code], team)
+	}
+	grouping := func(name, source, property string) string {
+		return lf.q(`INSERT INTO model.dimension_def (model_id, name, revision_id, source_dimension_id, source_property)
+			VALUES ($1::uuid, $2, $3::uuid, $4::uuid, $5) RETURNING id::text`, lf.f.modelID, name, lf.revA, source, property)
+	}
+	teams := grouping("Teams", outputs, "team")
+	for code, division := range map[string]string{"T1": "CPP", "T2": "CPP", "T3": "OPS"} {
+		ids[code] = lf.member(teams, code, "")
+		lf.exec(`UPDATE model.dimension_member SET properties = jsonb_build_object('Division', $2::text) WHERE id = $1::uuid`, ids[code], division)
+	}
+	divisions = grouping("Divisions", teams, "division")
+	ids["CPP"], ids["OPS"] = lf.member(divisions, "CPP", ""), lf.member(divisions, "OPS", "")
+	return ids, outputs, divisions
+}
+
+func TestGroupingMemberRuleReachesThroughAChainOfGroupings(t *testing.T) {
+	pool, cleanup := setupWriteguardDB(t)
+	defer cleanup()
+	ctx := context.Background()
+	lf := newLineageFixture(t, pool)
+
+	ids, outputs, divisions := divisionChain(lf)
+	o1, o2, o3 := ids["O1"], ids["O2"], ids["O3"]
+	t1, t2, t3 := ids["T1"], ids["T2"], ids["T3"]
+	cpp, ops := ids["CPP"], ids["OPS"]
+
+	access := func(id string) string {
+		t.Helper()
+		got, err := HiddenAccess(ctx, pool, lf.f.userID, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+
+	lf.setRules(RuleInput{"dimension_member", cpp, "hidden"}, RuleInput{"dimension_member", ops, "read"})
+	for id, want := range map[string]string{t1: "hidden", t2: "hidden", t3: "read", o1: "hidden", o2: "hidden", o3: "read"} {
+		if got := access(id); got != want {
+			t.Errorf("access to %s = %q, want %q through its division", id, got, want)
+		}
+	}
+	rules, err := RulesForRevision(ctx, pool, lf.f.userID, lf.revA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, r := range rules {
+		got[r.RefID] = r.Access
+	}
+	if got[o1] != "hidden" || got[o2] != "hidden" || got[o3] != "read" {
+		t.Errorf("RulesForRevision gives the outputs %q %q %q, want hidden hidden read", got[o1], got[o2], got[o3])
+	}
+	if reason, err := CheckWrite(ctx, pool, lf.f.modelID, lf.revA, lf.f.userID, []string{o3}); err != nil || !strings.Contains(reason, "O3 is read-only for you") {
+		t.Errorf("a write on another division's output: %q, %v; want it refused as read-only", reason, err)
+	}
+
+	// Writable outside the restricted divisions, and a cycle of groupings
+	// (the outputs grouping the divisions back) still ends.
+	lf.setRules(RuleInput{"dimension_member", ops, "read"})
+	lf.exec(`UPDATE model.dimension_member SET properties = '{"output":"O1"}' WHERE id = $1::uuid`, cpp)
+	lf.exec(`UPDATE model.dimension_member SET properties = '{"output":"O3"}' WHERE id = $1::uuid`, ops)
+	lf.exec(`UPDATE model.dimension_def SET source_dimension_id = $2::uuid, source_property = 'output' WHERE id = $1::uuid`, outputs, divisions)
+	if reason, err := CheckWrite(ctx, pool, lf.f.modelID, lf.revA, lf.f.userID, []string{o2}); err != nil || reason != "" {
+		t.Errorf("a write on an output of an unrestricted division: %q, %v; want it allowed", reason, err)
+	}
+	if got := access(o3); got != "read" {
+		t.Errorf("with a cycle of groupings, access to O3 = %q, want read", got)
+	}
+}
+
+// An allow-list on a grouping member: "this manager sees only division
+// CPP". The other divisions were hidden and nothing below them — their teams
+// and outputs stayed readable and writable (found checking migration 207,
+// 2026-12-12). What the hidden divisions group, through every grouping, is
+// hidden now; what the allowed division groups stays as it was.
+func TestAllowListOnAGroupingHidesWhatTheOtherGroupsHold(t *testing.T) {
+	pool, cleanup := setupWriteguardDB(t)
+	defer cleanup()
+	ctx := context.Background()
+	lf := newLineageFixture(t, pool)
+	ids, _, _ := divisionChain(lf)
+
+	lf.setRules(RuleInput{"dimension_member", ids["CPP"], "only"})
+	for code, want := range map[string]string{"OPS": "hidden", "T3": "hidden", "O3": "hidden", "CPP": "write", "T1": "", "T2": "", "O1": "", "O2": ""} {
+		if got, err := HiddenAccess(ctx, pool, lf.f.userID, ids[code]); err != nil || got != want {
+			t.Errorf("access to %s = %q, %v; want %q", code, got, err, want)
+		}
+	}
+	if reason, err := CheckWrite(ctx, pool, lf.f.modelID, lf.revA, lf.f.userID, []string{ids["O3"]}); err != nil || reason == "" {
+		t.Errorf("a write on an OPS output: %q, %v; want it refused", reason, err)
+	}
+	if reason, err := CheckWrite(ctx, pool, lf.f.modelID, lf.revA, lf.f.userID, []string{ids["O1"]}); err != nil || reason != "" {
+		t.Errorf("a write on a CPP output: %q, %v; want it allowed", reason, err)
+	}
+	// Read-only on the allowed division: its outputs read-only, the others
+	// still hidden.
+	lf.setRules(RuleInput{"dimension_member", ids["CPP"], "only_read"})
+	for code, want := range map[string]string{"O1": "read", "O3": "hidden"} {
+		if got, err := HiddenAccess(ctx, pool, lf.f.userID, ids[code]); err != nil || got != want {
+			t.Errorf("only_read CPP: access to %s = %q, %v; want %q", code, got, err, want)
+		}
+	}
+}
+
 // An allow-list: "this manager sees only these accounts". Hide rules named
 // members, so every account added later was visible to them until an
 // administrator hid it (2026-10-17). A member rule "only" (or "only_read")

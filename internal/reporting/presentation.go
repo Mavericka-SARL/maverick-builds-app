@@ -563,11 +563,13 @@ func (c *ChartSpec) TopAndBottom() (top, bottom string) {
 		fmt.Sprintf("%s %s", vals[len(vals)-1].name, formatNumber(vals[len(vals)-1].v, c.Series[0]))
 }
 
-// formatNumber renders v in a series' format.
+// formatNumber renders v in a series' format. A percentage metric holds
+// percent units (67.7 is 67.7%), as the grid and KPI tiles read it: v is not
+// scaled.
 func formatNumber(v float64, s ChartSeries) string {
 	switch s.Format {
 	case "percentage":
-		return fmt.Sprintf("%.1f%%", v*100)
+		return groupThousands(v, s.Decimals) + "%"
 	case "currency":
 		return strings.TrimSpace(s.Currency) + groupThousands(v, s.Decimals)
 	}
