@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/mavericks-engine/mavericks/internal/calculation"
 	"github.com/mavericks-engine/mavericks/internal/crudapp"
 	"github.com/mavericks-engine/mavericks/internal/recordpost"
 	"github.com/mavericks-engine/mavericks/pkg/auditlog"
@@ -43,7 +44,11 @@ type recordDeleted struct {
 // cascade goes with it, and each deletion is audited. checkOnly runs every
 // check and deletes nothing. The route used to hold all of this, so the AI
 // had no way to delete a record (2026-11-17).
-func (h *handler) deleteRecord(ctx context.Context, act *actor, store *crudapp.Store, rec *crudapp.FormRecord, scope formRecordScope, access crudapp.RecordAccess, checkOnly bool) (recordDeleted, error) {
+//
+// batch, when not nil, gathers what the delete leaves to recalculate for
+// the caller to flush once after several deletes (POST
+// /api/records/delete); nil recalculates after this one.
+func (h *handler) deleteRecord(ctx context.Context, act *actor, store *crudapp.Store, rec *crudapp.FormRecord, scope formRecordScope, access crudapp.RecordAccess, checkOnly bool, batch *deleteBatch) (recordDeleted, error) {
 	var out recordDeleted
 	if access.ParentDecided && !access.Admin {
 		msg, _, err := h.parentRefusal(ctx, &scope, rec.Data)
@@ -88,8 +93,12 @@ func (h *handler) deleteRecord(ctx context.Context, act *actor, store *crudapp.S
 	if checkOnly {
 		return out, nil
 	}
+	if batch == nil {
+		batch = &deleteBatch{}
+		defer h.flushDeleteBatch(ctx, batch)
+	}
 	if plan != nil {
-		return out, h.deleteKeptRecord(ctx, act, scope, rec, plan)
+		return out, h.deleteKeptRecord(ctx, act, scope, rec, plan, batch)
 	}
 	// What the record posted into metrics, taken back out once it is gone
 	// (retractPostings).
@@ -102,10 +111,7 @@ func (h *handler) deleteRecord(ctx context.Context, act *actor, store *crudapp.S
 	} else if err != nil {
 		return out, err
 	}
-	if len(postings) > 0 {
-		bgCtx, userID := context.WithoutCancel(ctx), act.UserID
-		go h.retractPostings(bgCtx, postings, userID)
-	}
+	batch.add(act.UserID, scope, postings, nil)
 	if access.ParentDecided {
 		h.reopenParents(ctx, &scope, act, rec.Data)
 	}
@@ -121,26 +127,11 @@ func (h *handler) deleteRecord(ctx context.Context, act *actor, store *crudapp.S
 // deleteKeptRecord deletes rec, a record of a table keeping a dimension, by
 // plan (checked by deleteRecord): it, the records deleted with it and the
 // member it was go in one transaction, and the fields cleared are emptied.
-func (h *handler) deleteKeptRecord(ctx context.Context, act *actor, scope formRecordScope, rec *crudapp.FormRecord, plan *recordpost.DeletePlan) error {
+func (h *handler) deleteKeptRecord(ctx context.Context, act *actor, scope formRecordScope, rec *crudapp.FormRecord, plan *recordpost.DeletePlan, batch *deleteBatch) error {
 	ps := h.records()
-	var postings []recordPosting
-	for _, id := range plan.DeletedRecords() {
-		ps, err := h.recordPostings(ctx, id)
-		if err != nil {
-			return err
-		}
-		postings = append(postings, ps...)
-	}
-	// Input values filed against a member that goes with its record leave
-	// with it; the revision is recalculated only when there were any.
-	membersHeldValues := false
-	for _, m := range plan.DroppedMembers() {
-		var held bool
-		if err := h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM runtime.fact_input WHERE dim_members @> jsonb_build_object($1::text, $2::text))`,
-			m.DimID, m.Code).Scan(&held); err != nil {
-			return err
-		}
-		membersHeldValues = membersHeldValues || held
+	postings, err := h.recordPostings(ctx, plan.DeletedRecords()...)
+	if err != nil {
+		return err
 	}
 	if err := ps.ExecuteDelete(ctx, plan, rec.Status, act.UserID); errors.Is(err, crudapp.ErrRecordChanged) {
 		return &recordDeleteRefusal{status: http.StatusConflict, msg: "the record changed since it was read; reload it and try again"}
@@ -148,9 +139,6 @@ func (h *handler) deleteKeptRecord(ctx context.Context, act *actor, scope formRe
 		return err
 	}
 	bgCtx, userID := context.WithoutCancel(ctx), act.UserID
-	if len(postings) > 0 {
-		go h.retractPostings(bgCtx, postings, userID)
-	}
 	// A cleared record posts what it holds now.
 	store := crudapp.NewStore(h.db.For(ctx))
 	for _, c := range plan.ClearedRecords() {
@@ -159,20 +147,11 @@ func (h *handler) deleteKeptRecord(ctx context.Context, act *actor, scope formRe
 			go func() { _ = h.applyFormMappings(bgCtx, c.RecordID, formID, status, data, userID) }()
 		}
 	}
-	dims := map[string]bool{}
+	removed := map[string][]string{}
 	for _, m := range plan.DroppedMembers() {
-		dims[m.DimID] = true
+		removed[m.DimID] = append(removed[m.DimID], m.Code)
 	}
-	h.recalcInBackground(ctx, scope.revisionID, "recalculation after a record and its member were deleted", func(bg context.Context) {
-		if membersHeldValues {
-			if err := h.recalcRevisionFromInputs(bg, scope.modelID, scope.revisionID); err != nil {
-				h.log.Warn().Err(err).Str("revision", scope.revisionID).Msg("recalc after a kept member was removed")
-			}
-		}
-		for d := range dims {
-			h.recalcDimensionDependents(bg, d)
-		}
-	})
+	batch.add(userID, scope, postings, removed)
 	deleted := plan.DeletedRecords()
 	for i, id := range deleted {
 		meta := map[string]string{"form_id": rec.FormID, "status": rec.Status}
@@ -190,6 +169,48 @@ func (h *handler) deleteKeptRecord(ctx context.Context, act *actor, scope formRe
 		})
 	}
 	return nil
+}
+
+// recalcMembersRemoved recalculates modelID after the members removed
+// (dimension ID → codes) were deleted with their records, whose postings
+// were withdrawn (w): one pass per revision the members were in, following
+// the input cells the withdrawal changed there as well, which it takes out
+// of w (recalcWithdrawn recalculates the rest).
+func (h *handler) recalcMembersRemoved(ctx context.Context, modelID string, removed map[string][]string, w map[string]*withdrawn) {
+	byRev := map[string]map[string][]string{}
+	if len(removed) > 0 {
+		dimIDs := make([]string, 0, len(removed))
+		for d := range removed {
+			dimIDs = append(dimIDs, d)
+		}
+		rows, err := h.db.Query(ctx, `SELECT id::text, COALESCE(revision_id::text,'') FROM model.dimension_def WHERE id = ANY($1::uuid[])`, dimIDs)
+		if err != nil {
+			h.log.Warn().Err(err).Msg("read the revisions of deleted members")
+		} else {
+			for rows.Next() {
+				var id, rev string
+				if rows.Scan(&id, &rev) == nil && rev != "" {
+					if byRev[rev] == nil {
+						byRev[rev] = map[string][]string{}
+					}
+					byRev[rev][id] = removed[id]
+				}
+			}
+			rows.Close()
+		}
+	}
+	m := w[modelID]
+	sched := calculation.NewScheduler(h.log, calculation.NewStore(h.db.For(ctx)))
+	for rev, dims := range byRev {
+		var cells []calculation.ChangedCell
+		if m != nil {
+			cells = m.cells[rev]
+			delete(m.cells, rev)
+		}
+		if err := sched.RecalcMembersRemoved(ctx, modelID, rev, dims, cells); err != nil {
+			h.log.Warn().Err(err).Str("revision", rev).Msg("recalc after a kept member was removed")
+		}
+	}
 }
 
 // jsonRecordDeleteErr answers DELETE /api/records/{id} that deleteRecord

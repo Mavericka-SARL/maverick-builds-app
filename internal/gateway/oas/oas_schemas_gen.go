@@ -10799,6 +10799,132 @@ func (s *DeleteFormRecordOK) SetCleared(val OptInt) {
 
 func (*DeleteFormRecordOK) deleteFormRecordRes() {}
 
+type DeleteFormRecordsConflict struct {
+	Error    OptString                               `json:"error"`
+	Deleted  OptInt                                  `json:"deleted"`
+	Refusals []DeleteFormRecordsConflictRefusalsItem `json:"refusals"`
+}
+
+// GetError returns the value of Error.
+func (s *DeleteFormRecordsConflict) GetError() OptString {
+	return s.Error
+}
+
+// GetDeleted returns the value of Deleted.
+func (s *DeleteFormRecordsConflict) GetDeleted() OptInt {
+	return s.Deleted
+}
+
+// GetRefusals returns the value of Refusals.
+func (s *DeleteFormRecordsConflict) GetRefusals() []DeleteFormRecordsConflictRefusalsItem {
+	return s.Refusals
+}
+
+// SetError sets the value of Error.
+func (s *DeleteFormRecordsConflict) SetError(val OptString) {
+	s.Error = val
+}
+
+// SetDeleted sets the value of Deleted.
+func (s *DeleteFormRecordsConflict) SetDeleted(val OptInt) {
+	s.Deleted = val
+}
+
+// SetRefusals sets the value of Refusals.
+func (s *DeleteFormRecordsConflict) SetRefusals(val []DeleteFormRecordsConflictRefusalsItem) {
+	s.Refusals = val
+}
+
+func (*DeleteFormRecordsConflict) deleteFormRecordsRes() {}
+
+type DeleteFormRecordsConflictRefusalsItem struct {
+	ID    OptString `json:"id"`
+	Error OptString `json:"error"`
+}
+
+// GetID returns the value of ID.
+func (s *DeleteFormRecordsConflictRefusalsItem) GetID() OptString {
+	return s.ID
+}
+
+// GetError returns the value of Error.
+func (s *DeleteFormRecordsConflictRefusalsItem) GetError() OptString {
+	return s.Error
+}
+
+// SetID sets the value of ID.
+func (s *DeleteFormRecordsConflictRefusalsItem) SetID(val OptString) {
+	s.ID = val
+}
+
+// SetError sets the value of Error.
+func (s *DeleteFormRecordsConflictRefusalsItem) SetError(val OptString) {
+	s.Error = val
+}
+
+type DeleteFormRecordsOK struct {
+	Status  OptString `json:"status"`
+	Deleted OptInt    `json:"deleted"`
+	Cleared OptInt    `json:"cleared"`
+}
+
+// GetStatus returns the value of Status.
+func (s *DeleteFormRecordsOK) GetStatus() OptString {
+	return s.Status
+}
+
+// GetDeleted returns the value of Deleted.
+func (s *DeleteFormRecordsOK) GetDeleted() OptInt {
+	return s.Deleted
+}
+
+// GetCleared returns the value of Cleared.
+func (s *DeleteFormRecordsOK) GetCleared() OptInt {
+	return s.Cleared
+}
+
+// SetStatus sets the value of Status.
+func (s *DeleteFormRecordsOK) SetStatus(val OptString) {
+	s.Status = val
+}
+
+// SetDeleted sets the value of Deleted.
+func (s *DeleteFormRecordsOK) SetDeleted(val OptInt) {
+	s.Deleted = val
+}
+
+// SetCleared sets the value of Cleared.
+func (s *DeleteFormRecordsOK) SetCleared(val OptInt) {
+	s.Cleared = val
+}
+
+func (*DeleteFormRecordsOK) deleteFormRecordsRes() {}
+
+type DeleteFormRecordsReq struct {
+	Ids    []uuid.UUID `json:"ids"`
+	DryRun OptBool     `json:"dry_run"`
+}
+
+// GetIds returns the value of Ids.
+func (s *DeleteFormRecordsReq) GetIds() []uuid.UUID {
+	return s.Ids
+}
+
+// GetDryRun returns the value of DryRun.
+func (s *DeleteFormRecordsReq) GetDryRun() OptBool {
+	return s.DryRun
+}
+
+// SetIds sets the value of Ids.
+func (s *DeleteFormRecordsReq) SetIds(val []uuid.UUID) {
+	s.Ids = val
+}
+
+// SetDryRun sets the value of DryRun.
+func (s *DeleteFormRecordsReq) SetDryRun(val OptBool) {
+	s.DryRun = val
+}
+
 // DeleteGoogleConnectionForbidden is response for DeleteGoogleConnection operation.
 type DeleteGoogleConnectionForbidden struct{}
 
@@ -12111,6 +12237,7 @@ func (*Error) debugFactsRes()                   {}
 func (*Error) deleteAiDocumentRes()             {}
 func (*Error) deleteAiSessionRes()              {}
 func (*Error) deleteDimensionRes()              {}
+func (*Error) deleteFormRecordsRes()            {}
 func (*Error) deleteImportJobRes()              {}
 func (*Error) deleteNotificationRes()           {}
 func (*Error) deleteRevisionRes()               {}

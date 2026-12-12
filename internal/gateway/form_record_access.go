@@ -23,7 +23,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/mavericks-engine/mavericks/internal/calculation"
 	"github.com/mavericks-engine/mavericks/internal/crudapp"
+	"github.com/mavericks-engine/mavericks/internal/recordpost"
 	"github.com/mavericks-engine/mavericks/internal/workflow/assignee"
 )
 
@@ -388,20 +390,23 @@ func (h *handler) reachRecord(ctx context.Context, act *actor, store *crudapp.St
 }
 
 // recordPosting is one metric contribution a form record holds through a
-// form-to-metric mapping.
+// form-to-metric mapping, at the members (JSON) it posts to.
 type recordPosting struct {
-	mappingID, targetMetricID, modelID, revisionID string
+	mappingID, targetMetricID, modelID, revisionID, members string
 }
 
-// recordPostings lists the postings recordID holds, read before the record
-// is deleted so retractPostings can take them back out of the metrics.
-func (h *handler) recordPostings(ctx context.Context, recordID string) ([]recordPosting, error) {
+// recordPostings lists the postings the records hold, read before they are
+// deleted so withdrawPostings can take them back out of the metrics.
+func (h *handler) recordPostings(ctx context.Context, recordIDs ...string) ([]recordPosting, error) {
+	if len(recordIDs) == 0 {
+		return nil, nil
+	}
 	rows, err := h.db.Query(ctx, `
 		SELECT p.mapping_id::text, m.target_metric_id::text,
-		       m.model_id::text, COALESCE(p.revision_id::text, '')
+		       m.model_id::text, COALESCE(p.revision_id::text, ''), p.dim_members::text
 		FROM runtime.form_record_posting p
 		JOIN model.form_metric_mapping m ON m.id = p.mapping_id
-		WHERE p.form_record_id = $1::uuid`, recordID)
+		WHERE p.form_record_id = ANY($1::uuid[])`, recordIDs)
 	if err != nil {
 		return nil, fmt.Errorf("read record postings: %w", err)
 	}
@@ -409,7 +414,7 @@ func (h *handler) recordPostings(ctx context.Context, recordID string) ([]record
 	var out []recordPosting
 	for rows.Next() {
 		var p recordPosting
-		if err := rows.Scan(&p.mappingID, &p.targetMetricID, &p.modelID, &p.revisionID); err != nil {
+		if err := rows.Scan(&p.mappingID, &p.targetMetricID, &p.modelID, &p.revisionID, &p.members); err != nil {
 			return nil, fmt.Errorf("read record postings: %w", err)
 		}
 		out = append(out, p)
@@ -417,19 +422,82 @@ func (h *handler) recordPostings(ctx context.Context, recordID string) ([]record
 	return out, rows.Err()
 }
 
-// retractPostings re-aggregates each mapping a deleted record posted into,
-// and recalculates the metrics that read them. The posting rows cascade
-// away with the record; the aggregate in runtime.fact_input does not, so
-// without this a deleted record's value stayed in the metric until some
-// other posting happened to recompute it.
-func (h *handler) retractPostings(ctx context.Context, ps []recordPosting, userID string) {
-	affected := map[string][]struct{ RevisionID, MetricID string }{}
-	for _, p := range ps {
-		h.recomputeFactInput(ctx, p.mappingID, p.revisionID, userID)
-		affected[p.modelID] = append(affected[p.modelID], struct{ RevisionID, MetricID string }{p.revisionID, p.targetMetricID})
+// withdrawn is what withdrawPostings changed in one model: the input cells
+// whose totals changed, by revision, and the metrics whose mapping was
+// recomputed whole (a copied fact row was in the way, or recomputing at
+// the cells failed).
+type withdrawn struct {
+	cells map[string][]calculation.ChangedCell
+	whole []struct{ RevisionID, MetricID string }
+}
+
+// withdrawPostings re-aggregates the totals deleted records posted to, once
+// per mapping and only where they posted (recordpost.RecomputeFactInputAt).
+// The posting rows cascade away with the records; the totals in
+// runtime.fact_input do not, so without this a deleted record's value
+// stayed in the metric until some other posting recomputed it. Deleting a
+// project had recomputed the whole of each mapping once per posting: 187
+// times for one project, five minutes of database work (2026-12-11).
+func (h *handler) withdrawPostings(ctx context.Context, ps []recordPosting, userID string) map[string]*withdrawn {
+	type key struct{ mappingID, revisionID string }
+	type group struct {
+		modelID, metricID string
+		buckets           map[recordpost.Bucket]bool
 	}
-	for modelID, a := range affected {
-		h.recalcAfterDimChange(ctx, modelID, a)
+	groups := map[key]*group{}
+	var order []key
+	for _, p := range ps {
+		k := key{p.mappingID, p.revisionID}
+		g := groups[k]
+		if g == nil {
+			g = &group{modelID: p.modelID, metricID: p.targetMetricID, buckets: map[recordpost.Bucket]bool{}}
+			groups[k] = g
+			order = append(order, k)
+		}
+		g.buckets[recordpost.Bucket{Revision: p.revisionID, Members: p.members}] = true
+	}
+	out := map[string]*withdrawn{}
+	poster := h.records()
+	for _, k := range order {
+		g := groups[k]
+		w := out[g.modelID]
+		if w == nil {
+			w = &withdrawn{cells: map[string][]calculation.ChangedCell{}}
+			out[g.modelID] = w
+		}
+		buckets := make([]recordpost.Bucket, 0, len(g.buckets))
+		for b := range g.buckets {
+			buckets = append(buckets, b)
+		}
+		changed, whole, err := poster.RecomputeFactInputAt(ctx, k.mappingID, k.revisionID, userID, buckets)
+		if err != nil {
+			h.log.Error().Err(err).Str("mapping_id", k.mappingID).Msg("withdrawing a deleted record's postings failed — this metric's form-posted total is now stale")
+			whole = true
+		}
+		if whole {
+			w.whole = append(w.whole, struct{ RevisionID, MetricID string }{k.revisionID, g.metricID})
+			continue
+		}
+		for _, b := range changed {
+			w.cells[b.Revision] = append(w.cells[b.Revision], recordpost.BucketCell(g.metricID, b))
+		}
+	}
+	return out
+}
+
+// recalcWithdrawn recalculates what withdrawPostings changed: the cells
+// followed through their readers, a mapping recomputed whole as before.
+func (h *handler) recalcWithdrawn(ctx context.Context, w map[string]*withdrawn) {
+	sched := calculation.NewScheduler(h.log, calculation.NewStore(h.db.For(ctx)))
+	for modelID, m := range w {
+		for revID, cells := range m.cells {
+			if err := sched.RecalcAffectedCells(ctx, modelID, revID, cells); err != nil {
+				h.log.Warn().Err(err).Str("model", modelID).Str("revision", revID).Msg("recalc after a record was deleted")
+			}
+		}
+		if len(m.whole) > 0 {
+			h.recalcAfterDimChange(ctx, modelID, m.whole)
+		}
 	}
 }
 

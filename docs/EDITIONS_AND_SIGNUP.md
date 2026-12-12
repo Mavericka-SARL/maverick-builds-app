@@ -108,8 +108,8 @@ tenant holds, not the size of the files it sits in. PostgreSQL keeps a deleted
 row's space in a table's files for later writes to reuse, so the files do not
 shrink when data is deleted; measured by them, a workspace that deleted a model
 stayed the size it was. Each model's data — its rows in the data-bearing
-tables (`runtime.fact_input`, `runtime.calc_result`,
-`runtime.fact_input_history`), counted exactly — is multiplied by that table's
+tables (`runtime.fact_input`, `runtime.calc_result`), counted exactly — is
+multiplied by that table's
 live bytes per row: a row's width from the planner statistics (`pg_stats`) plus
 its share of the table's indexes and TOAST (200 bytes until the table has been
 analysed). In a dedicated tenant database (`TENANT_DB_MODE=dedicated`,
@@ -132,9 +132,13 @@ transaction having flushed its row counts to the statistics
 (`pg_stat_force_next_flush`), so the console shows the smaller figure straight
 away and a workspace read-only for its storage is writable again. Other paths
 that delete — an import in full-reload mode, the AI developer — show it at the
-next sweep. Deleting single cells does not shrink a tenant: `runtime.fact_input`
-is append-only and deleted facts are archived to `runtime.fact_input_history`
-(migration 081).
+next sweep. Deleted and replaced input values are archived to
+`runtime.fact_input_history` (migration 081), and the archive is not counted
+— not in the figure, and not in the room the storage guard measures
+(migration 206, owner's decision 2026-12-11): counted, deleting data raised
+the figure, a planning model of 810 MB measuring 1,562 MB after four of its
+programmes were deleted. Deleting records, cells or members lowers the figure
+at the next measurement.
 
 Recalculating writes only the cells whose value changed
 (`calculation.Store.ReplaceResultsTx`). It used to delete and re-insert every

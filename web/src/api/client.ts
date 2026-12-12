@@ -3541,6 +3541,9 @@ export const api = {
     apiFetch<SyncResult>(`/api/forms/${formId}/sync`, { method: "POST" }),
   deleteRecord: (recordId: string) =>
     apiFetch<{ status: string; deleted?: number; cleared?: number }>(`/api/records/${recordId}`, { method: "DELETE" }),
+  /** Deletes records at once, all or none (POST /api/records/delete), recalculating once; dryRun only checks. deleted counts the records the delete rules take with them too. */
+  deleteRecords: (recordIds: string[], dryRun = false) =>
+    apiFetch<{ status: string; deleted: number; cleared?: number }>(`/api/records/delete`, { method: "POST", body: JSON.stringify({ ids: recordIds, dry_run: dryRun }) }),
   /** One record, as the caller may see it (404 when they may not). */
   getRecord: (recordId: string) => apiFetch<FormRecord>(`/api/records/${recordId}`),
   /** What deleting a record would do: refused, or the records deleted or cleared with it. */

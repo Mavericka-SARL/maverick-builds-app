@@ -98,7 +98,7 @@ func (h *handler) aiDeleteRecords(ctx context.Context, userID string, req aiassi
 			continue
 		}
 		taken[t.rec.ID] = true
-		if _, cerr := h.deleteRecord(ctx, act, store, t.rec, t.scope, t.access, true); cerr != nil {
+		if _, cerr := h.deleteRecord(ctx, act, store, t.rec, t.scope, t.access, true, nil); cerr != nil {
 			var ref *recordDeleteRefusal
 			if !errors.As(cerr, &ref) {
 				return "", cerr
@@ -117,8 +117,12 @@ func (h *handler) aiDeleteRecords(ctx context.Context, userID string, req aiassi
 			len(refusals), len(req.Values), strings.Join(shown, "\n"))
 	}
 	deleted, withThem, cleared := 0, 0, 0
+	// What the step's deletes leave to recalculate is done once, after all
+	// of them (deleteBatch).
+	batch := &deleteBatch{}
+	defer h.flushDeleteBatch(ctx, batch)
 	for _, t := range targets {
-		res, derr := h.deleteRecord(ctx, act, store, t.rec, t.scope, t.access, dryRun)
+		res, derr := h.deleteRecord(ctx, act, store, t.rec, t.scope, t.access, dryRun, batch)
 		if derr != nil {
 			msg := derr.Error()
 			if dryRun || deleted == 0 {

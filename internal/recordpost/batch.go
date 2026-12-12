@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/mavericks-engine/mavericks/internal/calculation"
 	"github.com/mavericks-engine/mavericks/internal/crudapp"
 	"github.com/mavericks-engine/mavericks/internal/writeguard"
 )
@@ -32,6 +33,27 @@ type tablePosting struct {
 	// cellLocks are the locks over mapping i's metric (lockedCell), read
 	// once a posting would leave a cell.
 	cellLocks map[int]*writeguard.CellLocks
+	// buckets are the totals of mapping i that post touched: where a
+	// posting left or arrived. totals recomputes only those.
+	buckets map[int]map[Bucket]bool
+}
+
+// touch records that post changed mapping i's total at members.
+func (tp *tablePosting) touch(i int, members map[string]string) {
+	if members == nil {
+		return
+	}
+	dims, err := json.Marshal(members)
+	if err != nil {
+		return
+	}
+	if tp.buckets == nil {
+		tp.buckets = map[int]map[Bucket]bool{}
+	}
+	if tp.buckets[i] == nil {
+		tp.buckets[i] = map[Bucket]bool{}
+	}
+	tp.buckets[i][Bucket{Revision: tp.revisions[i], Members: string(dims)}] = true
 }
 
 func (ps *Poster) newTablePosting(ctx context.Context, form *crudapp.FormDef) (*tablePosting, error) {
@@ -212,7 +234,26 @@ func (ps *Poster) post(ctx context.Context, tp *tablePosting, recs []postingReco
 			}
 		}
 		retracted := ps.retractPostings(ctx, m, retract)
-		if posted := ps.insertPostings(ctx, m, tp.revisions[i], rows); retracted || posted {
+		posted := ps.insertPostings(ctx, m, tp.revisions[i], rows)
+		if retracted {
+			for _, rec := range retract {
+				if p := now[rec.id]; p != nil {
+					tp.touch(i, p.members)
+				}
+			}
+		}
+		if posted {
+			for _, r := range rows {
+				var members map[string]string
+				if json.Unmarshal([]byte(r.dims), &members) == nil {
+					tp.touch(i, members)
+				}
+				if p := now[r.id]; p != nil {
+					tp.touch(i, p.members)
+				}
+			}
+		}
+		if retracted || posted {
 			touched = append(touched, i)
 		}
 	}
@@ -411,12 +452,38 @@ func (ps *Poster) retractPostings(ctx context.Context, m formMapping, recs []pos
 // recalculate the wrong revision.
 func (ps *Poster) totals(ctx context.Context, tp *tablePosting, touched []int, userID string) {
 	var affected []struct{ RevisionID, MetricID string }
+	cells := map[string][]calculation.ChangedCell{}
 	modelID := ""
 	for _, i := range touched {
 		m := tp.mappings[i]
-		ps.RecomputeFactInput(ctx, m.id, tp.revisions[i], userID)
-		affected = append(affected, struct{ RevisionID, MetricID string }{tp.revisions[i], m.targetMetricID})
 		modelID = m.modelID
+		var buckets []Bucket
+		if set, ok := tp.buckets[i]; ok {
+			buckets = make([]Bucket, 0, len(set))
+			for b := range set {
+				buckets = append(buckets, b)
+			}
+		}
+		changed, whole, err := ps.RecomputeFactInputAt(ctx, m.id, tp.revisions[i], userID, buckets)
+		if err != nil {
+			ps.Log.Error().Err(err).Str("mapping_id", m.id).Msg("recomputeFactInput kept failing — this metric's form-posted total is now stale")
+			whole = true
+		}
+		if whole {
+			affected = append(affected, struct{ RevisionID, MetricID string }{tp.revisions[i], m.targetMetricID})
+			continue
+		}
+		for _, b := range changed {
+			cells[b.Revision] = append(cells[b.Revision], BucketCell(m.targetMetricID, b))
+		}
 	}
 	ps.recalc(ctx, modelID, affected)
+	ps.recalcCells(ctx, modelID, cells)
+}
+
+// BucketCell is the input cell of metricID a changed total b is.
+func BucketCell(metricID string, b Bucket) calculation.ChangedCell {
+	combo := map[string]string{}
+	_ = json.Unmarshal([]byte(b.Members), &combo)
+	return calculation.ChangedCell{MetricID: metricID, Combo: combo}
 }

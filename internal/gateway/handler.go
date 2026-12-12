@@ -805,6 +805,7 @@ func (h *handler) registerRoutes(mux *http.ServeMux, routes *[]RouteInfo) {
 	register("GET", "/api/records/{id}", "any", cors(h.recordAction))
 	register("PUT", "/api/records/{id}", "any", cors(h.recordAction))
 	register("DELETE", "/api/records/{id}", "any", cors(h.recordAction))
+	register("POST", "/api/records/delete", "any", cors(h.recordsBulkDelete))
 	register("GET", "/api/records/{id}/related", "any", cors(h.recordRelated))
 	register("GET", "/api/records/{id}/delete-plan", "any", cors(h.recordDeletePlan))
 	register("GET", "/api/records/{id}/history", "any", cors(h.recordHistory))
@@ -12898,7 +12899,7 @@ func (h *handler) recordAction(w http.ResponseWriter, r *http.Request) {
 			jsonRecordErr(w, err, "record")
 			return
 		}
-		res, err := h.deleteRecord(ctx, act, store, rec, scope, access, false)
+		res, err := h.deleteRecord(ctx, act, store, rec, scope, access, false, nil)
 		switch {
 		case err != nil:
 			jsonRecordDeleteErr(w, err)

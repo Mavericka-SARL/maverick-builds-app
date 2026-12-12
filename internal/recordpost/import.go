@@ -639,10 +639,13 @@ func (ps *Poster) postBatch(ctx context.Context, form *crudapp.FormDef, recs []*
 	}
 	touched := ps.post(ctx, tp, batch, userID)
 	if rebuildAll {
+		// The records replaced took their postings with them: where
+		// they were is not known, so each total is rebuilt whole.
 		touched = touched[:0]
 		for i := range tp.mappings {
 			touched = append(touched, i)
 		}
+		tp.buckets = nil
 	}
 	ps.totals(ctx, tp, touched, userID)
 }

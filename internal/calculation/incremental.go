@@ -3,6 +3,7 @@ package calculation
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sync"
 
 	"github.com/jackc/pgx/v5"
@@ -56,7 +57,7 @@ func (s *Scheduler) newIncremental(ctx context.Context, modelID, revisionID, tim
 ) *incremental {
 	inc := &incremental{req: req, allDims: allDims, metricDimIDs: metricDimIDs, dimIDToName: dimIDToName, defs: defs,
 		changed: map[string]*region{}, shapes: map[string]readShape{}, requested: map[string]bool{}}
-	if len(req.cells) == 0 && len(req.members) == 0 {
+	if !req.followed() {
 		return inc
 	}
 	status, err := s.store.LoadPartitionStatuses(ctx, modelID, revisionID, timePartition)
@@ -72,7 +73,69 @@ func (s *Scheduler) newIncremental(ctx context.Context, modelID, revisionID, tim
 		inc.changed[c.MetricID] = inc.changed[c.MetricID].union(cellRegion(allDims, metricDimIDs[c.MetricID], c.Combo))
 	}
 	inc.seeds = memberSeeds(req, allDims, metricDimIDs, dimIDToName, defs)
+	inc.removalSeeds()
 	return inc
+}
+
+// removalSeeds follows req.removed. An input placed on a removed member's
+// dimension lost its cells there (the member's facts went with it); a
+// calculated metric placed there drops its cells there, so it starts at
+// them; a reader of the dimension's members (req.readers) starts there when
+// it reads the dimension at its own member, else everywhere. Deleting a
+// project recalculated the metrics it reached, not the whole revision and
+// every reader of every dimension it touched (2026-12-11).
+func (inc *incremental) removalSeeds() {
+	if len(inc.req.removed) == 0 {
+		return
+	}
+	readers := make(map[string]bool, len(inc.req.readers))
+	for _, id := range inc.req.readers {
+		readers[id] = true
+	}
+	if inc.seeds == nil {
+		inc.seeds = map[string]*region{}
+	}
+	for id, def := range inc.defs {
+		dims := inc.metricDimIDs[id]
+		var seed *region
+		for dimID, codes := range inc.req.removed {
+			own := slices.Contains(dims, dimID)
+			if !own && !readers[id] {
+				continue
+			}
+			gone := &region{bound: map[string]map[string]bool{dimID: setOf(codes)}}
+			if def.IsInput {
+				seed = seed.union(gone)
+				continue
+			}
+			shape, ok := inc.shapes[id]
+			if !ok {
+				shape = shapeOf(def, dims, inc.allDims, inc.dimIDToName)
+				inc.shapes[id] = shape
+			}
+			if !own || shape.everywhere || shape.moving[dimID] {
+				seed = everywhere()
+				continue
+			}
+			seed = seed.union(gone)
+		}
+		if seed == nil {
+			continue
+		}
+		if def.IsInput {
+			inc.changed[id] = inc.changed[id].union(seed)
+		} else {
+			inc.seeds[id] = inc.seeds[id].union(seed)
+		}
+	}
+}
+
+func setOf(codes []string) map[string]bool {
+	set := make(map[string]bool, len(codes))
+	for _, c := range codes {
+		set[c] = true
+	}
+	return set
 }
 
 // memberSeeds is where each reader of req.members starts: the members'

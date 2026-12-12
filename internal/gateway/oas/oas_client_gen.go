@@ -584,6 +584,16 @@ type Invoker interface {
 	//
 	// DELETE /api/records/{id}
 	DeleteFormRecord(ctx context.Context, params DeleteFormRecordParams) (DeleteFormRecordRes, error)
+	// DeleteFormRecords invokes deleteFormRecords operation.
+	//
+	// Each record goes as DELETE /api/records/{id} deletes it: by whoever may delete it, with its
+	// fields' delete rules. Every record is checked before any is deleted, and one that cannot be
+	// deleted refuses them all (409, refusals says which and why). What they posted into metrics is
+	// withdrawn, and what reads it recalculated, once for all of them. A record an earlier one's delete
+	// rules took with it counts as deleted. dry_run checks and deletes nothing.
+	//
+	// POST /api/records/delete
+	DeleteFormRecords(ctx context.Context, request *DeleteFormRecordsReq) (DeleteFormRecordsRes, error)
 	// DeleteGoogleConnection invokes deleteGoogleConnection operation.
 	//
 	// Forget the tenant's Google service account; private sheets become unreachable again (developers
@@ -11890,6 +11900,120 @@ func (c *Client) sendDeleteFormRecord(ctx context.Context, params DeleteFormReco
 
 	stage = "DecodeResponse"
 	result, err := decodeDeleteFormRecordResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// DeleteFormRecords invokes deleteFormRecords operation.
+//
+// Each record goes as DELETE /api/records/{id} deletes it: by whoever may delete it, with its
+// fields' delete rules. Every record is checked before any is deleted, and one that cannot be
+// deleted refuses them all (409, refusals says which and why). What they posted into metrics is
+// withdrawn, and what reads it recalculated, once for all of them. A record an earlier one's delete
+// rules took with it counts as deleted. dry_run checks and deletes nothing.
+//
+// POST /api/records/delete
+func (c *Client) DeleteFormRecords(ctx context.Context, request *DeleteFormRecordsReq) (DeleteFormRecordsRes, error) {
+	res, err := c.sendDeleteFormRecords(ctx, request)
+	return res, err
+}
+
+func (c *Client) sendDeleteFormRecords(ctx context.Context, request *DeleteFormRecordsReq) (res DeleteFormRecordsRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("deleteFormRecords"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/api/records/delete"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, DeleteFormRecordsOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/api/records/delete"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeDeleteFormRecordsRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, DeleteFormRecordsOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeDeleteFormRecordsResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}

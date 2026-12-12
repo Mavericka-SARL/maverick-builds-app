@@ -307,15 +307,20 @@ func dedicatedStorageBytes(ctx context.Context, db DB, customerID string) (int64
 	return total(models) + other, err
 }
 
-// dataTables are the tables a model's data lives in (ModelStorage counts
-// their rows), as partition roots.
-const dataTables = `('runtime.fact_input'::regclass::oid, 'runtime.calc_result'::regclass::oid, 'runtime.fact_input_history'::regclass::oid)`
+// uncountedTables are the tables otherTablesBytes leaves out, as partition
+// roots: the tables a model's data lives in, which ModelStorage counts by
+// their rows, and runtime.fact_input_history, which no figure counts. The
+// history is the audit trail of input values replaced or deleted, not data
+// the workspace works with; counted, deleting data raised the figure — a
+// model of 810 MB measured 1,562 MB after four programmes were deleted
+// (2026-12-11, migration 206).
+const uncountedTables = `('runtime.fact_input'::regclass::oid, 'runtime.calc_result'::regclass::oid, 'runtime.fact_input_history'::regclass::oid)`
 
-// otherTablesBytes is the live data of every table but the dataTables.
+// otherTablesBytes is the live data of every table but the uncountedTables.
 func otherTablesBytes(ctx context.Context, db DB) (int64, error) {
 	var b int64
 	err := db.QueryRow(ctx, liveTablesCTE+`
-		SELECT COALESCE(sum(bytes), 0)::bigint FROM live_tables WHERE root NOT IN `+dataTables).Scan(&b)
+		SELECT COALESCE(sum(bytes), 0)::bigint FROM live_tables WHERE root NOT IN `+uncountedTables).Scan(&b)
 	return b, err
 }
 
@@ -343,11 +348,10 @@ func ModelStorage(ctx context.Context, db DB, customerID string) (map[string]int
 		models AS (SELECT id FROM core.model WHERE application_id IN (SELECT id FROM apps)),
 		width AS (
 		    SELECT t.name, runtime.bytes_per_row(t.name::regclass::oid) AS bytes
-		    FROM (VALUES ('runtime.fact_input'), ('runtime.calc_result'), ('runtime.fact_input_history')) t(name)),
+		    FROM (VALUES ('runtime.fact_input'), ('runtime.calc_result')) t(name)),
 		rows_of AS (
 		    SELECT 'runtime.fact_input' AS name, model_id, count(*) AS n FROM runtime.fact_input WHERE model_id IN (SELECT id FROM models) GROUP BY model_id
-		    UNION ALL SELECT 'runtime.calc_result', model_id, count(*) FROM runtime.calc_result WHERE model_id IN (SELECT id FROM models) GROUP BY model_id
-		    UNION ALL SELECT 'runtime.fact_input_history', model_id, count(*) FROM runtime.fact_input_history WHERE model_id IN (SELECT id FROM models) GROUP BY model_id)
+		    UNION ALL SELECT 'runtime.calc_result', model_id, count(*) FROM runtime.calc_result WHERE model_id IN (SELECT id FROM models) GROUP BY model_id)
 		SELECT m.id::text, COALESCE(sum(r.n * w.bytes), 0)::bigint
 		FROM models m LEFT JOIN rows_of r ON r.model_id = m.id LEFT JOIN width w ON w.name = r.name
 		GROUP BY m.id`, customerID)

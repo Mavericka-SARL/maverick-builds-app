@@ -29,6 +29,7 @@ type passQueue struct {
 	cells   []ChangedCell       // the cells the next pass's requests wrote
 	members map[string][]string // the members whose properties they changed (dimension ID → codes)
 	readers []string            // the metrics reading those members' properties
+	removed map[string][]string // the members deleted (dimension ID → codes)
 	next    uint64              // the pass that takes pending when it starts
 	done    uint64              // the last pass finished
 	failed  map[uint64]error
@@ -70,7 +71,7 @@ func (q *passQueue) runRequest(req passRequest, pass func(passRequest) error) er
 	q.mu.Lock()
 	for _, id := range req.ids {
 		q.pending[id] = true
-		if len(req.cells) == 0 && len(req.members) == 0 {
+		if !req.followed() {
 			q.forced[id] = true
 		}
 	}
@@ -80,6 +81,12 @@ func (q *passQueue) runRequest(req passRequest, pass func(passRequest) error) er
 			q.members = map[string][]string{}
 		}
 		q.members[dim] = append(q.members[dim], codes...)
+	}
+	for dim, codes := range req.removed {
+		if q.removed == nil {
+			q.removed = map[string][]string{}
+		}
+		q.removed[dim] = append(q.removed[dim], codes...)
 	}
 	q.readers = append(q.readers, req.readers...)
 	mine := q.next
@@ -94,8 +101,8 @@ func (q *passQueue) runRequest(req passRequest, pass func(passRequest) error) er
 			ids = append(ids, id)
 		}
 		slices.Sort(ids)
-		merged := passRequest{ids: ids, cells: q.cells, forced: q.forced, members: q.members, readers: q.readers}
-		q.pending, q.forced, q.cells, q.members, q.readers = map[string]bool{}, map[string]bool{}, nil, nil, nil
+		merged := passRequest{ids: ids, cells: q.cells, forced: q.forced, members: q.members, readers: q.readers, removed: q.removed}
+		q.pending, q.forced, q.cells, q.members, q.readers, q.removed = map[string]bool{}, map[string]bool{}, nil, nil, nil, nil
 		gen := q.next
 		q.next++
 		q.mu.Unlock()

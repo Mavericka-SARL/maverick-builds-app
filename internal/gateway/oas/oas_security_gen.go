@@ -115,6 +115,7 @@ var operationRolesBearerAuth = map[string][]string{
 	DeleteFormOperation:                      []string{},
 	DeleteFormMappingOperation:               []string{},
 	DeleteFormRecordOperation:                []string{},
+	DeleteFormRecordsOperation:               []string{},
 	DeleteGoogleConnectionOperation:          []string{},
 	DeleteGridOperation:                      []string{},
 	DeleteImportJobOperation:                 []string{},

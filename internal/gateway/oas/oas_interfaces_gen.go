@@ -233,6 +233,10 @@ type DeleteFormRecordRes interface {
 	deleteFormRecordRes()
 }
 
+type DeleteFormRecordsRes interface {
+	deleteFormRecordsRes()
+}
+
 type DeleteFormRes interface {
 	deleteFormRes()
 }

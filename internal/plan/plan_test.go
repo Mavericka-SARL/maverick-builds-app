@@ -269,18 +269,18 @@ func TestCatalogChecksAndSweep(t *testing.T) {
 	if st, _ := e.State(ctx, pool, cust); st.StorageBytes == nil || *st.StorageBytes != *tt.StorageBytes || st.Plan.Limits.MaxStorageMB != 1 {
 		t.Fatalf("state storage = %v of %d MB", st.StorageBytes, st.Plan.Limits.MaxStorageMB)
 	}
-	// Deleting rows archives them (081): the tenant is no smaller for it.
+	// Deleting rows archives them (081), and the archive is not counted
+	// (206, owner's decision 2026-12-11): the delete makes room at once.
 	if _, err := pool.Exec(ctx, `DELETE FROM runtime.fact_input WHERE model_id = $1::uuid`, model); err != nil {
 		t.Fatal(err)
 	}
 	if n, _ := countRow(ctx, pool, `SELECT count(*) FROM runtime.fact_input_history WHERE model_id = $1::uuid`, model); n != 20000 {
 		t.Fatalf("archived rows = %d, want 20000", n)
 	}
-	if tt, err := e.Sweep(ctx, pool, cust); err != nil || tt.LimitState != "over" {
+	if tt, err := e.Sweep(ctx, pool, cust); err != nil || tt.LimitState != "ok" {
 		t.Fatalf("storage sweep after row delete = %+v err=%v", tt, err)
 	}
-	// Deleting the model takes its history with it (089): the way to make
-	// room on a storage-bounded plan.
+	// Deleting the model takes its history with it (089).
 	if _, err := pool.Exec(ctx, `DELETE FROM core.model WHERE id = $1::uuid`, model); err != nil {
 		t.Fatal(err)
 	}

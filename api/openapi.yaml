@@ -11672,6 +11672,63 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
 
+  /api/records/delete:
+    post:
+      operationId: deleteFormRecords
+      tags: [Records]
+      summary: Delete several table records at once
+      description: >-
+        Each record goes as DELETE /api/records/{id} deletes it: by whoever may delete it, with its fields'
+        delete rules. Every record is checked before any is deleted, and one that cannot be deleted refuses
+        them all (409, refusals says which and why). What they posted into metrics is withdrawn, and what
+        reads it recalculated, once for all of them. A record an earlier one's delete rules took with it
+        counts as deleted. dry_run checks and deletes nothing.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ids]
+              properties:
+                ids:
+                  type: array
+                  maxItems: 5000
+                  items: { type: string, format: uuid }
+                dry_run: { type: boolean }
+      responses:
+        "200":
+          description: >-
+            The records were deleted (or, dry_run, can be): deleted counts them and the records deleted with
+            them, cleared the records whose field naming one was emptied.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:  { type: string }
+                  deleted: { type: integer }
+                  cleared: { type: integer }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "409":
+          description: >-
+            Some records cannot be deleted, and none was; or a record changed after the check, and the
+            records before it stay deleted (deleted says how many).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:   { type: string }
+                  deleted: { type: integer }
+                  refusals:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:    { type: string }
+                        error: { type: string }
+
   /api/records/{id}/delete-plan:
     get:
       operationId: getRecordDeletePlan

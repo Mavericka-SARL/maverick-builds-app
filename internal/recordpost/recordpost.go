@@ -114,6 +114,29 @@ func (ps *Poster) recalc(ctx context.Context, modelID string, affected []struct{
 	}
 }
 
+// recalcCells recalculates, per revision, from the input cells a posting
+// changed: only the cells they reach (calculation.RecalcAffectedCells),
+// not the whole of every metric reading the posted metric.
+func (ps *Poster) recalcCells(ctx context.Context, modelID string, cells map[string][]calculation.ChangedCell) {
+	if len(cells) == 0 {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, calculation.RecalcTimeout)
+	defer cancel()
+	defer func() {
+		if r := recover(); r != nil {
+			ps.Log.Error().Interface("panic", r).Str("stack", string(debug.Stack())).
+				Msg("recalculation after a record posting panicked; carrying on")
+		}
+	}()
+	sched := calculation.NewScheduler(ps.Log, calculation.NewStore(ps.db(ctx)))
+	for revID, cs := range cells {
+		if err := sched.RecalcAffectedCells(ctx, modelID, revID, cs); err != nil {
+			ps.Log.Warn().Err(err).Str("model", modelID).Str("revision", revID).Msg("recalc after a record posting failed")
+		}
+	}
+}
+
 // pending marks the revisions formID's live mappings post into as
 // awaiting a recalculation (calculation.RequestRecalc) and returns the func
 // that marks them finished. A posting runs after its request answered,
@@ -1688,30 +1711,58 @@ func (ps *Poster) RebuildPostings(ctx context.Context, modelID, revisionID, user
 // mapping and this write. revisionID is only the fallback for legacy
 // postings that carry none.
 func (ps *Poster) RecomputeFactInput(ctx context.Context, mappingID, revisionID, userID string) {
-	if err := RetryTransient(ctx, 3, func() error {
-		return ps.recomputeFactInputOnce(ctx, mappingID, revisionID, userID)
-	}); err != nil {
+	if _, _, err := ps.RecomputeFactInputAt(ctx, mappingID, revisionID, userID, nil); err != nil {
 		ps.Log.Error().Err(err).Str("mapping_id", mappingID).Msg("recomputeFactInput kept failing — this metric's form-posted total is now stale")
 	}
 }
 
-func (ps *Poster) recomputeFactInputOnce(ctx context.Context, mappingID, revisionID, userID string) error {
+// Bucket is one total a mapping posts into: the revision its postings carry
+// ("" for a legacy posting without one) and the members, as JSON.
+type Bucket struct {
+	Revision string
+	Members  string
+}
+
+// RecomputeFactInputAt is RecomputeFactInput for the totals at buckets only
+// — what a record's save or delete touched — or, with buckets nil, for every
+// total of the mapping. Either way only a total whose value or text differs
+// from the one held is written: one record's save used to delete and insert
+// every total of its mapping, each delete archived in fact_input_history,
+// and a delete did so once per posting — a project with 187 postings wrote
+// 1.1M history rows and kept the database busy for five minutes
+// (2026-12-11). It returns the buckets whose total changed (as the fact
+// rows carry them: revisionID stands in for a posting without one), and
+// whole when a total outside them may have changed too.
+func (ps *Poster) RecomputeFactInputAt(ctx context.Context, mappingID, revisionID, userID string, buckets []Bucket) (changed []Bucket, whole bool, err error) {
+	if buckets != nil && len(buckets) == 0 {
+		return nil, false, nil
+	}
+	err = RetryTransient(ctx, 3, func() error {
+		var e error
+		changed, whole, e = ps.recomputeFactInputOnce(ctx, mappingID, revisionID, userID, buckets)
+		return e
+	})
+	return changed, whole, err
+}
+
+// heldFact is one fact row a mapping's total holds.
+type heldFact struct {
+	id    string
+	value float64
+	text  *string
+}
+
+func (ps *Poster) recomputeFactInputOnce(ctx context.Context, mappingID, revisionID, userID string, buckets []Bucket) ([]Bucket, bool, error) {
 	tx, err := ps.db(ctx).Begin(ctx)
 	if err != nil {
-		return fmt.Errorf("begin tx: %w", err)
+		return nil, false, fmt.Errorf("begin tx: %w", err)
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
 
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, mappingID); err != nil {
-		return fmt.Errorf("advisory lock: %w", err)
+		return nil, false, fmt.Errorf("advisory lock: %w", err)
 	}
 
-	// The mapping as it is now, held FOR SHARE until this commits, so its
-	// delete (crudapp.DeleteMappings, which deletes the row before it
-	// withdraws the totals) waits for this write instead of withdrawing
-	// under it. A mapping already gone posts nothing: a re-apply still in
-	// flight when it was deleted used to post its total back, under the id
-	// of a mapping that no longer existed, where nothing could take it out.
 	var targetMetricID, aggregation, modelID string
 	var textTarget bool
 	err = tx.QueryRow(ctx, `
@@ -1720,63 +1771,176 @@ func (ps *Poster) recomputeFactInputOnce(ctx context.Context, mappingID, revisio
 		FROM model.form_metric_mapping m WHERE id=$1::uuid FOR SHARE OF m`, mappingID,
 	).Scan(&targetMetricID, &aggregation, &modelID, &textTarget)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil
+		return nil, false, nil
 	}
 	if err != nil {
-		return fmt.Errorf("read mapping: %w", err)
+		return nil, false, fmt.Errorf("read mapping: %w", err)
+	}
+
+	// The postings at the buckets (every posting with buckets nil), and the
+	// fact rows they total into: a posting without a revision totals into
+	// revisionID.
+	factRev := func(rev string) string {
+		if rev == "" {
+			return revisionID
+		}
+		return rev
+	}
+	var postRevs, postDims, factRevs, factDims []string
+	for _, b := range buckets {
+		postRevs, postDims = append(postRevs, b.Revision), append(postDims, b.Members)
+		factRevs, factDims = append(factRevs, factRev(b.Revision)), append(factDims, b.Members)
+	}
+	postFilter, postArgs := "", []any{mappingID}
+	factFilter, factArgs := "", []any{mappingID, targetMetricID}
+	if buckets != nil {
+		postFilter = ` AND (COALESCE(revision_id::text, ''), dim_members) IN (SELECT r, d::jsonb FROM unnest($2::text[], $3::text[]) u(r, d))`
+		postArgs = append(postArgs, postRevs, postDims)
+		factFilter = ` AND (COALESCE(revision_id::text, ''), dim_members) IN (SELECT r, d::jsonb FROM unnest($3::text[], $4::text[]) u(r, d))`
+		factArgs = append(factArgs, factRevs, factDims)
 	}
 
 	rows, err := tx.Query(ctx, `
-		SELECT revision_id::text, dim_members, SUM(posted_value), AVG(posted_value),
+		SELECT COALESCE(revision_id::text, ''), dim_members::text, SUM(posted_value), AVG(posted_value),
 		       MIN(posted_value), MAX(posted_value), COUNT(*),
 		       MAX(posted_value) FILTER (WHERE posted_at = (SELECT MAX(p2.posted_at) FROM runtime.form_record_posting p2 WHERE p2.mapping_id=$1::uuid)),
 		       (ARRAY_AGG(posted_text ORDER BY posted_at DESC, posted_text DESC) FILTER (WHERE posted_text IS NOT NULL))[1]
 		FROM runtime.form_record_posting
-		WHERE mapping_id=$1::uuid
-		GROUP BY revision_id, dim_members`, mappingID)
+		WHERE mapping_id=$1::uuid`+postFilter+`
+		GROUP BY revision_id, dim_members`, postArgs...)
 	if err != nil {
-		return fmt.Errorf("query postings: %w", err)
+		return nil, false, fmt.Errorf("query postings: %w", err)
 	}
 
-	type aggRow struct {
-		revisionID                     string
-		dimMembers                     []byte
-		sumVal, avgVal, minVal, maxVal *float64
-		cnt                            int64
-		lastVal                        *float64
-		lastText                       *string // the latest record's text (a text metric)
+	// want is each total the postings make, by fact revision and members.
+	type wantFact struct {
+		rev, dims string
+		value     float64
+		text      *string
 	}
-	var aggs []aggRow
+	want := map[string]wantFact{}
+	key := func(rev, dims string) string { return rev + "\x00" + dims }
 	for rows.Next() {
-		var ag aggRow
-		if err := rows.Scan(&ag.revisionID, &ag.dimMembers,
-			&ag.sumVal, &ag.avgVal, &ag.minVal, &ag.maxVal, &ag.cnt, &ag.lastVal, &ag.lastText,
-		); err == nil {
-			aggs = append(aggs, ag)
+		var rev, dims string
+		var sumVal, avgVal, minVal, maxVal, lastVal *float64
+		var cnt int64
+		var lastText *string
+		if err := rows.Scan(&rev, &dims, &sumVal, &avgVal, &minVal, &maxVal, &cnt, &lastVal, &lastText); err != nil {
+			rows.Close()
+			return nil, false, fmt.Errorf("read postings: %w", err)
 		}
+		w := wantFact{rev: factRev(rev), dims: dims}
+		if textTarget && aggregation != "count" {
+			// A text metric holds the latest record's text, as a text cell
+			// is stored: value 0 beside it. No text, no row.
+			if lastText == nil {
+				continue
+			}
+			w.text = lastText
+		} else {
+			switch aggregation {
+			case "sum", "":
+				if sumVal != nil {
+					w.value = *sumVal
+				}
+			case "average":
+				if avgVal != nil {
+					w.value = *avgVal
+				}
+			case "min":
+				if minVal != nil {
+					w.value = *minVal
+				}
+			case "max":
+				if maxVal != nil {
+					w.value = *maxVal
+				}
+			case "count":
+				w.value = float64(cnt)
+			case "last", "replace":
+				if lastVal != nil {
+					w.value = *lastVal
+				} else if sumVal != nil {
+					w.value = *sumVal
+				}
+			}
+		}
+		want[key(w.rev, w.dims)] = w
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
-		return fmt.Errorf("iterate postings: %w", err)
+		return nil, false, fmt.Errorf("iterate postings: %w", err)
 	}
 
-	// Delete existing fact_input rows for this mapping source.
-	// For "replace" aggregation also remove direct-entry rows for the same
-	// (metric, dim) combos so the form value fully replaces them.
+	// What the totals hold now.
+	held := map[string][]heldFact{}
+	hrows, err := tx.Query(ctx, `
+		SELECT id::text, COALESCE(revision_id::text, ''), dim_members::text, value, text_value
+		FROM runtime.fact_input
+		WHERE source_ref=$1::uuid AND metric_id=$2::uuid`+factFilter, factArgs...)
+	if err != nil {
+		return nil, false, fmt.Errorf("read totals: %w", err)
+	}
+	for hrows.Next() {
+		var f heldFact
+		var rev, dims string
+		var value *float64
+		if err := hrows.Scan(&f.id, &rev, &dims, &value, &f.text); err != nil {
+			hrows.Close()
+			return nil, false, fmt.Errorf("read totals: %w", err)
+		}
+		if value != nil {
+			f.value = *value
+		}
+		held[key(rev, dims)] = append(held[key(rev, dims)], f)
+	}
+	hrows.Close()
+	if err := hrows.Err(); err != nil {
+		return nil, false, fmt.Errorf("iterate totals: %w", err)
+	}
+
+	// The difference: a total that holds what it should is left alone.
+	var gone []string
+	var insRevs, insDims []string
+	var insVals []float64
+	var insTexts []*string
+	var changed []Bucket
+	for k, w := range want {
+		have := held[k]
+		if len(have) == 1 && have[0].value == w.value && sameText(have[0].text, w.text) {
+			continue
+		}
+		for _, f := range have {
+			gone = append(gone, f.id)
+		}
+		insRevs, insDims, insVals, insTexts = append(insRevs, w.rev), append(insDims, w.dims), append(insVals, w.value), append(insTexts, w.text)
+		changed = append(changed, Bucket{Revision: w.rev, Members: w.dims})
+	}
+	for k, have := range held {
+		if _, ok := want[k]; ok {
+			continue
+		}
+		for _, f := range have {
+			gone = append(gone, f.id)
+		}
+		rev, dims, _ := strings.Cut(k, "\x00")
+		changed = append(changed, Bucket{Revision: rev, Members: dims})
+	}
+
 	// The reason travels with the transaction: the archive trigger on
 	// runtime.fact_input records it against every row it keeps.
 	_, _ = tx.Exec(ctx, `SET LOCAL mvx.delete_reason = 'form_reposted'`)
-	if _, err := tx.Exec(ctx,
-		`DELETE FROM runtime.fact_input WHERE source_ref=$1::uuid AND metric_id=$2::uuid`,
-		mappingID, targetMetricID); err != nil {
-		return fmt.Errorf("delete existing fact rows: %w", err)
+	if len(gone) > 0 {
+		if _, err := tx.Exec(ctx, `DELETE FROM runtime.fact_input WHERE id = ANY($1::uuid[])`, gone); err != nil {
+			return nil, false, fmt.Errorf("delete changed totals: %w", err)
+		}
 	}
 	// And this mapping's totals copied in from another revision but still
 	// tagged with that revision's mapping (an AI draft copied them so until
 	// 2026-10-31): the rows this rebuild replaces, which the delete above
 	// cannot see. Left, each copied revision counted every posting twice
 	// after its first re-post, and nothing in the app took the copies out.
-	if _, err := tx.Exec(ctx, `
+	tag, err := tx.Exec(ctx, `
 		DELETE FROM runtime.fact_input fi
 		USING model.form_metric_mapping cur, model.form_def cf,
 		      model.form_metric_mapping o, model.form_def of
@@ -1786,79 +1950,40 @@ func (ps *Poster) recomputeFactInputOnce(ctx context.Context, mappingID, revisio
 		  AND o.model_id = cur.model_id AND o.revision_id IS DISTINCT FROM cur.revision_id
 		  AND o.name = cur.name AND o.source_field = cur.source_field
 		  AND of.id = o.form_id AND of.name = cf.name`,
-		mappingID, targetMetricID); err != nil {
-		return fmt.Errorf("delete copied fact rows: %w", err)
+		mappingID, targetMetricID)
+	if err != nil {
+		return nil, false, fmt.Errorf("delete copied fact rows: %w", err)
 	}
-
-	if len(aggs) > 0 {
+	whole := tag.RowsAffected() > 0
+	if len(insDims) > 0 {
 		// Resolve user ID for entered_by FK — use passed userID if valid, else any real user.
 		systemUserID := userID
 		if systemUserID == "" {
 			_ = tx.QueryRow(ctx, `SELECT id::text FROM identity.user LIMIT 1`).Scan(&systemUserID)
 		}
-
-		for _, ag := range aggs {
-			var val float64
-			switch aggregation {
-			case "sum", "":
-				if ag.sumVal != nil {
-					val = *ag.sumVal
-				}
-			case "average":
-				if ag.avgVal != nil {
-					val = *ag.avgVal
-				}
-			case "min":
-				if ag.minVal != nil {
-					val = *ag.minVal
-				}
-			case "max":
-				if ag.maxVal != nil {
-					val = *ag.maxVal
-				}
-			case "count":
-				val = float64(ag.cnt)
-			case "last", "replace":
-				if ag.lastVal != nil {
-					val = *ag.lastVal
-				} else if ag.sumVal != nil {
-					val = *ag.sumVal
-				}
-			}
-
-			useRevID := ag.revisionID
-			if useRevID == "" {
-				useRevID = revisionID
-			}
-			if textTarget && aggregation != "count" {
-				// A text metric holds the latest record's text, as a text
-				// cell is stored: value 0 beside it.
-				if ag.lastText == nil {
-					continue
-				}
-				if _, err := tx.Exec(ctx, `
-					INSERT INTO runtime.fact_input
-					  (model_id, revision_id, metric_id, dim_members, value, text_value, entered_by, source_ref)
-					VALUES ($1::uuid, NULLIF($2,'')::uuid, $3::uuid, $4, 0, $5, $6::uuid, $7::uuid)`,
-					modelID, useRevID, targetMetricID, ag.dimMembers, *ag.lastText, systemUserID, mappingID); err != nil {
-					return fmt.Errorf("insert text row: %w", err)
-				}
-				continue
-			}
-			if _, err := tx.Exec(ctx, `
-				INSERT INTO runtime.fact_input
-				  (model_id, revision_id, metric_id, dim_members, value, entered_by, source_ref)
-				VALUES ($1::uuid, NULLIF($2,'')::uuid, $3::uuid, $4, $5, $6::uuid, $7::uuid)`,
-				modelID, useRevID, targetMetricID, ag.dimMembers, val, systemUserID, mappingID); err != nil {
-				return fmt.Errorf("insert aggregate row: %w", err)
-			}
+		// Values go as numeric: a float8 cast keeps 15 digits.
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO runtime.fact_input
+			  (model_id, revision_id, metric_id, dim_members, value, text_value, entered_by, source_ref)
+			SELECT $1::uuid, NULLIF(u.r, '')::uuid, $2::uuid, u.d::jsonb, u.v, u.t, $3::uuid, $4::uuid
+			FROM unnest($5::text[], $6::text[], $7::numeric[], $8::text[]) u(r, d, v, t)`,
+			modelID, targetMetricID, systemUserID, mappingID, insRevs, insDims, insVals, insTexts); err != nil {
+			return nil, false, fmt.Errorf("insert totals: %w", err)
 		}
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("commit: %w", err)
+		return nil, false, fmt.Errorf("commit: %w", err)
 	}
-	return nil
+	return changed, whole, nil
+}
+
+// sameText reports whether two optional texts are equal.
+func sameText(a, b *string) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return *a == *b
 }
 
 // Backfill posts every record of mappingID's table through the table's
@@ -1878,7 +2003,36 @@ func (ps *Poster) Backfill(ctx context.Context, mappingID, userID string) (int, 
 	if !ownModel {
 		return 0, nil, nil // a mapping naming another model's table posts nothing
 	}
-	return ps.repost(ctx, formID, userID)
+	n, skipped, err := ps.repost(ctx, formID, userID)
+	if err != nil {
+		return n, skipped, err
+	}
+	// A metric a mapping feeds sets its typed values aside
+	// (writeguard.FedMetricsCTE): made, changed or synced, the mapping can
+	// change which of its values count anywhere, not only where its
+	// records post, so what reads the metric is recalculated whole. The
+	// first posting's whole rebuild used to do this by the way; a posting
+	// now rebuilds only the totals it changed (RecomputeFactInputAt).
+	ps.recalcTarget(ctx, formID, mappingID)
+	return n, skipped, nil
+}
+
+// recalcTarget recalculates, whole, what reads the metric mappingID (a
+// mapping of formID's) posts into.
+func (ps *Poster) recalcTarget(ctx context.Context, formID, mappingID string) {
+	form, err := crudapp.NewStore(ps.db(ctx)).GetForm(ctx, formID)
+	if err != nil {
+		return
+	}
+	tp, err := ps.newTablePosting(ctx, form)
+	if err != nil {
+		return
+	}
+	for i, m := range tp.mappings {
+		if m.id == mappingID {
+			ps.recalc(ctx, m.modelID, []struct{ RevisionID, MetricID string }{{tp.revisions[i], m.targetMetricID}})
+		}
+	}
 }
 
 // lockRepost holds a table's re-posts to one at a time, across gateways,

@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 import { invalidateModelData } from "../modelDataQueries";
-import { X as XIcon, Pencil as PencilIcon, Eye, Plus as PlusIcon, Upload, Download, ArrowUp, ArrowDown, Filter, Lock, Link2, RefreshCw, Copy } from "lucide-react";
+import { X as XIcon, Pencil as PencilIcon, Eye, Plus as PlusIcon, Upload, Download, ArrowUp, ArrowDown, Filter, Lock, Link2, RefreshCw, Copy, Trash2 } from "lucide-react";
 import { api, statusFieldOf, type Metric, type DevDimension, type FormDef, type FormRecord, recordStatusOptions, type FormImportRowError, type ApiError, type RecordFilter } from "../../api/client";
-import { ActionsMenu, Button, Dialog, InlineAlert, LoadingState, IconButton, Field, Select, TextInput, SearchInput, FilterBar, FilterBarGroup, FilterChip, Txt } from "../../ui";
+import { ActionsMenu, Button, Checkbox, Dialog, InlineAlert, LoadingState, IconButton, Field, Select, TextInput, SearchInput, FilterBar, FilterBarGroup, FilterChip, Txt, useConfirm } from "../../ui";
 import { downloadBlob, fileToBase64 } from "./blobUtils";
 import { canCreateRecords, canSyncForm, createStatusesOf, createStatusFor, syncFailure, syncRefused, syncResultMessage, type SyncMessage } from "./formPermissions";
 import { cellClass, defaultsOf, describeFilter, filterOps, inSentence, isToken, listColumns, listQuery, localDate, memberCodeOf, memberLabels, newRecordLabel, nextSort, postsMember, recordTitle, statusLabel, type FilterOp, type ListColumn, type ListSort } from "./recordList";
@@ -286,6 +286,63 @@ export function FormPanel({ form, revisionId, title, newRecordButton = false, fi
 
   const shownRecordError = recordError && records.some((r) => r.id === recordError.recordId) ? recordError.message : null;
 
+  // Records picked for "Delete selected": those the list shows that the
+  // caller may delete. One request deletes them all or none, and
+  // recalculates once (POST /api/records/delete) — a planning model's 92
+  // projects had to be deleted one at a time (2026-12-11).
+  const [picked, setPicked] = useState<{ key: string; ids: Set<string> }>({ key: listKey, ids: new Set() });
+  const deletable = records.filter((r) => r.permissions?.delete);
+  const pickedIds = picked.key === listKey ? deletable.filter((r) => picked.ids.has(r.id)).map((r) => r.id) : [];
+  const pick = (ids: string[], on: boolean) => setPicked((p) => {
+    const next = new Set(p.key === listKey ? p.ids : []);
+    for (const id of ids) {
+      if (on) next.add(id);
+      else next.delete(id);
+    }
+    return { key: listKey, ids: next };
+  });
+  const { confirm: confirmBulk, confirmElement: bulkConfirmElement } = useConfirm();
+  const [bulkMsg, setBulkMsg] = useState<SyncMessage | null>(null);
+  const bulkDeleteFailure = (e: unknown): string => {
+    const refusals = (e as ApiError).body?.refusals as { id: string; error: string }[] | undefined;
+    if (!refusals?.length) return `Records not deleted — ${(e as Error).message}`;
+    const rec = records.find((r) => r.id === refusals[0].id);
+    const more = refusals.length > 1 ? ` (and ${refusals.length - 1} more)` : "";
+    return `Nothing was deleted: ${rec ? `${recordTitle(form, rec)} — ` : ""}${refusals[0].error}${more}`;
+  };
+  const deletePicked = useMutation({
+    mutationFn: (ids: string[]) => api.deleteRecords(ids),
+    onSuccess: (data, ids) => {
+      pick(ids, false);
+      setBulkMsg({ tone: "success", text: `Deleted ${data.deleted} record${data.deleted === 1 ? "" : "s"}.` });
+      setTimeout(() => setBulkMsg(null), 5000);
+    },
+    onError: (e) => setBulkMsg({ tone: "danger", text: bulkDeleteFailure(e) }),
+    // A delete that failed part way has deleted the records before it.
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ["records"] });
+      qc.invalidateQueries({ queryKey: ["dimensions"] });
+      invalidateModelData(qc);
+    },
+  });
+  const askDeletePicked = async () => {
+    setBulkMsg(null);
+    const ids = pickedIds;
+    let total: number;
+    try {
+      total = (await api.deleteRecords(ids, true)).deleted;
+    } catch (e) {
+      setBulkMsg({ tone: "danger", text: bulkDeleteFailure(e) });
+      return;
+    }
+    const withThem = total - ids.length;
+    confirmBulk({
+      title: `Delete ${ids.length} record${ids.length === 1 ? "" : "s"}?`,
+      body: `${ids.length === 1 ? "This record" : `These ${ids.length} records`} will be permanently removed${withThem > 0 ? `, with ${withThem} linked record${withThem === 1 ? "" : "s"} their delete rules take with them` : ""}.`,
+      confirmLabel: "Delete", destructive: true, onConfirm: () => deletePicked.mutate(ids),
+    });
+  };
+
   const syncForm = useMutation({
     mutationFn: () => api.syncForm(formId),
     onSuccess: (data) => {
@@ -528,6 +585,17 @@ export function FormPanel({ form, revisionId, title, newRecordButton = false, fi
           onCancel={() => setBuildingFilter(false)} />
       )}
       {listError && <InlineAlert tone="danger">Records could not be read — {(listError as Error).message}</InlineAlert>}
+      {pickedIds.length > 0 && (
+        <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "0 16px 8px" }}>
+          <span style={{ fontSize: 13 }} aria-live="polite">{pickedIds.length} selected</span>
+          <Button size="sm" variant="danger" leadingIcon={<Trash2 size={13} />} loading={deletePicked.isPending} loadingLabel="Deleting…" onClick={askDeletePicked}>
+            Delete selected
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => pick(pickedIds, false)}>Clear</Button>
+        </div>
+      )}
+      {bulkMsg && <InlineAlert tone={bulkMsg.tone}>{bulkMsg.text}</InlineAlert>}
+      {bulkConfirmElement}
 
       {/* Records table */}
       {recLoading ? <LoadingState /> : (
@@ -535,6 +603,14 @@ export function FormPanel({ form, revisionId, title, newRecordButton = false, fi
           <table className="mvx-table mvx-table--compact mvx-records-table">
             <thead>
               <tr>
+                {deletable.length > 0 && (
+                  <th className="mvx-cell--select" style={{ width: 32 }}>
+                    <Checkbox label="" aria-label="Select every record shown"
+                      checked={pickedIds.length > 0 && pickedIds.length === deletable.length}
+                      indeterminate={pickedIds.length > 0 && pickedIds.length < deletable.length}
+                      onChange={(e) => pick(deletable.map((r) => r.id), e.target.checked)} />
+                  </th>
+                )}
                 {cols.map((c) => {
                   const sorted = sort?.field === c.key ? (sort.desc ? "descending" : "ascending") : undefined;
                   return (
@@ -572,6 +648,14 @@ export function FormPanel({ form, revisionId, title, newRecordButton = false, fi
                     aria-selected={code ? isSelected : undefined}
                     onClick={(e) => { if (!(e.target as HTMLElement).closest("button, select, a, input, textarea")) choose(); }}
                     onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) choose(); }}>
+                    {deletable.length > 0 && (
+                      <td className="mvx-cell--select" onClick={(e) => e.stopPropagation()}>
+                        {rec.permissions?.delete && (
+                          <Checkbox label="" aria-label={`Select ${recordTitle(form, rec)}`} checked={pickedIds.includes(rec.id)}
+                            onChange={(e) => pick([rec.id], e.target.checked)} />
+                        )}
+                      </td>
+                    )}
                     {cols.map((c) => {
                       if (c.kind === "status") {
                         return (
@@ -636,7 +720,7 @@ export function FormPanel({ form, revisionId, title, newRecordButton = false, fi
                 );
               })}
               {records.length === 0 && (
-                <tr><td colSpan={cols.length + 1} className="mvx-admin-muted" style={{ textAlign: "center", padding: 24 }}>
+                <tr><td colSpan={cols.length + 1 + (deletable.length > 0 ? 1 : 0)} className="mvx-admin-muted" style={{ textAlign: "center", padding: 24 }}>
                   {filtered ? "No records match." : "No records yet."}
                 </td></tr>
               )}

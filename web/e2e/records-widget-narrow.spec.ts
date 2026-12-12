@@ -60,8 +60,9 @@ function measure(page: Page, title: string) {
   return cell.locator(".mvx-table-wrap").evaluate((wrap) => {
     // The lines an element's text takes: its boxes' distinct tops.
     const lines = (el: Element) => { const r = document.createRange(); r.selectNodeContents(el); return new Set([...r.getClientRects()].map((b) => Math.round(b.top))).size; };
-    const ths = [...wrap.querySelectorAll("thead th")] as HTMLElement[];
-    const tds = [...wrap.querySelectorAll("tbody tr:first-child td")] as HTMLElement[];
+    // The fields' columns: the selection column (Delete selected) comes before them.
+    const ths = [...wrap.querySelectorAll("thead th:not(.mvx-cell--select)")] as HTMLElement[];
+    const tds = [...wrap.querySelectorAll("tbody tr:first-child td:not(.mvx-cell--select)")] as HTMLElement[];
     return {
       sideways: wrap.scrollWidth - wrap.clientWidth,
       headers: ths.slice(0, 4).map((th) => ({ ws: getComputedStyle(th).whiteSpace, h: th.getBoundingClientRect().height })),

@@ -220,11 +220,22 @@ func coverTest(inc *increment, allDims map[string]*rollup.Dimension) func(map[st
 	if !inc.partial() || inc.in.aggregates {
 		return func(map[string]string) bool { return true }
 	}
+	// A member deleted is under no total any more: which ones it was under
+	// is not known, so every total along its dimension covers it.
+	anyTotal := map[string]bool{}
+	for d, set := range inc.in.bound {
+		for c := range set {
+			if gone(allDims[d], c) {
+				anyTotal[d] = true
+				break
+			}
+		}
+	}
 	memo := map[string]bool{}
 	return func(combo map[string]string) bool {
 		for d, set := range inc.in.bound {
 			code, pinned := combo[d]
-			if !pinned {
+			if !pinned || anyTotal[d] {
 				continue
 			}
 			k := d + "\x00" + code
@@ -247,6 +258,13 @@ func coverTest(inc *increment, allDims map[string]*rollup.Dimension) func(map[st
 		}
 		return true
 	}
+}
+
+// gone reports whether code is no member of dim: a member deleted since the
+// rows naming it were written. Such a row is a leaf row that went with its
+// member, not a row above the leaves.
+func gone(dim *rollup.Dimension, code string) bool {
+	return dim != nil && rollup.FindMember(dim, code) == nil
 }
 
 // resultDiff compares the rows a metric writes with the rows it held:
@@ -280,7 +298,7 @@ func diffResults(rows []CalcResultRow, old map[string]float64, oldText map[strin
 			return
 		}
 		for _, d := range dimIDs {
-			if !leaves[d][combo[d]] {
+			if !leaves[d][combo[d]] && !gone(allDims[d], combo[d]) {
 				aggregates = true
 				return
 			}

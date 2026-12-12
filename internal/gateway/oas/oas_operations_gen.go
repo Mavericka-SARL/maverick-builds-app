@@ -80,6 +80,7 @@ const (
 	DeleteFormOperation                      OperationName = "DeleteForm"
 	DeleteFormMappingOperation               OperationName = "DeleteFormMapping"
 	DeleteFormRecordOperation                OperationName = "DeleteFormRecord"
+	DeleteFormRecordsOperation               OperationName = "DeleteFormRecords"
 	DeleteGoogleConnectionOperation          OperationName = "DeleteGoogleConnection"
 	DeleteGridOperation                      OperationName = "DeleteGrid"
 	DeleteImportJobOperation                 OperationName = "DeleteImportJob"

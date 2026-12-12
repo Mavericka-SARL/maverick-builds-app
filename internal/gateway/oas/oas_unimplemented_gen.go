@@ -794,6 +794,19 @@ func (UnimplementedHandler) DeleteFormRecord(ctx context.Context, params DeleteF
 	return r, ht.ErrNotImplemented
 }
 
+// DeleteFormRecords implements deleteFormRecords operation.
+//
+// Each record goes as DELETE /api/records/{id} deletes it: by whoever may delete it, with its
+// fields' delete rules. Every record is checked before any is deleted, and one that cannot be
+// deleted refuses them all (409, refusals says which and why). What they posted into metrics is
+// withdrawn, and what reads it recalculated, once for all of them. A record an earlier one's delete
+// rules took with it counts as deleted. dry_run checks and deletes nothing.
+//
+// POST /api/records/delete
+func (UnimplementedHandler) DeleteFormRecords(ctx context.Context, req *DeleteFormRecordsReq) (r DeleteFormRecordsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // DeleteGoogleConnection implements deleteGoogleConnection operation.
 //
 // Forget the tenant's Google service account; private sheets become unreachable again (developers

@@ -278,6 +278,16 @@ type passRequest struct {
 	// cells where it reads their properties there (incremental.go).
 	members map[string][]string
 	readers []string
+	// removed are the members deleted (dimension ID → codes): the metrics
+	// placed on their dimensions drop their cells there, and what that
+	// changes is followed as written cells are (RecalcMembersRemoved).
+	removed map[string][]string
+}
+
+// followed reports whether the request names what changed (cells, members
+// or removed members), so its metrics are not calculated whole.
+func (r passRequest) followed() bool {
+	return len(r.cells) > 0 || len(r.members) > 0 || len(r.removed) > 0
 }
 
 // forcedID reports whether the request calculates id whole.
@@ -285,7 +295,7 @@ func (r passRequest) forcedID(id string) bool {
 	if r.forced != nil {
 		return r.forced[id]
 	}
-	return len(r.cells) == 0 && len(r.members) == 0
+	return !r.followed()
 }
 
 func (s *Scheduler) recalcRequest(ctx context.Context, modelID, revisionID string, defs map[string]*MetricDef, req passRequest) error {
@@ -434,7 +444,6 @@ func (s *Scheduler) recalcPass(ctx context.Context, modelID, revisionID string, 
 			return
 		}
 		defer inc.done(comp, incs)
-
 		pk := BuildPartitionKey(modelID, revisionID, metricID, timePartition)
 		if err := s.store.MarkCalculating(ctx, pk, modelID, metricID, revisionID, timePartition); err != nil {
 			s.log.Error().Err(err).Str("partition_key", pk).Msg("mark calculating")
