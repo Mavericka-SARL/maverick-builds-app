@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -274,21 +275,11 @@ func WorkflowLockReasonForMetrics(ctx context.Context, pool *pgxpool.Pool, model
 	// The metrics being written, as lowercased names. nil written list =
 	// metrics unknown: represented as a single wildcard so metric-scoped
 	// instances still match (conservative — never a bypass).
-	type writtenMetric struct{ name, display, lineage string }
 	var written []writtenMetric
 	if len(metricIDs) > 0 {
-		mRows, mErr := pool.Query(ctx,
-			`SELECT DISTINCT lower(name), name, lineage_id::text FROM model.metric_def WHERE id::text = ANY($1)`, metricIDs)
-		if mErr != nil {
-			return false, "", fmt.Errorf("resolve written metrics: %w", mErr)
+		if written, err = writtenMetrics(ctx, pool, metricIDs); err != nil {
+			return false, "", err
 		}
-		for mRows.Next() {
-			var lower, display, lineage string
-			if mRows.Scan(&lower, &display, &lineage) == nil {
-				written = append(written, writtenMetric{name: lower, display: display, lineage: lineage})
-			}
-		}
-		mRows.Close()
 	}
 	if len(written) == 0 {
 		written = []writtenMetric{{}} // wildcard
@@ -349,6 +340,33 @@ func WorkflowLockReasonForMetrics(ctx context.Context, pool *pgxpool.Pool, model
 		}
 	}
 	return false, "", nil
+}
+
+// writtenMetric is a metric a write names, as a workflow lock's metric
+// scope matches it.
+type writtenMetric struct{ name, display, lineage string }
+
+// writtenMetrics are metricIDs' names (lowercased, and as shown) and
+// lineages.
+func writtenMetrics(ctx context.Context, pool *pgxpool.Pool, metricIDs []string) ([]writtenMetric, error) {
+	ids := slices.Clone(metricIDs)
+	slices.Sort(ids)
+	return memoDef(ctx, "written metrics\x1f"+strings.Join(slices.Compact(ids), ","), func() ([]writtenMetric, error) {
+		rows, err := pool.Query(ctx,
+			`SELECT DISTINCT lower(name), name, lineage_id::text FROM model.metric_def WHERE id::text = ANY($1)`, metricIDs)
+		if err != nil {
+			return nil, fmt.Errorf("resolve written metrics: %w", err)
+		}
+		defer rows.Close()
+		var written []writtenMetric
+		for rows.Next() {
+			var lower, display, lineage string
+			if rows.Scan(&lower, &display, &lineage) == nil {
+				written = append(written, writtenMetric{name: lower, display: display, lineage: lineage})
+			}
+		}
+		return written, nil
+	})
 }
 
 // CheckWrite runs the full generic write-guard for a batch of dimension

@@ -48,30 +48,29 @@ func ClosedReason(ctx context.Context, pool *pgxpool.Pool, revisionID string, ce
 			ids = append(ids, c.MetricID)
 		}
 	}
-	rows, err := pool.Query(ctx, `SELECT id::text, COALESCE(NULLIF(label,''), name), closed_when FROM model.metric_def
-		WHERE id::text = ANY($1) AND closed_when <> '[]'::jsonb`, ids)
+	sort.Strings(ids)
+	byMetric, err := memoDef(ctx, "closed rules\x1f"+strings.Join(ids, ","), func() (map[string]closedMetric, error) {
+		rows, err := pool.Query(ctx, `SELECT id::text, COALESCE(NULLIF(label,''), name), closed_when FROM model.metric_def
+			WHERE id::text = ANY($1) AND closed_when <> '[]'::jsonb`, ids)
+		if err != nil {
+			return nil, fmt.Errorf("load closed rules: %w", err)
+		}
+		defer rows.Close()
+		byMetric := map[string]closedMetric{}
+		for rows.Next() {
+			var id, label string
+			var raw []byte
+			if err := rows.Scan(&id, &label, &raw); err != nil {
+				return nil, err
+			}
+			var rules []metricformula.ClosedRule
+			if json.Unmarshal(raw, &rules) == nil && len(rules) > 0 {
+				byMetric[id] = closedMetric{label: label, rules: rules}
+			}
+		}
+		return byMetric, rows.Err()
+	})
 	if err != nil {
-		return "", fmt.Errorf("load closed rules: %w", err)
-	}
-	type closed struct {
-		label string
-		rules []metricformula.ClosedRule
-	}
-	byMetric := map[string]closed{}
-	for rows.Next() {
-		var id, label string
-		var raw []byte
-		if err := rows.Scan(&id, &label, &raw); err != nil {
-			rows.Close()
-			return "", err
-		}
-		var rules []metricformula.ClosedRule
-		if json.Unmarshal(raw, &rules) == nil && len(rules) > 0 {
-			byMetric[id] = closed{label: label, rules: rules}
-		}
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
 		return "", err
 	}
 	if len(byMetric) == 0 {
@@ -159,6 +158,12 @@ func ClosedReason(ctx context.Context, pool *pgxpool.Pool, revisionID string, ce
 		}
 	}
 	return "", nil
+}
+
+// closedMetric is a metric's closed rules, and its label to name it by.
+type closedMetric struct {
+	label string
+	rules []metricformula.ClosedRule
 }
 
 // cellKey is the cell's members on dims, in dims' order.

@@ -1269,6 +1269,68 @@ func (ps *Poster) PostingRefusal(ctx context.Context, creatorID string, forYou b
 	return ps.postingRefusal(ctx, tp, creatorID, forYou, recordID, to)
 }
 
+// PostingChecks checks the postings of the records of one request (POST
+// /api/records/delete, the AI Developer's delete_records) as an import
+// checks its rows: with one tablePosting per table, so what a check reads
+// serves the records after it. Checked one by one, a delete of 108 progress
+// reports spent 3.7 s, 35 ms a record, in setting up and reading again
+// what the record before had (2026-12-12). Not safe for concurrent use.
+type PostingChecks struct {
+	ps     *Poster
+	tables map[string]*tablePosting
+	// fresh checks each record's cells again: the request deletes between
+	// its checks, and a delete may change what a cell's check finds.
+	fresh   bool
+	preload map[string]bool // table id + user whose rules are read
+}
+
+// NewPostingChecks starts the posting checks of one request. fresh is for
+// checks between deletes: a cell checked for one record is checked again
+// for the next; what the definitions and access rules say is read once.
+func (ps *Poster) NewPostingChecks(fresh bool) *PostingChecks {
+	return &PostingChecks{ps: ps, tables: map[string]*tablePosting{}, fresh: fresh, preload: map[string]bool{}}
+}
+
+// Refusal is PostingRefusal for a record of the request.
+func (c *PostingChecks) Refusal(ctx context.Context, creatorID string, forYou bool, form *crudapp.FormDef, recordID string, to *RecordState) (int, string, error) {
+	tp := c.tables[form.ID]
+	if tp == nil {
+		var err error
+		if tp, err = c.ps.newTablePosting(ctx, form); err != nil {
+			return 0, "", err
+		}
+		c.tables[form.ID] = tp
+	}
+	// The creator's access rules at once, as a cell batch reads them —
+	// when the table posts into one revision only: a memo's rules are
+	// one revision's.
+	if key := form.ID + "\x1f" + creatorID; !c.preload[key] {
+		c.preload[key] = true
+		if rev := tp.singleRevision(); rev != "" {
+			if err := tp.memo.PreloadRules(ctx, c.ps.db(ctx), creatorID, rev); err != nil {
+				return 0, "", err
+			}
+		}
+	}
+	if c.fresh {
+		clear(tp.refusals)
+	}
+	return c.ps.postingRefusal(ctx, tp, creatorID, forYou, recordID, to)
+}
+
+// singleRevision is the revision every mapping of tp posts into, "" when
+// they post into several or there is none.
+func (tp *tablePosting) singleRevision() string {
+	rev := ""
+	for i, r := range tp.revisions {
+		if r == "" || (i > 0 && r != rev) {
+			return ""
+		}
+		rev = r
+	}
+	return rev
+}
+
 // postingRefusal is PostingRefusal with what tp has read and checked
 // already: an import checks each of its rows with one tablePosting.
 func (ps *Poster) postingRefusal(ctx context.Context, tp *tablePosting, creatorID string, forYou bool, recordID string, to *RecordState) (int, string, error) {

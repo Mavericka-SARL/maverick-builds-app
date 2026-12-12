@@ -389,6 +389,87 @@ func (h *handler) reachRecord(ctx context.Context, act *actor, store *crudapp.St
 	return rec, scope, scope.permit(rec), nil
 }
 
+// recordReacher reaches the records of one request as reachRecord does,
+// with each table's scope and the caller's visibility in it worked out once
+// per table: they depend on the caller and the table only. A delete of 108
+// progress reports worked them out 108 times, some 40 queries a record
+// (2026-12-12). freshParents reads a record's parents again for each record
+// — a delete before it may have changed one; without it the parents read
+// serve the request's other records too.
+type recordReacher struct {
+	h            *handler
+	act          *actor
+	store        *crudapp.Store
+	freshParents bool
+	tables       map[string]*reachedTable
+}
+
+// reachedTable is what reaching a table's records once has worked out.
+type reachedTable struct {
+	scope formRecordScope
+	vis   crudapp.Visibility
+}
+
+func (h *handler) newRecordReacher(act *actor, store *crudapp.Store, freshParents bool) *recordReacher {
+	return &recordReacher{h: h, act: act, store: store, freshParents: freshParents, tables: map[string]*reachedTable{}}
+}
+
+// table is formID's scope for the caller, and their visibility in it when
+// they reach it.
+func (r *recordReacher) table(ctx context.Context, formID string) (*reachedTable, error) {
+	if t := r.tables[formID]; t != nil {
+		return t, nil
+	}
+	scope, err := r.h.resolveFormRecordScope(ctx, r.act, formID)
+	if err != nil {
+		return nil, err
+	}
+	t := &reachedTable{scope: scope}
+	if scope.reach {
+		if t.vis, err = r.h.recordVisibility(ctx, scope); err != nil {
+			return nil, err
+		}
+	}
+	r.tables[formID] = t
+	return t, nil
+}
+
+// reach is reachRecord for a record of the request.
+func (r *recordReacher) reach(ctx context.Context, recordID string) (*crudapp.FormRecord, formRecordScope, crudapp.RecordAccess, error) {
+	if _, err := uuid.Parse(recordID); err != nil {
+		return nil, formRecordScope{}, crudapp.RecordAccess{}, errRecordNotReached
+	}
+	rec, err := r.store.GetRecord(ctx, recordID)
+	if errors.Is(err, crudapp.ErrRecordNotFound) {
+		return nil, formRecordScope{}, crudapp.RecordAccess{}, errRecordNotReached
+	}
+	if err != nil {
+		return nil, formRecordScope{}, crudapp.RecordAccess{}, err
+	}
+	t, err := r.table(ctx, rec.FormID)
+	if err != nil {
+		return nil, formRecordScope{}, crudapp.RecordAccess{}, err
+	}
+	if !t.scope.reach {
+		return nil, t.scope, crudapp.RecordAccess{}, errRecordNotReached
+	}
+	if r.freshParents && t.scope.parents != nil {
+		// A fresh cache, links kept: the scope handed out before keeps its own.
+		t.scope.parents = &parentCache{links: t.scope.parents.links, byCode: map[string]parentRecord{}}
+	}
+	rec, err = r.store.VisibleRecord(ctx, t.scope.form, t.vis, recordID)
+	if errors.Is(err, crudapp.ErrRecordNotFound) {
+		return nil, t.scope, crudapp.RecordAccess{}, errRecordNotReached
+	}
+	if err != nil {
+		return nil, t.scope, crudapp.RecordAccess{}, err
+	}
+	if err := r.h.prefetchParents(ctx, &t.scope, []*crudapp.FormRecord{rec}); err != nil {
+		return nil, t.scope, crudapp.RecordAccess{}, err
+	}
+	return rec, t.scope, t.scope.permit(rec), nil
+}
+
 // recordPosting is one metric contribution a form record holds through a
 // form-to-metric mapping, at the members (JSON) it posts to.
 type recordPosting struct {

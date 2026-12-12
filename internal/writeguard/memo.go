@@ -9,8 +9,9 @@ import (
 // Memo keeps what the write guard read for one batch of writes: each
 // member's ancestor chain, each access rule a user has on a member or a
 // metric, the member each code names, whether each revision is
-// system-managed. The workflow and revision locks are read afresh for each
-// check. A file of 900 GL rows checks 180 cells over 29 members; each check
+// system-managed, and the definitions a check looks up (defs). The workflow
+// and revision locks, and the values a closed rule tests, are read afresh
+// for each check. A file of 900 GL rows checks 180 cells over 29 members; each check
 // used to walk every member's chain and rules again, about 35 statements.
 // What a batch has read holds while it runs: a rule or a member changed
 // meanwhile applies from the next batch, as when it changes just after one.
@@ -24,6 +25,11 @@ type Memo struct {
 	// revision were all read at once (PreloadRules): a member or metric with
 	// no rule among them has none, without asking the database.
 	loaded map[string]bool
+	// defs are definitions a check looks up, by what they are of: a model's
+	// application, the names of the metrics written, a dimension's lineage,
+	// a metric's closed rules. A delete of 108 progress reports looked each
+	// up again for each record (2026-12-12).
+	defs map[string]any
 }
 
 // resolvedMember is what ResolveWriteMembers read for one code.
@@ -38,7 +44,7 @@ func NewMemo() *Memo {
 	return &Memo{
 		chains: map[string][]AncestorRef{}, access: map[[3]string]string{},
 		managed: map[string]bool{}, members: map[[4]string]resolvedMember{},
-		loaded: map[string]bool{},
+		loaded: map[string]bool{}, defs: map[string]any{},
 	}
 }
 
@@ -96,6 +102,28 @@ func (m *Memo) chain(memberID string) ([]AncestorRef, bool) {
 	defer m.mu.Unlock()
 	c, ok := m.chains[memberID]
 	return slices.Clone(c), ok
+}
+
+// memoDef is what load reads for key, once per batch under ctx's memo; its
+// callers do not change what it returns.
+func memoDef[T any](ctx context.Context, key string, load func() (T, error)) (T, error) {
+	m := memoOf(ctx)
+	if m == nil {
+		return load()
+	}
+	m.mu.Lock()
+	v, ok := m.defs[key]
+	m.mu.Unlock()
+	if ok {
+		return v.(T), nil
+	}
+	out, err := load()
+	if err == nil {
+		m.mu.Lock()
+		m.defs[key] = out
+		m.mu.Unlock()
+	}
+	return out, err
 }
 
 func (m *Memo) setChain(memberID string, chain []AncestorRef) {

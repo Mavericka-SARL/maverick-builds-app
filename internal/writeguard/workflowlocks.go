@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -167,8 +168,12 @@ func RebuiltPostings(ctx context.Context) bool {
 // newest first, as locks — but for the run ctx is deciding for
 // (WithDecidingRun).
 func loadWorkflowLocks(ctx context.Context, pool ReadDB, modelID string) ([]workflowLock, error) {
-	var appID string
-	if err := pool.QueryRow(ctx, `SELECT application_id::text FROM core.model WHERE id=$1::uuid`, modelID).Scan(&appID); err != nil {
+	appID, err := memoDef(ctx, "application\x1f"+modelID, func() (string, error) {
+		var appID string
+		err := pool.QueryRow(ctx, `SELECT application_id::text FROM core.model WHERE id=$1::uuid`, modelID).Scan(&appID)
+		return appID, err
+	})
+	if err != nil {
 		return nil, err
 	}
 	deciding, err := loadDecidingScope(ctx, pool, DecidingRun(ctx))
@@ -329,20 +334,25 @@ func loadWorkflowLocks(ctx context.Context, pool ReadDB, modelID string) ([]work
 
 // dimensionLineages is the lineage of each of dimIDs that still exists.
 func dimensionLineages(ctx context.Context, pool ReadDB, dimIDs []string) (map[string]string, error) {
-	out := map[string]string{}
-	rows, err := pool.Query(ctx, `SELECT id::text, lineage_id::text FROM model.dimension_def WHERE id::text = ANY($1)`, dimIDs)
-	if err != nil {
-		return nil, fmt.Errorf("resolve dimension lineages: %w", err)
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var id, lineage string
-		if err := rows.Scan(&id, &lineage); err != nil {
-			return nil, err
+	ids := slices.Clone(dimIDs)
+	slices.Sort(ids)
+	ids = slices.Compact(ids)
+	return memoDef(ctx, "dimension lineages\x1f"+strings.Join(ids, ","), func() (map[string]string, error) {
+		out := map[string]string{}
+		rows, err := pool.Query(ctx, `SELECT id::text, lineage_id::text FROM model.dimension_def WHERE id::text = ANY($1)`, ids)
+		if err != nil {
+			return nil, fmt.Errorf("resolve dimension lineages: %w", err)
 		}
-		out[id] = lineage
-	}
-	return out, rows.Err()
+		defer rows.Close()
+		for rows.Next() {
+			var id, lineage string
+			if err := rows.Scan(&id, &lineage); err != nil {
+				return nil, err
+			}
+			out[id] = lineage
+		}
+		return out, rows.Err()
+	})
 }
 
 // metricLineages is the lineage of each of metricIDs.

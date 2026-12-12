@@ -9,6 +9,7 @@ import (
 	"slices"
 
 	"github.com/mavericks-engine/mavericks/internal/crudapp"
+	"github.com/mavericks-engine/mavericks/internal/recordpost"
 )
 
 // deleteBatch gathers what deleting records leaves to do after them: the
@@ -24,8 +25,14 @@ type deleteBatch struct {
 	revisions map[string]bool                // the revisions shown as pending meanwhile
 
 	// among, in a check, is what the request deletes together
-	// (checkTogether).
-	among *deleteSelection
+	// (checkTogether); checks, when set, checks what the records posted
+	// with what the request's checks before have read (fresh between
+	// deletes: recordpost.NewPostingChecks).
+	among  *deleteSelection
+	checks *recordpost.PostingChecks
+	// reach, when set, is the request's tables as its caller reaches them
+	// (restrictDeletePlan).
+	reach *recordReacher
 }
 
 // deleteItem is a record one request deletes, as reachRecord reached it.
@@ -85,7 +92,7 @@ func (h *handler) checkTogether(ctx context.Context, act *actor, store *crudapp.
 	for id := range sel.by {
 		sel.going[id] = true
 	}
-	check := &deleteBatch{among: sel}
+	check := &deleteBatch{among: sel, checks: h.records().NewPostingChecks(false), reach: h.newRecordReacher(act, store, false)}
 	named, cleared := map[string][]string{}, map[string][]string{}
 	for _, it := range items {
 		res, err := h.deleteRecord(ctx, act, store, it.rec, it.scope, it.access, true, check)
@@ -276,12 +283,13 @@ func (h *handler) recordsBulkDelete(w http.ResponseWriter, r *http.Request) {
 	var items []deleteItem
 	var refusals []bulkDeleteRefusal
 	seen := map[string]bool{}
+	reach := h.newRecordReacher(act, store, false)
 	for _, id := range req.IDs {
 		if seen[id] {
 			continue
 		}
 		seen[id] = true
-		rec, scope, access, err := h.reachRecord(ctx, act, store, id)
+		rec, scope, access, err := reach.reach(ctx, id)
 		if errors.Is(err, errRecordNotReached) {
 			refusals = append(refusals, bulkDeleteRefusal{ID: id, Error: "record not found"})
 			continue
@@ -314,7 +322,8 @@ func (h *handler) recordsBulkDelete(w http.ResponseWriter, r *http.Request) {
 		jsonOK(w, map[string]any{"status": "ok", "deleted": checked.going})
 		return
 	}
-	batch := &deleteBatch{}
+	reach = h.newRecordReacher(act, store, true)
+	batch := &deleteBatch{checks: h.records().NewPostingChecks(true), reach: reach}
 	defer h.flushDeleteBatch(ctx, batch)
 	deleted, cleared := 0, 0
 	// In checkTogether's order: each after the records of the request
@@ -323,7 +332,7 @@ func (h *handler) recordsBulkDelete(w http.ResponseWriter, r *http.Request) {
 		id := it.rec.ID
 		// Read again: an earlier delete of this request may have taken it
 		// with its cascade, or emptied a field of it.
-		rec, scope, access, err := h.reachRecord(ctx, act, store, id)
+		rec, scope, access, err := reach.reach(ctx, id)
 		if errors.Is(err, errRecordNotReached) {
 			continue
 		} else if err != nil {

@@ -65,6 +65,7 @@ func (h *handler) aiDeleteRecords(ctx context.Context, userID string, req aiassi
 		refusals = append(refusals, fmt.Sprintf("- %q: %s", value, msg))
 	}
 	taken := map[string]bool{} // a record named twice (by code and by id) is deleted once
+	reach := h.newRecordReacher(act, store, false)
 	for _, v := range req.Values {
 		found := ids[v]
 		if len(found) == 0 {
@@ -74,7 +75,7 @@ func (h *handler) aiDeleteRecords(ctx context.Context, userID string, req aiassi
 		}
 		var reached []target
 		for _, id := range found {
-			rec, rs, access, rerr := h.reachRecord(ctx, act, store, id)
+			rec, rs, access, rerr := reach.reach(ctx, id)
 			if errors.Is(rerr, errRecordNotReached) {
 				continue // a record they do not see is not there for them
 			} else if rerr != nil {
@@ -137,7 +138,8 @@ func (h *handler) aiDeleteRecords(ctx context.Context, userID string, req aiassi
 	}
 	// What the step's deletes leave to recalculate is done once, after all
 	// of them (deleteBatch).
-	batch := &deleteBatch{}
+	reach = h.newRecordReacher(act, store, true)
+	batch := &deleteBatch{checks: h.records().NewPostingChecks(true), reach: reach}
 	defer h.flushDeleteBatch(ctx, batch)
 	for _, it := range checked.order {
 		if dryRun {
@@ -146,7 +148,7 @@ func (h *handler) aiDeleteRecords(ctx context.Context, userID string, req aiassi
 		value := valueOf[it.rec.ID]
 		// Read again, in checkTogether's order: an earlier delete of the
 		// step may have taken it with its cascade, or emptied a field of it.
-		rec, rs, access, rerr := h.reachRecord(ctx, act, store, it.rec.ID)
+		rec, rs, access, rerr := reach.reach(ctx, it.rec.ID)
 		if errors.Is(rerr, errRecordNotReached) {
 			continue
 		} else if rerr != nil {

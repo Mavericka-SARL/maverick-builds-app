@@ -49,21 +49,23 @@ func recordSavedHook(form *crudapp.FormDef, recordID string, before, after map[s
 // restrictDeletePlan recounts plan's linked records as act sees them
 // (recordpost.DeletePlan.Restrict): a table it does not reach counts none,
 // one it reaches counts the records its visibility keeps. A plan with
-// records act does not see is refused, and names no count of them.
-func (h *handler) restrictDeletePlan(ctx context.Context, act *actor, plan *recordpost.DeletePlan) error {
+// records act does not see is refused, and names no count of them. reach,
+// when set, is the request's: each table's scope and visibility worked out
+// once for all its records' plans.
+func (h *handler) restrictDeletePlan(ctx context.Context, act *actor, plan *recordpost.DeletePlan, reach *recordReacher) error {
 	store := crudapp.NewStore(h.db.For(ctx))
+	if reach == nil {
+		reach = h.newRecordReacher(act, store, false)
+	}
 	return plan.Restrict(func(tableID string, ids []string) (int, error) {
 		if len(ids) == 0 {
 			return 0, nil
 		}
-		rs, err := h.resolveFormRecordScope(ctx, act, tableID)
-		if err != nil || !rs.reach {
+		t, err := reach.table(ctx, tableID)
+		if err != nil || !t.scope.reach {
 			return 0, err
 		}
-		vis, err := h.recordVisibility(ctx, rs)
-		if err != nil {
-			return 0, err
-		}
+		rs, vis := t.scope, t.vis
 		vals := make([]any, len(ids))
 		for i, id := range ids {
 			vals[i] = id
@@ -109,7 +111,7 @@ func (h *handler) recordDeletePlan(w http.ResponseWriter, r *http.Request) {
 		jsonErr(w, err, http.StatusInternalServerError)
 		return
 	}
-	if err := h.restrictDeletePlan(ctx, act, plan); err != nil {
+	if err := h.restrictDeletePlan(ctx, act, plan, nil); err != nil {
 		jsonErr(w, err, http.StatusInternalServerError)
 		return
 	}

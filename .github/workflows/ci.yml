@@ -1115,8 +1115,14 @@ jobs:
               targets=(-t "$img:$trial")
             fi
             docker buildx imagetools create "${targets[@]}" "$amd" "$arm"
-            # Both architectures, or the release must not go out.
-            platforms="$(docker buildx imagetools inspect "${targets[1]}" --format '{{range .Manifest.Manifests}}{{.Platform.OS}}/{{.Platform.Architecture}} {{end}}')"
+            # Both architectures, or the release must not go out. The registry
+            # may not serve a tag it has just taken: 2026.12.12.1's integration
+            # image read "not found" two seconds after its push.
+            for try in 1 2 3 4 5; do
+              platforms="$(docker buildx imagetools inspect "${targets[1]}" --format '{{range .Manifest.Manifests}}{{.Platform.OS}}/{{.Platform.Architecture}} {{end}}')" && break
+              [ "$try" -lt 5 ] || exit 1
+              sleep 10
+            done
             echo "$n: $platforms"
             for want in linux/amd64 linux/arm64; do
               case " $platforms " in *" $want "*) ;; *) echo "::error::$n lacks $want"; exit 1 ;; esac

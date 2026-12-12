@@ -78,7 +78,11 @@ func (h *handler) deleteRecord(ctx context.Context, act *actor, store *crudapp.S
 		if plan, err = h.records().PlanDeleteAmong(ctx, scope.form, rec, going); err != nil {
 			return out, err
 		}
-		if err := h.restrictDeletePlan(ctx, act, plan); err != nil {
+		var reach *recordReacher
+		if batch != nil {
+			reach = batch.reach
+		}
+		if err := h.restrictDeletePlan(ctx, act, plan, reach); err != nil {
 			return out, err
 		}
 		if !plan.CanDelete() {
@@ -94,7 +98,13 @@ func (h *handler) deleteRecord(ctx context.Context, act *actor, store *crudapp.S
 	// needs no write access there (a record posts within its creator's
 	// access).
 	if rec.CreatedBy != nil && *rec.CreatedBy == act.UserID {
-		if code, msg, err := h.postingRefusal(ctx, act.UserID, true, scope.form, rec.ID, nil); err != nil {
+		refusal := h.postingRefusal
+		if batch != nil && batch.checks != nil {
+			refusal = func(ctx context.Context, creatorID string, forYou bool, form *crudapp.FormDef, recordID string, to *recordState) (int, string, error) {
+				return batch.checks.Refusal(ctx, creatorID, forYou, form, recordID, to)
+			}
+		}
+		if code, msg, err := refusal(ctx, act.UserID, true, scope.form, rec.ID, nil); err != nil {
 			return out, err
 		} else if code != 0 {
 			return out, &recordDeleteRefusal{status: code, msg: msg}
