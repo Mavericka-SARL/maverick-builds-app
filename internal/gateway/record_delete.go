@@ -33,6 +33,10 @@ type recordDeleted struct {
 	deleted, cleared int
 	// kept: the record was a kept dimension's member.
 	kept bool
+	// before and beforeClear: records of the same request that name it, or
+	// a record its cascade takes, under a "block" and a "clear" rule
+	// (recordpost.DeletePlan.Before), when checked with batch.among.
+	before, beforeClear []string
 }
 
 // deleteRecord deletes rec — reached by act through reachRecord, with its
@@ -47,7 +51,8 @@ type recordDeleted struct {
 //
 // batch, when not nil, gathers what the delete leaves to recalculate for
 // the caller to flush once after several deletes (POST
-// /api/records/delete); nil recalculates after this one.
+// /api/records/delete); nil recalculates after this one. A check with
+// batch.among set checks the record as one of those (checkTogether).
 func (h *handler) deleteRecord(ctx context.Context, act *actor, store *crudapp.Store, rec *crudapp.FormRecord, scope formRecordScope, access crudapp.RecordAccess, checkOnly bool, batch *deleteBatch) (recordDeleted, error) {
 	var out recordDeleted
 	if access.ParentDecided && !access.Admin {
@@ -66,7 +71,11 @@ func (h *handler) deleteRecord(ctx context.Context, act *actor, store *crudapp.S
 	if scope.form.KeepsDimension() {
 		out.kept = true
 		var err error
-		if plan, err = h.records().PlanDelete(ctx, scope.form, rec); err != nil {
+		var going map[string]bool
+		if batch != nil && batch.among != nil {
+			going = batch.among.going
+		}
+		if plan, err = h.records().PlanDeleteAmong(ctx, scope.form, rec, going); err != nil {
 			return out, err
 		}
 		if err := h.restrictDeletePlan(ctx, act, plan); err != nil {
@@ -76,6 +85,7 @@ func (h *handler) deleteRecord(ctx context.Context, act *actor, store *crudapp.S
 			return out, &recordDeleteRefusal{status: http.StatusConflict, msg: plan.Refusal(scope.form.MemberLabel(rec.Data)), plan: plan}
 		}
 		out.deleted, out.cleared = len(plan.DeletedRecords()), len(plan.ClearedRecords())
+		out.before, out.beforeClear = plan.Before()
 	} else {
 		out.deleted = 1
 	}

@@ -98,15 +98,24 @@ func (h *handler) aiDeleteRecords(ctx context.Context, userID string, req aiassi
 			continue
 		}
 		taken[t.rec.ID] = true
-		if _, cerr := h.deleteRecord(ctx, act, store, t.rec, t.scope, t.access, true, nil); cerr != nil {
-			var ref *recordDeleteRefusal
-			if !errors.As(cerr, &ref) {
-				return "", cerr
-			}
-			refuse(v, strings.TrimPrefix(ref.msg, "forbidden: "))
-			continue
-		}
 		targets = append(targets, t)
+	}
+	// Checked together: a record named only by records of the step is
+	// deleted after them, not refused (checkTogether).
+	items := make([]deleteItem, len(targets))
+	valueOf := map[string]string{}
+	for i, t := range targets {
+		items[i] = deleteItem{rec: t.rec, scope: t.scope, access: t.access}
+		valueOf[t.rec.ID] = t.value
+	}
+	checked, err := h.checkTogether(ctx, act, store, items)
+	if err != nil {
+		return "", err
+	}
+	for _, t := range targets {
+		if ref := checked.refused[t.rec.ID]; ref != nil {
+			refuse(t.value, strings.TrimPrefix(ref.msg, "forbidden: "))
+		}
 	}
 	if len(refusals) > 0 {
 		shown := refusals
@@ -117,21 +126,42 @@ func (h *handler) aiDeleteRecords(ctx context.Context, userID string, req aiassi
 			len(refusals), len(req.Values), strings.Join(shown, "\n"))
 	}
 	deleted, withThem, cleared := 0, 0, 0
+	if dryRun {
+		for _, t := range targets {
+			res := checked.checked[t.rec.ID]
+			deleted++
+			cleared += res.cleared
+		}
+		// The cascades counted once, though two records of the step share one.
+		withThem = checked.going - deleted
+	}
 	// What the step's deletes leave to recalculate is done once, after all
 	// of them (deleteBatch).
 	batch := &deleteBatch{}
 	defer h.flushDeleteBatch(ctx, batch)
-	for _, t := range targets {
-		res, derr := h.deleteRecord(ctx, act, store, t.rec, t.scope, t.access, dryRun, batch)
+	for _, it := range checked.order {
+		if dryRun {
+			break
+		}
+		value := valueOf[it.rec.ID]
+		// Read again, in checkTogether's order: an earlier delete of the
+		// step may have taken it with its cascade, or emptied a field of it.
+		rec, rs, access, rerr := h.reachRecord(ctx, act, store, it.rec.ID)
+		if errors.Is(rerr, errRecordNotReached) {
+			continue
+		} else if rerr != nil {
+			return "", rerr
+		}
+		res, derr := h.deleteRecord(ctx, act, store, rec, rs, access, false, batch)
 		if derr != nil {
 			msg := derr.Error()
-			if dryRun || deleted == 0 {
-				return "", fmt.Errorf("%q: %s", t.value, msg)
+			if deleted == 0 {
+				return "", fmt.Errorf("%q: %s", value, msg)
 			}
 			// Each record is deleted on its own, as by hand: what went
 			// before this one stays deleted, and the result says so.
 			return "", fmt.Errorf("%d record(s) of %s deleted, then %q failed and the rest were not deleted: %s",
-				deleted, form.Label, t.value, msg)
+				deleted, form.Label, value, msg)
 		}
 		deleted++
 		withThem += res.deleted - 1

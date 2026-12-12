@@ -590,7 +590,10 @@ type Invoker interface {
 	// fields' delete rules. Every record is checked before any is deleted, and one that cannot be
 	// deleted refuses them all (409, refusals says which and why). What they posted into metrics is
 	// withdrawn, and what reads it recalculated, once for all of them. A record an earlier one's delete
-	// rules took with it counts as deleted. dry_run checks and deletes nothing.
+	// rules took with it counts as deleted. The records are checked together: one named only by records
+	// of the request, or by records their delete rules take with them, is not refused for it and is
+	// deleted after them; records naming each other round under "block" rules are refused. dry_run
+	// checks and deletes nothing, and its deleted counts every record that would go.
 	//
 	// POST /api/records/delete
 	DeleteFormRecords(ctx context.Context, request *DeleteFormRecordsReq) (DeleteFormRecordsRes, error)
@@ -11913,7 +11916,10 @@ func (c *Client) sendDeleteFormRecord(ctx context.Context, params DeleteFormReco
 // fields' delete rules. Every record is checked before any is deleted, and one that cannot be
 // deleted refuses them all (409, refusals says which and why). What they posted into metrics is
 // withdrawn, and what reads it recalculated, once for all of them. A record an earlier one's delete
-// rules took with it counts as deleted. dry_run checks and deletes nothing.
+// rules took with it counts as deleted. The records are checked together: one named only by records
+// of the request, or by records their delete rules take with them, is not refused for it and is
+// deleted after them; records naming each other round under "block" rules are refused. dry_run
+// checks and deletes nothing, and its deleted counts every record that would go.
 //
 // POST /api/records/delete
 func (c *Client) DeleteFormRecords(ctx context.Context, request *DeleteFormRecordsReq) (DeleteFormRecordsRes, error) {

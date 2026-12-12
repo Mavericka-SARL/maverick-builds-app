@@ -46,6 +46,12 @@ type DeletePlan struct {
 	deletes []plannedDelete
 	clears  []plannedClear
 	hidden  bool
+
+	// before and beforeClear are records the same request deletes
+	// (PlanDeleteAmong) that name a record this plan deletes, under a
+	// "block" and a "clear" rule: deleted first, they leave nothing to
+	// refuse or to empty.
+	before, beforeClear []string
 }
 
 // Restrict recounts the plan's linked records as one person sees them:
@@ -172,8 +178,24 @@ type Referrer struct {
 	Field crudapp.FormField
 }
 
+// Before answers the records of the same request (PlanDeleteAmong) that
+// name a record this plan deletes: under a "block" rule (named), which
+// must be deleted before it, and under a "clear" rule (cleared), better
+// deleted before it than emptied by it.
+func (p *DeletePlan) Before() (named, cleared []string) { return p.before, p.beforeClear }
+
 // PlanDelete works out what deleting rec, a record of form, does.
 func (ps *Poster) PlanDelete(ctx context.Context, form *crudapp.FormDef, rec *crudapp.FormRecord) (*DeletePlan, error) {
+	return ps.PlanDeleteAmong(ctx, form, rec, nil)
+}
+
+// PlanDeleteAmong is PlanDelete for a record deleted together with others
+// in one request: going holds every record the request deletes, its
+// records' cascades included. A record of going naming one this plan
+// deletes neither blocks it nor is emptied by it; Before lists it, to be
+// deleted first. Ticking every activity of a list was refused while
+// activities named each other as predecessors (2026-12-12).
+func (ps *Poster) PlanDeleteAmong(ctx context.Context, form *crudapp.FormDef, rec *crudapp.FormRecord, going map[string]bool) (*DeletePlan, error) {
 	plan := &DeletePlan{Blocked: []DeleteRef{}, Cascade: []DeleteRef{}, Clear: []DeleteRef{}}
 	type item struct {
 		form *crudapp.FormDef
@@ -244,10 +266,26 @@ func (ps *Poster) PlanDelete(ctx context.Context, form *crudapp.FormDef, rec *cr
 			Field: ref.Field.Name, FieldLabel: firstNonEmpty(ref.Field.Label, ref.Field.Name), Count: len(ids),
 			ids: append([]string(nil), ids...)})
 	}
+	named, cleared := map[string]bool{}, map[string]bool{}
 	for _, h := range hits {
 		var left []string
 		for _, id := range h.ids {
-			if h.rule == crudapp.OnDeleteCascade || !deleting[id] {
+			switch {
+			case h.rule == crudapp.OnDeleteCascade:
+				left = append(left, id)
+			case deleting[id]:
+			case going[id]:
+				// Deleted by the same request: it goes first.
+				if h.rule == crudapp.OnDeleteClear {
+					if !cleared[id] {
+						cleared[id] = true
+						plan.beforeClear = append(plan.beforeClear, id)
+					}
+				} else if !named[id] {
+					named[id] = true
+					plan.before = append(plan.before, id)
+				}
+			default:
 				left = append(left, id)
 			}
 		}
