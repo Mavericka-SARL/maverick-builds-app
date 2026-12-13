@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, withTenant } from "../api/client";
 import { Button, Field, Select, TextInput, Textarea } from "../ui";
 import { DATE_FORMATS, formatIsoDate } from "./dateSerial";
+import { PercentConversionPanel } from "./PercentConversionPanel";
 
 // The server's limits (internal/gateway/details_patch.go).
 const MAX_NAME = 120;
@@ -26,6 +27,7 @@ export function DetailsEditor({
   name,
   description,
   dateFormat,
+  percentMode,
   canRename = true,
   onClose,
 }: {
@@ -37,6 +39,8 @@ export function DetailsEditor({
   description: string;
   /** A model's date format ("" each browser's); undefined: not edited here. */
   dateFormat?: string;
+  /** A model's percent mode, shown with its conversion; undefined: not shown here. */
+  percentMode?: "units" | "fractions";
   canRename?: boolean;
   onClose: () => void;
 }) {
@@ -84,6 +88,11 @@ export function DetailsEditor({
             <option value="">Each browser's format</option>
             {DATE_FORMATS.map((f) => <option key={f} value={f}>{f} ({formatIsoDate("2026-12-31", f)})</option>)}
           </Select>
+        </Field>
+      )}
+      {kind === "model" && percentMode !== undefined && (
+        <Field label="Percentages" description="How percentage cells hold their values in this model.">
+          <PercentConversionPanel modelId={id} tenantId={tenantId} mode={percentMode} />
         </Field>
       )}
       {save.isError && <p className="mvx-admin-error" role="alert">Not saved: {(save.error as Error).message}</p>}

@@ -47,10 +47,22 @@ func (s *AutomationRuleRequest) setDefaults() {
 }
 
 // setDefaults set default value of fields.
+func (s *ConvertModelPercentagesReq) setDefaults() {
+	{
+		val := bool(false)
+		s.DryRun.SetTo(val)
+	}
+}
+
+// setDefaults set default value of fields.
 func (s *CreateAdminModelRequest) setDefaults() {
 	{
 		val := string("oltp")
 		s.StorageType.SetTo(val)
+	}
+	{
+		val := CreateAdminModelRequestPercentMode("fractions")
+		s.PercentMode.SetTo(val)
 	}
 }
 

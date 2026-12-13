@@ -179,3 +179,34 @@ test("the tenant administrator describes a model from Applications too", async (
   await expect.poll(() => patched).toEqual({ name: "In Order Planning", description: "Weekly order proposals per store." });
   await expect(page.locator(".mvx-admin-model", { hasText: "In Order Planning" })).toContainText("Weekly order proposals per store.");
 });
+
+// A model holding percent units moves to fractions (owner decision
+// 2026-12-13): the developer first sees what would change and what is left
+// to check, then converts.
+test("a developer converts a model's percentages to fractions", async ({ page }) => {
+  await mockModels(page, () => ({ name: "In Order Planning", description: "" }), () => ({ name: "Planning", description: "" }));
+  const calls: boolean[] = [];
+  const plan = {
+    values: [{ metric: "growth", revision: "Revision 1", cells: 12 }],
+    formulas: [{ metric: "margin_pct", revision: "Revision 1", before: "margin / revenue * 100", after: "margin / revenue" }],
+    rules: [{ metric: "growth", revision: "Revision 1", rule: "input_rules" }],
+    review: [{ metric: "fast", revision: "Revision 1", formula: "IF(growth > 20, 1, 0)", reason: "it reads growth, now a fraction" }],
+  };
+  await page.route("**/api/developer/models/model-1/percent-conversion", (route) => {
+    const dry = route.request().postDataJSON().dry_run as boolean;
+    calls.push(dry);
+    return route.fulfill(json({ status: dry ? "valid" : "converted", conversion: plan }));
+  });
+  await loadAs(page, "developer");
+  await page.getByRole("button", { name: "Edit model In Order Planning" }).click({ timeout: 15_000 });
+  const editor = page.getByRole("group", { name: "Edit model In Order Planning" });
+  await expect(editor).toContainText("Percentages are held as percent units");
+  await editor.getByRole("button", { name: "Convert to fractions…" }).click();
+  const shown = editor.getByTestId("percent-conversion-plan");
+  await expect(shown).toContainText("divides 12 typed values of 1 percentage input by 100");
+  await expect(shown).toContainText("rewrites 1 formula");
+  await expect(shown).toContainText("fast");
+  await shown.getByRole("button", { name: "Convert", exact: true }).click();
+  await expect(editor).toContainText("Percentages are held as fractions");
+  expect(calls).toEqual([true, false]);
+});

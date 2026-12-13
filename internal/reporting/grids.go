@@ -104,17 +104,21 @@ type gridMetaResponse struct {
 }
 
 type gridMetric struct {
-	ID             string   `json:"id"`
-	Name           string   `json:"name"`
-	Label          string   `json:"label"`
-	IsInput        bool     `json:"is_input"`
-	AggRule        string   `json:"agg_rule"`
-	Format         string   `json:"format"`
-	FormatDecimals int      `json:"format_decimals"`
-	FormatCurrency string   `json:"format_currency"`
-	TimeSummary    string   `json:"time_summary"`
-	Readonly       bool     `json:"readonly"`
-	DimensionIDs   []string `json:"dimension_ids"`
+	ID             string `json:"id"`
+	Name           string `json:"name"`
+	Label          string `json:"label"`
+	IsInput        bool   `json:"is_input"`
+	AggRule        string `json:"agg_rule"`
+	Format         string `json:"format"`
+	FormatDecimals int    `json:"format_decimals"`
+	FormatCurrency string `json:"format_currency"`
+	// PercentFraction: a percentage of a model holding fractions (0.25 is
+	// 25%, migration 208). The connector reads and writes percentages in
+	// percent units whatever the model holds: shown(), and written ÷100.
+	PercentFraction bool     `json:"percent_fraction"`
+	TimeSummary     string   `json:"time_summary"`
+	Readonly        bool     `json:"readonly"`
+	DimensionIDs    []string `json:"dimension_ids"`
 	// InputRules: the values an input metric's cells accept; absent when any.
 	InputRules json.RawMessage `json:"input_rules"`
 	// PicklistOptions: the members a pick-list metric's cells hold, by key.
@@ -127,6 +131,16 @@ type gridMetric struct {
 
 // textual says whether m's values are words, not numbers: a text metric or a pick-list.
 func (m gridMetric) textual() bool { return m.Format == "text" || m.Format == "picklist" }
+
+// shown is v as the connector answers it: a percentage in percent units
+// (25 for 25%), as every percentage reads there, also where the model holds
+// it as a fraction.
+func (m gridMetric) shown(v float64) Value {
+	if m.Format == "percentage" && m.PercentFraction {
+		v *= 100
+	}
+	return okValue(v)
+}
 
 // picked is the member a pick-list cell's stored key stands for.
 func (m gridMetric) picked(key float64) (Value, bool) {
@@ -550,7 +564,7 @@ func (s *Session) QueryGrid(ctx context.Context, p Pinned, q GridQuery) (*GridRe
 				}
 			default:
 				if t, ok := totals.Totals[m.ref.ID]; ok {
-					v = okValue(t)
+					v = m.meta.shown(t)
 				}
 			}
 			res.Rows = append(res.Rows, Row{"metric_id": m.ref.ID, "metric": m.ref.Name, "value": v,
@@ -629,7 +643,7 @@ func (s *Session) QueryGrid(ctx context.Context, p Pinned, q GridQuery) (*GridRe
 							v = pv
 						}
 					case ci < len(sr.Values) && sr.Values[ci] != nil:
-						v = okValue(*sr.Values[ci])
+						v = meta.shown(*sr.Values[ci])
 					}
 					row[sr.MetricID] = v
 				}

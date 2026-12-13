@@ -440,6 +440,7 @@ func (h *handler) registerRoutes(mux *http.ServeMux, routes *[]RouteInfo) {
 	register("GET", "/api/developer/applications", "developer_or_admin", devOrAdm(h.adminTenants))
 	register("POST", "/api/developer/models/{id}/set-default", "developer", dev(h.developerSetDefaultModel))
 	register("PUT", "/api/developer/models/{id}/date-format", "developer", dev(h.developerSetDateFormat))
+	register("POST", "/api/developer/models/{id}/percent-conversion", "developer", dev(h.developerPercentConversion))
 	register("POST", "/api/developer/applications", "developer_or_admin", devOrAdm(h.adminTenants))
 	register("GET", "/api/developer/revisions", "developer", dev(h.developerRevisions))
 	register("POST", "/api/developer/revisions", "developer", dev(h.developerRevisions))
@@ -1863,6 +1864,9 @@ type demoContext struct {
 	// DateFormat is how the model writes dates (modeledit.DateFormats; ""
 	// leaves it to the reader's browser).
 	DateFormat string `json:"date_format,omitempty"`
+	// PercentMode is how the model's percentage metrics hold their values:
+	// "units" (25 is 25%) or "fractions" (0.25 is 25%; migration 208).
+	PercentMode string `json:"percent_mode,omitempty"`
 }
 
 // errRevisionNotInModel reports that the caller explicitly asked for a
@@ -2032,35 +2036,39 @@ func (h *handler) demo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var dateFormat string
-	_ = h.db.QueryRow(ctx, `SELECT date_format FROM core.model WHERE id = $1::uuid`, modelID).Scan(&dateFormat)
+	var dateFormat, percentMode string
+	_ = h.db.QueryRow(ctx, `SELECT date_format, percent_mode FROM core.model WHERE id = $1::uuid`, modelID).Scan(&dateFormat, &percentMode)
 	jsonOK(w, demoContext{
-		AppID:      appID,
-		ModelID:    modelID,
-		RevisionID: revisionID,
-		Revision:   scenario,
-		Actor:      a,
-		DateFormat: dateFormat,
+		AppID:       appID,
+		ModelID:     modelID,
+		RevisionID:  revisionID,
+		Revision:    scenario,
+		Actor:       a,
+		DateFormat:  dateFormat,
+		PercentMode: percentMode,
 	})
 }
 
 // ── /api/metrics ──────────────────────────────────────────────────────────────
 
 type metricRow struct {
-	ID                     string   `json:"id"`
-	Name                   string   `json:"name"`
-	Label                  string   `json:"label"`
-	IsInput                bool     `json:"is_input"`
-	Formula                *string  `json:"formula,omitempty"`
-	AggRule                string   `json:"agg_rule"`
-	AggNumeratorMetricID   string   `json:"agg_numerator_metric_id"`
-	AggDenominatorMetricID string   `json:"agg_denominator_metric_id"`
-	Format                 string   `json:"format"`
-	FormatDecimals         int      `json:"format_decimals"`
-	FormatCurrency         string   `json:"format_currency"`
-	TimeSummary            string   `json:"time_summary,omitempty"` // aggregation across a time dimension (sum|average|min|max|first|last|none)
-	Value                  *float64 `json:"value"`
-	Readonly               bool     `json:"readonly,omitempty"`
+	ID                     string  `json:"id"`
+	Name                   string  `json:"name"`
+	Label                  string  `json:"label"`
+	IsInput                bool    `json:"is_input"`
+	Formula                *string `json:"formula,omitempty"`
+	AggRule                string  `json:"agg_rule"`
+	AggNumeratorMetricID   string  `json:"agg_numerator_metric_id"`
+	AggDenominatorMetricID string  `json:"agg_denominator_metric_id"`
+	Format                 string  `json:"format"`
+	FormatDecimals         int     `json:"format_decimals"`
+	FormatCurrency         string  `json:"format_currency"`
+	// PercentFraction: a percentage of a model holding fractions (0.25 is
+	// 25%; core.model percent_mode, migration 208): shown and typed ×100.
+	PercentFraction bool     `json:"percent_fraction,omitempty"`
+	TimeSummary     string   `json:"time_summary,omitempty"` // aggregation across a time dimension (sum|average|min|max|first|last|none)
+	Value           *float64 `json:"value"`
+	Readonly        bool     `json:"readonly,omitempty"`
 	// DimensionIDs is the ordered dimension IDs of the grid this metric belongs
 	// to (via grid_metric -> grid_dimension). Only populated in the /api/grid
 	// all_metrics list, so the frontend can resolve a cross-grid-referenced
@@ -2282,6 +2290,7 @@ func (h *handler) metrics(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	markPercentFractions(h.percentFractions(ctx, modelID), result)
 	jsonOK(w, result)
 }
 
@@ -3523,13 +3532,17 @@ func toRollupDims(allDims []gridDimension) map[string]*rollup.Dimension {
 }
 
 type gridResponse struct {
-	RevisionID    string             `json:"revision_id"`
-	Metrics       []metricRow        `json:"metrics"`
-	AllMetrics    []metricRow        `json:"all_metrics"`    // every metric in the revision, regardless of grid membership — lets formulas reference metrics outside this grid
-	Dimensions    []gridDimension    `json:"dimensions"`     // all configured dims, ordered
-	AllDimensions []gridDimension    `json:"all_dimensions"` // every dimension in the revision, regardless of grid — lets cross-dimension formula refs resolve hierarchy/members outside this grid
-	Departments   []deptRow          `json:"departments"`    // = first dim members (compat)
-	Cells         map[string]float64 `json:"cells"`          // "metricId:code1[:code2...]" composite key, keyed per each metric's OWN grid dims
+	RevisionID string `json:"revision_id"`
+	// PercentFractions: the model holds percentages as fractions (0.25 is
+	// 25%, migration 208) — a cell a member formats as a percentage is shown
+	// and taken ×100 too.
+	PercentFractions bool               `json:"percent_fractions,omitempty"`
+	Metrics          []metricRow        `json:"metrics"`
+	AllMetrics       []metricRow        `json:"all_metrics"`    // every metric in the revision, regardless of grid membership — lets formulas reference metrics outside this grid
+	Dimensions       []gridDimension    `json:"dimensions"`     // all configured dims, ordered
+	AllDimensions    []gridDimension    `json:"all_dimensions"` // every dimension in the revision, regardless of grid — lets cross-dimension formula refs resolve hierarchy/members outside this grid
+	Departments      []deptRow          `json:"departments"`    // = first dim members (compat)
+	Cells            map[string]float64 `json:"cells"`          // "metricId:code1[:code2...]" composite key, keyed per each metric's OWN grid dims
 	// Texts holds the text metrics' cells, keyed as cells (a dimensionless
 	// one by its bare ID). Omitted when empty.
 	Texts map[string]string `json:"texts,omitempty"`
@@ -5037,6 +5050,8 @@ func (h *handler) grid(w http.ResponseWriter, r *http.Request) {
 		jsonErr(w, err, http.StatusInternalServerError)
 		return
 	}
+	pctFractions := h.percentFractions(ctx, modelID)
+	markPercentFractions(pctFractions, metrics, allMetrics)
 	if totalsOnly && r.URL.Query().Get("fields") == "totals" {
 		// fields=totals (opt-in): the totals and what qualifies them, without
 		// the model's metadata. A KPI tile reads its metadata once (meta_only)
@@ -5093,6 +5108,7 @@ func (h *handler) grid(w http.ResponseWriter, r *http.Request) {
 	}
 	jsonOK(w, gridResponse{
 		RevisionID:         revisionID,
+		PercentFractions:   pctFractions,
 		Metrics:            respMetrics,
 		AllMetrics:         respAllMetrics,
 		Dimensions:         respGridDims,
@@ -6461,6 +6477,8 @@ type devMetric struct {
 	Format         string  `json:"format"`
 	FormatDecimals int     `json:"format_decimals"`
 	FormatCurrency string  `json:"format_currency"`
+	// PercentFraction: as metricRow's.
+	PercentFraction bool `json:"percent_fraction,omitempty"`
 	// TimeSummary is how the metric aggregates across a time dimension
 	// (spec §3.3); agg_rule stays the rule for every other dimension.
 	TimeSummary string `json:"time_summary"`
@@ -6502,10 +6520,13 @@ type devMetric struct {
 }
 
 type devModelResponse struct {
-	AppName   string      `json:"app_name"`
-	ModelName string      `json:"model_name"`
-	ModelID   string      `json:"model_id"`
-	Metrics   []devMetric `json:"metrics"`
+	AppName   string `json:"app_name"`
+	ModelName string `json:"model_name"`
+	ModelID   string `json:"model_id"`
+	// PercentMode: how the model's percentage metrics hold their values,
+	// "units" (25 is 25%) or "fractions" (0.25 is 25%; migration 208).
+	PercentMode string      `json:"percent_mode"`
+	Metrics     []devMetric `json:"metrics"`
 }
 
 func (h *handler) developerModel(w http.ResponseWriter, r *http.Request) {
@@ -6516,13 +6537,13 @@ func (h *handler) developerModel(w http.ResponseWriter, r *http.Request) {
 		jsonAccessErr(w, err, "resolve model")
 		return
 	}
-	var appName, modelName string
+	var appName, modelName, percentMode string
 	if err := h.db.QueryRow(ctx, `
-		SELECT a.name, m.name
+		SELECT a.name, m.name, m.percent_mode
 		FROM core.application a
 		JOIN core.model m ON m.application_id = a.id
 		WHERE m.id = $1::uuid
-	`, modelID).Scan(&appName, &modelName); err != nil {
+	`, modelID).Scan(&appName, &modelName, &percentMode); err != nil {
 		jsonErr(w, err, http.StatusInternalServerError)
 		return
 	}
@@ -6621,11 +6642,17 @@ func (h *handler) developerModel(w http.ResponseWriter, r *http.Request) {
 		metrics = []devMetric{}
 	}
 
+	if percentMode == modeledit.PercentFractions {
+		for i := range metrics {
+			metrics[i].PercentFraction = metrics[i].Format == "percentage"
+		}
+	}
 	jsonOK(w, devModelResponse{
-		AppName:   appName,
-		ModelName: modelName,
-		ModelID:   modelID,
-		Metrics:   metrics,
+		AppName:     appName,
+		ModelName:   modelName,
+		ModelID:     modelID,
+		PercentMode: percentMode,
+		Metrics:     metrics,
 	})
 }
 
@@ -8005,6 +8032,8 @@ type adminModelItem struct {
 	// How the model's dates read ("DD/MM/YYYY", …; "" for the reader's
 	// browser): what the developer set (modeledit.SetDateFormat).
 	DateFormat string `json:"date_format"`
+	// PercentMode: "units" (25 is 25%) or "fractions" (0.25 is 25%).
+	PercentMode string `json:"percent_mode"`
 	// The model's share of the tenant's storage as the edition-limits sweep
 	// last measured it (internal/plan); absent where the edition sets no
 	// storage limit, or before the first measurement.
@@ -8376,7 +8405,7 @@ func (h *handler) applicationModels(ctx context.Context, appID string) []adminMo
 	models := []adminModelItem{}
 	mRows, err := h.db.Query(ctx,
 		`SELECT id::text, name, storage_type::text, COALESCE(active_revision_name,''), description,
-		        (id = (SELECT default_model_id FROM core.application WHERE id=$1::uuid)) IS TRUE, date_format
+		        (id = (SELECT default_model_id FROM core.application WHERE id=$1::uuid)) IS TRUE, date_format, percent_mode
 		 FROM core.model WHERE application_id=$1::uuid
 		 ORDER BY created_at,
 		          (id = (SELECT default_model_id FROM core.application WHERE id=$1::uuid)) IS TRUE DESC,
@@ -8386,7 +8415,7 @@ func (h *handler) applicationModels(ctx context.Context, appID string) []adminMo
 	}
 	for mRows.Next() {
 		var m adminModelItem
-		if mRows.Scan(&m.ID, &m.Name, &m.StorageType, &m.ActiveRevision, &m.Description, &m.IsDefault, &m.DateFormat) == nil {
+		if mRows.Scan(&m.ID, &m.Name, &m.StorageType, &m.ActiveRevision, &m.Description, &m.IsDefault, &m.DateFormat, &m.PercentMode) == nil {
 			models = append(models, m)
 		}
 	}
@@ -15398,6 +15427,10 @@ func (h *handler) adminModels(w http.ResponseWriter, r *http.Request) {
 		ApplicationID string `json:"application_id"`
 		Name          string `json:"name"`
 		StorageType   string `json:"storage_type"`
+		// PercentMode: how its percentage metrics hold values — "fractions"
+		// (0.25 is 25%, the default for a new model) or "units" (25 is 25%,
+		// as every model made before 2026-12-13).
+		PercentMode string `json:"percent_mode"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		jsonErr(w, fmt.Errorf("invalid body"), http.StatusBadRequest)
@@ -15405,6 +15438,13 @@ func (h *handler) adminModels(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.StorageType == "" {
 		body.StorageType = "oltp"
+	}
+	if body.PercentMode == "" {
+		body.PercentMode = modeledit.PercentFractions
+	}
+	if modeledit.PercentMode(body.PercentMode) == "" {
+		jsonErr(w, fmt.Errorf("percent_mode is %q or %q", modeledit.PercentFractions, modeledit.PercentUnits), http.StatusBadRequest)
+		return
 	}
 	tctx := h.tenantCtxForApplication(ctx, body.ApplicationID)
 	// The application is named in the body, so it is checked here: a tenant
@@ -15432,13 +15472,13 @@ func (h *handler) adminModels(w http.ResponseWriter, r *http.Request) {
 	var id, createdAt string
 	if err := h.db.QueryRow(tctx, `
 		WITH m AS (
-			INSERT INTO core.model (application_id, name, storage_type) VALUES ($1::uuid, $2, $3::core.storage_type)
+			INSERT INTO core.model (application_id, name, storage_type, percent_mode) VALUES ($1::uuid, $2, $3::core.storage_type, $5)
 			RETURNING id, created_at
 		), rev AS (
 			INSERT INTO model.revision (model_id, name, description) SELECT id, $4, '' FROM m
 		)
 		SELECT id::text, created_at::text FROM m`,
-		body.ApplicationID, body.Name, body.StorageType, modeledit.FirstRevisionName).Scan(&id, &createdAt); err != nil {
+		body.ApplicationID, body.Name, body.StorageType, modeledit.FirstRevisionName, body.PercentMode).Scan(&id, &createdAt); err != nil {
 		jsonErr(w, err, http.StatusInternalServerError)
 		return
 	}
@@ -15447,10 +15487,10 @@ func (h *handler) adminModels(w http.ResponseWriter, r *http.Request) {
 			Category: auditlog.CategoryAdmin, EventType: auditlog.EventModelCreated,
 			ActorUserID: a.UserID, ActorRole: strings.Join(a.Roles, ","),
 			ApplicationID: body.ApplicationID, ResourceType: "model", ResourceID: id,
-			Metadata: map[string]string{"name": body.Name, "storage_type": body.StorageType},
+			Metadata: map[string]string{"name": body.Name, "storage_type": body.StorageType, "percent_mode": body.PercentMode},
 		})
 	}
-	jsonOK(w, map[string]string{"id": id, "created_at": createdAt})
+	jsonOK(w, map[string]string{"id": id, "created_at": createdAt, "percent_mode": body.PercentMode})
 }
 
 func (h *handler) adminModelAction(w http.ResponseWriter, r *http.Request) {
@@ -22016,4 +22056,28 @@ func liveClosedRuleValues(ctx context.Context, pool *pgxpool.Pool, revisionID, m
 		}
 	}
 	return out, nil
+}
+
+// percentFractions reports whether modelID holds its percentages as
+// fractions (0.25 is 25%; core.model percent_mode, migration 208).
+func (h *handler) percentFractions(ctx context.Context, modelID string) bool {
+	var mode string
+	_ = h.db.QueryRow(ctx, `SELECT percent_mode FROM core.model WHERE id = $1::uuid`, modelID).Scan(&mode)
+	return mode == modeledit.PercentFractions
+}
+
+// markPercentFractions flags the percentage metrics of lists as holding
+// fractions (metricRow.PercentFraction) when on: the console shows and
+// takes them ×100.
+func markPercentFractions(on bool, lists ...[]metricRow) {
+	if !on {
+		return
+	}
+	for _, l := range lists {
+		for i := range l {
+			if l[i].Format == "percentage" {
+				l[i].PercentFraction = true
+			}
+		}
+	}
 }

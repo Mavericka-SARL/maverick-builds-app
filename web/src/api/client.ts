@@ -47,6 +47,8 @@ export interface DevMetric {
   format: string;           // "number" | "percentage" | "currency" | "boolean" | "text" | "picklist"
   format_decimals: number;
   format_currency: string;
+  /** A percentage of a model holding fractions (0.25 is 25%, migration 208): shown and typed ×100. */
+  percent_fraction?: boolean;
   // How the metric aggregates ACROSS a time dimension (agg_rule stays the rule
   // for every other dimension): sum for flows, last for a closing balance.
   time_summary?: TimeSummary;
@@ -82,6 +84,8 @@ export interface DevModel {
   app_name: string;
   model_name: string;
   model_id: string;
+  /** How the model's percentages hold their values: "units" (25 is 25%) or "fractions" (0.25 is 25%; migration 208). */
+  percent_mode?: "units" | "fractions";
   metrics: DevMetric[];
 }
 
@@ -161,6 +165,8 @@ export function memberTotalRule(dim: { total_rule?: TotalRule; metric_rules?: Re
 }
 
 export interface GridData {
+  /** The model holds percentages as fractions (0.25 is 25%, migration 208): a cell formatted as a percentage by its member shows and takes ×100. */
+  percent_fractions?: boolean;
   revision_id: string;
   revision: string;
   metrics: Metric[];
@@ -602,6 +608,8 @@ export interface Metric {
   format: string;           // "number" | "percentage" | "currency" | "boolean" | "text" | "picklist"
   format_decimals: number;
   format_currency: string;
+  /** A percentage of a model holding fractions (0.25 is 25%, migration 208): shown and typed ×100. */
+  percent_fraction?: boolean;
   time_summary?: TimeSummary;
   // format "picklist" (/api/grid): the dimension whose members the cells
   // hold, and those members with the key a cell stores for each.
@@ -907,6 +915,8 @@ export interface ChartMetricFormat {
   format: string;
   format_decimals: number;
   format_currency: string;
+  /** A percentage of a model holding fractions (0.25 is 25%, migration 208): shown and typed ×100. */
+  percent_fraction?: boolean;
 }
 
 export interface GridChartSeries extends ChartMetricFormat {
@@ -1319,6 +1329,8 @@ export interface AdminModel {
   revisions: AdminRevision[];
   /** How the model's dates read (DD/MM/YYYY, …); "" for each reader's browser format. */
   date_format?: string;
+  /** How its percentages hold values: "units" (25 is 25%) or "fractions" (0.25 is 25%; migration 208). */
+  percent_mode?: "units" | "fractions";
   /** Its share of the tenant's storage as last measured; absent on an edition without a storage limit. */
   storage_bytes?: number;
 }
@@ -3818,6 +3830,9 @@ export const api = {
   reorderDashboards: (dashboardIds: string[]) =>
     apiFetch<{ status: string }>("/api/developer/dashboards/order", { method: "PUT", body: JSON.stringify({ dashboard_ids: dashboardIds }) }),
   // How a model writes dates for its readers ("" = each reader's browser).
+  // Moving a model from percent units to fractions: a dry run lists what would change.
+  percentConversion: (modelId: string, dryRun: boolean) =>
+    apiFetch<{ status: string; conversion: PercentConversion }>(`/api/developer/models/${modelId}/percent-conversion`, { method: "POST", body: JSON.stringify({ dry_run: dryRun }) }),
   setModelDateFormat: (modelId: string, dateFormat: string) =>
     apiFetch<{ status: string; date_format: string }>(`/api/developer/models/${modelId}/date-format`, { method: "PUT", body: JSON.stringify({ date_format: dateFormat }) }),
   // Every widget placed in rows from the top: side by side in a row, equal
@@ -3855,7 +3870,7 @@ export const api = {
   // Polled every two seconds: an unchanged chart comes back as a 304 and is not worked out again.
   getChartData: (widgetId: string, context: Record<string, string>, shared?: Record<string, string>, signal?: AbortSignal) =>
     apiFetchRevalidated<ChartData>(`/api/dashboard-widgets/${widgetId}/chart-data`, signal,
-      JSON.stringify(shared ? { context, shared } : { context })),
+      JSON.stringify(shared ? { context, shared } : { context })).then(percentsAsShown),
 
 
   // ── REST API connector ──────────────────────────────────────────────────────
@@ -4138,3 +4153,32 @@ export const api = {
     apiFetch<{ status: string }>("/api/ai/settings", { method: "PUT", body: JSON.stringify(body) }),
 
 };
+
+/** A chart's percentages held as fractions (percent_fraction: 0.25 is 25%,
+    migration 208) scaled ×100, so every axis, tooltip and label reads them as
+    the grid shows them — in percent units, as every chart formats a percentage. */
+export function percentsAsShown(data: ChartData): ChartData {
+  const x100 = (v: number | null) => (v == null ? v : v * 100);
+  switch (data.chart_type) {
+    case "scatter": {
+      const sx = data.x_metric.format === "percentage" && data.x_metric.percent_fraction ? 100 : 1;
+      const sy = data.y_metric.format === "percentage" && data.y_metric.percent_fraction ? 100 : 1;
+      if (sx === 1 && sy === 1) return data;
+      return { ...data, points: data.points.map(p => ({ ...p, x: p.x * sx, y: p.y * sy })) };
+    }
+    case "histogram":
+      if (!(data.metric.format === "percentage" && data.metric.percent_fraction)) return data;
+      return { ...data, bins: data.bins.map(b => ({ ...b, min: b.min * 100, max: b.max * 100 })) };
+    default:
+      if (!data.series?.some(s => s.format === "percentage" && s.percent_fraction)) return data;
+      return { ...data, series: data.series.map(s => (s.format === "percentage" && s.percent_fraction ? { ...s, values: s.values.map(x100) } : s)) };
+  }
+}
+
+/** What moving a model's percentages from percent units to fractions changes (modeledit.PercentConversion). */
+export interface PercentConversion {
+  values: { metric: string; revision: string; cells: number }[];
+  formulas: { metric: string; revision: string; before: string; after: string }[];
+  rules: { metric: string; revision: string; rule: string }[];
+  review: { metric?: string; revision?: string; formula?: string; reason: string }[];
+}

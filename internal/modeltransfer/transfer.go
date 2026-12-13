@@ -421,7 +421,12 @@ type Package struct {
 	ModelDescription string `json:"model_description,omitempty"`
 	// DateFormat is how the model writes dates (modeledit.DateFormats);
 	// empty leaves it to the reader's browser.
-	DateFormat   string `json:"date_format,omitempty"`
+	DateFormat string `json:"date_format,omitempty"`
+	// PercentMode is how the model's percentage metrics hold their values:
+	// "fractions" (0.25 is 25%); "units" (25 is 25%) or absent — every
+	// package made before 2026-12-13, the shared models on GitHub among them —
+	// imports as percent units (migration 208).
+	PercentMode  string `json:"percent_mode,omitempty"`
 	StorageType  string `json:"storage_type"`
 	RevisionName string `json:"revision_name"`
 	FactsPolicy  string `json:"facts_policy"`
@@ -577,8 +582,8 @@ func CollectExportWithOptions(ctx context.Context, q Queryer, modelID, revisionI
 		pkg.FactsPolicy = "definitions_only"
 	}
 	if err := q.QueryRow(ctx,
-		`SELECT name, description, storage_type::text, date_format FROM core.model WHERE id=$1::uuid`, modelID,
-	).Scan(&pkg.ModelName, &pkg.ModelDescription, &pkg.StorageType, &pkg.DateFormat); err != nil {
+		`SELECT name, description, storage_type::text, date_format, percent_mode FROM core.model WHERE id=$1::uuid`, modelID,
+	).Scan(&pkg.ModelName, &pkg.ModelDescription, &pkg.StorageType, &pkg.DateFormat, &pkg.PercentMode); err != nil {
 		return nil, fmt.Errorf("model not found: %w", err)
 	}
 
@@ -1967,8 +1972,8 @@ func Import(ctx context.Context, tx pgx.Tx, req ImportRequest, importerID string
 	}
 
 	if err = tx.QueryRow(ctx,
-		`INSERT INTO core.model (application_id, name, description, storage_type, date_format) VALUES ($1::uuid, $2, $3, $4::core.storage_type, $5) RETURNING id::text`,
-		req.ApplicationID, modelName, pkg.ModelDescription, storageType, importedDateFormat(pkg.DateFormat)).Scan(&modelID); err != nil {
+		`INSERT INTO core.model (application_id, name, description, storage_type, date_format, percent_mode) VALUES ($1::uuid, $2, $3, $4::core.storage_type, $5, $6) RETURNING id::text`,
+		req.ApplicationID, modelName, pkg.ModelDescription, storageType, importedDateFormat(pkg.DateFormat), ImportedPercentMode(pkg.PercentMode)).Scan(&modelID); err != nil {
 		return "", "", fmt.Errorf("create model: %w", err)
 	}
 	if revisionID, err = importRevision(ctx, tx, modelID, revisionName, pkg, importerID); err != nil {
@@ -2919,6 +2924,16 @@ func importedDateFormat(f string) string {
 		}
 	}
 	return ""
+}
+
+// ImportedPercentMode is the percent mode a package's model takes:
+// "fractions" when the package says so, else percent units — a package made
+// before the setting existed holds percent units.
+func ImportedPercentMode(m string) string {
+	if m == modeledit.PercentFractions {
+		return modeledit.PercentFractions
+	}
+	return modeledit.PercentUnits
 }
 
 // rolesArg is role names as a jsonb argument (nil for none).

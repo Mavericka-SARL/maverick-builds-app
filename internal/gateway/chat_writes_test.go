@@ -230,3 +230,35 @@ func mustJSON(t *testing.T, v any) string {
 	}
 	return string(b)
 }
+
+// A chat connection reads and writes percentages in percent units (25 for
+// 25%) whatever the model holds: in a model holding fractions (migration
+// 208) write_cells' 25 is stored as 0.25 and query_grid answers 25, as the
+// grid shows it.
+func TestChatPercentagesInPercentUnits(t *testing.T) {
+	f := setupConnector(t)
+	ctx := context.Background()
+	discount := idOf(f.call("POST", "/api/developer/metrics", f.dev, map[string]any{"name": "discount_pct", "is_input": true,
+		"format": "percentage", "agg_rule": "average", "revision_id": f.revID}))
+	f.call("POST", "/api/developer/grids/"+f.gridID+"/metrics/"+discount, f.dev, nil)
+	if _, err := f.pool.Exec(ctx, `UPDATE core.model SET percent_mode='fractions' WHERE id=$1::uuid`, f.modelID); err != nil {
+		t.Fatal(err)
+	}
+	west := f.as(f.westRep)
+	at := map[string]string{f.geoDim: "UK", f.prodDim: "LAPTOP", f.periodDim: "Q1"}
+	res, errText := west.call("write_cells", f.ctxArgs(map[string]any{"cells": []map[string]any{{"metric_id": discount, "members": at, "value": 25}}}))
+	if errText != "" || res["status"] != "written" {
+		t.Fatalf("write_cells: %v %q", res, errText)
+	}
+	var stored float64
+	if err := f.pool.QueryRow(ctx, `SELECT value FROM runtime.fact_input WHERE metric_id=$1::uuid ORDER BY entered_at DESC LIMIT 1`, discount).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if !nearly(stored, 0.25) {
+		t.Errorf("stored %v, want 0.25 (25%% in a model holding fractions)", stored)
+	}
+	read := west.must("query_grid", f.ctxArgs(map[string]any{"grid_id": f.gridID, "metric_ids": []string{discount}, "filters": at}))
+	if v, _ := valueOf(t, read["rows"].([]any)[0].(map[string]any)["value"]); !nearly(v, 25) {
+		t.Errorf("query_grid = %v, want 25 (percent units)", v)
+	}
+}

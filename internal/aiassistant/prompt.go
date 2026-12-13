@@ -21,18 +21,21 @@ type ModelContext struct {
 	DimCount    int
 	GridCount   int
 	DashCount   int
+	// PercentFractions: the model holds percentages as fractions (0.25 is
+	// 25%; core.model percent_mode, migration 208).
+	PercentFractions bool
 }
 
 // FetchModelContext reads a compact snapshot of the current app from the DB.
 func FetchModelContext(ctx context.Context, pool *pgxpool.Pool, modelID, revID string) ModelContext {
 	var mc ModelContext
 	_ = pool.QueryRow(ctx, `
-		SELECT a.name, m.name, COALESCE(r.name,'none')
+		SELECT a.name, m.name, COALESCE(r.name,'none'), m.percent_mode = 'fractions'
 		FROM core.application a
 		JOIN core.model m ON m.application_id = a.id
 		LEFT JOIN model.revision r ON r.id = m.active_revision_id
 		WHERE m.id = $1::uuid`, modelID,
-	).Scan(&mc.AppName, &mc.ModelName, &mc.ActiveRev)
+	).Scan(&mc.AppName, &mc.ModelName, &mc.ActiveRev, &mc.PercentFractions)
 
 	// The counts describe the revision the session reads — its draft, or the
 	// active revision before a draft exists. Counting across all revisions
@@ -1528,8 +1531,21 @@ func ApplicationContext(mc ModelContext) string {
 	fmt.Fprintf(&sb, "- Active revision: %s | Working revision: %s\n", mc.ActiveRev, mc.WorkingRev)
 	fmt.Fprintf(&sb, "- %d metrics, %d dimensions, %d grids, %d dashboards\n",
 		mc.MetricCount, mc.DimCount, mc.GridCount, mc.DashCount)
+	if mc.PercentFractions {
+		sb.WriteString(PercentFractionsNote)
+	}
 	return sb.String()
 }
+
+// PercentFractionsNote tells the assistant that the model holds percentages
+// as fractions (migration 208), reversing what its instructions say of
+// percent units for this model only. A model holding percent units gets no
+// line, so its turns read as before.
+const PercentFractionsNote = "- Percentages: this model holds them as FRACTIONS (0.25 = 25%), as Excel does. Where your " +
+	"instructions say a Percentage metric stores percent units, do the opposite here: write and import a percentage as " +
+	"a fraction (a sheet's 5.6% is 0.056 — no \"scale\": 100, no percent_fractions), compute a ratio as a / b with no " +
+	"* 100, read a percentage in a formula as it is (no / 100), and give a percentage's rule thresholds as fractions " +
+	"(input_rules max 1 for 100%). The grid shows 0.25 as 25%.\n"
 
 // formulaFunctionList is every function the formula engine registers,
 // sorted, for the prompt's "Formula language" section: generated so the

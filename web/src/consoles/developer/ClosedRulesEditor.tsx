@@ -7,11 +7,13 @@ const OPS: ClosedRule["op"][] = ["=", "<>", ">", ">=", "<", "<="];
 // The cells of an input metric that take no input (metric.closed_when): a
 // calculated metric of the same grid compared with a number. A cell where
 // any rule holds is shown read-only and every write refuses it.
-export function ClosedRulesEditor({ rules, onChange, metricNames }: {
+export function ClosedRulesEditor({ rules, onChange, metricNames, pctScale = () => 1 }: {
   rules: ClosedRule[];
   onChange: (rules: ClosedRule[]) => void;
   /** The calculated metrics a rule may read (those of the same grid). */
   metricNames: string[];
+  /** As HighlightRulesEditor's: 100 for a percentage of a model holding fractions. */
+  pctScale?: (metric?: string) => number;
 }) {
   const set = (i: number, patch: Partial<ClosedRule>) => onChange(rules.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   return (
@@ -26,8 +28,8 @@ export function ClosedRulesEditor({ rules, onChange, metricNames }: {
           <Select value={r.op} onChange={e => set(i, { op: e.target.value as ClosedRule["op"] })} aria-label={`Closed rule ${i + 1} comparison`}>
             {OPS.map(o => <option key={o} value={o}>{o}</option>)}
           </Select>
-          <TextInput type="number" value={String(r.value)} style={{ width: 80 }} aria-label={`Closed rule ${i + 1} value`}
-            onChange={e => set(i, { value: Number(e.target.value) })} />
+          <TextInput type="number" value={String(Number((r.value * pctScale(r.metric)).toPrecision(12)))} style={{ width: 80 }} aria-label={`Closed rule ${i + 1} value`}
+            onChange={e => set(i, { value: Number(e.target.value) / pctScale(r.metric) })} />
           <IconButton aria-label={`Remove closed rule ${i + 1}`} title="Remove" size={26} onClick={() => onChange(rules.filter((_, j) => j !== i))}>
             <XIcon size={13} />
           </IconButton>

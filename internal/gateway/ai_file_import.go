@@ -706,23 +706,39 @@ func (h *handler) percentFractionWarning(ctx context.Context, q dbQuerier, stage
 			maxAbs[s.MetricID] = v
 		}
 	}
-	var names []string
+	// A model holding percent units takes 5.6 for 5.6%: values of at most 1
+	// are likely fractions. One holding fractions takes 0.056 (migration
+	// 208): values over 1 are likely percent units.
+	var units, fractions []string
 	for id, m := range maxAbs {
-		if m == 0 || m > 1 {
+		if m == 0 {
 			continue
 		}
-		var name, format string
-		if q.QueryRow(ctx, `SELECT name, format FROM model.metric_def WHERE id=$1::uuid`, id).Scan(&name, &format) == nil && format == "percentage" {
-			names = append(names, name)
+		var name, format, mode string
+		if q.QueryRow(ctx, `SELECT md.name, md.format, COALESCE(cm.percent_mode, 'units') FROM model.metric_def md
+			JOIN core.model cm ON cm.id = md.model_id WHERE md.id=$1::uuid`, id).Scan(&name, &format, &mode) != nil || format != "percentage" {
+			continue
+		}
+		switch {
+		case mode == "fractions" && m > 1:
+			fractions = append(fractions, name)
+		case mode != "fractions" && m <= 1:
+			units = append(units, name)
 		}
 	}
-	if len(names) == 0 {
-		return ""
+	sort.Strings(units)
+	sort.Strings(fractions)
+	switch {
+	case len(units) > 0:
+		return fmt.Sprintf("\nWARNING: every value for %s is a fraction (at most 1). A Percentage metric of this model stores percent units (5.6 = 5.6%%) "+
+			"and formulas divide it by 100 — add \"scale\": {\"<the value column>\": 100} to the reshape unless these really are values under 1%%.\n",
+			strings.Join(units, ", "))
+	case len(fractions) > 0:
+		return fmt.Sprintf("\nWARNING: every value for %s is over 1. This model holds percentages as fractions (0.056 = 5.6%%), as Excel does "+
+			"— add \"scale\": {\"<the value column>\": 0.01} to the reshape unless these really are values over 100%%.\n",
+			strings.Join(fractions, ", "))
 	}
-	sort.Strings(names)
-	return fmt.Sprintf("\nWARNING: every value for %s is a fraction (at most 1). A Percentage metric stores percent units (5.6 = 5.6%%) "+
-		"and formulas divide it by 100 — add \"scale\": {\"<the value column>\": 100} to the reshape unless these really are values under 1%%.\n",
-		strings.Join(names, ", "))
+	return ""
 }
 
 // suggestColumnMap proposes a column_map for a grid import whose columns do
@@ -986,18 +1002,21 @@ func (h *handler) convertedFileNamed(ctx context.Context, sessionID, name string
 }
 
 // scalePercentFractions multiplies by 100 the staged values of Percentage
-// metrics — a sheet's 23% is the fraction 0.23, the metric stores 23 — and
-// leaves every other metric's values as they are (percent_fractions).
+// metrics of a model holding percent units — a sheet's 23% is the fraction
+// 0.23, the metric stores 23 — and leaves every other metric's values as
+// they are (percent_fractions). A model holding fractions stores 0.23 as the
+// sheet does (migration 208): nothing is scaled there.
 func (h *handler) scalePercentFractions(ctx context.Context, q dbQuerier, staged []importpkg.StagingRow) {
-	format := map[string]string{}
+	scaled := map[string]bool{}
 	for i := range staged {
 		id := staged[i].MetricID
-		f, ok := format[id]
+		s, ok := scaled[id]
 		if !ok {
-			_ = q.QueryRow(ctx, `SELECT format FROM model.metric_def WHERE id=$1::uuid`, id).Scan(&f)
-			format[id] = f
+			_ = q.QueryRow(ctx, `SELECT md.format = 'percentage' AND COALESCE(m.percent_mode, 'units') = 'units'
+				FROM model.metric_def md JOIN core.model m ON m.id = md.model_id WHERE md.id=$1::uuid`, id).Scan(&s)
+			scaled[id] = s
 		}
-		if f == "percentage" {
+		if s {
 			staged[i].Value *= 100
 		}
 	}

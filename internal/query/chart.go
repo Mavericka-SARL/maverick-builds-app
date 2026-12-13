@@ -94,6 +94,9 @@ type GridChartSeries struct {
 	Format         string     `json:"format"`
 	FormatDecimals int        `json:"format_decimals"`
 	FormatCurrency string     `json:"format_currency"`
+	// PercentFraction: a percentage of a model holding fractions (0.25 is
+	// 25%, migration 208), shown ×100.
+	PercentFraction bool `json:"percent_fraction,omitempty"`
 }
 
 // ChartContextMember is one member of a context-selector dimension, in the
@@ -177,6 +180,8 @@ type metricLabel struct {
 	Format         string `json:"format"`
 	FormatDecimals int    `json:"format_decimals"`
 	FormatCurrency string `json:"format_currency"`
+	// PercentFraction: as GridChartSeries's.
+	PercentFraction bool `json:"percent_fraction,omitempty"`
 }
 
 // ── Resolver ─────────────────────────────────────────────────────────────────
@@ -583,12 +588,13 @@ func (r *ChartResolver) resolveCategoryChart(
 			return nil, fmt.Errorf("resolve metric %s: %w", m.Name, err)
 		}
 		series = append(series, GridChartSeries{
-			MetricID:       m.ID,
-			Label:          m.Label,
-			Values:         values,
-			Format:         m.Format,
-			FormatDecimals: m.FormatDecimals,
-			FormatCurrency: m.FormatCurrency,
+			MetricID:        m.ID,
+			Label:           m.Label,
+			Values:          values,
+			Format:          m.Format,
+			FormatDecimals:  m.FormatDecimals,
+			FormatCurrency:  m.FormatCurrency,
+			PercentFraction: m.Format == "percentage" && r.percentFractions(ctx, modelID),
 		})
 	}
 
@@ -656,10 +662,12 @@ func (r *ChartResolver) resolveScatterChart(
 	}
 
 	return &ScatterChartData{
-		ChartType:   string(cfg.ChartType),
-		AsOf:        asOf,
-		XMetric:     metricLabel{ID: xM.ID, Label: xM.Label, Format: xM.Format, FormatDecimals: xM.FormatDecimals, FormatCurrency: xM.FormatCurrency},
-		YMetric:     metricLabel{ID: yM.ID, Label: yM.Label, Format: yM.Format, FormatDecimals: yM.FormatDecimals, FormatCurrency: yM.FormatCurrency},
+		ChartType: string(cfg.ChartType),
+		AsOf:      asOf,
+		XMetric: metricLabel{ID: xM.ID, Label: xM.Label, Format: xM.Format, FormatDecimals: xM.FormatDecimals, FormatCurrency: xM.FormatCurrency,
+			PercentFraction: xM.Format == "percentage" && r.percentFractions(ctx, modelID)},
+		YMetric: metricLabel{ID: yM.ID, Label: yM.Label, Format: yM.Format, FormatDecimals: yM.FormatDecimals, FormatCurrency: yM.FormatCurrency,
+			PercentFraction: yM.Format == "percentage" && r.percentFractions(ctx, modelID)},
 		Points:      points,
 		ContextDims: contextDims,
 		Context:     effectiveCtx,
@@ -710,9 +718,10 @@ func (r *ChartResolver) resolveHistogramChart(
 	bins := buildHistogramBins(obs, binCount)
 
 	return &HistogramChartData{
-		ChartType:        string(cfg.ChartType),
-		AsOf:             asOf,
-		Metric:           metricLabel{ID: m.ID, Label: m.Label, Format: m.Format, FormatDecimals: m.FormatDecimals, FormatCurrency: m.FormatCurrency},
+		ChartType: string(cfg.ChartType),
+		AsOf:      asOf,
+		Metric: metricLabel{ID: m.ID, Label: m.Label, Format: m.Format, FormatDecimals: m.FormatDecimals, FormatCurrency: m.FormatCurrency,
+			PercentFraction: m.Format == "percentage" && r.percentFractions(ctx, modelID)},
 		ObservationCount: len(obs),
 		Bins:             bins,
 		ContextDims:      contextDims,
@@ -2127,4 +2136,12 @@ func toLabel(name string) string {
 		}
 	}
 	return strings.Join(parts, " ")
+}
+
+// percentFractions reports whether modelID holds its percentages as
+// fractions (0.25 is 25%; core.model percent_mode, migration 208).
+func (r *ChartResolver) percentFractions(ctx context.Context, modelID string) bool {
+	var mode string
+	_ = r.pool.QueryRow(ctx, `SELECT percent_mode FROM core.model WHERE id = $1::uuid`, modelID).Scan(&mode)
+	return mode == "fractions"
 }

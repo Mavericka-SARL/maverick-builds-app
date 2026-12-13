@@ -157,11 +157,11 @@ export function MetricsTab({ model, revisionId }: { model: DevModel; revisionId?
             </tr>
           </thead>
           <tbody>
-            {inputs.map((m) => <MetricRow key={m.id} m={m} modelId={model.model_id} allMetrics={model.metrics} dimNames={dimNames} dims={revisionDims} onTimeGrid={timeMetrics.has(m.id)} activeTag={filterTag} onTagClick={toggleTag} />)}
+            {inputs.map((m) => <MetricRow key={m.id} m={m} modelId={model.model_id} percentFractions={model.percent_mode === "fractions"} allMetrics={model.metrics} dimNames={dimNames} dims={revisionDims} onTimeGrid={timeMetrics.has(m.id)} activeTag={filterTag} onTagClick={toggleTag} />)}
             {inputs.length > 0 && calcs.length > 0 && (
               <tr><td colSpan={6} className="mvx-table__group-row">Calculated</td></tr>
             )}
-            {calcs.map((m) => <MetricRow key={m.id} m={m} modelId={model.model_id} allMetrics={model.metrics} dimNames={dimNames} dims={revisionDims} onTimeGrid={timeMetrics.has(m.id)} activeTag={filterTag} onTagClick={toggleTag} />)}
+            {calcs.map((m) => <MetricRow key={m.id} m={m} modelId={model.model_id} percentFractions={model.percent_mode === "fractions"} allMetrics={model.metrics} dimNames={dimNames} dims={revisionDims} onTimeGrid={timeMetrics.has(m.id)} activeTag={filterTag} onTagClick={toggleTag} />)}
             {inputs.length === 0 && calcs.length === 0 && filtering && (
               <tr><td colSpan={6} style={{ padding: 20, textAlign: "center" }} className="mvx-admin-muted">
                 {q ? `No metrics match "${search.trim()}"${filterTag ? ` with tag "${filterTag}"` : ""}` : `No metrics have tag "${filterTag}"`}
@@ -217,9 +217,11 @@ function useUnknownFormulaNames(formula: string, metricNames: string[], dimNames
   return (data?.refs ?? []).filter(ref => !known.has(ref.toLowerCase()));
 }
 
-function MetricRow({ m, modelId, allMetrics, dimNames, dims, onTimeGrid, activeTag, onTagClick }: {
+function MetricRow({ m, modelId, percentFractions, allMetrics, dimNames, dims, onTimeGrid, activeTag, onTagClick }: {
   m: DevMetric;
   modelId: string;
+  /** The model holds percentages as fractions (0.25 is 25%, migration 208). */
+  percentFractions: boolean;
   allMetrics: DevMetric[];
   dimNames: string[];
   dims: { id: string; name: string; dimension_type?: string; agg_rule?: string }[];
@@ -248,6 +250,12 @@ function MetricRow({ m, modelId, allMetrics, dimNames, dims, onTimeGrid, activeT
   const [highlightRules, setHighlightRules] = useState<HighlightRule[]>(m.highlight_rules ?? []);
   const [closedRules, setClosedRules] = useState<ClosedRule[]>(m.closed_when ?? []);
   const [inputRules, setInputRules] = useState<InputRules>(m.input_rules ?? {});
+  // A rule's threshold on a percentage of a model holding fractions is shown
+  // and typed in percent (25), stored as the cells are (0.25; migration 208).
+  const pctScale = (metric?: string): number => {
+    const tested = metric ? allMetrics.find(x => x.name.toLowerCase() === metric.toLowerCase())?.format : format;
+    return percentFractions && tested === "percentage" ? 100 : 1;
+  };
   const [dimensionRules, setDimensionRules] = useState<Record<string, TotalRule>>(m.dimension_rules ?? {});
   const dimensionRulesChanged = JSON.stringify(dimensionRules) !== JSON.stringify(m.dimension_rules ?? {});
   const [rowStyle, setRowStyle] = useState<RowStyle>(m.row_style ?? "");
@@ -456,7 +464,7 @@ function MetricRow({ m, modelId, allMetrics, dimNames, dims, onTimeGrid, activeT
             </label>
             <div style={{ marginTop: 8 }}>
               <div className="mvx-admin-muted" style={{ marginBottom: 4 }}>Highlight cells (the first rule that holds tints the cell):</div>
-              <HighlightRulesEditor rules={highlightRules} onChange={setHighlightRules}
+              <HighlightRulesEditor rules={highlightRules} onChange={setHighlightRules} pctScale={pctScale}
                 metricNames={allMetrics.filter(x => x.id !== m.id).map(x => x.name)} dimensionNames={dims.map(d => d.name)} />
             </div>
             {isInput && (
@@ -464,7 +472,7 @@ function MetricRow({ m, modelId, allMetrics, dimNames, dims, onTimeGrid, activeT
                 <div className="mvx-admin-muted" style={{ marginBottom: 4 }}>
                   Closed cells (no input where a rule holds — e.g. months up to the actuals: a calculated metric of the same grid):
                 </div>
-                <ClosedRulesEditor rules={closedRules} onChange={setClosedRules}
+                <ClosedRulesEditor rules={closedRules} onChange={setClosedRules} pctScale={pctScale}
                   metricNames={allMetrics.filter(x => x.id !== m.id && !x.is_input).map(x => x.name)} />
               </div>
             )}
@@ -479,7 +487,8 @@ function MetricRow({ m, modelId, allMetrics, dimNames, dims, onTimeGrid, activeT
                 <div className="mvx-admin-muted" style={{ marginBottom: 4 }}>
                   Accepted values (every write of another value is refused — typed, pasted, imported):
                 </div>
-                <InputRulesEditor rules={inputRules} onChange={setInputRules} unit={format === "percentage" ? "%" : undefined} />
+                <InputRulesEditor rules={inputRules} onChange={setInputRules} unit={format === "percentage" ? "%" : undefined}
+                  scale={format === "percentage" && percentFractions ? 100 : 1} />
               </div>
             )}
             {invalidRefs.length > 0 && (

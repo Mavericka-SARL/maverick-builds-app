@@ -508,7 +508,7 @@ export function DevApplicationsTab({
                 {m.description && <p className="mvx-admin-muted" style={{ margin: "2px 0 6px" }}>{m.description}</p>}
                 {editing === `model:${m.id}` && (
                   <DetailsEditor kind="model" id={m.id} tenantId={tenantOfApp.get(app.id) ?? ""} name={m.name} description={m.description ?? ""}
-                    dateFormat={m.date_format ?? ""} canRename={canEdit(tenantOfApp.get(app.id) ?? "")} onClose={() => setEditing("")} />
+                    dateFormat={m.date_format ?? ""} percentMode={m.percent_mode ?? "units"} canRename={canEdit(tenantOfApp.get(app.id) ?? "")} onClose={() => setEditing("")} />
                 )}
                 {modelOpen && <DevModelRevisions model={m} appId={app.id} tenantId={tenantOfApp.get(app.id) ?? ""} revisionId={revisionId} onSelect={onSelect} />}
               </div>

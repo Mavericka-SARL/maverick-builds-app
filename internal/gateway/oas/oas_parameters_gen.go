@@ -1462,6 +1462,71 @@ func decodeConfirmAiProposalParams(args [2]string, argsEscaped bool, r *http.Req
 	return params, nil
 }
 
+// ConvertModelPercentagesParams is parameters of convertModelPercentages operation.
+type ConvertModelPercentagesParams struct {
+	ID uuid.UUID
+}
+
+func unpackConvertModelPercentagesParams(packed middleware.Parameters) (params ConvertModelPercentagesParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "id",
+			In:   "path",
+		}
+		params.ID = packed[key].(uuid.UUID)
+	}
+	return params
+}
+
+func decodeConvertModelPercentagesParams(args [1]string, argsEscaped bool, r *http.Request) (params ConvertModelPercentagesParams, _ error) {
+	// Decode path: id.
+	if err := func() error {
+		param := args[0]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[0])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "id",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToUUID(val)
+				if err != nil {
+					return err
+				}
+
+				params.ID = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "id",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
 // CopyFormRecordsParams is parameters of copyFormRecords operation.
 type CopyFormRecordsParams struct {
 	ID uuid.UUID

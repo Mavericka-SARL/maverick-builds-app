@@ -3,6 +3,7 @@
   "version": 3,
   "exported_at": "0001-01-01T00:00:00Z",
   "model_name": "Sales Planning",
+  "percent_mode": "units",
   "storage_type": "oltp",
   "revision_name": "Working",
   "facts_policy": "definitions_only",

@@ -5,21 +5,25 @@ import { TextInput } from "../../ui";
 // The values an input metric's cells accept (metric.input_rules): every
 // write of another value is refused — typed, pasted, imported, a
 // connector's, the AI Developer's. A blank bound accepts any value.
-export function InputRulesEditor({ rules, onChange, unit }: {
+export function InputRulesEditor({ rules, onChange, unit, scale = 1 }: {
   rules: InputRules;
   onChange: (rules: InputRules) => void;
-  /** Shown after a bound: "%" for a percentage (stored as 15 for 15%). */
+  /** Shown after a bound: "%" for a percentage. */
   unit?: string;
+  /** The stored value times scale is what is shown and typed: 100 for a
+      percentage of a model holding fractions (0.15 stored, 15 shown). */
+  scale?: number;
 }) {
   // The bounds as typed: "-" on the way to "-5" is no number yet.
-  const [minText, setMinText] = useState(rules.min === undefined ? "" : String(rules.min));
-  const [maxText, setMaxText] = useState(rules.max === undefined ? "" : String(rules.max));
+  const shown = (v: number | undefined) => (v === undefined ? "" : String(Number((v * scale).toPrecision(12))));
+  const [minText, setMinText] = useState(shown(rules.min));
+  const [maxText, setMaxText] = useState(shown(rules.max));
   const bound = (key: "min" | "max", text: string) => {
     (key === "min" ? setMinText : setMaxText)(text);
     const next = { ...rules };
     const n = Number(text.trim());
     if (text.trim() === "" || !Number.isFinite(n)) delete next[key];
-    else next[key] = n;
+    else next[key] = n / scale;
     onChange(next);
   };
   return (

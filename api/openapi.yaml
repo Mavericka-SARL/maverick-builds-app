@@ -706,6 +706,11 @@ components:
             calculated metric's persisted whole-model result). Null when there is none, and always null for a
             calculated metric when the caller has any hidden dimension member — that total includes values
             the caller cannot see.
+        percent_fraction:
+          type: boolean
+          description: >-
+            A percentage metric of a model that holds fractions: its values are 0.25 for 25%. Absent for a
+            percentage in percent units (25 for 25%) and for every other format.
 
     Department:
       type: object
@@ -734,6 +739,9 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Metric" }
           description: "Every metric in the revision, so a formula can reference one outside this grid"
+        percent_fractions:
+          type: boolean
+          description: "The model holds percentages as fractions (0.25 for 25%) — also for a cell a member formats as a percentage"
         dimensions:
           type: array
           items: { $ref: "#/components/schemas/GridDimension" }
@@ -1127,7 +1135,7 @@ components:
         before a rule was added stay, and copies carry them. {} removes them; omitted keeps them on
         PATCH.
       properties:
-        min:   { type: number, description: "No value below it (0: not negative). A percentage's bounds are in percent units: 15 for 15%." }
+        min:   { type: number, description: "No value below it (0: not negative). A percentage's bounds are in the units its model holds: 15 for 15% in a percent-units model, 0.15 in a fractions model." }
         max:   { type: number, description: "No value above it" }
         whole: { type: boolean, description: "Whole numbers only" }
     ClosedRule:
@@ -1935,6 +1943,7 @@ components:
         active_revision: { type: string, nullable: true }
         revisions:       { type: array, items: { $ref: "#/components/schemas/AdminRevisionItem" } }
         date_format:     { type: string, description: "How the model's dates read (DD/MM/YYYY, MM/DD/YYYY, YYYY-MM-DD, DD.MM.YYYY or D MMM YYYY); empty for each reader's browser format" }
+        percent_mode:    { type: string, enum: [fractions, units], description: "How the model holds percentages: fractions (0.25 is 25%) or units (25 is 25%)" }
         storage_bytes:   { type: integer, format: int64, description: "The model's share of the tenant's storage — its rows in the data tables times each table's bytes per row — as the usage sweep last measured it; absent on an edition without a storage limit, or before the first measurement" }
 
     AdminApp:
@@ -2060,6 +2069,14 @@ components:
         application_id: { type: string, format: uuid }
         name:           { type: string }
         storage_type:   { type: string, default: oltp }
+        percent_mode:
+          type: string
+          enum: [fractions, units]
+          default: fractions
+          description: >-
+            How the model holds percentages: fractions (0.25 is 25%, as Excel holds it) or units (25 is 25%).
+            A model created here holds fractions unless units is asked for; a model imported from a package
+            follows the package, and one without the setting holds percent units.
 
     ActiveRevisionRequest:
       type: object
@@ -7446,6 +7463,50 @@ paths:
                   date_format: { type: string }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /api/developer/models/{id}/percent-conversion:
+    post:
+      operationId: convertModelPercentages
+      tags: [Developer Console]
+      summary: Move a model's percentages from percent units to fractions (developer only)
+      description: >-
+        With dry_run true, answers what the conversion would do and changes nothing. Otherwise, in one
+        transaction: every entered value of a percentage input (not one a table posts) is divided by 100, the
+        formulas it can prove are rewritten (a percentage's own "* 100" dropped, "x * rate / 100" read as
+        "x * rate"), input, highlight and closed-rule thresholds on percentages are divided by 100, and the
+        model is marked as holding fractions; then every revision is recalculated. A formula or rule it cannot
+        prove is left as written and listed under review, for the developer to check. Applies to every revision
+        of the model. Audited as model.updated. A model outside the caller's scope answers 404; a model that
+        already holds fractions answers 409.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                dry_run: { type: boolean, default: false }
+      responses:
+        "200":
+          description: The plan (dry run) or the conversion done
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, enum: [valid, converted] }
+                  conversion:
+                    type: object
+                    description: >-
+                      values (per revision: the entered values divided), formulas (each rewritten formula, before and
+                      after), rules (each threshold changed), review (what was left as written, with the reason)
+                    additionalProperties: true
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: The model already holds fractions }
   /api/developer/models/{id}/set-default:
     post:
       operationId: setDefaultModel
@@ -8421,8 +8482,9 @@ paths:
               schema:
                 type: object
                 properties:
-                  id:         { type: string, format: uuid }
-                  created_at: { type: string }
+                  id:           { type: string, format: uuid }
+                  created_at:   { type: string }
+                  percent_mode: { type: string, enum: [fractions, units] }
         "400": { $ref: "#/components/responses/BadRequest" }
 
   /api/admin/models/{id}/active-revision:

@@ -204,6 +204,9 @@ func ResolveRows(ctx context.Context, pool Querier, modelID, revisionID string, 
 		picklistDim  string
 		allowParents bool // a pick-list that may hold a member with members under it
 		text         bool
+		// percentUnits: a percentage of a model holding percent units (25
+		// is 25%, migration 208) — "25%" in the file is 25 there.
+		percentUnits bool
 	}
 	kinds := map[string]metricKind{}
 	kindOf := func(metricID string) metricKind {
@@ -211,7 +214,9 @@ func ResolveRows(ctx context.Context, pool Querier, modelID, revisionID string, 
 			return k
 		}
 		var k metricKind
-		_ = pool.QueryRow(ctx, `SELECT COALESCE(picklist_dimension_id::text,''), picklist_allow_parents, (format = 'text' AND is_input) FROM model.metric_def WHERE id=$1::uuid`, metricID).Scan(&k.picklistDim, &k.allowParents, &k.text)
+		_ = pool.QueryRow(ctx, `SELECT COALESCE(picklist_dimension_id::text,''), picklist_allow_parents, (format = 'text' AND is_input),
+			(md.format = 'percentage' AND COALESCE((SELECT m.percent_mode FROM core.model m WHERE m.id = md.model_id), 'units') = 'units')
+			FROM model.metric_def md WHERE id=$1::uuid`, metricID).Scan(&k.picklistDim, &k.allowParents, &k.text, &k.percentUnits)
 		kinds[metricID] = k
 		return k
 	}
@@ -381,6 +386,17 @@ func ResolveRows(ctx context.Context, pool Querier, modelID, revisionID string, 
 				continue
 			}
 			val, perr := strconv.ParseFloat(ev.valueRaw, 64)
+			// A value written as a percentage ("25%", as a workbook shows a
+			// percent cell) is 0.25 — as Excel holds it — except in a
+			// percentage of a model holding percent units, which stores 25
+			// for 25%. It was refused, or read as 0.25 into such a metric,
+			// which then showed 0.25% (O059, 2026-11-12).
+			if pct, ok := percentText(ev.valueRaw); perr != nil && ok {
+				val, perr = pct, nil
+				if kindOf(metricID).percentUnits {
+					val = pct * 100
+				}
+			}
 			if serial, ok := dateSerial(ev.valueRaw); perr != nil && ok {
 				val, perr = serial, nil // a date cell into a number: its serial, as stored
 			}
@@ -466,4 +482,14 @@ func monthNumber(s string) int {
 		}
 	}
 	return 0
+}
+
+// percentText reads a value written as a percentage — "25%", "12.5 %",
+// "(3%)" — as the fraction it stands for (0.25); ok is false for anything
+// else.
+func percentText(s string) (float64, bool) {
+	if !strings.HasSuffix(strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(s), ")")), "%") {
+		return 0, false
+	}
+	return ParseHumanNumber(s, false)
 }

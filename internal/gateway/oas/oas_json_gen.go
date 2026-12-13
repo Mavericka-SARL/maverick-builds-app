@@ -2791,6 +2791,12 @@ func (s *AdminModel) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.PercentMode.Set {
+			e.FieldStart("percent_mode")
+			s.PercentMode.Encode(e)
+		}
+	}
+	{
 		if s.StorageBytes.Set {
 			e.FieldStart("storage_bytes")
 			s.StorageBytes.Encode(e)
@@ -2798,7 +2804,7 @@ func (s *AdminModel) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfAdminModel = [8]string{
+var jsonFieldsNameOfAdminModel = [9]string{
 	0: "id",
 	1: "name",
 	2: "description",
@@ -2806,7 +2812,8 @@ var jsonFieldsNameOfAdminModel = [8]string{
 	4: "active_revision",
 	5: "revisions",
 	6: "date_format",
-	7: "storage_bytes",
+	7: "percent_mode",
+	8: "storage_bytes",
 }
 
 // Decode decodes AdminModel from json.
@@ -2814,7 +2821,7 @@ func (s *AdminModel) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode AdminModel to nil")
 	}
-	var requiredBitSet [1]uint8
+	var requiredBitSet [2]uint8
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
@@ -2902,6 +2909,16 @@ func (s *AdminModel) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"date_format\"")
 			}
+		case "percent_mode":
+			if err := func() error {
+				s.PercentMode.Reset()
+				if err := s.PercentMode.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"percent_mode\"")
+			}
 		case "storage_bytes":
 			if err := func() error {
 				s.StorageBytes.Reset()
@@ -2921,8 +2938,9 @@ func (s *AdminModel) Decode(d *jx.Decoder) error {
 	}
 	// Validate required fields.
 	var failures []validate.FieldError
-	for i, mask := range [1]uint8{
+	for i, mask := range [2]uint8{
 		0b00111011,
+		0b00000000,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -2964,6 +2982,46 @@ func (s *AdminModel) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *AdminModel) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes AdminModelPercentMode as json.
+func (s AdminModelPercentMode) Encode(e *jx.Encoder) {
+	e.Str(string(s))
+}
+
+// Decode decodes AdminModelPercentMode from json.
+func (s *AdminModelPercentMode) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode AdminModelPercentMode to nil")
+	}
+	v, err := d.StrBytes()
+	if err != nil {
+		return err
+	}
+	// Try to use constant string.
+	switch AdminModelPercentMode(v) {
+	case AdminModelPercentModeFractions:
+		*s = AdminModelPercentModeFractions
+	case AdminModelPercentModeUnits:
+		*s = AdminModelPercentModeUnits
+	default:
+		*s = AdminModelPercentMode(v)
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s AdminModelPercentMode) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *AdminModelPercentMode) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
@@ -16180,6 +16238,248 @@ func (s *ConnectorSettingsScope) UnmarshalJSON(data []byte) error {
 	return s.Decode(d)
 }
 
+// Encode implements json.Marshaler.
+func (s *ConvertModelPercentagesOK) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *ConvertModelPercentagesOK) encodeFields(e *jx.Encoder) {
+	{
+		if s.Status.Set {
+			e.FieldStart("status")
+			s.Status.Encode(e)
+		}
+	}
+	{
+		if s.Conversion.Set {
+			e.FieldStart("conversion")
+			s.Conversion.Encode(e)
+		}
+	}
+}
+
+var jsonFieldsNameOfConvertModelPercentagesOK = [2]string{
+	0: "status",
+	1: "conversion",
+}
+
+// Decode decodes ConvertModelPercentagesOK from json.
+func (s *ConvertModelPercentagesOK) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ConvertModelPercentagesOK to nil")
+	}
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "status":
+			if err := func() error {
+				s.Status.Reset()
+				if err := s.Status.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"status\"")
+			}
+		case "conversion":
+			if err := func() error {
+				s.Conversion.Reset()
+				if err := s.Conversion.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"conversion\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode ConvertModelPercentagesOK")
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ConvertModelPercentagesOK) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ConvertModelPercentagesOK) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s ConvertModelPercentagesOKConversion) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields implements json.Marshaler.
+func (s ConvertModelPercentagesOKConversion) encodeFields(e *jx.Encoder) {
+	for k, elem := range s {
+		e.FieldStart(k)
+
+		if len(elem) != 0 {
+			e.Raw(elem)
+		}
+	}
+}
+
+// Decode decodes ConvertModelPercentagesOKConversion from json.
+func (s *ConvertModelPercentagesOKConversion) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ConvertModelPercentagesOKConversion to nil")
+	}
+	m := s.init()
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		var elem jx.Raw
+		if err := func() error {
+			v, err := d.RawAppend(nil)
+			elem = jx.Raw(v)
+			if err != nil {
+				return err
+			}
+			return nil
+		}(); err != nil {
+			return errors.Wrapf(err, "decode field %q", k)
+		}
+		m[string(k)] = elem
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode ConvertModelPercentagesOKConversion")
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s ConvertModelPercentagesOKConversion) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ConvertModelPercentagesOKConversion) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ConvertModelPercentagesOKStatus as json.
+func (s ConvertModelPercentagesOKStatus) Encode(e *jx.Encoder) {
+	e.Str(string(s))
+}
+
+// Decode decodes ConvertModelPercentagesOKStatus from json.
+func (s *ConvertModelPercentagesOKStatus) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ConvertModelPercentagesOKStatus to nil")
+	}
+	v, err := d.StrBytes()
+	if err != nil {
+		return err
+	}
+	// Try to use constant string.
+	switch ConvertModelPercentagesOKStatus(v) {
+	case ConvertModelPercentagesOKStatusValid:
+		*s = ConvertModelPercentagesOKStatusValid
+	case ConvertModelPercentagesOKStatusConverted:
+		*s = ConvertModelPercentagesOKStatusConverted
+	default:
+		*s = ConvertModelPercentagesOKStatus(v)
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s ConvertModelPercentagesOKStatus) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ConvertModelPercentagesOKStatus) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *ConvertModelPercentagesReq) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *ConvertModelPercentagesReq) encodeFields(e *jx.Encoder) {
+	{
+		if s.DryRun.Set {
+			e.FieldStart("dry_run")
+			s.DryRun.Encode(e)
+		}
+	}
+}
+
+var jsonFieldsNameOfConvertModelPercentagesReq = [1]string{
+	0: "dry_run",
+}
+
+// Decode decodes ConvertModelPercentagesReq from json.
+func (s *ConvertModelPercentagesReq) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ConvertModelPercentagesReq to nil")
+	}
+	s.setDefaults()
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "dry_run":
+			if err := func() error {
+				s.DryRun.Reset()
+				if err := s.DryRun.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"dry_run\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode ConvertModelPercentagesReq")
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ConvertModelPercentagesReq) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ConvertModelPercentagesReq) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
 // Encode encodes CopyBAValuesBadRequest as json.
 func (s *CopyBAValuesBadRequest) Encode(e *jx.Encoder) {
 	unwrapped := (*Error)(s)
@@ -17189,11 +17489,18 @@ func (s *CreateAdminModelOK) encodeFields(e *jx.Encoder) {
 			s.CreatedAt.Encode(e)
 		}
 	}
+	{
+		if s.PercentMode.Set {
+			e.FieldStart("percent_mode")
+			s.PercentMode.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfCreateAdminModelOK = [2]string{
+var jsonFieldsNameOfCreateAdminModelOK = [3]string{
 	0: "id",
 	1: "created_at",
+	2: "percent_mode",
 }
 
 // Decode decodes CreateAdminModelOK from json.
@@ -17224,6 +17531,16 @@ func (s *CreateAdminModelOK) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"created_at\"")
 			}
+		case "percent_mode":
+			if err := func() error {
+				s.PercentMode.Reset()
+				if err := s.PercentMode.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"percent_mode\"")
+			}
 		default:
 			return d.Skip()
 		}
@@ -17244,6 +17561,46 @@ func (s *CreateAdminModelOK) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *CreateAdminModelOK) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes CreateAdminModelOKPercentMode as json.
+func (s CreateAdminModelOKPercentMode) Encode(e *jx.Encoder) {
+	e.Str(string(s))
+}
+
+// Decode decodes CreateAdminModelOKPercentMode from json.
+func (s *CreateAdminModelOKPercentMode) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode CreateAdminModelOKPercentMode to nil")
+	}
+	v, err := d.StrBytes()
+	if err != nil {
+		return err
+	}
+	// Try to use constant string.
+	switch CreateAdminModelOKPercentMode(v) {
+	case CreateAdminModelOKPercentModeFractions:
+		*s = CreateAdminModelOKPercentModeFractions
+	case CreateAdminModelOKPercentModeUnits:
+		*s = CreateAdminModelOKPercentModeUnits
+	default:
+		*s = CreateAdminModelOKPercentMode(v)
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s CreateAdminModelOKPercentMode) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *CreateAdminModelOKPercentMode) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
@@ -17271,12 +17628,19 @@ func (s *CreateAdminModelRequest) encodeFields(e *jx.Encoder) {
 			s.StorageType.Encode(e)
 		}
 	}
+	{
+		if s.PercentMode.Set {
+			e.FieldStart("percent_mode")
+			s.PercentMode.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfCreateAdminModelRequest = [3]string{
+var jsonFieldsNameOfCreateAdminModelRequest = [4]string{
 	0: "application_id",
 	1: "name",
 	2: "storage_type",
+	3: "percent_mode",
 }
 
 // Decode decodes CreateAdminModelRequest from json.
@@ -17322,6 +17686,16 @@ func (s *CreateAdminModelRequest) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"storage_type\"")
+			}
+		case "percent_mode":
+			if err := func() error {
+				s.PercentMode.Reset()
+				if err := s.PercentMode.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"percent_mode\"")
 			}
 		default:
 			return d.Skip()
@@ -17375,6 +17749,46 @@ func (s *CreateAdminModelRequest) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *CreateAdminModelRequest) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes CreateAdminModelRequestPercentMode as json.
+func (s CreateAdminModelRequestPercentMode) Encode(e *jx.Encoder) {
+	e.Str(string(s))
+}
+
+// Decode decodes CreateAdminModelRequestPercentMode from json.
+func (s *CreateAdminModelRequestPercentMode) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode CreateAdminModelRequestPercentMode to nil")
+	}
+	v, err := d.StrBytes()
+	if err != nil {
+		return err
+	}
+	// Try to use constant string.
+	switch CreateAdminModelRequestPercentMode(v) {
+	case CreateAdminModelRequestPercentModeFractions:
+		*s = CreateAdminModelRequestPercentModeFractions
+	case CreateAdminModelRequestPercentModeUnits:
+		*s = CreateAdminModelRequestPercentModeUnits
+	default:
+		*s = CreateAdminModelRequestPercentMode(v)
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s CreateAdminModelRequestPercentMode) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *CreateAdminModelRequestPercentMode) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
@@ -45626,6 +46040,12 @@ func (s *GridData) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.PercentFractions.Set {
+			e.FieldStart("percent_fractions")
+			s.PercentFractions.Encode(e)
+		}
+	}
+	{
 		e.FieldStart("dimensions")
 		e.ArrStart()
 		for _, elem := range s.Dimensions {
@@ -45727,24 +46147,25 @@ func (s *GridData) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfGridData = [17]string{
+var jsonFieldsNameOfGridData = [18]string{
 	0:  "revision_id",
 	1:  "metrics",
 	2:  "all_metrics",
-	3:  "dimensions",
-	4:  "all_dimensions",
-	5:  "departments",
-	6:  "cells",
-	7:  "texts",
-	8:  "recalc_pending",
-	9:  "dimensions_without_members",
-	10: "totals",
-	11: "posted_from",
-	12: "withheld",
-	13: "collapsed",
-	14: "access_rules",
-	15: "workflow_locks",
-	16: "rollup_source_grid_id",
+	3:  "percent_fractions",
+	4:  "dimensions",
+	5:  "all_dimensions",
+	6:  "departments",
+	7:  "cells",
+	8:  "texts",
+	9:  "recalc_pending",
+	10: "dimensions_without_members",
+	11: "totals",
+	12: "posted_from",
+	13: "withheld",
+	14: "collapsed",
+	15: "access_rules",
+	16: "workflow_locks",
+	17: "rollup_source_grid_id",
 }
 
 // Decode decodes GridData from json.
@@ -45803,8 +46224,18 @@ func (s *GridData) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"all_metrics\"")
 			}
+		case "percent_fractions":
+			if err := func() error {
+				s.PercentFractions.Reset()
+				if err := s.PercentFractions.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"percent_fractions\"")
+			}
 		case "dimensions":
-			requiredBitSet[0] |= 1 << 3
+			requiredBitSet[0] |= 1 << 4
 			if err := func() error {
 				s.Dimensions = make([]GridDimension, 0)
 				if err := d.Arr(func(d *jx.Decoder) error {
@@ -45839,7 +46270,7 @@ func (s *GridData) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"all_dimensions\"")
 			}
 		case "departments":
-			requiredBitSet[0] |= 1 << 5
+			requiredBitSet[0] |= 1 << 6
 			if err := func() error {
 				s.Departments = make([]Department, 0)
 				if err := d.Arr(func(d *jx.Decoder) error {
@@ -45857,7 +46288,7 @@ func (s *GridData) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"departments\"")
 			}
 		case "cells":
-			requiredBitSet[0] |= 1 << 6
+			requiredBitSet[0] |= 1 << 7
 			if err := func() error {
 				if err := s.Cells.Decode(d); err != nil {
 					return err
@@ -45904,7 +46335,7 @@ func (s *GridData) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"dimensions_without_members\"")
 			}
 		case "totals":
-			requiredBitSet[1] |= 1 << 2
+			requiredBitSet[1] |= 1 << 3
 			if err := func() error {
 				if err := s.Totals.Decode(d); err != nil {
 					return err
@@ -45999,8 +46430,8 @@ func (s *GridData) Decode(d *jx.Decoder) error {
 	// Validate required fields.
 	var failures []validate.FieldError
 	for i, mask := range [3]uint8{
-		0b01101011,
-		0b00000100,
+		0b11010011,
+		0b00001000,
 		0b00000000,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
@@ -59655,15 +60086,22 @@ func (s *Metric) encodeFields(e *jx.Encoder) {
 			s.Value.Encode(e)
 		}
 	}
+	{
+		if s.PercentFraction.Set {
+			e.FieldStart("percent_fraction")
+			s.PercentFraction.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfMetric = [6]string{
+var jsonFieldsNameOfMetric = [7]string{
 	0: "id",
 	1: "name",
 	2: "label",
 	3: "formula",
 	4: "is_input",
 	5: "value",
+	6: "percent_fraction",
 }
 
 // Decode decodes Metric from json.
@@ -59742,6 +60180,16 @@ func (s *Metric) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"value\"")
+			}
+		case "percent_fraction":
+			if err := func() error {
+				s.PercentFraction.Reset()
+				if err := s.PercentFraction.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"percent_fraction\"")
 			}
 		default:
 			return d.Skip()
@@ -63373,6 +63821,39 @@ func (s *OptAddGridMetricReqMembers) UnmarshalJSON(data []byte) error {
 	return s.Decode(d)
 }
 
+// Encode encodes AdminModelPercentMode as json.
+func (o OptAdminModelPercentMode) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	e.Str(string(o.Value))
+}
+
+// Decode decodes AdminModelPercentMode from json.
+func (o *OptAdminModelPercentMode) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptAdminModelPercentMode to nil")
+	}
+	o.Set = true
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptAdminModelPercentMode) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptAdminModelPercentMode) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
 // Encode encodes AiConversionColumnMap as json.
 func (o OptAiConversionColumnMap) Encode(e *jx.Encoder) {
 	if !o.Set {
@@ -64475,6 +64956,106 @@ func (s *OptConnectorSettingsScope) UnmarshalJSON(data []byte) error {
 	return s.Decode(d)
 }
 
+// Encode encodes ConvertModelPercentagesOKConversion as json.
+func (o OptConvertModelPercentagesOKConversion) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	o.Value.Encode(e)
+}
+
+// Decode decodes ConvertModelPercentagesOKConversion from json.
+func (o *OptConvertModelPercentagesOKConversion) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptConvertModelPercentagesOKConversion to nil")
+	}
+	o.Set = true
+	o.Value = make(ConvertModelPercentagesOKConversion)
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptConvertModelPercentagesOKConversion) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptConvertModelPercentagesOKConversion) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ConvertModelPercentagesOKStatus as json.
+func (o OptConvertModelPercentagesOKStatus) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	e.Str(string(o.Value))
+}
+
+// Decode decodes ConvertModelPercentagesOKStatus from json.
+func (o *OptConvertModelPercentagesOKStatus) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptConvertModelPercentagesOKStatus to nil")
+	}
+	o.Set = true
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptConvertModelPercentagesOKStatus) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptConvertModelPercentagesOKStatus) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ConvertModelPercentagesReq as json.
+func (o OptConvertModelPercentagesReq) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	o.Value.Encode(e)
+}
+
+// Decode decodes ConvertModelPercentagesReq from json.
+func (o *OptConvertModelPercentagesReq) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptConvertModelPercentagesReq to nil")
+	}
+	o.Set = true
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptConvertModelPercentagesReq) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptConvertModelPercentagesReq) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
 // Encode encodes CopyBAValuesReqOnly as json.
 func (o OptCopyBAValuesReqOnly) Encode(e *jx.Encoder) {
 	if !o.Set {
@@ -64505,6 +65086,72 @@ func (s OptCopyBAValuesReqOnly) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *OptCopyBAValuesReqOnly) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes CreateAdminModelOKPercentMode as json.
+func (o OptCreateAdminModelOKPercentMode) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	e.Str(string(o.Value))
+}
+
+// Decode decodes CreateAdminModelOKPercentMode from json.
+func (o *OptCreateAdminModelOKPercentMode) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptCreateAdminModelOKPercentMode to nil")
+	}
+	o.Set = true
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptCreateAdminModelOKPercentMode) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptCreateAdminModelOKPercentMode) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes CreateAdminModelRequestPercentMode as json.
+func (o OptCreateAdminModelRequestPercentMode) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	e.Str(string(o.Value))
+}
+
+// Decode decodes CreateAdminModelRequestPercentMode from json.
+func (o *OptCreateAdminModelRequestPercentMode) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptCreateAdminModelRequestPercentMode to nil")
+	}
+	o.Set = true
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptCreateAdminModelRequestPercentMode) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptCreateAdminModelRequestPercentMode) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }

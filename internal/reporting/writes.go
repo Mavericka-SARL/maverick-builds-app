@@ -93,6 +93,12 @@ func (s *Session) WriteCells(ctx context.Context, p Pinned, cells []CellWrite, d
 		Cells      []batchCell `json:"cells"`
 		DryRun     bool        `json:"dry_run,omitempty"`
 	}{ModelID: p.ModelID, RevisionID: p.RevisionID, DryRun: dryRun}
+	// A percentage arrives in percent units (25 for 25%), as the connector
+	// reads it; a model holding fractions stores 0.25 (migration 208).
+	fractions, err := s.percentFractionMetrics(ctx, p, cells)
+	if err != nil {
+		return nil, err
+	}
 	for i, c := range cells {
 		if c.MetricID == "" {
 			return nil, invalid("cell %d: metric_id is required", i)
@@ -109,6 +115,9 @@ func (s *Session) WriteCells(ctx context.Context, p Pinned, cells []CellWrite, d
 		bc := batchCell{MetricID: c.MetricID, DimCodes: c.Members, Text: c.Text, Member: c.Member, Clear: c.Clear}
 		if c.Value != nil {
 			bc.Value = *c.Value
+			if fractions[c.MetricID] {
+				bc.Value /= 100
+			}
 		}
 		body.Cells = append(body.Cells, bc)
 	}
@@ -284,4 +293,39 @@ func (s *Session) UpdateRecord(ctx context.Context, p Pinned, tableID, recordID 
 	default:
 		return nil, errUnavailable
 	}
+}
+
+// percentFractionMetrics names the metrics of cells that are percentages of
+// a model holding fractions (percent_fraction in the model's description,
+// GET /api/grid?meta_only=1&fields=model — a route the connection already
+// reads); nil when no cell carries a value.
+func (s *Session) percentFractionMetrics(ctx context.Context, p Pinned, cells []CellWrite) (map[string]bool, error) {
+	valued := false
+	for _, c := range cells {
+		if c.Value != nil {
+			valued = true
+			break
+		}
+	}
+	if !valued {
+		return nil, nil
+	}
+	var model struct {
+		AllMetrics []struct {
+			ID              string `json:"id"`
+			Format          string `json:"format"`
+			PercentFraction bool   `json:"percent_fraction"`
+		} `json:"all_metrics"`
+	}
+	q := url.Values{"meta_only": {"1"}, "fields": {"model"}, "revision_id": {p.RevisionID}}
+	if _, err := s.get(ctx, "model", p.request("/api/grid", q), &model); err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for _, m := range model.AllMetrics {
+		if m.Format == "percentage" && m.PercentFraction {
+			out[m.ID] = true
+		}
+	}
+	return out, nil
 }

@@ -57,6 +57,7 @@
 
 <h3>What a result can be</h3>
 <p>Every stored result is a <b>number</b>. TRUE and FALSE are stored as 1 and 0; a blank result stores nothing (the cell stays empty, and it is left out of totals) — an empty text, <code>""</code>, is a blank result, so <code>IF(condition, value, "")</code> leaves the cell empty where the condition is false; another text result is an error (<code>#VALUE!</code>) except in a metric of format Text. Text functions are therefore used <i>inside</i> a formula, in comparisons, criteria and member codes, not as its final result. The metric's <b>Format</b> (number, percentage, currency) only changes how the number is shown.</p>
+<p><b>Percentages.</b> A model created from 13 December 2026 holds a Percentage metric's values as <b>fractions</b>, as Excel does: 0.25 is 25%, so a ratio is <code>margin / revenue</code>, a growth applies as <code>revenue * (1 + growth)</code> and a threshold is <code>growth &gt; 0.2</code>. A model made before (and a package without the setting) holds <b>percent units</b>, 25 for 25%: <code>margin / revenue * 100</code>, <code>revenue * (1 + growth / 100)</code>, <code>growth &gt; 20</code>. The grid shows 25% either way. The model's settings say which it holds, and convert one in percent units to fractions (Developer manual, Metrics).</p>
 
 <h2 id="syntax">3. Syntax</h2>
 <pre>=revenue - cost

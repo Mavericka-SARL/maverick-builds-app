@@ -81,6 +81,10 @@ type ConfirmAiProposalRes interface {
 	confirmAiProposalRes()
 }
 
+type ConvertModelPercentagesRes interface {
+	convertModelPercentagesRes()
+}
+
 type CopyBAValuesRes interface {
 	copyBAValuesRes()
 }

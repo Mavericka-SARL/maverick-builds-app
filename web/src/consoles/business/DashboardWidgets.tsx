@@ -576,9 +576,11 @@ export function MetricKpiWidget({ metricId, ctx, widgetProps, title }: { metricI
   // written at the tile's number_scale — "auto" unless the developer chose
   // otherwise: €20.1M, not €20,098,192 (IBCS).
   const scaleMode = widgetProps?.number_scale ?? "auto";
+  // A model holding fractions stores 0.25 for 25% (migration 208).
+  const pctScale = fmt === "percentage" && metric?.percent_fraction ? 100 : 1;
   const fmtValue = (v: number, scaleBy = v): string => {
     const sc = scales(fmt) ? scaleFor(scaleMode, scaleBy) : scaleFor("none");
-    const n = v / sc.div;
+    const n = (v * pctScale) / sc.div;
     const dec0 = sc.decimals ?? metric?.format_decimals ?? (fmt === "percentage" ? 1 : 0);
     // A large amount is written whole: €20,418,650 (shownDecimals), unless
     // the tile's own Decimals setting asks for more (€20,418,650.00, €20.42M).

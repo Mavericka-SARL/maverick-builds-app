@@ -43,6 +43,8 @@ Claude** shows the connector URL and each host's client ID and secret.
 | `write_cells` | enters up to 500 input cells of the active revision as you — numbers, texts, dates, pick-list choices, or clears — all or nothing; `dry_run` checks without writing |
 | `update_record` | changes one record of a table as you — the fields named (the others keep their values) and/or its status — under the record form's checks; `dry_run` checks without saving |
 
+Percentages read and write in percent units (25 for 25%) in every model: a model holding them as fractions (0.25 is 25%) answers `query_grid` with 25, and `write_cells` stores 25 as 0.25 there.
+
 Charts and reports take **grid queries, never numbers**: each call reads the
 grids as the person, now, so a chart can only show values the engine resolved
 for them. Nothing is stored — no dashboard, widget or saved result. A host with

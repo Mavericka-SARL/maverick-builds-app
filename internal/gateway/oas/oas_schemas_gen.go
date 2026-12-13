@@ -1010,6 +1010,8 @@ type AdminModel struct {
 	// How the model's dates read (DD/MM/YYYY, MM/DD/YYYY, YYYY-MM-DD, DD.MM.YYYY or D MMM YYYY); empty
 	// for each reader's browser format.
 	DateFormat OptString `json:"date_format"`
+	// How the model holds percentages: fractions (0.25 is 25%) or units (25 is 25%).
+	PercentMode OptAdminModelPercentMode `json:"percent_mode"`
 	// The model's share of the tenant's storage — its rows in the data tables times each table's bytes
 	// per row — as the usage sweep last measured it; absent on an edition without a storage limit, or
 	// before the first measurement.
@@ -1049,6 +1051,11 @@ func (s *AdminModel) GetRevisions() []AdminRevisionItem {
 // GetDateFormat returns the value of DateFormat.
 func (s *AdminModel) GetDateFormat() OptString {
 	return s.DateFormat
+}
+
+// GetPercentMode returns the value of PercentMode.
+func (s *AdminModel) GetPercentMode() OptAdminModelPercentMode {
+	return s.PercentMode
 }
 
 // GetStorageBytes returns the value of StorageBytes.
@@ -1091,9 +1098,56 @@ func (s *AdminModel) SetDateFormat(val OptString) {
 	s.DateFormat = val
 }
 
+// SetPercentMode sets the value of PercentMode.
+func (s *AdminModel) SetPercentMode(val OptAdminModelPercentMode) {
+	s.PercentMode = val
+}
+
 // SetStorageBytes sets the value of StorageBytes.
 func (s *AdminModel) SetStorageBytes(val OptInt64) {
 	s.StorageBytes = val
+}
+
+// How the model holds percentages: fractions (0.25 is 25%) or units (25 is 25%).
+type AdminModelPercentMode string
+
+const (
+	AdminModelPercentModeFractions AdminModelPercentMode = "fractions"
+	AdminModelPercentModeUnits     AdminModelPercentMode = "units"
+)
+
+// AllValues returns all AdminModelPercentMode values.
+func (AdminModelPercentMode) AllValues() []AdminModelPercentMode {
+	return []AdminModelPercentMode{
+		AdminModelPercentModeFractions,
+		AdminModelPercentModeUnits,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s AdminModelPercentMode) MarshalText() ([]byte, error) {
+	switch s {
+	case AdminModelPercentModeFractions:
+		return []byte(s), nil
+	case AdminModelPercentModeUnits:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *AdminModelPercentMode) UnmarshalText(data []byte) error {
+	switch AdminModelPercentMode(data) {
+	case AdminModelPercentModeFractions:
+		*s = AdminModelPercentModeFractions
+		return nil
+	case AdminModelPercentModeUnits:
+		*s = AdminModelPercentModeUnits
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
 }
 
 // Ref: #/components/schemas/AdminRevisionItem
@@ -6979,6 +7033,108 @@ func (s *ConnectorSettingsScope) SetDeploymentSettingsAvailable(val OptBool) {
 	s.DeploymentSettingsAvailable = val
 }
 
+// ConvertModelPercentagesConflict is response for ConvertModelPercentages operation.
+type ConvertModelPercentagesConflict struct{}
+
+func (*ConvertModelPercentagesConflict) convertModelPercentagesRes() {}
+
+type ConvertModelPercentagesOK struct {
+	Status OptConvertModelPercentagesOKStatus `json:"status"`
+	// Values (per revision: the entered values divided), formulas (each rewritten formula, before and
+	// after), rules (each threshold changed), review (what was left as written, with the reason).
+	Conversion OptConvertModelPercentagesOKConversion `json:"conversion"`
+}
+
+// GetStatus returns the value of Status.
+func (s *ConvertModelPercentagesOK) GetStatus() OptConvertModelPercentagesOKStatus {
+	return s.Status
+}
+
+// GetConversion returns the value of Conversion.
+func (s *ConvertModelPercentagesOK) GetConversion() OptConvertModelPercentagesOKConversion {
+	return s.Conversion
+}
+
+// SetStatus sets the value of Status.
+func (s *ConvertModelPercentagesOK) SetStatus(val OptConvertModelPercentagesOKStatus) {
+	s.Status = val
+}
+
+// SetConversion sets the value of Conversion.
+func (s *ConvertModelPercentagesOK) SetConversion(val OptConvertModelPercentagesOKConversion) {
+	s.Conversion = val
+}
+
+func (*ConvertModelPercentagesOK) convertModelPercentagesRes() {}
+
+// Values (per revision: the entered values divided), formulas (each rewritten formula, before and
+// after), rules (each threshold changed), review (what was left as written, with the reason).
+type ConvertModelPercentagesOKConversion map[string]jx.Raw
+
+func (s *ConvertModelPercentagesOKConversion) init() ConvertModelPercentagesOKConversion {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+type ConvertModelPercentagesOKStatus string
+
+const (
+	ConvertModelPercentagesOKStatusValid     ConvertModelPercentagesOKStatus = "valid"
+	ConvertModelPercentagesOKStatusConverted ConvertModelPercentagesOKStatus = "converted"
+)
+
+// AllValues returns all ConvertModelPercentagesOKStatus values.
+func (ConvertModelPercentagesOKStatus) AllValues() []ConvertModelPercentagesOKStatus {
+	return []ConvertModelPercentagesOKStatus{
+		ConvertModelPercentagesOKStatusValid,
+		ConvertModelPercentagesOKStatusConverted,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ConvertModelPercentagesOKStatus) MarshalText() ([]byte, error) {
+	switch s {
+	case ConvertModelPercentagesOKStatusValid:
+		return []byte(s), nil
+	case ConvertModelPercentagesOKStatusConverted:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ConvertModelPercentagesOKStatus) UnmarshalText(data []byte) error {
+	switch ConvertModelPercentagesOKStatus(data) {
+	case ConvertModelPercentagesOKStatusValid:
+		*s = ConvertModelPercentagesOKStatusValid
+		return nil
+	case ConvertModelPercentagesOKStatusConverted:
+		*s = ConvertModelPercentagesOKStatusConverted
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+type ConvertModelPercentagesReq struct {
+	DryRun OptBool `json:"dry_run"`
+}
+
+// GetDryRun returns the value of DryRun.
+func (s *ConvertModelPercentagesReq) GetDryRun() OptBool {
+	return s.DryRun
+}
+
+// SetDryRun sets the value of DryRun.
+func (s *ConvertModelPercentagesReq) SetDryRun(val OptBool) {
+	s.DryRun = val
+}
+
 type CopyBAValuesBadRequest Error
 
 func (*CopyBAValuesBadRequest) copyBAValuesRes() {}
@@ -7255,8 +7411,9 @@ func (s *CreateAdminApplicationOK) SetCreatedAt(val OptString) {
 func (*CreateAdminApplicationOK) createAdminApplicationRes() {}
 
 type CreateAdminModelOK struct {
-	ID        OptUUID   `json:"id"`
-	CreatedAt OptString `json:"created_at"`
+	ID          OptUUID                          `json:"id"`
+	CreatedAt   OptString                        `json:"created_at"`
+	PercentMode OptCreateAdminModelOKPercentMode `json:"percent_mode"`
 }
 
 // GetID returns the value of ID.
@@ -7269,6 +7426,11 @@ func (s *CreateAdminModelOK) GetCreatedAt() OptString {
 	return s.CreatedAt
 }
 
+// GetPercentMode returns the value of PercentMode.
+func (s *CreateAdminModelOK) GetPercentMode() OptCreateAdminModelOKPercentMode {
+	return s.PercentMode
+}
+
 // SetID sets the value of ID.
 func (s *CreateAdminModelOK) SetID(val OptUUID) {
 	s.ID = val
@@ -7279,13 +7441,63 @@ func (s *CreateAdminModelOK) SetCreatedAt(val OptString) {
 	s.CreatedAt = val
 }
 
+// SetPercentMode sets the value of PercentMode.
+func (s *CreateAdminModelOK) SetPercentMode(val OptCreateAdminModelOKPercentMode) {
+	s.PercentMode = val
+}
+
 func (*CreateAdminModelOK) createAdminModelRes() {}
+
+type CreateAdminModelOKPercentMode string
+
+const (
+	CreateAdminModelOKPercentModeFractions CreateAdminModelOKPercentMode = "fractions"
+	CreateAdminModelOKPercentModeUnits     CreateAdminModelOKPercentMode = "units"
+)
+
+// AllValues returns all CreateAdminModelOKPercentMode values.
+func (CreateAdminModelOKPercentMode) AllValues() []CreateAdminModelOKPercentMode {
+	return []CreateAdminModelOKPercentMode{
+		CreateAdminModelOKPercentModeFractions,
+		CreateAdminModelOKPercentModeUnits,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s CreateAdminModelOKPercentMode) MarshalText() ([]byte, error) {
+	switch s {
+	case CreateAdminModelOKPercentModeFractions:
+		return []byte(s), nil
+	case CreateAdminModelOKPercentModeUnits:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *CreateAdminModelOKPercentMode) UnmarshalText(data []byte) error {
+	switch CreateAdminModelOKPercentMode(data) {
+	case CreateAdminModelOKPercentModeFractions:
+		*s = CreateAdminModelOKPercentModeFractions
+		return nil
+	case CreateAdminModelOKPercentModeUnits:
+		*s = CreateAdminModelOKPercentModeUnits
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
 
 // Ref: #/components/schemas/CreateAdminModelRequest
 type CreateAdminModelRequest struct {
 	ApplicationID uuid.UUID `json:"application_id"`
 	Name          string    `json:"name"`
 	StorageType   OptString `json:"storage_type"`
+	// How the model holds percentages: fractions (0.25 is 25%, as Excel holds it) or units (25 is 25%).
+	// A model created here holds fractions unless units is asked for; a model imported from a package
+	// follows the package, and one without the setting holds percent units.
+	PercentMode OptCreateAdminModelRequestPercentMode `json:"percent_mode"`
 }
 
 // GetApplicationID returns the value of ApplicationID.
@@ -7303,6 +7515,11 @@ func (s *CreateAdminModelRequest) GetStorageType() OptString {
 	return s.StorageType
 }
 
+// GetPercentMode returns the value of PercentMode.
+func (s *CreateAdminModelRequest) GetPercentMode() OptCreateAdminModelRequestPercentMode {
+	return s.PercentMode
+}
+
 // SetApplicationID sets the value of ApplicationID.
 func (s *CreateAdminModelRequest) SetApplicationID(val uuid.UUID) {
 	s.ApplicationID = val
@@ -7316,6 +7533,55 @@ func (s *CreateAdminModelRequest) SetName(val string) {
 // SetStorageType sets the value of StorageType.
 func (s *CreateAdminModelRequest) SetStorageType(val OptString) {
 	s.StorageType = val
+}
+
+// SetPercentMode sets the value of PercentMode.
+func (s *CreateAdminModelRequest) SetPercentMode(val OptCreateAdminModelRequestPercentMode) {
+	s.PercentMode = val
+}
+
+// How the model holds percentages: fractions (0.25 is 25%, as Excel holds it) or units (25 is 25%).
+// A model created here holds fractions unless units is asked for; a model imported from a package
+// follows the package, and one without the setting holds percent units.
+type CreateAdminModelRequestPercentMode string
+
+const (
+	CreateAdminModelRequestPercentModeFractions CreateAdminModelRequestPercentMode = "fractions"
+	CreateAdminModelRequestPercentModeUnits     CreateAdminModelRequestPercentMode = "units"
+)
+
+// AllValues returns all CreateAdminModelRequestPercentMode values.
+func (CreateAdminModelRequestPercentMode) AllValues() []CreateAdminModelRequestPercentMode {
+	return []CreateAdminModelRequestPercentMode{
+		CreateAdminModelRequestPercentModeFractions,
+		CreateAdminModelRequestPercentModeUnits,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s CreateAdminModelRequestPercentMode) MarshalText() ([]byte, error) {
+	switch s {
+	case CreateAdminModelRequestPercentModeFractions:
+		return []byte(s), nil
+	case CreateAdminModelRequestPercentModeUnits:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *CreateAdminModelRequestPercentMode) UnmarshalText(data []byte) error {
+	switch CreateAdminModelRequestPercentMode(data) {
+	case CreateAdminModelRequestPercentModeFractions:
+		*s = CreateAdminModelRequestPercentModeFractions
+		return nil
+	case CreateAdminModelRequestPercentModeUnits:
+		*s = CreateAdminModelRequestPercentModeUnits
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
 }
 
 type CreateAdminRevisionOK struct {
@@ -12226,6 +12492,7 @@ func (*Error) addGridDimensionRes()             {}
 func (*Error) addGridMetricRes()                {}
 func (*Error) approveAiPlanRes()                {}
 func (*Error) compactAiSessionMemoryRes()       {}
+func (*Error) convertModelPercentagesRes()      {}
 func (*Error) createAdminApplicationRes()       {}
 func (*Error) createAdminModelRes()             {}
 func (*Error) createAdminRevisionRes()          {}
@@ -18564,6 +18831,9 @@ type GridData struct {
 	Metrics []Metric `json:"metrics"`
 	// Every metric in the revision, so a formula can reference one outside this grid.
 	AllMetrics []Metric `json:"all_metrics"`
+	// The model holds percentages as fractions (0.25 for 25%) — also for a cell a member formats as a
+	// percentage.
+	PercentFractions OptBool `json:"percent_fractions"`
 	// This grid's configured dimensions, in order, hidden-member filtered.
 	Dimensions []GridDimension `json:"dimensions"`
 	// Every dimension in the revision, so cross-dimension formula references can resolve.
@@ -18624,6 +18894,11 @@ func (s *GridData) GetMetrics() []Metric {
 // GetAllMetrics returns the value of AllMetrics.
 func (s *GridData) GetAllMetrics() []Metric {
 	return s.AllMetrics
+}
+
+// GetPercentFractions returns the value of PercentFractions.
+func (s *GridData) GetPercentFractions() OptBool {
+	return s.PercentFractions
 }
 
 // GetDimensions returns the value of Dimensions.
@@ -18709,6 +18984,11 @@ func (s *GridData) SetMetrics(val []Metric) {
 // SetAllMetrics sets the value of AllMetrics.
 func (s *GridData) SetAllMetrics(val []Metric) {
 	s.AllMetrics = val
+}
+
+// SetPercentFractions sets the value of PercentFractions.
+func (s *GridData) SetPercentFractions(val OptBool) {
+	s.PercentFractions = val
 }
 
 // SetDimensions sets the value of Dimensions.
@@ -21542,7 +21822,8 @@ func (s *ImportUploadUnprocessableEntityErrorsItem) SetRawValue(val OptString) {
 // rule was added stay, and copies carry them. {} removes them; omitted keeps them on PATCH.
 // Ref: #/components/schemas/InputRules
 type InputRules struct {
-	// No value below it (0: not negative). A percentage's bounds are in percent units: 15 for 15%.
+	// No value below it (0: not negative). A percentage's bounds are in the units its model holds: 15
+	// for 15% in a percent-units model, 0.15 in a fractions model.
 	Min OptFloat64 `json:"min"`
 	// No value above it.
 	Max OptFloat64 `json:"max"`
@@ -24012,6 +24293,9 @@ type Metric struct {
 	// calculated metric when the caller has any hidden dimension member — that total includes values
 	// the caller cannot see.
 	Value OptNilFloat64 `json:"value"`
+	// A percentage metric of a model that holds fractions: its values are 0.25 for 25%. Absent for a
+	// percentage in percent units (25 for 25%) and for every other format.
+	PercentFraction OptBool `json:"percent_fraction"`
 }
 
 // GetID returns the value of ID.
@@ -24044,6 +24328,11 @@ func (s *Metric) GetValue() OptNilFloat64 {
 	return s.Value
 }
 
+// GetPercentFraction returns the value of PercentFraction.
+func (s *Metric) GetPercentFraction() OptBool {
+	return s.PercentFraction
+}
+
 // SetID sets the value of ID.
 func (s *Metric) SetID(val uuid.UUID) {
 	s.ID = val
@@ -24072,6 +24361,11 @@ func (s *Metric) SetIsInput(val bool) {
 // SetValue sets the value of Value.
 func (s *Metric) SetValue(val OptNilFloat64) {
 	s.Value = val
+}
+
+// SetPercentFraction sets the value of PercentFraction.
+func (s *Metric) SetPercentFraction(val OptBool) {
+	s.PercentFraction = val
 }
 
 // Ref: #/components/schemas/MetricDef
@@ -25880,6 +26174,52 @@ func (o OptAddGridMetricReqMembers) Or(d AddGridMetricReqMembers) AddGridMetricR
 	return d
 }
 
+// NewOptAdminModelPercentMode returns new OptAdminModelPercentMode with value set to v.
+func NewOptAdminModelPercentMode(v AdminModelPercentMode) OptAdminModelPercentMode {
+	return OptAdminModelPercentMode{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptAdminModelPercentMode is optional AdminModelPercentMode.
+type OptAdminModelPercentMode struct {
+	Value AdminModelPercentMode
+	Set   bool
+}
+
+// IsSet returns true if OptAdminModelPercentMode was set.
+func (o OptAdminModelPercentMode) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptAdminModelPercentMode) Reset() {
+	var v AdminModelPercentMode
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptAdminModelPercentMode) SetTo(v AdminModelPercentMode) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptAdminModelPercentMode) Get() (v AdminModelPercentMode, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptAdminModelPercentMode) Or(d AdminModelPercentMode) AdminModelPercentMode {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptAiConversionColumnMap returns new OptAiConversionColumnMap with value set to v.
 func NewOptAiConversionColumnMap(v AiConversionColumnMap) OptAiConversionColumnMap {
 	return OptAiConversionColumnMap{
@@ -27398,6 +27738,144 @@ func (o OptConnectorSettingsScope) Or(d ConnectorSettingsScope) ConnectorSetting
 	return d
 }
 
+// NewOptConvertModelPercentagesOKConversion returns new OptConvertModelPercentagesOKConversion with value set to v.
+func NewOptConvertModelPercentagesOKConversion(v ConvertModelPercentagesOKConversion) OptConvertModelPercentagesOKConversion {
+	return OptConvertModelPercentagesOKConversion{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptConvertModelPercentagesOKConversion is optional ConvertModelPercentagesOKConversion.
+type OptConvertModelPercentagesOKConversion struct {
+	Value ConvertModelPercentagesOKConversion
+	Set   bool
+}
+
+// IsSet returns true if OptConvertModelPercentagesOKConversion was set.
+func (o OptConvertModelPercentagesOKConversion) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptConvertModelPercentagesOKConversion) Reset() {
+	var v ConvertModelPercentagesOKConversion
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptConvertModelPercentagesOKConversion) SetTo(v ConvertModelPercentagesOKConversion) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptConvertModelPercentagesOKConversion) Get() (v ConvertModelPercentagesOKConversion, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptConvertModelPercentagesOKConversion) Or(d ConvertModelPercentagesOKConversion) ConvertModelPercentagesOKConversion {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptConvertModelPercentagesOKStatus returns new OptConvertModelPercentagesOKStatus with value set to v.
+func NewOptConvertModelPercentagesOKStatus(v ConvertModelPercentagesOKStatus) OptConvertModelPercentagesOKStatus {
+	return OptConvertModelPercentagesOKStatus{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptConvertModelPercentagesOKStatus is optional ConvertModelPercentagesOKStatus.
+type OptConvertModelPercentagesOKStatus struct {
+	Value ConvertModelPercentagesOKStatus
+	Set   bool
+}
+
+// IsSet returns true if OptConvertModelPercentagesOKStatus was set.
+func (o OptConvertModelPercentagesOKStatus) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptConvertModelPercentagesOKStatus) Reset() {
+	var v ConvertModelPercentagesOKStatus
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptConvertModelPercentagesOKStatus) SetTo(v ConvertModelPercentagesOKStatus) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptConvertModelPercentagesOKStatus) Get() (v ConvertModelPercentagesOKStatus, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptConvertModelPercentagesOKStatus) Or(d ConvertModelPercentagesOKStatus) ConvertModelPercentagesOKStatus {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptConvertModelPercentagesReq returns new OptConvertModelPercentagesReq with value set to v.
+func NewOptConvertModelPercentagesReq(v ConvertModelPercentagesReq) OptConvertModelPercentagesReq {
+	return OptConvertModelPercentagesReq{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptConvertModelPercentagesReq is optional ConvertModelPercentagesReq.
+type OptConvertModelPercentagesReq struct {
+	Value ConvertModelPercentagesReq
+	Set   bool
+}
+
+// IsSet returns true if OptConvertModelPercentagesReq was set.
+func (o OptConvertModelPercentagesReq) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptConvertModelPercentagesReq) Reset() {
+	var v ConvertModelPercentagesReq
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptConvertModelPercentagesReq) SetTo(v ConvertModelPercentagesReq) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptConvertModelPercentagesReq) Get() (v ConvertModelPercentagesReq, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptConvertModelPercentagesReq) Or(d ConvertModelPercentagesReq) ConvertModelPercentagesReq {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptCopyBAValuesReqOnly returns new OptCopyBAValuesReqOnly with value set to v.
 func NewOptCopyBAValuesReqOnly(v CopyBAValuesReqOnly) OptCopyBAValuesReqOnly {
 	return OptCopyBAValuesReqOnly{
@@ -27438,6 +27916,98 @@ func (o OptCopyBAValuesReqOnly) Get() (v CopyBAValuesReqOnly, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o OptCopyBAValuesReqOnly) Or(d CopyBAValuesReqOnly) CopyBAValuesReqOnly {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptCreateAdminModelOKPercentMode returns new OptCreateAdminModelOKPercentMode with value set to v.
+func NewOptCreateAdminModelOKPercentMode(v CreateAdminModelOKPercentMode) OptCreateAdminModelOKPercentMode {
+	return OptCreateAdminModelOKPercentMode{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptCreateAdminModelOKPercentMode is optional CreateAdminModelOKPercentMode.
+type OptCreateAdminModelOKPercentMode struct {
+	Value CreateAdminModelOKPercentMode
+	Set   bool
+}
+
+// IsSet returns true if OptCreateAdminModelOKPercentMode was set.
+func (o OptCreateAdminModelOKPercentMode) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptCreateAdminModelOKPercentMode) Reset() {
+	var v CreateAdminModelOKPercentMode
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptCreateAdminModelOKPercentMode) SetTo(v CreateAdminModelOKPercentMode) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptCreateAdminModelOKPercentMode) Get() (v CreateAdminModelOKPercentMode, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptCreateAdminModelOKPercentMode) Or(d CreateAdminModelOKPercentMode) CreateAdminModelOKPercentMode {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptCreateAdminModelRequestPercentMode returns new OptCreateAdminModelRequestPercentMode with value set to v.
+func NewOptCreateAdminModelRequestPercentMode(v CreateAdminModelRequestPercentMode) OptCreateAdminModelRequestPercentMode {
+	return OptCreateAdminModelRequestPercentMode{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptCreateAdminModelRequestPercentMode is optional CreateAdminModelRequestPercentMode.
+type OptCreateAdminModelRequestPercentMode struct {
+	Value CreateAdminModelRequestPercentMode
+	Set   bool
+}
+
+// IsSet returns true if OptCreateAdminModelRequestPercentMode was set.
+func (o OptCreateAdminModelRequestPercentMode) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptCreateAdminModelRequestPercentMode) Reset() {
+	var v CreateAdminModelRequestPercentMode
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptCreateAdminModelRequestPercentMode) SetTo(v CreateAdminModelRequestPercentMode) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptCreateAdminModelRequestPercentMode) Get() (v CreateAdminModelRequestPercentMode, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptCreateAdminModelRequestPercentMode) Or(d CreateAdminModelRequestPercentMode) CreateAdminModelRequestPercentMode {
 	if v, ok := o.Get(); ok {
 		return v
 	}

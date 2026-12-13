@@ -817,8 +817,9 @@ export function PlanningGrid({ ctx, gridDefId, defaultView, metricIds, showMembe
       if (v === "") { cells.push({ ...base, clear: true }); shown[el.dataset.cell!] = null; continue; }
       switch (el.dataset.kind) {
         case "number": {
-          const n = parseCellNumber(v);
-          if (n === null) { setPasteNote({ tone: "error", text: `Nothing pasted: “${v}” is not a number.` }); return; }
+          const typed = parseCellNumber(v);
+          if (typed === null) { setPasteNote({ tone: "error", text: `Nothing pasted: “${v}” is not a number.` }); return; }
+          const n = el.dataset.pct === "1" ? typed / 100 : typed; // as shown: 25 into a fraction is 0.25
           cells.push({ ...base, value: n }); shown[el.dataset.cell!] = n;
           break;
         }
@@ -1177,7 +1178,8 @@ export function PlanningGrid({ ctx, gridDefId, defaultView, metricIds, showMembe
       for (let i = 0; i < fc.length; i++) {
         if (!!fc[i]?.formula !== calcFirst) continue;
         const f = memberFormatOf[i]?.get(fc[i]?.code ?? "");
-        if (f) return f === m.format ? m : { ...m, format: f };
+        // A percentage by its member is a fraction in a model holding them.
+        if (f) return f === m.format ? m : { ...m, format: f, percent_fraction: f === "percentage" && !!g.percent_fractions };
       }
     }
     return m;
@@ -1626,7 +1628,10 @@ export function PlanningGrid({ ctx, gridDefId, defaultView, metricIds, showMembe
     const key = getKey(metric.id, fc);
     const raw = editing[key];
     if (raw === undefined) return;
-    const value = isTextMetric(metric) || raw.trim() === "" ? null : parseCellNumber(raw);
+    let value = isTextMetric(metric) || raw.trim() === "" ? null : parseCellNumber(raw);
+    // 25 typed into a percentage of a model holding fractions is 0.25.
+    const target = cellMetric(metric, fc);
+    if (value !== null && target.format === "percentage" && target.percent_fraction) value = value / 100;
     if (!isTextMetric(metric) && raw.trim() !== "" && value === null) {
       setBadInput({ key, raw });
       return;
@@ -2030,8 +2035,10 @@ export function PlanningGrid({ ctx, gridDefId, defaultView, metricIds, showMembe
     const note = isText ? (g.texts?.[key] ?? "") : "";
     const tone = toneClass(cellTone(m, fc, val));
     // What a copy or paste needs of an editable cell (cellClipboard.ts).
+    // A percentage held as a fraction copies and pastes as shown (25, not 0.25).
+    const pctFraction = cellMetric(m, fc).format === "percentage" && !!cellMetric(m, fc).percent_fraction;
     const pasteAttrs = (kind: "number" | "text" | "date" | "picklist", raw: string) => ({
-      "data-cell": key, "data-kind": kind, "data-metric": m.id, "data-raw": raw,
+      "data-cell": key, "data-kind": kind, "data-metric": m.id, "data-raw": raw, "data-pct": pctFraction ? "1" : undefined,
       "data-codes": JSON.stringify(Object.fromEntries(dims.map((d, i) => [d.id, fc[i]?.code ?? ""]))),
     });
     if (isReadOnly) {
@@ -2144,7 +2151,7 @@ export function PlanningGrid({ ctx, gridDefId, defaultView, metricIds, showMembe
           // never narrower than the usual box: the column grows with it.
           style={{ width: `max(78px, calc(${dispVal.length}ch + 14px))` }}
           aria-invalid={badInput?.key === key || undefined}
-          {...pasteAttrs("number", val != null ? String(val) : "")}
+          {...pasteAttrs("number", val != null ? String(pctFraction ? val * 100 : val) : "")}
           onChange={e => setEditing(p => ({ ...p, [key]: e.target.value }))}
           // A scaled grid shows 1,061.6 (thousands); typing starts from
           // every digit of the value, never from the scaled figure. The whole
@@ -2771,6 +2778,8 @@ function fmtCell(m: Metric, fc: DimMember[], n: number | null | undefined, scale
 function fmtMetric(m: Metric, n: number | null | undefined, scale?: Scale, dateFormat = ""): string {
   if (n == null) return "—";
   if (m.format === "date") return n === 0 ? "—" : serialToLocal(n, dateFormat);
+  // A model holding fractions stores 0.25 for 25% (migration 208).
+  if (m.format === "percentage" && m.percent_fraction) n = n * 100;
   let d = m.format_decimals ?? 0;
   // A grid's number_scale (thousands, millions) divides every amount alike;
   // its caption says the unit once.

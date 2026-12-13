@@ -1201,7 +1201,10 @@ jobs:
   deploy:
     name: Deploy to cluster
     needs: [docker-publish, docker-publish-web]
-    if: github.event_name == 'workflow_dispatch' && inputs.publish_images && inputs.deploy
+    # always(): a run that skips the gates its commit's push run passed
+    # (7a5d7fcb) has skipped jobs upstream, and without it the rollout was
+    # skipped too though both publishes succeeded (2026-12-13).
+    if: always() && needs.docker-publish.result == 'success' && needs.docker-publish-web.result == 'success' && github.event_name == 'workflow_dispatch' && inputs.publish_images && inputs.deploy
     runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-24.04' }}
     timeout-minutes: 20
     steps:

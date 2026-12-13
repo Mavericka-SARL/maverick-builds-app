@@ -54,6 +54,41 @@ func TestNewModelComesWithItsFirstRevision(t *testing.T) {
 	if active != nil {
 		t.Errorf("the first revision was made active (%s) — that is the developer's decision", *active)
 	}
+
+	// A new model holds percentages as fractions (0.25 is 25%; owner
+	// decision 2026-12-13); a developer may ask for percent units; a model
+	// made any other way (a package, before) keeps percent units.
+	mode := func(id string) string {
+		t.Helper()
+		var m string
+		if err := f.pool.QueryRow(ctx, `SELECT percent_mode FROM core.model WHERE id=$1::uuid`, id).Scan(&m); err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	if got := mode(created.ID); got != "fractions" {
+		t.Errorf("a new model's percent mode = %q, want fractions", got)
+	}
+	status, body = f.do(t, "POST", "/api/admin/models", "first-rev-admin", map[string]string{"application_id": f.appID, "name": "Legacy", "percent_mode": "units"})
+	if status != http.StatusOK || json.Unmarshal(body, &created) != nil || mode(created.ID) != "units" {
+		t.Errorf("a new model in percent units: %d %s", status, body)
+	}
+	if status, body = f.do(t, "POST", "/api/admin/models", "first-rev-admin", map[string]string{"application_id": f.appID, "name": "Odd", "percent_mode": "permille"}); status != http.StatusBadRequest {
+		t.Errorf("an unknown percent mode: %d %s, want 400", status, body)
+	}
+	var existing string
+	if err := f.pool.QueryRow(ctx, `INSERT INTO core.model (application_id, name) VALUES ($1::uuid, 'Direct') RETURNING percent_mode`, f.appID).Scan(&existing); err != nil || existing != "units" {
+		t.Errorf("a model inserted without the setting holds %q (%v), want units", existing, err)
+	}
+	// The developer's model says which (the fixture's own model, made
+	// directly: percent units).
+	status, body = f.do(t, "GET", "/api/developer/model", f.devSub, nil)
+	var dm struct {
+		PercentMode string `json:"percent_mode"`
+	}
+	if status != http.StatusOK || json.Unmarshal(body, &dm) != nil || dm.PercentMode != "units" {
+		t.Errorf("GET /api/developer/model: %d, percent_mode %q (%.200s), want units", status, dm.PercentMode, body)
+	}
 }
 
 // A dashboard is created in the revision the developer names — the one

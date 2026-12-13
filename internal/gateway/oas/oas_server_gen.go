@@ -186,6 +186,19 @@ type Handler interface {
 	//
 	// POST /api/ai/sessions/{id}/proposals/{pid}/confirm
 	ConfirmAiProposal(ctx context.Context, params ConfirmAiProposalParams) (ConfirmAiProposalRes, error)
+	// ConvertModelPercentages implements convertModelPercentages operation.
+	//
+	// With dry_run true, answers what the conversion would do and changes nothing. Otherwise, in one
+	// transaction: every entered value of a percentage input (not one a table posts) is divided by 100,
+	// the formulas it can prove are rewritten (a percentage's own "* 100" dropped, "x * rate / 100" read
+	// as "x * rate"), input, highlight and closed-rule thresholds on percentages are divided by 100, and
+	// the model is marked as holding fractions; then every revision is recalculated. A formula or rule
+	// it cannot prove is left as written and listed under review, for the developer to check. Applies to
+	// every revision of the model. Audited as model.updated. A model outside the caller's scope answers
+	// 404; a model that already holds fractions answers 409.
+	//
+	// POST /api/developer/models/{id}/percent-conversion
+	ConvertModelPercentages(ctx context.Context, req OptConvertModelPercentagesReq, params ConvertModelPercentagesParams) (ConvertModelPercentagesRes, error)
 	// CopyBAValues implements copyBAValues operation.
 	//
 	// In the live revision of the model the admin has open, every value typed into a cell of `from` is

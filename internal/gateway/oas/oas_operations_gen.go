@@ -30,6 +30,7 @@ const (
 	CompactAiSessionMemoryOperation          OperationName = "CompactAiSessionMemory"
 	CompleteTaskOperation                    OperationName = "CompleteTask"
 	ConfirmAiProposalOperation               OperationName = "ConfirmAiProposal"
+	ConvertModelPercentagesOperation         OperationName = "ConvertModelPercentages"
 	CopyBAValuesOperation                    OperationName = "CopyBAValues"
 	CopyFormRecordsOperation                 OperationName = "CopyFormRecords"
 	CreateAPITokenOperation                  OperationName = "CreateAPIToken"

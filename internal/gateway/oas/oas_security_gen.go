@@ -65,6 +65,7 @@ var operationRolesBearerAuth = map[string][]string{
 	CompactAiSessionMemoryOperation:          []string{},
 	CompleteTaskOperation:                    []string{},
 	ConfirmAiProposalOperation:               []string{},
+	ConvertModelPercentagesOperation:         []string{},
 	CopyBAValuesOperation:                    []string{},
 	CopyFormRecordsOperation:                 []string{},
 	CreateAPITokenOperation:                  []string{},

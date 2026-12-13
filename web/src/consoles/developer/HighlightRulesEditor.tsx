@@ -18,10 +18,14 @@ const TONES: { value: HighlightTone; label: string }[] = [
   { value: "negative", label: "Red" }, { value: "warning", label: "Amber" }, { value: "positive", label: "Green" }, { value: "info", label: "Blue" },
 ];
 
-export function HighlightRulesEditor({ rules, onChange, metricNames, dimensionNames = [] }: {
+export function HighlightRulesEditor({ rules, onChange, metricNames, dimensionNames = [], pctScale = () => 1 }: {
   rules: HighlightRule[];
   onChange: (rules: HighlightRule[]) => void;
   metricNames: string[];
+  /** The stored value times this is what is shown and typed for the metric a
+      rule tests (its own, or the edited one for none): 100 for a percentage of
+      a model holding fractions (0.25 stored, 25 shown; migration 208). */
+  pctScale?: (metric?: string) => number;
   /** Offered for "only at members of": a rule for a variance column only. */
   dimensionNames?: string[];
 }) {
@@ -64,18 +68,18 @@ export function HighlightRulesEditor({ rules, onChange, metricNames, dimensionNa
                 {metricNames.map(n => <option key={n} value={n}>{n}</option>)}
               </Select>
             ) : !noValue && (
-              <TextInput aria-label="Value" value={r.value === undefined ? "" : String(r.value)} style={{ width: 90 }}
+              <TextInput aria-label="Value" value={r.value === undefined ? "" : typeof r.value === "number" ? shownBy(r.value, pctScale(r.metric)) : String(r.value)} style={{ width: 90 }}
                 onChange={e => {
                   const t = e.target.value;
                   const n = Number(t);
-                  set(i, { value: t.trim() !== "" && !isNaN(n) ? n : t });
+                  set(i, { value: t.trim() !== "" && !isNaN(n) ? n / pctScale(r.metric) : t });
                 }} />
             )}
             {range && (
               <>
                 <span className="mvx-admin-muted">and</span>
-                <TextInput aria-label="Upper value" value={r.value2 === undefined ? "" : String(r.value2)} style={{ width: 90 }}
-                  onChange={e => set(i, { value2: Number(e.target.value) })} />
+                <TextInput aria-label="Upper value" value={r.value2 === undefined ? "" : shownBy(r.value2, pctScale(r.metric))} style={{ width: 90 }}
+                  onChange={e => set(i, { value2: Number(e.target.value) / pctScale(r.metric) })} />
               </>
             )}
             <span className="mvx-admin-muted">at</span>
@@ -108,4 +112,9 @@ export function HighlightRulesEditor({ rules, onChange, metricNames, dimensionNa
       </div>
     </div>
   );
+}
+
+/** A stored threshold as shown: times scale, without float noise (0.15 × 100 is 15). */
+function shownBy(v: number, scale: number): string {
+  return String(Number((v * scale).toPrecision(12)));
 }
