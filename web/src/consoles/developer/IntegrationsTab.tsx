@@ -3,7 +3,7 @@ import { IntegrationTemplatesPanel } from "./IntegrationTemplatesPanel";
 import { ApiIntegrationSection } from "./api-integrations/ApiIntegrationSection";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil, Trash2, Plus, FileSpreadsheet, Table2, Database, ClipboardList, Globe, FileDown, Columns3, Server, Scale } from "lucide-react";
-import { api, type FormDef, type DevMetric, type DevDimension, type GridDef, type FormMetricMapping, type FormRecordPosting, type RowCondition } from "../../api/client";
+import { api, type FormDef, type FormField as TableField, type DevMetric, type DevDimension, type GridDef, type FormMetricMapping, type FormRecordPosting, type RowCondition } from "../../api/client";
 import { Field, TextInput, Select, FilterChip, Switch, Button, StatusBadge, SectionHeader, EmptyState, InlineAlert, useConfirm, Txt } from "../../ui";
 import { ExcelImportSection, GoogleSheetsImportSection } from "./ImportWizard";
 import { ExportSection } from "./ExportSection";
@@ -42,6 +42,17 @@ function FormMappingEditor({
   const [postingStatuses, setPostingStatuses] = useState<string[]>(initial?.posting_statuses ?? ["approved"]);
   const [dimMappings, setDimMappings] = useState<Record<string, string>>(initial?.dimension_mappings ?? {});
   const [livePosting, setLivePosting] = useState(initial?.live_posting ?? true);
+  // The fields the target metric takes (crudapp.checkPostsSomething): a
+  // number field; any field into a text metric; into a pick-list, a
+  // dimension field of the pick-list's own dimension; any field when
+  // counting records.
+  const targetMetric = metrics.find(m => m.id === targetMetricId);
+  const fieldFits = (f: TableField) => {
+    if (targetMetric?.format === "picklist") {
+      return f.type === "dimension" && !f.multiple && f.dimension_id === targetMetric.picklist_dimension_id;
+    }
+    return aggregation === "count" || targetMetric?.format === "text" || f.type === "number";
+  };
   // "Only records where": the conditions a record meets to post — one
   // measure of a register that keeps several in a code column.
   const [rowFilter, setRowFilter] = useState<RowCondition[]>(initial?.row_filter ?? []);
@@ -98,7 +109,7 @@ function FormMappingEditor({
         <Field label="Source value field">
           <Select value={sourceField} onChange={e => setSourceField(e.target.value)}>
             <option value="">Select field…</option>
-            {formFields.filter(f => aggregation === "count" || f.type === "number").map(f => (
+            {formFields.filter(fieldFits).map(f => (
               <option key={f.name} value={f.name}>{f.label || f.name}</option>
             ))}
           </Select>
@@ -107,7 +118,13 @@ function FormMappingEditor({
           label={selectedGrid ? `Target input metric (from ${selectedGrid.name})` : "Target input metric"}
           error={gridId && inputMetrics.length === 0 ? "No input metrics in selected grid" : undefined}
         >
-          <Select value={targetMetricId} onChange={e => setTargetMetricId(e.target.value)}
+          <Select value={targetMetricId} onChange={e => {
+              setTargetMetricId(e.target.value);
+              // A text or pick-list cell takes the latest record's, as the
+              // server stores "sum" for one.
+              const format = metrics.find(m => m.id === e.target.value)?.format;
+              if ((format === "text" || format === "picklist") && aggregation === "sum") setAggregation("last");
+            }}
             error={Boolean(gridId && !targetMetricId)}>
             <option value="">Select metric…</option>
             {inputMetrics.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}

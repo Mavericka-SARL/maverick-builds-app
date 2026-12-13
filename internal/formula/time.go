@@ -151,6 +151,14 @@ func EvalNode(ctx *EvalContext, node Node) Value {
 	return ctx.safeEval(node)
 }
 
+// EvalResult is EvalNode for a formula's own result, which keeps a blank a
+// bare reference passes through: = planned_end with nothing entered is no
+// value, not 0. EvalNode, for an expression inside the formula (what a time
+// function evaluates at another period), reads it 0 as arithmetic does.
+func EvalResult(ctx *EvalContext, node Node) Value {
+	return ctx.safeEvalResult(node)
+}
+
 func timeCtx(ctx *EvalContext, fn string) (*TimeEvalContext, *FormulaError) {
 	if ctx == nil || ctx.Time == nil || ctx.Time.EvalAt == nil {
 		return nil, &FormulaError{Code: CodeTimeContextRequired,
@@ -234,6 +242,13 @@ func shiftOrZero(ctx *EvalContext, fn string, args []Node, delta int) Value {
 	}
 	target := t.Position + delta
 	if !t.InRange(target) {
+		// Before the first period (after the last) the value is 0, which a
+		// pick-list reads as nothing chosen: blank, never a member "0" its
+		// dimension lacks — that #N/A failed every cell of a recurrence
+		// IF(ISBLANK(u), PREVIOUS(q), u) (2026-12-01).
+		if id, ok := args[0].(*Ident); ok {
+			return ctx.decodePicklist(id.Name, NumberVal(0))
+		}
 		return NumberVal(0)
 	}
 	return t.at(args[0], target)

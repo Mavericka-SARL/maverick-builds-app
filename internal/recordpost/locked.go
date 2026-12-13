@@ -206,7 +206,7 @@ func MappingChangeRefusal(ctx context.Context, db dbx.DB, mappingID string, to M
 	}
 	var format string
 	if err := db.QueryRow(ctx, `SELECT format FROM model.metric_def WHERE id = $1::uuid`, to.TargetMetricID).Scan(&format); err == nil {
-		m.textTarget = format == "text"
+		m.setTarget(format)
 	}
 	period, hasStatus := periodResolverOn(ctx, db), form.HasStatus()
 	moved := 0

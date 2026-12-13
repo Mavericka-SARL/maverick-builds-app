@@ -95,9 +95,24 @@ func (ctx *EvalContext) safeEval(node Node) (v Value) {
 	return ctx.eval(node)
 }
 
+// safeEvalResult is safeEval for a formula's own result: a bare reference
+// to a variable named in Blank is blank.
+func (ctx *EvalContext) safeEvalResult(node Node) (v Value) {
+	defer func() {
+		if r := recover(); r != nil {
+			v = ErrorVal(errValue(fmt.Sprintf("internal error while evaluating the formula: %v", r)))
+		}
+	}()
+	return ctx.evalOperand(node)
+}
+
 // evalOperand is eval for an operand whose blankness matters (a
-// comparison, ISBLANK): a variable named in Blank reads blank, not the 0
-// it is bound as.
+// comparison, ISBLANK), for the value IF, IFS, SWITCH, CHOOSE, IFERROR or
+// IFNA returns, and for the formula's own result (EvalResult): a variable
+// named in Blank reads blank, not the 0 it is bound as. IF(ISBLANK(b), a,
+// b) with a and b empty is therefore blank, never a 0 that a date cell
+// shows as 30 Dec 1899 (2026-12-01), and so is = a (owner decision
+// 2026-12-12). Arithmetic still reads a blank as 0.
 func (ctx *EvalContext) evalOperand(node Node) Value {
 	if id, ok := node.(*Ident); ok && ctx != nil && ctx.Blank[strings.ToUpper(id.Name)] {
 		return BlankVal()

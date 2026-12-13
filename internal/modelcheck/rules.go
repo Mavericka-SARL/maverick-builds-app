@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -149,7 +150,8 @@ var ruleScheduleGap = Rule{ID: "schedule_without_values", Title: "Schedule canno
 var ruleTextPosting = Rule{ID: "field_posts_nothing", Title: "A record field posts nothing", Severity: SeverityWarning,
 	Run: func(ctx context.Context, rc *revisionContext) ([]Finding, error) {
 		rows, err := rc.q.Query(ctx, `
-			SELECT m.id::text, m.name, f.name, f.fields, m.source_field, m.aggregation, md.name, COALESCE(md.format,'')
+			SELECT m.id::text, m.name, f.name, f.fields, m.source_field, m.aggregation, md.name, COALESCE(md.format,''),
+			       COALESCE(md.picklist_dimension_id::text,'')
 			FROM model.form_metric_mapping m
 			JOIN model.form_def f ON f.id = m.form_id
 			JOIN model.metric_def md ON md.id = m.target_metric_id
@@ -161,16 +163,35 @@ var ruleTextPosting = Rule{ID: "field_posts_nothing", Title: "A record field pos
 		defer rows.Close()
 		var out []Finding
 		for rows.Next() {
-			var id, name, table, field, agg, target, format string
+			var id, name, table, field, agg, target, format, picklistDim string
 			var raw json.RawMessage
-			if err := rows.Scan(&id, &name, &table, &raw, &field, &agg, &target, &format); err != nil {
+			if err := rows.Scan(&id, &name, &table, &raw, &field, &agg, &target, &format, &picklistDim); err != nil {
 				return nil, err
+			}
+			var fields []crudapp.FormField
+			_ = json.Unmarshal(raw, &fields)
+			if format == "picklist" {
+				// A pick-list takes the member a dimension field of its own
+				// dimension names (saved so since 2026-12-12).
+				i := slices.IndexFunc(fields, func(f crudapp.FormField) bool { return f.Name == field })
+				if agg != "count" && i >= 0 && fields[i].Type == "dimension" && fields[i].DimensionID == picklistDim {
+					continue
+				}
+				what := "no field"
+				if i >= 0 {
+					what = "a " + fields[i].Type + " field"
+				}
+				if agg == "count" {
+					what = "a count of records"
+				}
+				out = append(out, Finding{Object: Object{Kind: "mapping", ID: id, Name: name}, Key: key("field_posts_nothing", table, field, target),
+					Message: fmt.Sprintf("Table %s maps %s (%s) into %s, a pick-list: a pick-list cell holds a member of its own dimension, so nothing it can show ever arrives.", table, field, what, target),
+					Fix:     "Map a dimension field of the pick-list's dimension (each cell takes the latest record's member), or map this field into a text metric."})
+				continue
 			}
 			if agg == "count" || format == "text" || field == "" {
 				continue
 			}
-			var fields []crudapp.FormField
-			_ = json.Unmarshal(raw, &fields)
 			for _, f := range fields {
 				if f.Name != field || !crudapp.FieldHoldsNoNumber(f) {
 					continue

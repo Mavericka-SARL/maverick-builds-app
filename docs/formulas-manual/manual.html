@@ -310,7 +310,7 @@
 <tr><td>Number</td><td>Metric values, number literals, number and date properties, most functions</td><td>Itself</td></tr>
 <tr><td>Text</td><td>Quoted literals, a bare dimension (the member code), text properties, text functions</td><td><code>#VALUE!</code> (<code>1 + "a"</code>)</td></tr>
 <tr><td>TRUE / FALSE</td><td>Comparisons, <code>AND</code>, <code>OR</code>, <code>NOT</code>, <code>IF</code> with no else</td><td>1 / 0 (<code>TRUE + TRUE</code> = 2)</td></tr>
-<tr><td>Blank</td><td>An input cell nobody entered (read as 0 in arithmetic, blank in a comparison and in <code>ISBLANK</code>); likewise a metric read across a dimension where nothing was entered under the cell (from a <i>[month]</i> grid, an <i>[account, month]</i> actual in a month with nothing posted on any account — a recorded 0 is not blank); a property the member has no value for; a dimension at a total; <code>PARENT</code> of a root; a *VALUE function over a metric with time summary none, and LOOKUP of one at an aggregate period</td><td>0</td></tr>
+<tr><td>Blank</td><td>An input cell nobody entered (read as 0 in arithmetic, blank in a comparison and in <code>ISBLANK</code>); likewise a metric read across a dimension where nothing was entered under the cell (from a <i>[month]</i> grid, an <i>[account, month]</i> actual in a month with nothing posted on any account — a recorded 0 is not blank); a property the member has no value for; a dimension at a total; <code>PARENT</code> of a root; a *VALUE function over a metric with time summary none, and LOOKUP of one at an aggregate period or of a cell where nothing is recorded</td><td>0</td></tr>
 <tr><td>Error</td><td>A failed operation (chapter 5)</td><td>The error travels on</td></tr>
 </table>
 
@@ -321,6 +321,7 @@
   <li><b>Blank equals 0 and ""</b>: <code>region = ""</code> is TRUE at a total, and <code>close_date = ""</code> is TRUE where no close date was entered. An entered 0 is a number, not blank: <code>0 = ""</code> is FALSE.</li>
   <li><b>Numbers compare on their 15 significant digits</b>, as in Excel. Decimal arithmetic in binary leaves tiny remainders beyond that, which comparisons ignore: <code>0.1 + 0.2 = 0.3</code> is TRUE, and so is <code>1 / 3 * 3 = 1</code>; <code>1.00000000000001 = 1</code> is FALSE. The same holds for SUMIFS criteria and for a number used as a member code. A remainder on its own is still a number, though: <code>IF(0.1 + 0.2 - 0.3, 1, 0)</code> is 1, because the difference is 5.55e-17, not 0 (Excel agrees); compare with <code>=</code> instead.</li>
 </ul>
+<p><b>A blank passed through stays blank.</b> A formula that is only a reference (<code>=planned_end</code>), and the value <code>IF</code>, <code>IFS</code>, <code>SWITCH</code>, <code>CHOOSE</code>, <code>IFERROR</code> or <code>IFNA</code> returns, keep its blank: <code>IF(ISBLANK(revised_end), planned_end, revised_end)</code> with both dates empty is blank — the cell stays empty and <code>ISBLANK</code> of it downstream is TRUE — never a 0 that a date cell shows as 30 Dec 1899. A copy of a metric therefore totals like its source: with time summary <i>last</i> it shows the latest month that has a value. Arithmetic on a blank still reads 0 (<code>planned_end + 0</code> is 0).</p>
 
 <h3>Numbers shown as text</h3>
 <p>Where a number becomes text (<code>&amp;</code>, <code>CONCAT</code>, <code>LEN</code>, a comparison with text) it is written with up to 15 significant digits and no exponent between 1e-9 and 1e21: <code>"Total " &amp; 1234567</code> is "Total 1234567", <code>"" &amp; (0.1 + 0.2)</code> is "0.3". For a fixed number of decimals use <code>TEXT(x, "0.00")</code>.</p>
@@ -545,8 +546,8 @@
   <li>A code that does not exist, or a blank member, is <code>#N/A</code>, a failure of that cell. Wrap in <code>IFNA</code> when that can legitimately happen.</li>
   <li><b>A parent member</b> (EMEA, World, Q1, FY26) returns its leaf members combined by the source's own aggregation rule, and an aggregate period by the source's time summary. A ratio source (rule Formula or Rate) at a parent returns the ratio computed there, never a mean of its children.</li>
   <li><b>Other dimensions</b>: those the cell and the source share stay at the cell's members; a dimension of the source the cell does not have is totalled; a dimension of the cell the source does not have is ignored.</li>
-  <li>Each dimension must be one of the source's, or related to one (a parent/child dimension chain, or a property grouping), else <code>DIMENSION_NOT_ON_SOURCE</code>. Two dimensions that both relate to the same dimension of the source conflict: <code>CONFLICTING_DIMENSION_ARGUMENTS</code>.</li>
-  <li>With nothing recorded at the target, LOOKUP reads 0.</li>
+  <li>Each dimension must be one of the source's, or related to one (a parent/child dimension chain, or a property grouping — a grouping of a grouping too), else <code>DIMENSION_NOT_ON_SOURCE</code>. Two dimensions that both relate to the same dimension of the source conflict: <code>CONFLICTING_DIMENSION_ARGUMENTS</code>.</li>
+  <li>With nothing recorded at the target, LOOKUP is <b>blank</b>: <code>IF(ISBLANK(LOOKUP(fx_rate, currency, "CHF")), 1, LOOKUP(fx_rate, currency, "CHF"))</code> falls back where no rate was entered, and arithmetic reads it as 0. A recorded 0 is 0.</li>
   <li><b>No value by the source's own rules</b>: a source with time summary <b>None</b> has no value at an aggregate period (Q1, FY26) or over all periods, and one with aggregation <b>None</b> has none above its leaf members. LOOKUP there is <b>blank</b>, as <code>YEARVALUE</code> is: <code>ISBLANK</code> is TRUE and the cell stores no value (it is left out of totals), never a 0. So is a formula that reads such a source by its name there — <code>bn</code> or <code>bn + 1</code> on a grid without the month, or at Q1 — while one that only tests it decides as written: <code>IF(ISBLANK(bn), 0, bn)</code> is 0.</li>
   <li>LOOKUP is not allowed in an opening/closing recurrence (chapter 14).</li>
 </ul>
@@ -638,7 +639,7 @@
 <h3>Position</h3>
 <table>
 <tr><th style="width:32%">Function</th><th>Reads</th><th style="width:26%">Outside the periods</th></tr>
-<tr><td class="sig" id="fn-PREVIOUS">PREVIOUS(x)</td><td>x one period back</td><td>0</td></tr>
+<tr><td class="sig" id="fn-PREVIOUS">PREVIOUS(x)</td><td>x one period back</td><td>0 (a pick-list: blank, nothing chosen)</td></tr>
 <tr><td class="sig" id="fn-NEXT">NEXT(x)</td><td>x one period ahead</td><td>0</td></tr>
 <tr><td class="sig" id="fn-LAG">LAG(x, n, substitute [, mode])</td><td>x <i>n</i> periods back (negative <i>n</i> looks ahead)</td><td><i>substitute</i></td></tr>
 <tr><td class="sig" id="fn-LEAD">LEAD(x, n, substitute [, mode])</td><td>x <i>n</i> periods ahead</td><td><i>substitute</i></td></tr>

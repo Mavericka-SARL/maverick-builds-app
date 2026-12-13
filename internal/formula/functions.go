@@ -98,10 +98,10 @@ func fnIF(ctx *EvalContext, args []Node) Value {
 		return cond
 	}
 	if cond.Bool() {
-		return ctx.eval(args[1])
+		return ctx.evalOperand(args[1])
 	}
 	if len(args) == 3 {
-		return ctx.eval(args[2])
+		return ctx.evalOperand(args[2])
 	}
 	return BoolVal(false)
 }
@@ -116,7 +116,7 @@ func fnIFS(ctx *EvalContext, args []Node) Value {
 			return cond
 		}
 		if cond.Bool() {
-			return ctx.eval(args[i+1])
+			return ctx.evalOperand(args[i+1])
 		}
 	}
 	return ErrorVal(ErrNA)
@@ -169,9 +169,9 @@ func fnIFERROR(ctx *EvalContext, args []Node) Value {
 	if ferr := requireArgCount("IFERROR", args, 2, 2); ferr != nil {
 		return ErrorVal(ferr)
 	}
-	v := ctx.eval(args[0])
+	v := ctx.evalOperand(args[0])
 	if v.IsError() {
-		return ctx.eval(args[1])
+		return ctx.evalOperand(args[1])
 	}
 	return v
 }
@@ -191,9 +191,9 @@ func fnIFNA(ctx *EvalContext, args []Node) Value {
 	if ferr := requireArgCount("IFNA", args, 2, 2); ferr != nil {
 		return ErrorVal(ferr)
 	}
-	v := ctx.eval(args[0])
+	v := ctx.evalOperand(args[0])
 	if v.IsError() && v.err.Code == "#N/A" {
-		return ctx.eval(args[1])
+		return ctx.evalOperand(args[1])
 	}
 	return v
 }
@@ -218,13 +218,13 @@ func fnSWITCH(ctx *EvalContext, args []Node) Value {
 			return ErrorVal(ferr)
 		}
 		if cmp == 0 {
-			return ctx.eval(args[i+1])
+			return ctx.evalOperand(args[i+1])
 		}
 		i += 2
 	}
 	if i < len(args) {
 		// default value
-		return ctx.eval(args[i])
+		return ctx.evalOperand(args[i])
 	}
 	return ErrorVal(ErrNA)
 }
@@ -1152,7 +1152,7 @@ func fnCHOOSE(ctx *EvalContext, args []Node) Value {
 	if i < 1 || i >= len(args) {
 		return ErrorVal(&FormulaError{Code: ErrValue.Code, Message: fmt.Sprintf("CHOOSE: index %v is outside 1-%d", n, len(args)-1)})
 	}
-	return ctx.eval(args[i])
+	return ctx.evalOperand(args[i])
 }
 
 // weekdayStart maps WEEKDAY's return_type to the day numbered 1 and whether

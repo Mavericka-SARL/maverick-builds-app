@@ -71,12 +71,6 @@ type DimEvalContext struct {
 	// A text metric as a criteria range — COUNTIFS(status_note, "Late*") —
 	// matches its text (2026-11-20; owner decision 2026-10-06).
 	Text func(metric string, overrides map[string]string) (text string, isText bool)
-	// NoValue reports, for a read Resolve did not find, whether the source
-	// has no value at the overridden coordinates by its own rules (time
-	// summary none over several periods, aggregation none above its
-	// members), as opposed to nothing recorded there. LOOKUP is then blank,
-	// as the *VALUE functions are; nothing recorded reads 0. nil: never.
-	NoValue func(metric string, overrides map[string]string) bool
 	// CoordKey returns a stable key of the cell's coordinates, including
 	// the time period, with the given dimensions left out.
 	CoordKey func(excludeDims []string) string
@@ -398,13 +392,15 @@ func fnLOOKUP(ctx *EvalContext, args []Node) Value {
 	if ferr != nil {
 		return ErrorVal(ferr)
 	}
-	if !found && d.NoValue != nil && d.NoValue(source, overrides) {
+	// Nothing there is blank, as a cell nobody entered: ISBLANK of it is
+	// TRUE and arithmetic reads 0. A member with nothing recorded read 0
+	// until 2026-12-12 (owner decision), so ISBLANK(LOOKUP(fx, …)) never
+	// reached its fallback; a source with no value there by its own rules
+	// (time summary none over several periods) was blank already.
+	if !found {
 		return BlankVal()
 	}
 	if codec, ok := d.picklist(source); ok {
-		if !found {
-			return BlankVal()
-		}
 		return decodeKey(codec, source, val)
 	}
 	return NumberVal(val)

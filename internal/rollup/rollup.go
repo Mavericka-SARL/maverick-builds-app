@@ -774,7 +774,9 @@ const (
 	// the own one (a metric on cost_centers broadcast to an employee).
 	relationParentChain
 	// relationProperty: the other dimension groups the own dimension's
-	// members by a property value (regions <- employees.region).
+	// members by a property value (regions <- employees.region), directly
+	// or through groupings of groupings (priorities <- objectives.priority
+	// <- outputs.objective).
 	relationProperty
 )
 
@@ -793,18 +795,59 @@ func relation(dims map[string]*Dimension, ownDimID, otherDimID string) (relation
 	if chain := dimensionChainTo(dims, otherDimID, ownDimID, 0); len(chain) > 1 {
 		return relationParentChain, chain
 	}
-	if other, ok := dims[otherDimID]; ok && other.SourceDimensionID == ownDimID && other.SourceProperty != "" {
-		return relationProperty, nil
+	if chain := groupingChainTo(dims, otherDimID, ownDimID); len(chain) > 1 {
+		return relationProperty, chain
 	}
 	return relationNone, nil
+}
+
+// groupingChainTo returns the chain of dimension IDs from fromID down to
+// (and including) groupedID through property groupings — fromID groups the
+// next one's members by a property, and so on — e.g. [priorities,
+// objectives, outputs], or nil when fromID is no grouping, at any level
+// within maxDepth, of groupedID. A metric on priorities reading one on
+// outputs used to take every output's total in each priority row: only a
+// direct grouping related (2026-12-12).
+func groupingChainTo(dims map[string]*Dimension, fromID, groupedID string) []string {
+	chain := []string{fromID}
+	for cur := fromID; len(chain) <= maxDepth; {
+		d, ok := dims[cur]
+		if !ok || d.SourceDimensionID == "" || d.SourceProperty == "" {
+			return nil
+		}
+		cur = d.SourceDimensionID
+		chain = append(chain, cur)
+		if cur == groupedID {
+			return chain
+		}
+	}
+	return nil
+}
+
+// groupingReaches is groupingChainTo without building the chain: every
+// cell read normalizes its combo through Relates.
+func groupingReaches(dims map[string]*Dimension, fromID, groupedID string) bool {
+	cur := fromID
+	for k := 0; k < maxDepth; k++ {
+		d, ok := dims[cur]
+		if !ok || d.SourceDimensionID == "" || d.SourceProperty == "" {
+			return false
+		}
+		cur = d.SourceDimensionID
+		if cur == groupedID {
+			return true
+		}
+	}
+	return false
 }
 
 // Relates reports whether otherDimID is ownDimID itself or relates to it
 // by the relation rollup resolves through: a structural parent/child
 // dimension chain in either direction, or a source_property grouping of
-// ownDimID's members. The reverse property direction and multi-hop
-// compositions do not relate. A dimension missing from dims relates only
-// to itself.
+// ownDimID's members, directly or through groupings of groupings. The
+// reverse property direction and compositions of structural chains with
+// groupings do not relate. A dimension missing from dims relates only to
+// itself.
 func Relates(dims map[string]*Dimension, ownDimID, otherDimID string) bool {
 	if ownDimID == otherDimID {
 		return true
@@ -812,14 +855,13 @@ func Relates(dims map[string]*Dimension, ownDimID, otherDimID string) bool {
 	if _, ok := dims[ownDimID]; !ok {
 		return false
 	}
-	other, ok := dims[otherDimID]
-	if !ok {
+	if _, ok := dims[otherDimID]; !ok {
 		return false
 	}
 	// relation without building the chains it would return: every cell
 	// read normalizes its combo through here.
 	return chainReaches(dims, ownDimID, otherDimID) || chainReaches(dims, otherDimID, ownDimID) ||
-		(other.SourceDimensionID == ownDimID && other.SourceProperty != "")
+		groupingReaches(dims, otherDimID, ownDimID)
 }
 
 // chainReaches reports whether ancestorID is a parent dimension of fromID,
@@ -916,10 +958,31 @@ func relateOne(dims map[string]*Dimension, ownDim *Dimension, ownDimID, pinnedDi
 		}
 		return []string{code}, true
 	case relationProperty:
+		// Down the chain one grouping at a time: the objectives whose
+		// priority is the pinned one, then the outputs whose objective is
+		// one of those.
+		in := map[string]bool{pinnedCode: true}
+		for i := 0; i+1 < len(chain); i++ {
+			grouping, grouped := dims[chain[i]], dims[chain[i+1]]
+			if i+1 == len(chain)-1 {
+				grouped = ownDim
+			}
+			if grouping == nil || grouped == nil {
+				return []string{}, true
+			}
+			next := map[string]bool{}
+			for _, m := range grouped.Members {
+				if in[PropertyValue(m.Properties, grouping.SourceProperty)] {
+					next[m.Code] = true
+				}
+			}
+			in = next
+		}
 		codes := []string{}
 		for _, m := range ownDim.Members {
-			if PropertyValue(m.Properties, pinnedDim.SourceProperty) == pinnedCode {
+			if in[m.Code] {
 				codes = append(codes, m.Code)
+				in[m.Code] = false // a duplicated code counts once
 			}
 		}
 		return codes, true

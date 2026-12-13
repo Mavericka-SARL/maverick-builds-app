@@ -45,6 +45,24 @@ func (f *dimFormulaFixture) awaitCalc(metricID string, dims map[string]string, w
 	f.t.Errorf("metric %s at %s = %v, want %v (waited 15s)", metricID, raw, last, want)
 }
 
+// awaitNoCalc polls until metric has no calc_result row at dims.
+func (f *dimFormulaFixture) awaitNoCalc(metricID string, dims map[string]string) {
+	f.t.Helper()
+	raw, _ := json.Marshal(dims)
+	deadline := time.Now().Add(15 * time.Second)
+	var v float64
+	for time.Now().Before(deadline) {
+		if err := f.pool.QueryRow(context.Background(), `
+			SELECT value FROM runtime.calc_result
+			WHERE model_id=$1::uuid AND revision_id=$2::uuid AND metric_id=$3::uuid AND dim_members=$4::jsonb
+		`, f.modelID, f.revID, metricID, string(raw)).Scan(&v); err != nil {
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	f.t.Errorf("metric %s at %s still holds %v, want no value (waited 15s)", metricID, raw, v)
+}
+
 // gridCells reads a grid as the developer: "metricID:code" -> value.
 func (f *dimFormulaFixture) gridCells(gridID string) map[string]float64 {
 	f.t.Helper()
@@ -251,9 +269,11 @@ func TestPropertyGroupingDimensionOverHTTP(t *testing.T) {
 	}
 
 	// Switching the property (same source) regroups and recalculates:
-	// grade has no values, so every group is empty.
+	// grade has no values, so every group is empty — no value, as area_sal
+	// = salary is a reference to nothing there (it stored 0 until
+	// 2026-12-12).
 	f.call("PATCH", dims+"/"+areaDim, map[string]any{"source_property": "grade"})
-	f.awaitCalc(areaSal, map[string]string{areaDim: "North"}, 0)
+	f.awaitNoCalc(areaSal, map[string]string{areaDim: "North"})
 	var stored []string
 	rows, err := f.pool.Query(context.Background(), `SELECT source_property FROM model.dimension_def WHERE id=$1::uuid`, areaDim)
 	if err == nil {

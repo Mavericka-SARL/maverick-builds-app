@@ -480,18 +480,6 @@ func (r *dimReads) context(combo map[string]string, useMemo bool) *formula.DimEv
 			return cells[dimKey(own)], true
 		}
 	}
-	d.NoValue = func(metric string, overrides map[string]string) bool {
-		depID, srcDims, byID, ferr := r.target(combo, metric, overrides)
-		if ferr != nil {
-			return false
-		}
-		norm, ferr := r.normalize(combo, metric, srcDims, byID)
-		if ferr != nil {
-			return false
-		}
-		def := r.defs[depID]
-		return rollup.NoValueByRule(r.meta.dims, depID, srcDims, rollup.AggRule(def.AggRule), rollup.TimeSummaryRule(def.TimeSummary), norm)
-	}
 	if useMemo {
 		d.Memo, d.Ranks, d.RangeReads, d.CriteriaIndexes = r.memo, r.ranks, r.rangeReads, r.criteria
 	}

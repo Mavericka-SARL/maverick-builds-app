@@ -452,7 +452,7 @@ func (env *evalEnv) valueEvaluator(ctx context.Context, def *MetricDef) (func(co
 			return formula.Value{}, noData(), parseErr
 		}
 		ectx := &formula.EvalContext{Vars: vars, Blank: blank, NoValue: noValue, Dim: reads.context(combo, useMemo), Time: timeAt(combo, nil, useMemo)}
-		result := reads.meta.EncodeResult(def.Name, formula.EvalNode(ectx, node))
+		result := reads.meta.EncodeResult(def.Name, formula.EvalResult(ectx, node))
 		if !result.IsError() && ectx.ReadNoValue() {
 			// It read a source with no value here by that source's own
 			// rules (bn with time summary none over a year): no value, as

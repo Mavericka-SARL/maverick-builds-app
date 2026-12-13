@@ -84,6 +84,15 @@ func TestEmptyMappedFieldIsRefusedAndPostsNothing(t *testing.T) {
 	if n := f.count(t, `SELECT count(*) FROM runtime.fact_input WHERE metric_id=$1::uuid AND dim_members='{}'::jsonb`, f.metricID); n != 0 {
 		t.Errorf("spend has %v value(s) at no region; want none", n)
 	}
+	// Sync and Backfill say so, naming the field (2026-12-12): a developer
+	// saw totals lower than the records, with no hint why.
+	const why = "records leaving Region empty post nothing until it is filled in"
+	if res := ps.RepostTable(ctx, f.form.ID, f.userID); res.Skipped != 1 || len(res.SkippedReasons) != 1 || res.SkippedReasons[0].Reason != why {
+		t.Errorf("Sync: skipped %d %+v; want 1 saying %q", res.Skipped, res.SkippedReasons, why)
+	}
+	if _, skipped, err := ps.Backfill(ctx, f.mapping, f.userID); err != nil || skipped[why] != 1 {
+		t.Errorf("Backfill: skipped %v (%v); want 1 saying %q", skipped, err, why)
+	}
 
 	// A new record of a table keeping the dimension it posts by, mapped by
 	// its auto code, has no code until it is saved: that is not an empty

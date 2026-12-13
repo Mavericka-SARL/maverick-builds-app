@@ -376,7 +376,7 @@ func TestLookup(t *testing.T) {
 		{formula: "LOOKUP(sales, product, 1000000)", num: 3},              // a number converts without an exponent
 		{formula: "LOOKUP(fx_rate, currency, region.currency)", num: 1.1}, // member from metadata
 		{formula: "LOOKUP(sales, region, IF(region.currency = \"EUR\", \"FR\", \"US\"))", num: 1},
-		{formula: "LOOKUP(sales, region, \"FR\", product, \"A200\")", num: 0}, // nothing recorded
+		{formula: "LOOKUP(sales, region, \"FR\", product, \"A200\")", blank: true}, // nothing recorded
 		{formula: "LOOKUP(sales, region, \"XX\")", code: "#N/A"},
 		{formula: "LOOKUP(sales, region, \"\")", code: "#N/A"},
 		{formula: "LOOKUP(sales, region, PARENT(region) & \"x\")", code: "#N/A"},

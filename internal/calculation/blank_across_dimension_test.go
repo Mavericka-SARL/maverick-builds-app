@@ -8,8 +8,10 @@ import (
 // TestReadAcrossADimensionWithNothingRecordedIsBlank: a metric read across a
 // dimension (actual on [GL, month] read from a [month] grid) where nothing
 // was entered under the cell is blank, as a leaf cell nobody entered is:
-// ISBLANK is TRUE and it equals "", while arithmetic still reads 0. A month
-// with a recorded value under it is not blank, a recorded 0 included.
+// ISBLANK is TRUE and it equals "", while arithmetic still reads 0, and a
+// formula that is only the reference (total = actual) has no value there —
+// it stored 0 until 2026-12-12 (owner decision). A month with a recorded
+// value under it is not blank, a recorded 0 included.
 func TestReadAcrossADimensionWithNothingRecordedIsBlank(t *testing.T) {
 	store, cleanup := setupDB(t)
 	defer cleanup()
@@ -45,13 +47,16 @@ func TestReadAcrossADimensionWithNothingRecordedIsBlank(t *testing.T) {
 	// Nothing recorded under March: blank to ISBLANK and "", 0 in arithmetic.
 	c.want(flagID, mar, -1)
 	c.want(emptyID, mar, -1)
-	c.want(totalID, mar, 0)
+	if v, ok := calcRow(t, store, ctx, modelID, revID, totalID, mar); ok {
+		t.Errorf("total = actual in March, nothing recorded: stored %v, want no value", v)
+	}
 	c.want(plusID, mar, 5)
 	// As at a leaf nobody entered.
 	c.want(leafFlagID, pins(glID, "G2", monthID, months[0]), -1)
 
 	c.want(totalID, jan, 10)
 	c.want(totalID, feb, 20)
+	c.want(totalID, apr, 0) // a recorded 0 stays 0
 	for _, at := range []map[string]string{jan, feb, apr} {
 		c.want(flagID, at, 1)
 		c.want(emptyID, at, 1)

@@ -41,7 +41,7 @@ func EvalWithContext(text string, ctx *EvalContext) (Value, error) {
 		upper.Vars = upperKeys(ctx.Vars)
 		ctx = &upper
 	}
-	return ctx.safeEval(node), nil
+	return ctx.safeEvalResult(node), nil
 }
 
 // EvalNumber is a convenience wrapper that returns a float64 result.

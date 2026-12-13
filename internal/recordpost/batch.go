@@ -3,7 +3,10 @@ package recordpost
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/mavericks-engine/mavericks/internal/calculation"
@@ -204,6 +207,10 @@ func (ps *Poster) post(ctx context.Context, tp *tablePosting, recs []postingReco
 			if empty := m.emptyDims(rec.data); len(empty) > 0 {
 				ps.Log.Warn().Str("mapping_id", m.id).Str("record_id", rec.id).Strs("empty_dimensions", empty).
 					Msg("posting: a mapped field is empty — nothing posted")
+				// Said in the Sync's and the backfill's answer, as a reason
+				// postings were not made: totals lower than the records,
+				// with no hint why, were all a developer saw (2026-11-09).
+				tp.skipped[emptyFieldReason(tp.form, m, empty)]++
 				if !stays(rec, nil) {
 					retract = append(retract, rec)
 				}
@@ -394,7 +401,17 @@ func (ps *Poster) insertPostings(ctx context.Context, m formMapping, revisionID 
 				ON CONFLICT (mapping_id, form_record_id) DO UPDATE
 				  SET target_metric_id = EXCLUDED.target_metric_id, revision_id = EXCLUDED.revision_id,
 				      dim_members = EXCLUDED.dim_members, posted_value = EXCLUDED.posted_value,
-				      posted_text = EXCLUDED.posted_text, posted_at = now()`,
+				      posted_text = EXCLUDED.posted_text,
+				      -- A posting the record still posts as it was keeps its
+				      -- time: "last" takes the cell's latest record by it, and
+				      -- a Sync posting every record anew made them all equal,
+				      -- so each cell took its greatest value (2026-12-12).
+				      posted_at = CASE
+				        WHEN runtime.form_record_posting.dim_members IS DISTINCT FROM EXCLUDED.dim_members
+				          OR runtime.form_record_posting.posted_value IS DISTINCT FROM EXCLUDED.posted_value
+				          OR runtime.form_record_posting.posted_text IS DISTINCT FROM EXCLUDED.posted_text
+				          OR runtime.form_record_posting.revision_id IS DISTINCT FROM EXCLUDED.revision_id
+				        THEN now() ELSE runtime.form_record_posting.posted_at END`,
 				m.id, m.targetMetricID, revisionID, ids, readAt, dims, values, texts)
 			if isForeignKeyViolation(e) {
 				gone = true
@@ -486,4 +503,24 @@ func BucketCell(metricID string, b Bucket) calculation.ChangedCell {
 	combo := map[string]string{}
 	_ = json.Unmarshal([]byte(b.Members), &combo)
 	return calculation.ChangedCell{MetricID: metricID, Combo: combo}
+}
+
+// emptyFieldReason is why a record leaving the fields m maps for the
+// dimensions empty posts nothing, naming the fields as the table labels
+// them.
+func emptyFieldReason(form *crudapp.FormDef, m formMapping, empty []string) string {
+	names := make([]string, 0, len(empty))
+	for _, dimID := range empty {
+		field := m.dimMappings[dimID]
+		label := field
+		for _, f := range form.Fields {
+			if f.Name == field && strings.TrimSpace(f.Label) != "" {
+				label = f.Label
+				break
+			}
+		}
+		names = append(names, label)
+	}
+	slices.Sort(names)
+	return fmt.Sprintf("records leaving %s empty post nothing until it is filled in", strings.Join(names, " or "))
 }

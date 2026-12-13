@@ -2,42 +2,29 @@ package formula
 
 import "testing"
 
-// LOOKUP of a source that has no value at the overridden coordinates by its
-// own rules (DimEvalContext.NoValue: time summary none over several periods,
-// aggregation none above its members) is blank, as the *VALUE functions
-// are; a member with nothing recorded still reads 0.
-func TestLookupBlankWhereTheSourceHasNoValueByItsRules(t *testing.T) {
+// LOOKUP where nothing is recorded is blank, as a cell nobody entered and
+// as the *VALUE functions are: ISBLANK of it is TRUE, so a missing rate
+// reaches its fallback, and arithmetic reads 0. It read 0 until 2026-12-12
+// (owner decision); only a source with no value there by its own rules
+// (time summary none over several periods) was blank. A recorded value,
+// a recorded 0 included, is not blank.
+func TestLookupOfNothingRecordedIsBlank(t *testing.T) {
 	m := dimModel()
 	cell := map[string]string{"region": "DE", "product": "A100", "currency": "EUR"}
 	nothing := `LOOKUP(sales, region, "FR", product, "A200")` // Resolve: (0, found=false)
 
 	ctx := m.ctx(cell)
-	var asked string
-	ctx.Dim.NoValue = func(metric string, overrides map[string]string) bool {
-		asked = metric + ":" + overrides["region"]
-		return true
-	}
 	if v := evalIn(t, ctx, nothing); !v.IsBlank() {
-		t.Errorf("%s with NoValue true = %v, want blank", nothing, v)
-	}
-	if asked != "sales:FR" {
-		t.Errorf("NoValue asked about %q, want sales at FR", asked)
+		t.Errorf("%s = %v, want blank", nothing, v)
 	}
 	if v := evalIn(t, ctx, "IF(ISBLANK("+nothing+"), 1, 2)"); !isNum(v, 1) {
 		t.Errorf("ISBLANK of it = %v, want TRUE (1)", v)
 	}
-	// A recorded value is never asked about.
+	if v := evalIn(t, ctx, nothing+" + 5"); !isNum(v, 5) {
+		t.Errorf("arithmetic on it = %v, want 5", v)
+	}
 	if v := evalIn(t, ctx, `LOOKUP(sales, region, "US")`); !isNum(v, 100) {
 		t.Errorf("a recorded value = %v, want 100", v)
-	}
-
-	ctx = m.ctx(cell)
-	ctx.Dim.NoValue = func(string, map[string]string) bool { return false }
-	if v := evalIn(t, ctx, nothing); !isNum(v, 0) {
-		t.Errorf("nothing recorded, NoValue false = %v, want 0", v)
-	}
-	if v := evalIn(t, m.ctx(cell), nothing); !isNum(v, 0) {
-		t.Errorf("nothing recorded, no NoValue = %v, want 0", v)
 	}
 }
 

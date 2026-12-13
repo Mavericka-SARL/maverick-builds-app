@@ -431,17 +431,40 @@ function resolveAxisCodes(
   }
 
   // Property relation — gridDim's members are a grouping of metricDim's
-  // members by a property value (e.g. regions <- employees.properties.region).
-  if (gridDim.source_dimension_id === metricDim.id && gridDim.source_property) {
-    // The key matches case-insensitively, as the engine's rollup does.
-    const prop = gridDim.source_property.toLowerCase();
-    const valueOf = (props?: Record<string, string>) =>
-      props ? Object.entries(props).find(([k]) => k.toLowerCase() === prop)?.[1] : undefined;
-    return metricDim.members
-      .filter(mm => valueOf(mm.properties) === gridMember.code)
-      .map(mm => mm.code);
+  // members by a property value (e.g. regions <- employees.properties.region),
+  // directly or through groupings of groupings (priorities <-
+  // objectives.priority <- outputs.objective), one grouping at a time, as the
+  // engine's rollup relates them.
+  const chain = groupingChainTo(grid, gridDim, metricDim.id);
+  if (chain) {
+    let groups = new Set([gridMember.code]);
+    for (let i = 0; i + 1 < chain.length; i++) {
+      // The key matches case-insensitively, as the engine's rollup does.
+      const prop = (chain[i].source_property ?? "").toLowerCase();
+      const valueOf = (props?: Record<string, string>) =>
+        props ? Object.entries(props).find(([k]) => k.toLowerCase() === prop)?.[1] : undefined;
+      const grouped = i + 1 === chain.length - 1 ? metricDim : chain[i + 1];
+      groups = new Set(grouped.members.filter(mm => groups.has(valueOf(mm.properties) ?? "")).map(mm => mm.code));
+    }
+    return metricDim.members.filter(mm => groups.has(mm.code)).map(mm => mm.code);
   }
 
+  return undefined;
+}
+
+// The chain of dimensions from `dim` down to the one with id `groupedId`
+// through property groupings ([priorities, objectives, outputs]), or
+// undefined when `dim` groups it at no level (rollup.groupingChainTo).
+function groupingChainTo(grid: GridData, dim: DimInfo, groupedId: string): DimInfo[] | undefined {
+  const chain = [dim];
+  for (let cur = dim; chain.length <= 10;) {
+    if (!cur.source_dimension_id || !cur.source_property) return undefined;
+    const next = dimensionById(grid, cur.source_dimension_id);
+    if (!next) return undefined;
+    chain.push(next);
+    if (next.id === groupedId) return chain;
+    cur = next;
+  }
   return undefined;
 }
 

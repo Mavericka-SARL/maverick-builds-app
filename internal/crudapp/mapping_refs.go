@@ -145,13 +145,15 @@ func CheckMappingRefs(ctx context.Context, db dbx.DB, modelID, revisionID string
 
 // MappingAggregation is the aggregation a new mapping stores: into a text
 // metric the latest record's text ("last") when none or the default "sum"
-// was asked for — what it posts there whatever it says, but count.
+// was asked for — what it posts there whatever it says, but count — and
+// into a pick-list the latest record's member.
 func MappingAggregation(ctx context.Context, db dbx.DB, targetMetricID, asked string) string {
 	if asked != "" && asked != "sum" {
 		return asked
 	}
 	var format string
-	if db.QueryRow(ctx, `SELECT format FROM model.metric_def WHERE id = $1::uuid`, targetMetricID).Scan(&format) == nil && format == "text" {
+	if db.QueryRow(ctx, `SELECT format FROM model.metric_def WHERE id = $1::uuid`, targetMetricID).Scan(&format) == nil &&
+		(format == "text" || format == "picklist") {
 		return "last"
 	}
 	if asked == "" {
@@ -167,6 +169,14 @@ func MappingAggregation(ctx context.Context, db dbx.DB, targetMetricID, asked st
 // nothing (2026-11-21: an override's reason). Into a text metric any field
 // posts its text, the latest record's in each cell (migration 194).
 func checkPostsSomething(ctx context.Context, db dbx.DB, fields []FormField, m MappingRefs) error {
+	var format, picklistDim string
+	if err := db.QueryRow(ctx, `SELECT COALESCE(format, ''), COALESCE(picklist_dimension_id::text, '') FROM model.metric_def WHERE id = $1::uuid`,
+		m.TargetMetricID).Scan(&format, &picklistDim); err != nil {
+		return nil // CheckMappingRefs has said what is wrong with the metric
+	}
+	if format == "picklist" {
+		return checkPicklistPosting(fields, m, picklistDim)
+	}
 	if m.Aggregation == "" || m.Aggregation == "count" || m.SourceField == "" {
 		return nil
 	}
@@ -175,10 +185,6 @@ func checkPostsSomething(ctx context.Context, db dbx.DB, fields []FormField, m M
 		return nil
 	}
 	f := fields[i]
-	var format string
-	if err := db.QueryRow(ctx, `SELECT format FROM model.metric_def WHERE id = $1::uuid`, m.TargetMetricID).Scan(&format); err != nil {
-		return nil // CheckMappingRefs has said what is wrong with the metric
-	}
 	if format == "text" {
 		return nil
 	}
@@ -188,6 +194,29 @@ func checkPostsSomething(ctx context.Context, db dbx.DB, fields []FormField, m M
 	return refErr("source_field %q is a %s field, which holds no number: it would post nothing into a %s metric. "+
 		"Map it into a text metric (each cell takes the latest record's text), count the records (aggregation count), "+
 		"or show the field in a Records widget", m.SourceField, f.Type, format)
+}
+
+// checkPicklistPosting refuses a mapping into a pick-list metric that
+// would post anything but a member of the pick-list's dimension: a cell
+// holds one member, the one the latest record's dimension field of that
+// dimension names. Before 2026-12-12 any field was accepted and every
+// record posted nothing — an update's delivery status could not reach a
+// formula, a count by status or a chart.
+func checkPicklistPosting(fields []FormField, m MappingRefs, picklistDim string) error {
+	switch m.Aggregation {
+	case "", "last", "replace":
+	default:
+		return refErr("a pick-list metric holds one member in each cell: its mapping takes the latest record's member (aggregation last), not %s", m.Aggregation)
+	}
+	i := slices.IndexFunc(fields, func(f FormField) bool { return f.Name == m.SourceField })
+	if i < 0 {
+		return refErr("a mapping into a pick-list metric needs source_field: a dimension field of the pick-list's dimension")
+	}
+	if f := fields[i]; f.Type != "dimension" || f.DimensionID != picklistDim {
+		return refErr("source_field %q is no field of the pick-list's dimension: a pick-list metric takes the member a record's "+
+			"dimension field of that dimension names. Map such a field, or map this one into a text metric", m.SourceField)
+	}
+	return nil
 }
 
 // checkMappedDimensionsPlaced holds a mapping to its target metric's grid

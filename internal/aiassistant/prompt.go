@@ -158,7 +158,8 @@ dimension of the same revision, not the dimension itself, no cycle; neither side
 a dimension has a parent dimension OR a property grouping, never both. Once it exists, a metric on the
 source reads by the grouping — SUMIFS(salary, area, "North"), LOOKUP(salary, area, "North"), or a plain
 reference from a metric on a grid with area — and editing a source member's property recalculates
-those metrics. A declared property a grouping uses cannot be deleted (PROPERTY_IN_USE); renaming it
+those metrics. A grouping can be grouped again (priorities groups objectives, which groups outputs): a
+metric on outputs then reads by priority too, through the objectives. A declared property a grouping uses cannot be deleted (PROPERTY_IN_USE); renaming it
 carries the grouping along. list_dimensions marks a grouping "(groups X by its property p …)".
 Example: {"tool": "create_dimension", "params": {"name": "area", "source_dimension_id": "employees",
   "source_property": "area", "derive_members": true}}

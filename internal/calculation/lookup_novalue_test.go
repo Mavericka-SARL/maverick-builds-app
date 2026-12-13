@@ -9,7 +9,8 @@ import (
 // none has no value at an aggregate period or over every period, and one
 // with aggregation none has none above its members. LOOKUP there is blank,
 // as YEARVALUE is: no row is stored and ISBLANK is TRUE. It persisted a row
-// of 0 before. A member with nothing recorded still reads 0.
+// of 0 before. A member with nothing recorded is blank too (owner decision
+// 2026-12-12; it read 0).
 func TestLookupOfASourceWithNoValueByItsRules(t *testing.T) {
 	store, cleanup := setupDB(t)
 	defer cleanup()
@@ -32,7 +33,7 @@ func TestLookupOfASourceWithNoValueByItsRules(t *testing.T) {
 		"lkn":  `LOOKUP(bn, month, "FY26")`,
 		"lknq": `LOOKUP(bn, month, "Q1")`,
 		"isbn": `IF(ISBLANK(LOOKUP(bn, month, "FY26")), 1, 2)`,
-		"lknl": `LOOKUP(bn, month, "2026-12")`, // a leaf with nothing recorded: 0, as before
+		"lknl": `LOOKUP(bn, month, "2026-12")`, // a leaf with nothing recorded: blank
 		"lkx":  `LOOKUP(xn, region, "World")`,
 		"lkxl": `LOOKUP(xn, region, "US")`,
 	}
@@ -55,7 +56,7 @@ func TestLookupOfASourceWithNoValueByItsRules(t *testing.T) {
 
 	c := rowChecker{t, store, ctx, modelID, revID, labels}
 	at := func(m string) map[string]string { return pins(monthID, m) }
-	for _, name := range []string{"lkn", "lknq", "lkx"} {
+	for _, name := range []string{"lkn", "lknq", "lkx", "lknl"} {
 		for _, m := range []string{"2026-01", "2026-03", "2026-11"} {
 			if v, ok := calcRow(t, store, ctx, modelID, revID, ids[name], at(m)); ok {
 				t.Errorf("%s @ %s: no value by the source's rules must persist no row, got %v", name, m, v)
@@ -63,7 +64,6 @@ func TestLookupOfASourceWithNoValueByItsRules(t *testing.T) {
 		}
 	}
 	c.want(ids["isbn"], at("2026-01"), 1)
-	c.want(ids["lknl"], at("2026-01"), 0)
 	c.want(ids["lkxl"], at("2026-01"), 6)
 	for _, name := range []string{"lkn", "lknq", "isbn", "lknl", "lkx", "lkxl"} {
 		if status, msg := partitionState(t, store, ctx, ids[name]); status != "clean" {

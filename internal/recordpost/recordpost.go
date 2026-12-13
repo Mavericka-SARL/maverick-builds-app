@@ -989,6 +989,16 @@ type formMapping struct {
 	// textTarget: the metric is a text metric, which takes the field's text
 	// (migration 194) unless the mapping counts records.
 	textTarget bool
+	// picklistTarget: the metric is a pick-list, which takes the member the
+	// field names, stored as its key (formula.PicklistKey).
+	picklistTarget bool
+}
+
+// setTarget records what the target metric's format makes the mapping
+// post.
+func (m *formMapping) setTarget(format string) {
+	m.textTarget = format == "text"
+	m.picklistTarget = format == "picklist"
 }
 
 // liveFormMappings lists formID's live mappings.
@@ -996,7 +1006,7 @@ func (ps *Poster) liveFormMappings(ctx context.Context, formID string) ([]formMa
 	rows, err := ps.db(ctx).Query(ctx, `
 		SELECT m.id::text, m.source_field, m.target_metric_id::text, COALESCE(m.aggregation,''), m.row_filter, m.posting_statuses, m.dimension_mappings,
 		       m.model_id::text, COALESCE(m.revision_id::text,''),
-		       COALESCE((SELECT md.format FROM model.metric_def md WHERE md.id = m.target_metric_id), '') = 'text'
+		       COALESCE((SELECT md.format FROM model.metric_def md WHERE md.id = m.target_metric_id), '')
 		FROM model.form_metric_mapping m
 		WHERE m.form_id=$1::uuid AND m.live_posting = TRUE
 		  -- Only a mapping of the table's own model into one of its metrics:
@@ -1012,9 +1022,11 @@ func (ps *Poster) liveFormMappings(ctx context.Context, formID string) ([]formMa
 	for rows.Next() {
 		var m formMapping
 		var dimRaw, filterRaw []byte
-		if err := rows.Scan(&m.id, &m.sourceField, &m.targetMetricID, &m.aggregation, &filterRaw, &m.postingStatuses, &dimRaw, &m.modelID, &m.revisionID, &m.textTarget); err != nil {
+		var format string
+		if err := rows.Scan(&m.id, &m.sourceField, &m.targetMetricID, &m.aggregation, &filterRaw, &m.postingStatuses, &dimRaw, &m.modelID, &m.revisionID, &format); err != nil {
 			return nil, err
 		}
+		m.setTarget(format)
 		_ = json.Unmarshal(dimRaw, &m.dimMappings)
 		_ = json.Unmarshal(filterRaw, &m.rowFilter)
 		out = append(out, m)
@@ -1042,6 +1054,11 @@ func (m formMapping) value(data map[string]any) (float64, bool) {
 		return 0, false
 	}
 	if m.aggregation == "count" {
+		// A count naming no field counts every record (2026-12-12: it
+		// counted none, and Sync said nothing was skipped).
+		if m.sourceField == "" {
+			return 1, true
+		}
 		v, ok := data[m.sourceField]
 		return 1, ok && v != nil && strings.TrimSpace(fmt.Sprint(v)) != ""
 	}
@@ -1214,9 +1231,21 @@ func samePosting(a, b *plannedPosting) bool {
 // text cell is stored (migration 111). ok is false when it posts nothing.
 // Before 2026-11-21 a text field posted nothing at all, and a mapping of
 // one saved without a word (value).
+//
+// Into a pick-list metric a record posts the member its dimension field
+// names, as the key a pick-list cell stores (2026-12-12: it posted nothing,
+// so a record's status could not reach a formula). A record its row filter
+// leaves out posts nothing into either: a text posting used to ignore the
+// filter.
 func (m formMapping) posting(data map[string]any) (float64, string, bool) {
-	if m.textTarget && m.aggregation != "count" {
+	if (m.textTarget || m.picklistTarget) && m.aggregation != "count" {
+		if !crudapp.RowFilterMatches(m.rowFilter, data) {
+			return 0, "", false
+		}
 		t := postedText(data[m.sourceField])
+		if m.picklistTarget {
+			return formula.PicklistKey(t), "", t != ""
+		}
 		return 0, t, t != ""
 	}
 	v, ok := m.value(data)
@@ -1825,13 +1854,19 @@ func (ps *Poster) recomputeFactInputOnce(ctx context.Context, mappingID, revisio
 		return nil, false, fmt.Errorf("advisory lock: %w", err)
 	}
 
-	var targetMetricID, aggregation, modelID string
-	var textTarget bool
+	var targetMetricID, aggregation, modelID, format string
 	err = tx.QueryRow(ctx, `
 		SELECT target_metric_id::text, COALESCE(aggregation, ''), model_id::text,
-		       COALESCE((SELECT md.format FROM model.metric_def md WHERE md.id = m.target_metric_id), '') = 'text'
+		       COALESCE((SELECT md.format FROM model.metric_def md WHERE md.id = m.target_metric_id), '')
 		FROM model.form_metric_mapping m WHERE id=$1::uuid FOR SHARE OF m`, mappingID,
-	).Scan(&targetMetricID, &aggregation, &modelID, &textTarget)
+	).Scan(&targetMetricID, &aggregation, &modelID, &format)
+	textTarget := format == "text"
+	// A pick-list's postings are member keys, which add up to nothing: the
+	// cell takes the latest, whatever a mapping saved before 2026-12-12 says
+	// (counts aside).
+	if format == "picklist" && aggregation != "count" {
+		aggregation = "last"
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, false, nil
 	}
@@ -1865,7 +1900,11 @@ func (ps *Poster) recomputeFactInputOnce(ctx context.Context, mappingID, revisio
 	rows, err := tx.Query(ctx, `
 		SELECT COALESCE(revision_id::text, ''), dim_members::text, SUM(posted_value), AVG(posted_value),
 		       MIN(posted_value), MAX(posted_value), COUNT(*),
-		       MAX(posted_value) FILTER (WHERE posted_at = (SELECT MAX(p2.posted_at) FROM runtime.form_record_posting p2 WHERE p2.mapping_id=$1::uuid)),
+		       -- The cell's latest posting (the greatest of postings made
+		       -- together). It was the mapping's latest: a cell whose latest
+		       -- record came before another cell's took the SUM of its
+		       -- postings instead (2026-12-12).
+		       (ARRAY_AGG(posted_value ORDER BY posted_at DESC, posted_value DESC) FILTER (WHERE posted_value IS NOT NULL))[1],
 		       (ARRAY_AGG(posted_text ORDER BY posted_at DESC, posted_text DESC) FILTER (WHERE posted_text IS NOT NULL))[1]
 		FROM runtime.form_record_posting
 		WHERE mapping_id=$1::uuid`+postFilter+`

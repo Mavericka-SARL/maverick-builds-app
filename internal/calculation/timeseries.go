@@ -585,7 +585,7 @@ func (e *tsEvaluator) evalAtOnce(combo map[string]string, pos int) (float64, boo
 	if err != nil {
 		return 0, false, err
 	}
-	v := e.reads.meta.EncodeResult(e.def.Name, formula.EvalNode(ctx, e.node))
+	v := e.reads.meta.EncodeResult(e.def.Name, formula.EvalResult(ctx, e.node))
 	if v.IsError() {
 		// A blank or unknown member is never "no data" (see evalCell).
 		noData := len(e.def.DependsOnID) > 0 && !e.reads.data && !formula.IsMemberNotAvailable(v.Err())

@@ -2161,14 +2161,40 @@ func (h *handler) metrics(w http.ResponseWriter, r *http.Request) {
 	}
 
 	rows, err := h.db.Query(ctx, `
-		WITH latest_input AS (
+		-- An input's value is the grid's (calculation.inputValueMapSQL): the
+		-- latest typed value, unless a table of records feeds the metric
+		-- (writeguard.FedMetricsCTE's predicate), plus every posting. It
+		-- was the latest row whatever its source: one posting, or a typed
+		-- value every other read had set aside (2026-11-09).
+		WITH fed AS MATERIALIZED (
+			SELECT DISTINCT mm.target_metric_id AS metric_id
+			FROM model.form_metric_mapping mm
+			WHERE mm.model_id = $2::uuid AND (mm.revision_id IS NULL OR mm.revision_id = $1::uuid)
+		),
+		typed AS (
 			SELECT DISTINCT ON (fi.metric_id)
-				fi.metric_id, fi.value::float8
+				fi.metric_id, fi.value::float8 AS value
 			FROM runtime.fact_input fi
 			WHERE fi.model_id = $2::uuid
 			  AND fi.dim_members = '{}'::jsonb
 			  AND fi.revision_id = $1::uuid
+			  AND fi.source_ref IS NULL
 			ORDER BY fi.metric_id, fi.entered_at DESC, fi.id DESC
+		),
+		latest_input AS (
+			SELECT x.metric_id, SUM(x.value)::float8 AS value
+			FROM (
+				SELECT t.metric_id, t.value FROM typed t
+				WHERE NOT EXISTS (SELECT 1 FROM fed WHERE fed.metric_id = t.metric_id)
+				UNION ALL
+				SELECT fi.metric_id, fi.value::float8
+				FROM runtime.fact_input fi
+				WHERE fi.model_id = $2::uuid
+				  AND fi.dim_members = '{}'::jsonb
+				  AND fi.revision_id = $1::uuid
+				  AND fi.source_ref IS NOT NULL
+			) x
+			GROUP BY x.metric_id
 		)
 		-- A calculated value is the scheduler's whole-model '{}' total,
 		-- computed over every member: a caller with any hidden member ($3)
@@ -11132,7 +11158,11 @@ func (h *handler) developerFormIntegrations(w http.ResponseWriter, r *http.Reque
 			// RowFilter: the conditions a record meets to post (migration 161).
 			RowFilter []crudapp.RowCondition `json:"row_filter"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.FormID == "" || body.Name == "" {
+		if err := decodePostingBody(r, &body); err != nil {
+			jsonErr(w, err, http.StatusBadRequest)
+			return
+		}
+		if body.FormID == "" || body.Name == "" {
 			jsonErr(w, fmt.Errorf("form_id and name required"), http.StatusBadRequest)
 			return
 		}
@@ -11259,6 +11289,26 @@ func (h *handler) developerFormIntegrations(w http.ResponseWriter, r *http.Reque
 	jsonOK(w, list)
 }
 
+// postingKeys are the keys a posting's body takes.
+const postingKeys = "form_id, grid_id, name, source_field, target_metric_id, aggregation, posting_statuses, dimension_mappings, live_posting and row_filter (field, is, is_not)"
+
+// decodePostingBody decodes a posting's create or update body into v,
+// refusing a key it does not take: "statuses" for posting_statuses was
+// dropped without a word, so every posting kept posting approved records
+// only (2026-12-01).
+func decodePostingBody(r *http.Request, v any) error {
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	err := dec.Decode(v)
+	if err == nil {
+		return nil
+	}
+	if field, ok := strings.CutPrefix(err.Error(), "json: unknown field "); ok {
+		return fmt.Errorf("%s is no key of a posting: it takes %s", field, postingKeys)
+	}
+	return fmt.Errorf("invalid body: %v", err)
+}
+
 func (h *handler) developerFormIntegrationAction(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	tail := strings.TrimPrefix(r.URL.Path, "/api/developer/form-integrations/")
@@ -11305,6 +11355,9 @@ func (h *handler) developerFormIntegrationAction(w http.ResponseWriter, r *http.
 	switch r.Method {
 	case http.MethodPatch:
 		var body struct {
+			// FormID: the console sends the mapping's table back; a
+			// mapping keeps its table.
+			FormID            string                 `json:"form_id"`
 			GridID            string                 `json:"grid_id"`
 			Name              string                 `json:"name"`
 			SourceField       string                 `json:"source_field"`
@@ -11336,10 +11389,17 @@ func (h *handler) developerFormIntegrationAction(w http.ResponseWriter, r *http.
 		_ = json.Unmarshal(filterRaw, &body.RowFilter)
 		body.LivePosting = &live
 		oldTarget := body.TargetMetricID
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			jsonErr(w, fmt.Errorf("invalid body"), http.StatusBadRequest)
+		if err := decodePostingBody(r, &body); err != nil {
+			jsonErr(w, err, http.StatusBadRequest)
 			return
 		}
+		if body.FormID != "" && body.FormID != mapForm {
+			jsonErr(w, fmt.Errorf("form_id names another table: a posting keeps its table, so create a posting of that table instead"), http.StatusBadRequest)
+			return
+		}
+		// "sum", the editor's default, into a text or pick-list metric is
+		// the latest record's, as when the posting is created.
+		body.Aggregation = crudapp.MappingAggregation(ctx, h.db.For(ctx), body.TargetMetricID, body.Aggregation)
 		if err := crudapp.CheckMappingRefs(ctx, h.db.For(ctx), mapModel, mapRevision, crudapp.MappingRefs{
 			FormID: mapForm, GridID: body.GridID, TargetMetricID: body.TargetMetricID,
 			SourceField: body.SourceField, DimensionMappings: body.DimensionMappings, RowFilter: body.RowFilter,

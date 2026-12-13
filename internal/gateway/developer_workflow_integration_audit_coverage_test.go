@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 )
@@ -238,5 +239,59 @@ func TestFormIntegrationPatchKeepsWhatItOmits(t *testing.T) {
 	}
 	if name != "Post to Revenue" || field != "amount" || target != f.metricID || agg != "count" {
 		t.Errorf("after a PATCH of aggregation alone: %q %q %s %q", name, field, target, agg)
+	}
+}
+
+// A posting's body refuses a key it does not take: "statuses" for
+// posting_statuses was dropped without a word, and every posting kept
+// posting approved records only (2026-12-01). The console sends the
+// posting's own table back on an update, which is accepted; another table
+// is not.
+func TestPostingRefusesAKeyItDoesNotTake(t *testing.T) {
+	f := setupDevAuthoringFixture(t)
+	status, body := f.do(t, "POST", "/api/developer/form-integrations", map[string]any{
+		"form_id": f.formID, "name": "Post to Revenue", "source_field": "amount", "target_metric_id": f.metricID,
+		"statuses": []string{"submitted", "approved"},
+	})
+	if msg, _ := body["error"].(string); status != http.StatusBadRequest || !strings.Contains(msg, `"statuses" is no key of a posting`) {
+		t.Fatalf("create with statuses: %d %v, want 400 naming the key", status, body)
+	}
+	status, body = f.do(t, "POST", "/api/developer/form-integrations", map[string]any{
+		"form_id": f.formID, "name": "Post to Revenue", "source_field": "amount", "target_metric_id": f.metricID,
+		"row_filter": []map[string]any{{"field": "amount", "equals": "5"}},
+	})
+	if msg, _ := body["error"].(string); status != http.StatusBadRequest || !strings.Contains(msg, `"equals" is no key of a posting`) {
+		t.Fatalf("create with a row condition's unknown key: %d %v, want 400 naming the key", status, body)
+	}
+	var n int
+	if err := f.pool.QueryRow(context.Background(), `SELECT count(*) FROM model.form_metric_mapping WHERE form_id = $1::uuid`, f.formID).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("postings saved by refused requests: %d (%v)", n, err)
+	}
+
+	status, body = f.do(t, "POST", "/api/developer/form-integrations", map[string]any{
+		"form_id": f.formID, "name": "Post to Revenue", "source_field": "amount", "target_metric_id": f.metricID,
+		"posting_statuses": []string{"approved"},
+	})
+	if status != http.StatusOK {
+		t.Fatalf("create: %d %v", status, body)
+	}
+	id, _ := body["id"].(string)
+	if status, body := f.do(t, "PATCH", "/api/developer/form-integrations/"+id, map[string]any{"statuses": []string{"submitted"}}); status != http.StatusBadRequest {
+		t.Errorf("update with statuses: %d %v, want 400", status, body)
+	}
+	if status, body := f.do(t, "PATCH", "/api/developer/form-integrations/"+id, map[string]any{
+		"form_id": f.formID, "posting_statuses": []string{"submitted", "approved"}}); status != http.StatusOK {
+		t.Errorf("update sending the posting's own table back, as the console does: %d %v", status, body)
+	}
+	if status, body := f.do(t, "PATCH", "/api/developer/form-integrations/"+id, map[string]any{
+		"form_id": f.metricID}); status != http.StatusBadRequest {
+		t.Errorf("update naming another table: %d %v, want 400", status, body)
+	}
+	var statuses []string
+	if err := f.pool.QueryRow(context.Background(), `SELECT posting_statuses FROM model.form_metric_mapping WHERE id = $1::uuid`, id).Scan(&statuses); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(statuses, ",") != "submitted,approved" {
+		t.Errorf("posting_statuses after the updates: %v, want submitted,approved", statuses)
 	}
 }
