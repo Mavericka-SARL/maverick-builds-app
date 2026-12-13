@@ -257,7 +257,7 @@ func (h *handler) businessAddMember(w http.ResponseWriter, r *http.Request, bm b
 			}
 		}
 	}
-	go h.recalcDimensionDependents(context.WithoutCancel(ctx), bm.dimID) //nolint:contextcheck
+	h.recalcDimensionLater(context.WithoutCancel(ctx), bm.dimID, false, "") //nolint:contextcheck
 	h.auditDimensionUpdated(ctx, r, bm.dimID, "member_added", map[string]string{"member_id": newID, "code": body.Code, "by": "business_user"})
 	jsonOK(w, map[string]string{"id": newID, "code": body.Code})
 }
@@ -320,7 +320,7 @@ func (h *handler) businessUpdateMember(w http.ResponseWriter, r *http.Request, b
 	}
 	if body.Properties != nil {
 		// Formulas read properties (dim.property, criteria).
-		go h.recalcDimensionDependents(context.WithoutCancel(ctx), bm.dimID) //nolint:contextcheck
+		h.recalcDimensionLater(context.WithoutCancel(ctx), bm.dimID, false, "") //nolint:contextcheck
 	}
 	h.auditDimensionUpdated(ctx, r, bm.dimID, "member_updated", map[string]string{"member_id": memberID, "by": "business_user"})
 	jsonOK(w, map[string]string{"status": "ok"})

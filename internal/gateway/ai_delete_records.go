@@ -104,10 +104,8 @@ func (h *handler) aiDeleteRecords(ctx context.Context, userID string, req aiassi
 	// Checked together: a record named only by records of the step is
 	// deleted after them, not refused (checkTogether).
 	items := make([]deleteItem, len(targets))
-	valueOf := map[string]string{}
 	for i, t := range targets {
 		items[i] = deleteItem{rec: t.rec, scope: t.scope, access: t.access}
-		valueOf[t.rec.ID] = t.value
 	}
 	checked, err := h.checkTogether(ctx, act, store, items)
 	if err != nil {
@@ -136,38 +134,18 @@ func (h *handler) aiDeleteRecords(ctx context.Context, userID string, req aiassi
 		// The cascades counted once, though two records of the step share one.
 		withThem = checked.going - deleted
 	}
-	// What the step's deletes leave to recalculate is done once, after all
-	// of them (deleteBatch).
-	reach = h.newRecordReacher(act, store, true)
-	batch := &deleteBatch{checks: h.records().NewPostingChecks(true), reach: reach}
-	defer h.flushDeleteBatch(ctx, batch)
-	for _, it := range checked.order {
-		if dryRun {
-			break
-		}
-		value := valueOf[it.rec.ID]
-		// Read again, in checkTogether's order: an earlier delete of the
-		// step may have taken it with its cascade, or emptied a field of it.
-		rec, rs, access, rerr := reach.reach(ctx, it.rec.ID)
-		if errors.Is(rerr, errRecordNotReached) {
-			continue
-		} else if rerr != nil {
-			return "", rerr
-		}
-		res, derr := h.deleteRecord(ctx, act, store, rec, rs, access, false, batch)
+	if !dryRun {
+		// Every record in one transaction (deleteChecked): one that fails
+		// deletes none, and the step is all or nothing as checked.
+		res, derr := h.deleteChecked(ctx, act, checked)
 		if derr != nil {
-			msg := derr.Error()
-			if deleted == 0 {
-				return "", fmt.Errorf("%q: %s", value, msg)
+			var ref *recordDeleteRefusal
+			if errors.As(derr, &ref) {
+				return "", fmt.Errorf("no record of %s was deleted: %s", form.Label, ref.msg)
 			}
-			// Each record is deleted on its own, as by hand: what went
-			// before this one stays deleted, and the result says so.
-			return "", fmt.Errorf("%d record(s) of %s deleted, then %q failed and the rest were not deleted: %s",
-				deleted, form.Label, value, msg)
+			return "", derr
 		}
-		deleted++
-		withThem += res.deleted - 1
-		cleared += res.cleared
+		deleted, withThem, cleared = res.requested, res.all-res.requested, res.cleared
 	}
 	verb := map[bool]string{false: "deleted", true: "would be deleted"}[dryRun]
 	out := fmt.Sprintf("Table '%s': %d record(s) %s", form.Name, deleted, verb)

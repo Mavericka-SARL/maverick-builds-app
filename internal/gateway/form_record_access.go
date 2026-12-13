@@ -474,6 +474,7 @@ func (r *recordReacher) reach(ctx context.Context, recordID string) (*crudapp.Fo
 // form-to-metric mapping, at the members (JSON) it posts to.
 type recordPosting struct {
 	mappingID, targetMetricID, modelID, revisionID, members string
+	recordID                                                string
 }
 
 // recordPostings lists the postings the records hold, read before they are
@@ -484,7 +485,7 @@ func (h *handler) recordPostings(ctx context.Context, recordIDs ...string) ([]re
 	}
 	rows, err := h.db.Query(ctx, `
 		SELECT p.mapping_id::text, m.target_metric_id::text,
-		       m.model_id::text, COALESCE(p.revision_id::text, ''), p.dim_members::text
+		       m.model_id::text, COALESCE(p.revision_id::text, ''), p.dim_members::text, p.form_record_id::text
 		FROM runtime.form_record_posting p
 		JOIN model.form_metric_mapping m ON m.id = p.mapping_id
 		WHERE p.form_record_id = ANY($1::uuid[])`, recordIDs)
@@ -495,7 +496,7 @@ func (h *handler) recordPostings(ctx context.Context, recordIDs ...string) ([]re
 	var out []recordPosting
 	for rows.Next() {
 		var p recordPosting
-		if err := rows.Scan(&p.mappingID, &p.targetMetricID, &p.modelID, &p.revisionID, &p.members); err != nil {
+		if err := rows.Scan(&p.mappingID, &p.targetMetricID, &p.modelID, &p.revisionID, &p.members, &p.recordID); err != nil {
 			return nil, fmt.Errorf("read record postings: %w", err)
 		}
 		out = append(out, p)

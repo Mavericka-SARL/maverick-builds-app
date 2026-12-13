@@ -242,6 +242,7 @@ func NewHandler(log zerolog.Logger, pool *pgxpool.Pool, jwks *identity.JWKSValid
 
 // NewHandlerWithDeps is the full constructor; NewHandler delegates to it.
 func NewHandlerWithDeps(log zerolog.Logger, pool *pgxpool.Pool, jwks *identity.JWKSValidator, deps Deps) http.Handler {
+	writeguard.LiveValues = liveClosedRuleValues
 	h := &handler{
 		log:         log,
 		db:          tenantdb.NewHandle(pool, deps.Router),
@@ -9869,7 +9870,7 @@ func (h *handler) importDimensionMembersCSV(ctx context.Context, dimensionID str
 	// Imported codes, parents and properties are what LOOKUP, PARENT and
 	// dim.property read (contract C8); imported periods are what a metric
 	// reading the period set counts, in a revision without typed values too.
-	go h.recalcDimensionDependents(context.WithoutCancel(ctx), dimensionID) //nolint:contextcheck
+	h.recalcDimensionLater(context.WithoutCancel(ctx), dimensionID, false, "") //nolint:contextcheck
 	return imported, errs, notices, nil
 }
 
@@ -12205,7 +12206,7 @@ func (h *handler) forms(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if added > 0 {
-			go h.recalcDimensionDependents(context.WithoutCancel(ctx), form.KeepsDimensionID) //nolint:contextcheck
+			h.recalcDimensionLater(context.WithoutCancel(ctx), form.KeepsDimensionID, false, "") //nolint:contextcheck
 		}
 		if a, e := h.resolveActor(ctx, r); e == nil {
 			var appID string
@@ -12552,7 +12553,7 @@ func (h *handler) formsRouter(w http.ResponseWriter, r *http.Request) {
 			scope.permit(rec)
 			bgCtx := context.WithoutCancel(ctx)
 			if membersAdded {
-				go h.recalcDimensionDependents(bgCtx, scope.form.KeepsDimensionID) //nolint:contextcheck
+				h.recalcDimensionLater(bgCtx, scope.form.KeepsDimensionID, false, "") //nolint:contextcheck
 			}
 			appID, revisionID := scope.appID, scope.revisionID
 			// Apply form-metric mappings (status-based posting rules).
@@ -12911,11 +12912,11 @@ func (h *handler) recordAction(w http.ResponseWriter, r *http.Request) {
 		// is recalculated.
 		if keptChanged {
 			if h.groupedFieldChanged(ctx, scope.form, rec.Data, data) {
-				go h.recalcDimensionDependents(bgCtx, scope.form.KeepsDimensionID) //nolint:contextcheck
+				h.recalcDimensionLater(bgCtx, scope.form.KeepsDimensionID, false, "") //nolint:contextcheck
 			} else {
 				// Only this record's member changed: the pass follows it
 				// (calculation.RecalcMemberProperties).
-				go h.recalcMemberProperties(bgCtx, scope.form.KeepsDimensionID, scope.form.MemberCode(data)) //nolint:contextcheck
+				h.recalcDimensionLater(bgCtx, scope.form.KeepsDimensionID, true, scope.form.MemberCode(data)) //nolint:contextcheck
 			}
 		}
 		go func() { _ = h.applyFormMappings(bgCtx, recordID, formID, newStatus, data, userID) }()
@@ -13345,7 +13346,7 @@ func (h *handler) developerMetricAction(w http.ResponseWriter, r *http.Request) 
 			jsonErr(w, fmt.Errorf("metric not found"), http.StatusNotFound)
 			return
 		}
-		storedFormat, storedIsInput := body.Format, metricIsInput
+		storedFormat, storedIsInput, storedPicklist := body.Format, metricIsInput, body.PicklistDimensionID
 		body.Name = storedName
 		if patch.Name != nil && *patch.Name != "" {
 			body.Name = *patch.Name
@@ -13631,6 +13632,17 @@ func (h *handler) developerMetricAction(w http.ResponseWriter, r *http.Request) 
 				} else {
 					jsonErr(w, err, http.StatusInternalServerError)
 				}
+				return
+			}
+		}
+		// And an input becoming text takes its values with it, as notes.
+		if storedIsInput && metricIsInput && storedFormat != metricformula.FormatText && body.Format == metricformula.FormatText {
+			var actorID string
+			if a, e := h.resolveActor(ctx, r); e == nil {
+				actorID = a.UserID
+			}
+			if err := modeledit.ConvertValuesToNotes(ctx, tx, metricID, storedFormat, storedPicklist, actorID); err != nil {
+				jsonErr(w, err, http.StatusInternalServerError)
 				return
 			}
 		}
@@ -14224,7 +14236,7 @@ func (h *handler) developerDimensionAction(w http.ResponseWriter, r *http.Reques
 			if grouping.Changed || len(derived) > 0 {
 				// What the dimension's members stand for changed: every
 				// formula reading through the grouping recalculates.
-				go h.recalcDimensionDependents(context.WithoutCancel(ctx), dimID) //nolint:contextcheck
+				h.recalcDimensionLater(context.WithoutCancel(ctx), dimID, false, "") //nolint:contextcheck
 			}
 			if ruleChanged {
 				go h.recalcDimensionRevision(context.WithoutCancel(ctx), ruleModelID, dimID) //nolint:contextcheck
@@ -14434,7 +14446,7 @@ func (h *handler) developerDimensionAction(w http.ResponseWriter, r *http.Reques
 			// and PARENT see (contract C8) — and a new period what a metric
 			// reading the period set counts, in a revision with no typed
 			// value too, which the pass above never visits.
-			go h.recalcDimensionDependents(context.WithoutCancel(ctx), dimID) //nolint:contextcheck
+			h.recalcDimensionLater(context.WithoutCancel(ctx), dimID, false, "") //nolint:contextcheck
 			h.auditDimensionUpdated(ctx, r, dimID, "member_added", map[string]string{"member_id": newID, "code": body.Code})
 			jsonOK(w, map[string]string{"id": newID})
 
@@ -14599,7 +14611,7 @@ func (h *handler) developerDimensionAction(w http.ResponseWriter, r *http.Reques
 				// parent (PARENT) and properties (dim.property, criteria):
 				// recompute the metrics that do (contract C8). A period's
 				// change reaches a revision without typed values only here.
-				go h.recalcDimensionDependents(context.WithoutCancel(ctx), dimID) //nolint:contextcheck
+				h.recalcDimensionLater(context.WithoutCancel(ctx), dimID, false, "") //nolint:contextcheck
 			}
 			h.auditDimensionUpdated(ctx, r, dimID, "member_updated", map[string]string{"member_id": subID, "code": body.Code})
 			jsonOK(w, map[string]string{"status": "ok"})
@@ -14638,7 +14650,7 @@ func (h *handler) developerDimensionAction(w http.ResponseWriter, r *http.Reques
 			// The walk from inputs misses a metric reading the dimension
 			// only through dependency-free metrics; this one does not
 			// (contract C8).
-			go h.recalcDimensionDependents(context.WithoutCancel(ctx), dimID) //nolint:contextcheck
+			h.recalcDimensionLater(context.WithoutCancel(ctx), dimID, false, "") //nolint:contextcheck
 			h.auditDimensionUpdated(ctx, r, dimID, "member_deleted", map[string]string{"member_id": subID})
 			jsonOK(w, map[string]string{"status": "deleted"})
 
@@ -14738,7 +14750,7 @@ func (h *handler) developerDimensionAction(w http.ResponseWriter, r *http.Reques
 			}
 			// A formula saved before the property was (re)declared reads it
 			// now (contract C8).
-			go h.recalcDimensionDependents(context.WithoutCancel(ctx), dimID) //nolint:contextcheck
+			h.recalcDimensionLater(context.WithoutCancel(ctx), dimID, false, "") //nolint:contextcheck
 			h.auditDimensionUpdated(ctx, r, dimID, "property_added", map[string]string{"property_id": newID, "name": body.Name})
 			// Values members already held under the name — kept from a
 			// declaration deleted before, or set before it was declared —
@@ -14863,7 +14875,7 @@ func (h *handler) developerDimensionAction(w http.ResponseWriter, r *http.Reques
 				return
 			}
 			if body.Name != oldName || body.DataType != oldType || cleared > 0 {
-				go h.recalcDimensionDependents(context.WithoutCancel(ctx), dimID) //nolint:contextcheck
+				h.recalcDimensionLater(context.WithoutCancel(ctx), dimID, false, "") //nolint:contextcheck
 			}
 			meta := map[string]string{"property_id": propID, "name": body.Name}
 			resp := map[string]any{"status": "ok"}
@@ -14904,7 +14916,7 @@ func (h *handler) developerDimensionAction(w http.ResponseWriter, r *http.Reques
 				jsonErr(w, fmt.Errorf("property not found"), http.StatusNotFound)
 				return
 			}
-			go h.recalcDimensionDependents(context.WithoutCancel(ctx), dimID) //nolint:contextcheck
+			h.recalcDimensionLater(context.WithoutCancel(ctx), dimID, false, "") //nolint:contextcheck
 			h.auditDimensionUpdated(ctx, r, dimID, "property_deleted", map[string]string{"property_id": propID})
 			jsonOK(w, map[string]string{"status": "deleted"})
 
@@ -19227,7 +19239,7 @@ func (h *handler) generateTimeMembers(w http.ResponseWriter, r *http.Request, di
 		go h.recalcDimensionRevision(context.WithoutCancel(ctx), modelID, dimID) //nolint:contextcheck
 		// The pass above visits revisions holding typed values; a metric
 		// reading the period set in a revision without any moves here.
-		go h.recalcDimensionDependents(context.WithoutCancel(ctx), dimID) //nolint:contextcheck
+		h.recalcDimensionLater(context.WithoutCancel(ctx), dimID, false, "") //nolint:contextcheck
 	}
 	h.auditDimensionUpdated(ctx, r, dimID, "members_generated", map[string]string{"count": strconv.Itoa(created), "start": body.Start, "end": body.End})
 	jsonOK(w, map[string]any{"created": created})
@@ -19305,6 +19317,10 @@ func (h *handler) recalcAfterDimChange(ctx context.Context, modelID string, affe
 // property declarations (contract C8). Callers run it in the background like
 // the other dimension-change recalcs.
 func (h *handler) recalcDimensionDependents(ctx context.Context, dimID string) {
+	h.dimensionPassMarked(ctx, dimID, func(ctx context.Context) { h.dimensionDependentsPass(ctx, dimID) })
+}
+
+func (h *handler) dimensionDependentsPass(ctx context.Context, dimID string) {
 	ctx, done := h.backgroundRecalc(ctx, "recalculation of a dimension's dependents")
 	defer done()
 	sched := calculation.NewScheduler(h.log, calculation.NewStore(h.db.For(ctx)))
@@ -19313,10 +19329,10 @@ func (h *handler) recalcDimensionDependents(ctx context.Context, dimID string) {
 	}
 }
 
-// recalcMemberProperties recalculates after the properties of member code
-// of dimID changed (calculation.RecalcMemberProperties), in the background,
-// as recalcDimensionDependents does.
-func (h *handler) recalcMemberProperties(ctx context.Context, dimID, code string) {
+// memberPropertiesPass recalculates after the properties of member code of
+// dimID changed (calculation.RecalcMemberProperties); recalcDimensionLater
+// runs it in the background.
+func (h *handler) memberPropertiesPass(ctx context.Context, dimID, code string) {
 	ctx, done := h.backgroundRecalc(ctx, "recalculation after a member's properties changed")
 	defer done()
 	var codes []string
@@ -19327,6 +19343,70 @@ func (h *handler) recalcMemberProperties(ctx context.Context, dimID, code string
 	if err := sched.RecalcMemberProperties(ctx, dimID, codes); err != nil {
 		h.log.Warn().Err(err).Str("dimension", dimID).Msg("recalculation after a member's properties changed failed")
 	}
+}
+
+// dimensionPassMarked runs fn, a recalculation after a change to dimension
+// dimID, with the revisions it recalculates marked as awaiting a pass
+// (calculation.RequestRecalc) until it ends: a workflow condition decided
+// meanwhile waits for it, and the grid shows the calculated cells as
+// pending. Such passes were not marked, so a condition read the values from
+// before the period set or a member changed (2026-11-09).
+func (h *handler) dimensionPassMarked(ctx context.Context, dimID string, fn func(ctx context.Context)) {
+	seqs := h.markDimensionRevisions(ctx, dimID)
+	defer func() {
+		for rev, seq := range seqs {
+			h.recalcDone(context.WithoutCancel(ctx), rev, seq)
+		}
+	}()
+	fn(ctx)
+}
+
+// recalcDimensionLater is recalcDimensionDependents (memberCode "" ) or
+// recalcMemberProperties after the request has answered: the revisions are
+// marked before it answers, so nothing decided after the answer misses the
+// pass.
+func (h *handler) recalcDimensionLater(ctx context.Context, dimID string, properties bool, memberCode string) {
+	seqs := h.markDimensionRevisions(ctx, dimID)
+	keep := context.WithoutCancel(ctx)
+	go func() {
+		defer func() {
+			for rev, seq := range seqs {
+				h.recalcDone(keep, rev, seq)
+			}
+		}()
+		if properties {
+			h.memberPropertiesPass(keep, dimID, memberCode)
+		} else {
+			h.dimensionDependentsPass(keep, dimID)
+		}
+	}()
+}
+
+// markDimensionRevisions marks the revisions a change to dimID recalculates
+// — its own, or every revision of its model for a dimension of none — as
+// awaiting a pass, and returns each one's request number.
+func (h *handler) markDimensionRevisions(ctx context.Context, dimID string) map[string]int64 {
+	seqs := map[string]int64{}
+	rows, err := h.db.For(ctx).Query(ctx, `
+		SELECT r.id::text FROM model.dimension_def d
+		JOIN model.revision r ON r.model_id = d.model_id AND (d.revision_id IS NULL OR r.id = d.revision_id)
+		WHERE d.id = $1::uuid`, dimID)
+	if err != nil {
+		h.log.Warn().Err(err).Str("dimension", dimID).Msg("mark the revisions a dimension change recalculates")
+		return seqs
+	}
+	var revs []string
+	for rows.Next() {
+		var rev string
+		if rows.Scan(&rev) == nil {
+			revs = append(revs, rev)
+		}
+	}
+	rows.Close()
+	for _, rev := range revs {
+		seqs[rev] = h.requestRecalc(ctx, rev)
+	}
+	return seqs
 }
 
 // groupedFieldChanged reports whether a record edit of form (a table keeping
@@ -21915,4 +21995,25 @@ func leanAllDimensions(allDims, gridDims []gridDimension, metrics []metricRow) [
 		out[i].MemberCount = len(d.Members)
 	}
 	return out
+}
+
+// liveClosedRuleValues is writeguard.LiveValues: metric worked out at points
+// of revisionID by the chart resolver, from what it reads (no stored row),
+// a blank or an error as 0.
+func liveClosedRuleValues(ctx context.Context, pool *pgxpool.Pool, revisionID, metric string, points []map[string]string) ([]float64, error) {
+	var modelID string
+	if err := pool.QueryRow(ctx, `SELECT model_id::text FROM model.revision WHERE id = $1::uuid`, revisionID).Scan(&modelID); err != nil {
+		return nil, err
+	}
+	vals, err := query.NewChartResolver(pool).MetricValuesAtPoints(ctx, modelID, revisionID, metric, points)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]float64, len(vals))
+	for i, v := range vals {
+		if n, ok := v.Number(); ok && !v.IsError() {
+			out[i] = n
+		}
+	}
+	return out, nil
 }

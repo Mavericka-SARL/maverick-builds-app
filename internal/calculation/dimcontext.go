@@ -691,7 +691,16 @@ func nonValueArg(fn string, i int) bool {
 // falls back to for those rules. nil for any other dependency: its rows
 // above the leaves combine the leaves, which rollup.ResolveTime reproduces.
 func exactRows(dep *MetricDef, valueMap map[string]float64, dimIDToName map[string]string) map[string]float64 {
-	if dep == nil || dep.IsInput {
+	if dep == nil {
+		return nil
+	}
+	if dep.IsInput {
+		// An input totalled as a rate is its operands' ratio above its
+		// leaves, as on its own grid rows: a formula reading it there took
+		// the mean of its children (2026-11-24).
+		if dep.AggRule == string(rollup.AggRate) {
+			return valueMap
+		}
 		return nil
 	}
 	rule := EffectiveAggRule(dep.AggRule, dep.Formula, dimIDToName)

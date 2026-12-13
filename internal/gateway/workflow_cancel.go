@@ -147,6 +147,7 @@ func (h *handler) workflowInstanceReopen(w http.ResponseWriter, r *http.Request)
 		jsonErr(w, err, http.StatusInternalServerError)
 		return
 	}
+	h.repostAfterReopen(ctx, res.ApplicationID, act.UserID)
 	auditlog.Log(ctx, h.db.For(ctx), h.log, auditlog.Fields{
 		Category: auditlog.CategoryDataChange, EventType: auditlog.EventWorkflowInstanceReopened,
 		ActorUserID: act.UserID, ActorRole: strings.Join(act.Roles, ","),
@@ -324,4 +325,40 @@ func (h *handler) workflowInstanceGet(w http.ResponseWriter, r *http.Request) {
 		out.Steps = append(out.Steps, s)
 	}
 	jsonOK(w, out)
+}
+
+// repostAfterReopen posts again, in the background, the records of every
+// table posting into appID's metrics, as their Sync does, once a run is
+// reopened: what its lock kept in place — a record a workflow rejected, or
+// one moved to another cell, while the period was locked — then follows its
+// record. It stayed until someone synced the table, so the record read
+// "rejected" while its value still counted (2026-11-14). A cell another
+// run still locks keeps its value (the posting layer's guard).
+func (h *handler) repostAfterReopen(ctx context.Context, appID, userID string) {
+	rows, err := h.db.For(ctx).Query(ctx, `
+		SELECT DISTINCT m.form_id::text
+		FROM model.form_metric_mapping m
+		JOIN core.model cm ON cm.id = m.model_id
+		WHERE cm.application_id = $1::uuid AND m.live_posting`, appID)
+	if err != nil {
+		h.log.Warn().Err(err).Str("application", appID).Msg("tables to post again after a reopen")
+		return
+	}
+	var tables []string
+	for rows.Next() {
+		var id string
+		if rows.Scan(&id) == nil {
+			tables = append(tables, id)
+		}
+	}
+	rows.Close()
+	if len(tables) == 0 {
+		return
+	}
+	bg := context.WithoutCancel(ctx)
+	go func() {
+		for _, formID := range tables {
+			h.repostTable(bg, formID, userID)
+		}
+	}()
 }

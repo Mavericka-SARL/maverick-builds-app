@@ -7,9 +7,12 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
+	"strings"
 
 	"github.com/mavericks-engine/mavericks/internal/crudapp"
 	"github.com/mavericks-engine/mavericks/internal/recordpost"
+	"github.com/mavericks-engine/mavericks/pkg/auditlog"
 )
 
 // deleteBatch gathers what deleting records leaves to do after them: the
@@ -236,6 +239,143 @@ func (h *handler) flushDeleteBatch(ctx context.Context, b *deleteBatch) {
 	}()
 }
 
+// deletedTogether is what deleteChecked did: the records of the request it
+// deleted (one taken by an earlier record's cascade is not counted again),
+// every record deleted, cascades included, and the records a field of was
+// emptied.
+type deletedTogether struct {
+	requested, all, cleared int
+}
+
+// deleteChecked deletes the records checkTogether checked, in its order and
+// in one transaction: a record changed since it was checked (its status)
+// refuses the whole request, and nothing is deleted. What they posted is
+// withdrawn, their deletes audited and what reads them recalculated after
+// the transaction commits. Each record used to be deleted in a
+// transaction of its own, so a failure part-way left the records before it
+// deleted (2026-12-13).
+func (h *handler) deleteChecked(ctx context.Context, act *actor, checked deletesChecked) (deletedTogether, error) {
+	var out deletedTogether
+	// What every record going posted, read before anything goes.
+	var ids []string
+	for _, it := range checked.order {
+		if p := checked.checked[it.rec.ID].plan; p != nil {
+			ids = append(ids, p.DeletedRecords()...)
+		} else {
+			ids = append(ids, it.rec.ID)
+		}
+	}
+	slices.Sort(ids)
+	ids = slices.Compact(ids)
+	all, err := h.recordPostings(ctx, ids...)
+	if err != nil {
+		return out, err
+	}
+	postingsOf := map[string][]recordPosting{}
+	for _, p := range all {
+		postingsOf[p.recordID] = append(postingsOf[p.recordID], p)
+	}
+
+	type ran struct {
+		it      deleteItem
+		plan    *recordpost.DeletePlan
+		deleted []string
+	}
+	var done []ran
+	gone := map[string]bool{}
+	tx, err := h.db.For(ctx).Begin(ctx)
+	if err != nil {
+		return out, err
+	}
+	defer tx.Rollback(context.WithoutCancel(ctx)) //nolint:errcheck
+	changed := func(it deleteItem) error {
+		return &recordDeleteRefusal{status: http.StatusConflict,
+			msg: it.scope.form.MemberLabel(it.rec.Data) + " changed since it was checked, so no record was deleted: reload and try again"}
+	}
+	for _, it := range checked.order {
+		if gone[it.rec.ID] {
+			continue // taken by the cascade of a record before it
+		}
+		r := ran{it: it, plan: checked.checked[it.rec.ID].plan}
+		if r.plan != nil {
+			deleted, cleared, err := recordpost.ExecuteDeleteTx(ctx, tx, r.plan, it.rec.Status, act.UserID, gone)
+			if errors.Is(err, crudapp.ErrRecordChanged) {
+				return out, changed(it)
+			} else if err != nil {
+				return out, err
+			}
+			r.deleted = deleted
+			out.cleared += cleared
+		} else {
+			if err := crudapp.NewStoreOn(tx).DeleteRecordFrom(ctx, it.rec.ID, it.rec.Status); errors.Is(err, crudapp.ErrRecordChanged) {
+				return out, changed(it)
+			} else if err != nil {
+				return out, err
+			}
+			gone[it.rec.ID] = true
+			r.deleted = []string{it.rec.ID}
+		}
+		done = append(done, r)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return out, err
+	}
+
+	batch := &deleteBatch{}
+	defer h.flushDeleteBatch(ctx, batch)
+	bgCtx := context.WithoutCancel(ctx)
+	store := crudapp.NewStore(h.db.For(ctx))
+	for _, r := range done {
+		out.requested++
+		out.all += len(r.deleted)
+		var postings []recordPosting
+		for _, id := range r.deleted {
+			postings = append(postings, postingsOf[id]...)
+		}
+		var removed map[string][]string
+		if r.plan != nil {
+			removed = map[string][]string{}
+			mine := map[string]bool{}
+			for _, id := range r.deleted {
+				mine[id] = true
+			}
+			for _, m := range r.plan.DroppedMembers() {
+				if mine[m.RecordID] {
+					removed[m.DimID] = append(removed[m.DimID], m.Code)
+				}
+			}
+			// A cleared record posts what it holds now.
+			for _, c := range r.plan.ClearedRecords() {
+				if cur, err := store.GetRecord(ctx, c.RecordID); err == nil {
+					recordID, formID, status, data := c.RecordID, cur.FormID, cur.Status, cur.Data
+					go func() { _ = h.applyFormMappings(bgCtx, recordID, formID, status, data, act.UserID) }()
+				}
+			}
+		} else if r.it.access.ParentDecided {
+			h.reopenParents(ctx, &r.it.scope, act, r.it.rec.Data)
+		}
+		batch.add(act.UserID, r.it.scope, postings, removed)
+		for i, id := range r.deleted {
+			meta := map[string]string{"form_id": r.it.rec.FormID, "status": r.it.rec.Status}
+			if r.plan != nil {
+				if i == 0 {
+					meta["deleted_with_it"] = strconv.Itoa(len(r.deleted) - 1)
+					meta["cleared"] = strconv.Itoa(len(r.plan.ClearedRecords()))
+				} else {
+					meta = map[string]string{"deleted_with": r.it.rec.ID}
+				}
+			}
+			auditlog.Log(ctx, h.db.For(ctx), h.log, auditlog.Fields{
+				Category: auditlog.CategoryDataChange, EventType: auditlog.EventRecordDeleted,
+				ActorUserID: act.UserID, ActorRole: strings.Join(act.Roles, ","),
+				ApplicationID: r.it.scope.appID, ResourceType: "form_record", ResourceID: id,
+				Metadata: meta,
+			})
+		}
+	}
+	return out, nil
+}
+
 // maxBulkDelete is the most records one POST /api/records/delete names.
 const maxBulkDelete = 5000
 
@@ -322,42 +462,18 @@ func (h *handler) recordsBulkDelete(w http.ResponseWriter, r *http.Request) {
 		jsonOK(w, map[string]any{"status": "ok", "deleted": checked.going})
 		return
 	}
-	reach = h.newRecordReacher(act, store, true)
-	batch := &deleteBatch{checks: h.records().NewPostingChecks(true), reach: reach}
-	defer h.flushDeleteBatch(ctx, batch)
-	deleted, cleared := 0, 0
-	// In checkTogether's order: each after the records of the request
-	// naming it, so each delete is checked again on its own and passes.
-	for _, it := range checked.order {
-		id := it.rec.ID
-		// Read again: an earlier delete of this request may have taken it
-		// with its cascade, or emptied a field of it.
-		rec, scope, access, err := reach.reach(ctx, id)
-		if errors.Is(err, errRecordNotReached) {
-			continue
-		} else if err != nil {
-			jsonErr(w, err, http.StatusInternalServerError)
+	// Every record in one transaction (deleteChecked): one that fails
+	// deletes none.
+	res, err := h.deleteChecked(ctx, act, checked)
+	if err != nil {
+		var ref *recordDeleteRefusal
+		if errors.As(err, &ref) {
+			jsonErr(w, errors.New(ref.msg), ref.status)
 			return
 		}
-		res, err := h.deleteRecord(ctx, act, store, rec, scope, access, false, batch)
-		if err != nil {
-			status := http.StatusInternalServerError
-			var ref *recordDeleteRefusal
-			if errors.As(err, &ref) {
-				status = ref.status
-			}
-			// Each record is deleted on its own: what went before this
-			// one stays deleted, and the answer says so.
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(status)
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"error":   fmt.Sprintf("%d records deleted, then record %s could not be and the rest were not deleted: %s", deleted, id, err.Error()),
-				"deleted": deleted,
-			})
-			return
-		}
-		deleted += res.deleted
-		cleared += res.cleared
+		jsonErr(w, err, http.StatusInternalServerError)
+		return
 	}
+	deleted, cleared := res.all, res.cleared
 	jsonOK(w, map[string]any{"status": "deleted", "deleted": deleted, "cleared": cleared})
 }

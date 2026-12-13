@@ -801,3 +801,44 @@ func TestRollupRowsPersistFormulaOverAggregates(t *testing.T) {
 	// The rollup row: formula over aggregated inputs.
 	assertCalc(t, store, ctx, model, rev, pctID, map[string]string{dimID: "ALL"}, 50)
 }
+
+// A formula reading an INPUT totalled as a rate, evaluated above that
+// input's leaves (agg_rule formula, at the total), reads the input as its
+// operands' ratio there — what its own total row shows — not the mean of
+// its children (2026-11-24: a price typed per line read 6 at the total of
+// a £1 and an £11 line, where revenue over volume is £2).
+func TestFormulaReadsAnInputRateAsItsRatioAboveTheLeaves(t *testing.T) {
+	store, cleanup := setupDB(t)
+	defer cleanup()
+	ctx := context.Background()
+
+	const (
+		model = "00000000-0000-0000-0000-000000000033"
+		rev   = "00000000-0000-0000-0033-000000000033"
+	)
+	dimID := insertDim(t, store, ctx, model, "product")
+	insertMember(t, store, ctx, dimID, "WIDGET", "Widget")
+	insertMember(t, store, ctx, dimID, "GIZMO", "Gizmo")
+
+	volumeID := insertMetric(t, store, ctx, model, rev, "volume", "", true)
+	revenueID := insertMetric(t, store, ctx, model, rev, "revenue", "", true)
+	priceID := insertMetricRate(t, store, ctx, model, rev, "list_price", "", true, revenueID, volumeID)
+	valueID := insertMetricAgg(t, store, ctx, model, rev, "sales_value", `=volume * list_price`, false, "formula")
+	insertDep(t, store, ctx, valueID, volumeID)
+	insertDep(t, store, ctx, valueID, priceID)
+	insertGridSetup(t, store, ctx, model, []string{dimID}, []string{volumeID, revenueID, priceID, valueID})
+
+	insertFact(t, store, ctx, model, rev, volumeID, `{"`+dimID+`": "WIDGET"}`, 900)
+	insertFact(t, store, ctx, model, rev, revenueID, `{"`+dimID+`": "WIDGET"}`, 900)
+	insertFact(t, store, ctx, model, rev, priceID, `{"`+dimID+`": "WIDGET"}`, 1)
+	insertFact(t, store, ctx, model, rev, volumeID, `{"`+dimID+`": "GIZMO"}`, 100)
+	insertFact(t, store, ctx, model, rev, revenueID, `{"`+dimID+`": "GIZMO"}`, 1100)
+	insertFact(t, store, ctx, model, rev, priceID, `{"`+dimID+`": "GIZMO"}`, 11)
+
+	runRecalc(t, store, ctx, model, rev, []string{volumeID, revenueID, priceID})
+
+	assertCalc(t, store, ctx, model, rev, valueID, map[string]string{dimID: "WIDGET"}, 900)
+	assertCalc(t, store, ctx, model, rev, valueID, map[string]string{dimID: "GIZMO"}, 1100)
+	// 1000 units at the blended £2 — the revenue, not 1000 × 6.
+	assertCalc(t, store, ctx, model, rev, valueID, map[string]string{}, 2000)
+}

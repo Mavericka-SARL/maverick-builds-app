@@ -37,6 +37,8 @@ type recordDeleted struct {
 	// a record its cascade takes, under a "block" and a "clear" rule
 	// (recordpost.DeletePlan.Before), when checked with batch.among.
 	before, beforeClear []string
+	// plan is a kept record's delete, as checked (deleteChecked runs it).
+	plan *recordpost.DeletePlan
 }
 
 // deleteRecord deletes rec — reached by act through reachRecord, with its
@@ -90,6 +92,7 @@ func (h *handler) deleteRecord(ctx context.Context, act *actor, store *crudapp.S
 		}
 		out.deleted, out.cleared = len(plan.DeletedRecords()), len(plan.ClearedRecords())
 		out.before, out.beforeClear = plan.Before()
+		out.plan = plan
 	} else {
 		out.deleted = 1
 	}

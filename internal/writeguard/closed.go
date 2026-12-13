@@ -77,11 +77,6 @@ func ClosedReason(ctx context.Context, pool *pgxpool.Pool, revisionID string, ce
 		return "", nil
 	}
 
-	// The values of each rule's metric, keyed by its cell's members.
-	type condition struct {
-		dims   []string
-		values map[string]float64
-	}
 	conditions := map[string]*condition{}
 	// load answers nil, nil for a name that is no metric of the revision.
 	load := func(name string) (*condition, error) {
@@ -137,6 +132,13 @@ func ClosedReason(ctx context.Context, pool *pgxpool.Pool, revisionID string, ce
 		return c, nil
 	}
 
+	// While a recalculation of the revision is pending, the rule's metric is
+	// worked out at the written cells (LiveValues): its stored rows may be
+	// behind a setting just changed.
+	live, err := liveConditionValues(ctx, pool, revisionID, cells, byMetric, load)
+	if err != nil {
+		return "", err
+	}
 	for _, cell := range cells {
 		m, ok := byMetric[cell.MetricID]
 		if !ok {
@@ -151,13 +153,106 @@ func ClosedReason(ctx context.Context, pool *pgxpool.Pool, revisionID string, ce
 				return fmt.Sprintf("%s takes no input until its closed rule is corrected: the rule names %q, which is no metric of this revision. "+
 					"A developer can correct or remove it in the metric's settings.", m.label, r.Metric), nil
 			}
-			if r.Holds(c.values[cellKey(c.dims, cell.DimCodes)]) {
+			key := cellKey(c.dims, cell.DimCodes)
+			value := c.values[key]
+			if v, ok := live[strings.ToLower(r.Metric)+"\x1f"+key]; ok {
+				value = v
+			}
+			if r.Holds(value) {
 				return fmt.Sprintf("%s takes no input here: this cell is closed (%s %s %s)%s",
 					m.label, r.Metric, r.Op, formatRuleValue(r.Value), cellWhere(cell.DimCodes)), nil
 			}
 		}
 	}
 	return "", nil
+}
+
+// LiveValues works metric (by name) out at points of revisionID from what
+// it reads, as a chart does when no stored row may be used; nil: never. The
+// gateway sets it (query.ChartResolver.MetricValuesAtPoints), which this
+// package cannot import. A blank is 0, as a cell with no stored row reads.
+var LiveValues func(ctx context.Context, pool *pgxpool.Pool, revisionID, metric string, points []map[string]string) ([]float64, error)
+
+// liveConditionValues is each closed rule's metric worked out at the cells
+// written (rule metric, lower-cased, \x1f its cell key → value) while a
+// recalculation of revisionID is pending, nil otherwise. A rule's metric
+// was read only from its stored rows, which the pass a setting starts
+// writes a few seconds later: meanwhile a month just closed still took a
+// value, and one just opened was refused (2026-10-18). Failing to work it
+// out falls back to the stored rows.
+func liveConditionValues(ctx context.Context, pool *pgxpool.Pool, revisionID string, cells []Cell,
+	byMetric map[string]closedMetric, load func(string) (*condition, error),
+) (map[string]float64, error) {
+	if LiveValues == nil || !recalcPending(ctx, pool, revisionID) {
+		return nil, nil
+	}
+	type points struct {
+		at   []map[string]string
+		keys []string
+		seen map[string]bool
+	}
+	byName := map[string]*points{}
+	for _, cell := range cells {
+		m, ok := byMetric[cell.MetricID]
+		if !ok {
+			continue
+		}
+		for _, r := range m.rules {
+			c, err := load(r.Metric)
+			if err != nil {
+				return nil, err
+			}
+			if c == nil {
+				continue
+			}
+			name := strings.ToLower(r.Metric)
+			p := byName[name]
+			if p == nil {
+				p = &points{seen: map[string]bool{}}
+				byName[name] = p
+			}
+			key := cellKey(c.dims, cell.DimCodes)
+			if p.seen[key] {
+				continue
+			}
+			p.seen[key] = true
+			at := map[string]string{}
+			for _, d := range c.dims {
+				if code, ok := cell.DimCodes[d]; ok {
+					at[d] = code
+				}
+			}
+			p.at, p.keys = append(p.at, at), append(p.keys, key)
+		}
+	}
+	live := map[string]float64{}
+	for name, p := range byName {
+		vals, err := LiveValues(ctx, pool, revisionID, name, p.at)
+		if err != nil || len(vals) != len(p.keys) {
+			return nil, nil
+		}
+		for i, v := range vals {
+			live[name+"\x1f"+p.keys[i]] = v
+		}
+	}
+	return live, nil
+}
+
+// recalcPending reports whether revisionID has a recalculation still to
+// land (calculation.RequestRecalc's counters, a gap of under 15 minutes).
+func recalcPending(ctx context.Context, pool *pgxpool.Pool, revisionID string) bool {
+	var pending bool
+	_ = pool.QueryRow(ctx, `
+		SELECT requested > done AND updated_at > now() - interval '15 minutes'
+		FROM runtime.revision_recalc_state WHERE revision_id = $1::uuid`, revisionID).Scan(&pending)
+	return pending
+}
+
+// condition is the values of a rule's metric, keyed by its cell's members
+// on dims.
+type condition struct {
+	dims   []string
+	values map[string]float64
 }
 
 // closedMetric is a metric's closed rules, and its label to name it by.

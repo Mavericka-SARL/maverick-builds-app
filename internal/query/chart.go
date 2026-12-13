@@ -1094,7 +1094,7 @@ func (r *ChartResolver) storedNumbers(modelID, revisionID string) *storedValues 
 }
 
 // storedAt is a calculated metric's value at point as the scheduler
-// persisted it, for a viewer with no hidden member: the row at the point's
+// persisted it: the row at the point's
 // members of the metric's own dimensions, a pin on a dimension's sole root
 // dropped (it constrains nothing, as in the grid's scope) — a leaf, a
 // rollup combination, a one-dimension slice or the '{}' total. Working the
@@ -1103,11 +1103,14 @@ func (r *ChartResolver) storedNumbers(modelID, revisionID string) *storedValues 
 // category sum of a project sum, leaf by leaf, for each bar (0.6–1.5 s a
 // chart, 2026-11-29). ok is false when there is no such row — a point whose
 // formula is blank or fails there, a text result, a pin on a dimension
-// related to the metric's own (no row is keyed by it), a viewer with a
-// hidden member (the rows' totals include what is hidden): the caller then
-// works the point out as before, so a missing row costs time, never a value.
+// related to the metric's own (no row is keyed by it), a row withheld from
+// a viewer with a hidden member (it reads what is hidden, as a total over
+// it does): the caller then works the point out as before, so a missing row
+// costs time, never a value. A viewer with a hidden member used to read no
+// stored row at all, so their charts, connector answers and conditions
+// recomputed every point by a second evaluator (2026-12-13).
 func (cc *chartCalc) storedAt(ctx context.Context, def *fullMetricDef, point map[string]string, allDims map[string]*rollup.Dimension) (float64, bool) {
-	if cc.numbers == nil || cc.reads.Restricted() {
+	if cc.numbers == nil {
 		return 0, false
 	}
 	own := make(map[string]string, len(point))
@@ -1122,6 +1125,9 @@ func (cc *chartCalc) storedAt(ctx context.Context, def *fullMetricDef, point map
 		} else if !soleRoot(d, code) {
 			own[dimID] = code
 		}
+	}
+	if cc.reads.Withheld(def.ID, own) {
+		return 0, false
 	}
 	v, ok, err := cc.numbers.fetch(ctx, def.ID, own)
 	if err != nil || !ok {
@@ -1710,7 +1716,13 @@ func (r *ChartResolver) evalFormulaPoint(
 		}
 		var val float64
 		if depDef.IsInput {
-			v, ok, err := resolveInput(ctx, allDims, depDef, dimMembers, cc.inputs)
+			// An input totalled as a rate is its operands' ratio above its
+			// leaves (rateAt), as the calculation reads it: the mean of its
+			// children was read before (2026-11-24).
+			v, ok, err, handled := r.rateAt(ctx, depDef, dimMembers, allDims, cc, visited)
+			if !handled {
+				v, ok, err = resolveInput(ctx, allDims, depDef, dimMembers, cc.inputs)
+			}
 			if err != nil {
 				return 0, false, fmt.Errorf("resolve %s: %w", depDef.Name, err)
 			}

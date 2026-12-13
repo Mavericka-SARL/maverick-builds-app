@@ -127,3 +127,70 @@ func TestClosedCells_Route(t *testing.T) {
 		t.Errorf("M01 after clearing: %d %s", status, raw)
 	}
 }
+
+// While a recalculation of the revision is pending, a closed rule works its
+// metric out at the written cell instead of reading its stored rows, which
+// the pass writes a few seconds later: a month just closed by a setting
+// still took a value meanwhile (2026-10-18). actual_month's formula is 1
+// everywhere; its stored rows (stale) leave M03 open.
+func TestClosedRuleWorksItsMetricOutWhileAPassIsPending(t *testing.T) {
+	f := setupMMFixture(t)
+	ctx := context.Background()
+	q := func(sql string, args ...any) string {
+		t.Helper()
+		var s string
+		if err := f.pool.QueryRow(ctx, sql, args...).Scan(&s); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+		return s
+	}
+	month := q(`INSERT INTO model.dimension_def (model_id, revision_id, name) VALUES ($1::uuid, $2::uuid, 'Period') RETURNING id::text`, f.modelA, f.revA)
+	for _, c := range []string{"M01", "M02", "M03"} {
+		q(`INSERT INTO model.dimension_member (dimension_id, code, label) VALUES ($1::uuid, $2, $2) RETURNING id::text`, month, c)
+	}
+	grid := q(`INSERT INTO model.grid_def (model_id, revision_id, name) VALUES ($1::uuid, $2::uuid, 'Plan') RETURNING id::text`, f.modelA, f.revA)
+	q(`INSERT INTO model.grid_dimension (grid_id, dimension_id) VALUES ($1::uuid, $2::uuid) RETURNING id::text`, grid, month)
+	metric := func(name string, input bool, formula, closed string) string {
+		id := q(`INSERT INTO model.metric_def (model_id, revision_id, name, is_input, formula, closed_when) VALUES ($1::uuid, $2::uuid, $3, $4, NULLIF($5,''), $6::jsonb) RETURNING id::text`,
+			f.modelA, f.revA, name, input, formula, closed)
+		q(`INSERT INTO model.grid_metric (grid_id, metric_id) VALUES ($1::uuid, $2::uuid) RETURNING metric_id::text`, grid, id)
+		return id
+	}
+	actualMonth := metric("actual_month", false, "1", "[]")
+	plan := metric("plan_pct", true, "", `[{"metric":"actual_month","op":"=","value":1}]`)
+	for _, c := range []string{"M01", "M02"} {
+		q(`INSERT INTO runtime.calc_result (model_id, revision_id, metric_id, dim_members, value)
+			VALUES ($1::uuid, $2::uuid, $3::uuid, jsonb_build_object($4::text, $5::text), 1) RETURNING id::text`,
+			f.modelA, f.revA, actualMonth, month, c)
+	}
+	write := func(code string) (int, string) {
+		t.Helper()
+		status, raw := f.do(t, "POST", "/api/cells/batch", "mm-ba1", f.app1, f.modelA, map[string]any{
+			"model_id": f.modelA, "revision_id": f.revA, "dry_run": true, "cells": []map[string]any{
+				{"metric_id": plan, "dim_codes": map[string]string{month: code}, "value": 5}}})
+		return status, string(raw)
+	}
+	pending := func(on bool) {
+		t.Helper()
+		requested, done := 1, 1
+		if on {
+			requested = 2
+		}
+		if _, err := f.pool.Exec(ctx, `INSERT INTO runtime.revision_recalc_state (revision_id, requested, done, updated_at) VALUES ($1::uuid, $2, $3, now())
+			ON CONFLICT (revision_id) DO UPDATE SET requested = $2, done = $3, updated_at = now()`, f.revA, requested, done); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	pending(false)
+	if status, raw := write("M03"); status != http.StatusOK {
+		t.Fatalf("M03 by the stored rows, nothing pending: %d %s, want open", status, raw)
+	}
+	pending(true)
+	if status, raw := write("M03"); status == http.StatusOK || !strings.Contains(raw, "takes no input here") {
+		t.Errorf("M03 with a pass pending: %d %s, want it closed by actual_month worked out (1)", status, raw)
+	}
+	if status, raw := write("M01"); status == http.StatusOK || !strings.Contains(raw, "takes no input here") {
+		t.Errorf("M01 with a pass pending: %d %s, want closed", status, raw)
+	}
+}

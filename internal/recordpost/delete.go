@@ -119,14 +119,20 @@ func (p *DeletePlan) Refusal(label string) string {
 
 // DroppedMembers are the dimensions and codes of the members the plan
 // deletes with their records.
-func (p *DeletePlan) DroppedMembers() []struct{ DimID, Code string } {
-	var out []struct{ DimID, Code string }
+func (p *DeletePlan) DroppedMembers() []DroppedMember {
+	var out []DroppedMember
 	for _, d := range p.deletes {
 		if d.code != "" {
-			out = append(out, struct{ DimID, Code string }{d.form.KeepsDimensionID, d.code})
+			out = append(out, DroppedMember{DimID: d.form.KeepsDimensionID, Code: d.code, RecordID: d.recordID})
 		}
 	}
 	return out
+}
+
+// DroppedMember is a kept member a delete drops: its dimension, code and
+// the record it was.
+type DroppedMember struct {
+	DimID, Code, RecordID string
 }
 
 // DeletedRecords are the ids of every record the plan deletes, the
@@ -374,19 +380,38 @@ func recordsNaming(ctx context.Context, ps *Poster, ref Referrer, code string) (
 // (crudapp.ErrRecordChanged otherwise, and nothing is done). A blocked plan
 // is refused.
 func (ps *Poster) ExecuteDelete(ctx context.Context, plan *DeletePlan, rootStatus string, userID string) error {
-	if !plan.CanDelete() {
-		return errors.New("the delete is blocked")
-	}
 	tx, err := ps.db(ctx).Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(context.WithoutCancel(ctx)) //nolint:errcheck
+	if _, _, err := ExecuteDeleteTx(ctx, tx, plan, rootStatus, userID, nil); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// ExecuteDeleteTx is ExecuteDelete on tx, as one of several deletes of a
+// request run together (POST /api/records/delete, the AI Developer's
+// delete_records): gone holds the records an earlier delete of tx took,
+// which this one neither deletes nor clears again, and gains those it
+// deletes (nil: none yet, nothing kept). It returns the records it deleted
+// and how many it cleared a field of.
+func ExecuteDeleteTx(ctx context.Context, tx pgx.Tx, plan *DeletePlan, rootStatus string, userID string, gone map[string]bool) (deleted []string, cleared int, err error) {
+	if !plan.CanDelete() {
+		return nil, 0, errors.New("the delete is blocked")
+	}
+	if gone == nil {
+		gone = map[string]bool{}
+	}
 	for _, c := range plan.clears {
 		for _, id := range c.recordIDs {
+			if gone[id] {
+				continue
+			}
 			var before map[string]any
 			if err := tx.QueryRow(ctx, `SELECT data FROM runtime.form_record WHERE id = $1::uuid FOR UPDATE`, id).Scan(&before); err != nil {
-				return fmt.Errorf("clear %s: %w", c.field, err)
+				return nil, 0, fmt.Errorf("clear %s: %w", c.field, err)
 			}
 			after := map[string]any{}
 			for k, v := range before {
@@ -410,37 +435,45 @@ func (ps *Poster) ExecuteDelete(ctx context.Context, plan *DeletePlan, rootStatu
 				}
 			}
 			if _, err := tx.Exec(ctx, sql, args...); err != nil {
-				return fmt.Errorf("clear %s: %w", c.field, err)
+				return nil, 0, fmt.Errorf("clear %s: %w", c.field, err)
 			}
+			cleared++
 			if slices.Contains(c.form.HistoryFields(), c.field) {
 				if err := crudapp.LogFieldChanges(ctx, tx, c.form, id, before, after, userID); err != nil {
-					return err
+					return nil, 0, err
 				}
 			}
 		}
 	}
+	var dropped []plannedDelete
 	for i, d := range plan.deletes {
+		if gone[d.recordID] {
+			continue
+		}
 		if i == 0 {
 			ct, err := tx.Exec(ctx,
 				`DELETE FROM runtime.form_record WHERE id = $1::uuid AND status IS NOT DISTINCT FROM NULLIF($2,'')::runtime.record_status`,
 				d.recordID, rootStatus)
 			if err != nil {
-				return err
+				return nil, 0, err
 			}
 			if ct.RowsAffected() == 0 {
-				return crudapp.ErrRecordChanged
+				return nil, 0, crudapp.ErrRecordChanged
 			}
 		} else if _, err := tx.Exec(ctx, `DELETE FROM runtime.form_record WHERE id = $1::uuid`, d.recordID); err != nil {
-			return err
+			return nil, 0, err
 		}
+		gone[d.recordID] = true
+		deleted = append(deleted, d.recordID)
+		dropped = append(dropped, d)
 	}
 	// The members last, once nothing deleted here names them.
-	for _, d := range plan.deletes {
+	for _, d := range dropped {
 		if err := DropKeptMember(ctx, tx, d.form, d.code); err != nil {
-			return err
+			return nil, 0, err
 		}
 	}
-	return tx.Commit(ctx)
+	return deleted, cleared, nil
 }
 
 func plural(n int, noun string) string {

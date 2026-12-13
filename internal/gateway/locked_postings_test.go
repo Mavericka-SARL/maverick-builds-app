@@ -175,13 +175,12 @@ func TestValuesPostedIntoALockedPeriodStay(t *testing.T) {
 		t.Fatalf("sync with A1's claim rejected: %v, A1 %v; want partial and 5 kept", out, posted("STAFF_A1", 5))
 	}
 
-	// Reopened, the run lets it go.
-	if _, err := ws.ReopenInstance(ctx, run.InstanceID, f.approverID, "correct A1"); err != nil {
-		t.Fatal(err)
-	}
-	call("POST", "/api/forms/"+table+"/sync", dev, nil)
+	// Reopened, the run lets it go, and the table is posted again at once:
+	// the rejected claim's value follows its record without a Sync
+	// (2026-12-13; it waited for someone's Sync).
+	call("POST", "/api/workflow/instances/"+run.InstanceID+"/reopen", dev, map[string]any{"reason": "correct A1"})
 	if v := posted("STAFF_A1", 0); v != 0 {
-		t.Fatalf("A1 after the reopened sync: %v; want 0 (its claim is rejected)", v)
+		t.Fatalf("A1 once the run was reopened: %v; want 0 (its claim is rejected)", v)
 	}
 	// Open, the AI Developer moves the posting to another metric, and the
 	// old metric's values go with it, as on the console's retarget.

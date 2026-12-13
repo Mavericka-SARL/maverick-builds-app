@@ -164,6 +164,29 @@ func TestRecordsDeletedTogether(t *testing.T) {
 	if st, raw := d.req("DELETE", "/api/records/"+id["T5"], d.dev, nil); st != http.StatusConflict {
 		t.Fatalf("T5 alone, named by T6: %d %s", st, raw)
 	}
+
+	// All or nothing: a delete that fails after the checks — the database
+	// refusing N4, a stand-in for a record changed meanwhile or a lost
+	// connection — leaves N3, deleted before it in the same request, where
+	// it was. Each record used to be deleted on its own (2026-12-13).
+	add(notes, "N3", map[string]any{"text": "kept with N4"})
+	add(notes, "N4", map[string]any{"text": "refused by the database"})
+	if _, err := d.pool.Exec(t.Context(), `
+		CREATE FUNCTION refuse_n4() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN IF OLD.id = '`+id["N4"]+`'::uuid THEN RAISE EXCEPTION 'refused'; END IF; RETURN OLD; END $$;
+		CREATE TRIGGER refuse_n4 BEFORE DELETE ON runtime.form_record FOR EACH ROW EXECUTE FUNCTION refuse_n4();`); err != nil {
+		t.Fatal(err)
+	}
+	if st, out := bulk(false, "N3", "N4"); st == http.StatusOK {
+		t.Fatalf("N3 and N4 with N4 refused by the database: %d %v", st, out)
+	}
+	if !exists(notes, "N3") || !exists(notes, "N4") {
+		t.Fatalf("a failed request deleted N3 (%v) or N4 (%v); want both kept", !exists(notes, "N3"), !exists(notes, "N4"))
+	}
+	var audited int
+	if err := d.pool.QueryRow(t.Context(), `SELECT count(*) FROM audit.audit_event WHERE resource_id = $1 AND event_type = 'form_record.deleted'`, id["N3"]).Scan(&audited); err == nil && audited != 0 {
+		t.Errorf("N3's delete was audited %d time(s), though nothing was deleted", audited)
+	}
 }
 
 // TestOrderDeletes: each record after the records naming it under a

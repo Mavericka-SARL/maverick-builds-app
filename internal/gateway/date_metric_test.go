@@ -126,4 +126,36 @@ func TestTextInputFormatChangeConvertsItsNotes(t *testing.T) {
 	if v, ok := totals()[note]; ok && v != 0 {
 		t.Errorf("a dropped note left %v", v)
 	}
+
+	// And back: an input becoming text takes its values with it as notes —
+	// the date as yyyy-mm-dd, a number as written. Each cell's number used
+	// to stay beside an empty note, and the grid showed nothing (2026-10-26).
+	amount := must("POST", "/api/developer/metrics", map[string]any{"name": "amount_n", "is_input": true, "revision_id": rev})
+	must("POST", "/api/developer/grids/"+grid+"/metrics/"+amount, nil)
+	if status, raw := call("POST", "/api/cells", map[string]any{"model_id": f.modelID, "revision_id": rev, "metric_id": amount, "value": 1250.5}); status != http.StatusOK {
+		t.Fatalf("write amount: %d %s", status, raw)
+	}
+	for _, id := range []string{hired, amount} {
+		if status, raw := call("PATCH", "/api/developer/metrics/"+id, map[string]any{"format": "text"}); status != http.StatusOK {
+			t.Fatalf("switch to text: %d %s", status, raw)
+		}
+	}
+	_, raw := call("GET", "/api/grid?grid_def_id="+grid+"&model_id="+f.modelID+"&revision_id="+rev, nil)
+	var g struct {
+		Texts map[string]string `json:"texts"`
+	}
+	if err := json.Unmarshal([]byte(raw), &g); err != nil {
+		t.Fatalf("grid: %v", err)
+	}
+	shows := func(metric, want string) bool {
+		for k, v := range g.Texts {
+			if strings.HasPrefix(k, metric) && v == want {
+				return true
+			}
+		}
+		return false
+	}
+	if !shows(hired, "2026-12-01") || !shows(amount, "1250.5") {
+		t.Errorf("after the switch to text the grid shows %v; want hire_text 2026-12-01 and amount_n 1250.5", g.Texts)
+	}
 }

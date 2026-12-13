@@ -3,11 +3,14 @@ package gateway
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/url"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mavericks-engine/mavericks/internal/query"
 )
 
 // TestChartReadsStoredRowsUnlessRecalcPending: a dashboard chart reads a
@@ -301,6 +304,113 @@ func TestDashboardNamesChartDimensions(t *testing.T) {
 			if len(dims) != 0 {
 				t.Errorf("grid widget names %v, want none", dims)
 			}
+		}
+	}
+}
+
+// TestChartReadsStoredRowsForAViewerWithAHiddenMember: a viewer with a
+// hidden member reads a calculated metric's stored row wherever the row
+// reads nothing hidden (EMEA, the Americas hidden), and works out a point
+// whose row would include what is hidden. Such a viewer read no stored row
+// at all, so every chart point was computed again by a second evaluator
+// (2026-12-13).
+func TestChartReadsStoredRowsForAViewerWithAHiddenMember(t *testing.T) {
+	d := setupSalesDemo(t)
+	d.seedFacts()
+	ctx := context.Background()
+	emeaQ1 := map[string]string{d.geoDim: "EMEA"}
+	deadline := time.Now().Add(20 * time.Second)
+	for {
+		if _, ok := d.calcValue("margin_pct", emeaQ1); ok && !d.recalcPendingNow(ctx) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the EMEA slice row of margin_pct never landed")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	stored, _ := d.calcValue("margin_pct", emeaQ1)
+	raw, _ := json.Marshal(emeaQ1)
+	if _, err := d.pool.Exec(ctx, `UPDATE runtime.calc_result SET value = value + 1000
+		WHERE model_id=$1::uuid AND revision_id=$2::uuid AND metric_id=$3::uuid AND dim_members=$4::jsonb`,
+		d.modelID, d.revID, d.metric["margin_pct"], string(raw)); err != nil {
+		t.Fatal(err)
+	}
+	d.setAccessRules(d.roID, member(d.geo["AMER"], "hidden"))
+
+	dash := idOf(d.call("POST", "/api/developer/dashboards", d.dev, map[string]any{"name": "Board", "revision_id": d.revID}))
+	chart := idOf(d.call("POST", "/api/developer/dashboards/"+dash+"/widgets", d.dev, map[string]any{
+		"widget_type": "chart", "ref_id": d.gridID, "widget_props": map[string]any{"chart": map[string]any{
+			"chart_type": "bar", "dimension_id": d.geoDim, "metric_ids": []string{d.metric["margin_pct"]}}}}))
+	status, body := d.req("POST", "/api/dashboard-widgets/"+chart+"/chart-data", d.ro, map[string]any{"context": map[string]string{}})
+	if status != 200 {
+		t.Fatalf("chart data as the viewer: %d %s", status, body)
+	}
+	var data struct {
+		Categories []struct{ Key string } `json:"categories"`
+		Series     []struct {
+			Values []*float64 `json:"values"`
+		} `json:"series"`
+	}
+	if err := json.Unmarshal(body, &data); err != nil || len(data.Series) != 1 {
+		t.Fatalf("chart data: %v %s", err, body)
+	}
+	at := map[string]*float64{}
+	for i, c := range data.Categories {
+		if i < len(data.Series[0].Values) {
+			at[c.Key] = data.Series[0].Values[i]
+		}
+	}
+	if v := at["EMEA"]; v == nil || !nearly(*v, stored+1000) {
+		got := "no value"
+		if v != nil {
+			got = fmt.Sprint(*v)
+		}
+		t.Errorf("EMEA for the viewer = %s, want the stored row %v", got, stored+1000)
+	}
+	if _, shown := at["AMER"]; shown {
+		t.Error("the hidden Americas are charted")
+	}
+	if v := at["WORLD"]; v != nil && nearly(*v, stored+1000) {
+		t.Errorf("WORLD for the viewer = %v: a total over the hidden Americas must be worked out, not read", *v)
+	}
+}
+
+// TestChartTotalOfNothingStoredIsNoValue: a served metric (one reading
+// SUMIFS) whose every cell under a point is blank has no value there for a
+// workflow condition and the chat connector (MetricValuesAt), as on the
+// grid — not the 0 a sum of nothing is (reported 2026-11-09; checked
+// 2026-12-13, it no longer happens). France,
+// a region added with no revenue, stores no row of `IF(SUMIFS(revenue,
+// geography, geography) > 0, revenue, "")`.
+func TestChartTotalOfNothingStoredIsNoValue(t *testing.T) {
+	d := setupSalesDemo(t)
+	d.seedFacts()
+	d.call("POST", "/api/developer/dimensions/"+d.geoDim+"/members", d.dev, map[string]any{"code": "FR", "label": "France"})
+	sold := idOf(d.call("POST", "/api/developer/metrics", d.dev, map[string]any{"name": "sold_rev", "is_input": false,
+		"formula": `IF(SUMIFS(revenue, geography, geography) > 0, revenue, "")`, "agg_rule": "sum", "revision_id": d.revID}))
+	d.call("POST", "/api/developer/grids/"+d.gridID+"/metrics/"+sold, d.dev, nil)
+	deadline := time.Now().Add(20 * time.Second)
+	for {
+		var n int
+		if err := d.pool.QueryRow(context.Background(), `SELECT count(*) FROM runtime.calc_result WHERE metric_id=$1::uuid`, sold).Scan(&n); err == nil && n > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("sold_rev never landed")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	// As a workflow condition and the chat connector read it.
+	resolver := query.NewChartResolver(d.pool)
+	for code, want := range map[string]bool{"FR": false, "UK": true} {
+		vals, err := resolver.MetricValuesAt(context.Background(), d.modelID, d.revID, []string{"sold_rev"}, map[string]string{d.geoDim: code})
+		if err != nil {
+			t.Fatalf("%s: %v", code, err)
+		}
+		v := vals["sold_rev"]
+		if got := !v.IsBlank(); got != want {
+			t.Errorf("sold_rev at %s = %v (blank %v); want a value %v", code, v, v.IsBlank(), want)
 		}
 	}
 }

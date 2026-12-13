@@ -171,3 +171,92 @@ func noteParser(ctx context.Context, db DB, format, picklistDimID string) (func(
 		}, nil
 	}
 }
+
+// ConvertValuesToNotes turns the typed values of an input of format into
+// notes, inside the caller's transaction, as it becomes a text input: a
+// text cell is read from its note (migration 111), so every number stayed
+// beside an empty note and the grid showed nothing (2026-10-26). A date
+// becomes yyyy-mm-dd, a yes/no "true" or "false", a pick-list key its
+// member's code (picklistDimID's; a key no member has is left out of the
+// conversion, the value kept in the cell history), anything else the
+// number as it is written. Each note is a new entry of the cell, so its
+// history keeps the number. Postings are not typed values: the table's
+// next Sync posts the field's text.
+func ConvertValuesToNotes(ctx context.Context, db DB, metricID, format, picklistDimID, userID string) error {
+	codeOf := map[float64]string{}
+	if format == "picklist" {
+		rows, err := db.Query(ctx, `SELECT code FROM model.dimension_member WHERE dimension_id = NULLIF($1,'')::uuid`, picklistDimID)
+		if err != nil {
+			return fmt.Errorf("read the pick-list's members: %w", err)
+		}
+		for rows.Next() {
+			var code string
+			if err := rows.Scan(&code); err != nil {
+				rows.Close()
+				return err
+			}
+			codeOf[formula.PicklistKey(code)] = code
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+	}
+	text := func(v float64) (string, bool) {
+		switch format {
+		case "date":
+			if v == 0 {
+				return "", false
+			}
+			return formula.SerialDate(v), true
+		case "boolean":
+			return strconv.FormatBool(v != 0), true
+		case "picklist":
+			code, ok := codeOf[v]
+			return code, ok
+		}
+		return strconv.FormatFloat(v, 'f', -1, 64), true
+	}
+	rows, err := db.Query(ctx, `
+		SELECT DISTINCT ON (dim_members) model_id::text, revision_id::text, dim_members::text, value::float8
+		FROM runtime.fact_input
+		WHERE metric_id = $1::uuid AND source_ref IS NULL
+		ORDER BY dim_members, entered_at DESC, id DESC`, metricID)
+	if err != nil {
+		return fmt.Errorf("read values: %w", err)
+	}
+	type cell struct {
+		model, revision, dims, note string
+	}
+	var cells []cell
+	for rows.Next() {
+		var c cell
+		var v float64
+		if err := rows.Scan(&c.model, &c.revision, &c.dims, &v); err != nil {
+			rows.Close()
+			return fmt.Errorf("read values: %w", err)
+		}
+		if note, ok := text(v); ok {
+			c.note = note
+			cells = append(cells, c)
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("read values: %w", err)
+	}
+	// Carried, not entered: the metric's input rules do not refuse them.
+	if _, err := db.Exec(ctx, `SELECT set_config('mvx.skip_input_rules', 'on', true)`); err != nil {
+		return err
+	}
+	for _, c := range cells {
+		if _, err := db.Exec(ctx, `
+			INSERT INTO runtime.fact_input (model_id, revision_id, metric_id, dim_members, value, text_value, entered_by)
+			VALUES ($1::uuid, $2::uuid, $3::uuid, $4::jsonb, 0, $5, NULLIF($6,'')::uuid)`,
+			c.model, c.revision, metricID, c.dims, c.note, userID); err != nil {
+			return fmt.Errorf("convert a value: %w", err)
+		}
+	}
+	_, err = db.Exec(ctx, `SELECT set_config('mvx.skip_input_rules', '', true)`)
+	return err
+}

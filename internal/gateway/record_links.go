@@ -280,7 +280,7 @@ func (h *handler) applyTableSettings(ctx context.Context, form *crudapp.FormDef,
 		return http.StatusInternalServerError, err
 	}
 	if added > 0 {
-		go h.recalcDimensionDependents(context.WithoutCancel(ctx), form.KeepsDimensionID) //nolint:contextcheck
+		h.recalcDimensionLater(context.WithoutCancel(ctx), form.KeepsDimensionID, false, "") //nolint:contextcheck
 	}
 	return 0, nil
 }

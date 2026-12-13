@@ -1067,29 +1067,38 @@ func (e *WriteExecutor) updateMetric(ctx context.Context, raw json.RawMessage) (
 		}
 		formulaEdges = res.Edges
 	}
+	// The switch, the metric's settings, its renames and its dependency
+	// edges are one change, as the console's metric save makes them: a
+	// failure part-way leaves the metric as it was, and the cell history
+	// names why a switch dropped values (SwitchMetricKind's SET LOCAL holds
+	// only inside a transaction). They ran on the pool one by one
+	// (2026-10-26). In a proposal's dry run this is a savepoint.
+	db, err := e.pool.Begin(ctx)
+	if err != nil {
+		return "", "", err
+	}
+	defer db.Rollback(context.WithoutCancel(ctx)) //nolint:errcheck
 	if switchKind {
-		if err := modeledit.SwitchMetricKind(ctx, e.pool, p.MetricID, metricIsInput, p.DropValues); err != nil {
+		if err := modeledit.SwitchMetricKind(ctx, db, p.MetricID, metricIsInput, p.DropValues); err != nil {
 			return "", "", err
 		}
 	}
 	// A text input moving to another format converts its notes, as the
 	// console's metric save does (modeledit.ConvertTextNotes).
 	if storedIsInput && metricIsInput && st.Format == metricformula.FormatText && p.Format != "" && p.Format != metricformula.FormatText {
-		// All of a metric's notes convert, or none: a transaction of its own
-		// (a savepoint inside a proposal's dry run).
-		tx, err := e.pool.Begin(ctx)
-		if err != nil {
-			return "", "", err
-		}
-		if err := modeledit.ConvertTextNotes(ctx, tx, p.MetricID, p.Format, p.PicklistDimension, e.userID, p.DropValues); err != nil {
-			_ = tx.Rollback(ctx)
-			return "", "", err
-		}
-		if err := tx.Commit(ctx); err != nil {
+		// All of a metric's notes convert, or none, with the rest of the
+		// change (the transaction below).
+		if err := modeledit.ConvertTextNotes(ctx, db, p.MetricID, p.Format, p.PicklistDimension, e.userID, p.DropValues); err != nil {
 			return "", "", err
 		}
 	}
-	if _, err := e.pool.Exec(ctx, `
+	// And an input becoming text takes its values with it, as notes.
+	if storedIsInput && metricIsInput && st.Format != metricformula.FormatText && p.Format == metricformula.FormatText {
+		if err := modeledit.ConvertValuesToNotes(ctx, db, p.MetricID, st.Format, st.PicklistDimension, e.userID); err != nil {
+			return "", "", err
+		}
+	}
+	if _, err := db.Exec(ctx, `
 		UPDATE model.metric_def
 		SET name=$2, formula=$3, agg_rule=$4, format=$5, format_decimals=$6, format_currency=$7,
 		    agg_numerator_metric_id=NULLIF($8,'')::uuid, agg_denominator_metric_id=NULLIF($9,'')::uuid,
@@ -1108,21 +1117,21 @@ func (e *WriteExecutor) updateMetric(ctx context.Context, raw json.RawMessage) (
 	// A rename carries into the highlight rules, closed rules and data
 	// exports naming the metric, as the developer's metric save does.
 	if p.Name != storedName {
-		if _, err := metricformula.RenameMetricInRules(ctx, e.pool, p.MetricID, storedName, p.Name); err != nil {
+		if _, err := metricformula.RenameMetricInRules(ctx, db, p.MetricID, storedName, p.Name); err != nil {
 			return "", "", fmt.Errorf("rename %s in the rules and exports naming it: %w", storedName, err)
 		}
 	}
 	if p.Label != nil {
-		if _, err := e.pool.Exec(ctx, `UPDATE model.metric_def SET label=NULLIF(btrim($2),'') WHERE id=$1::uuid`, p.MetricID, *p.Label); err != nil {
+		if _, err := db.Exec(ctx, `UPDATE model.metric_def SET label=NULLIF(btrim($2),'') WHERE id=$1::uuid`, p.MetricID, *p.Label); err != nil {
 			return "", "", fmt.Errorf("set label: %w", err)
 		}
 	}
 	if has("highlight_rules") {
-		highlights, err := metricformula.CheckHighlightRules(ctx, e.pool, e.modelID, metricRev, p.Name, p.HighlightRules)
+		highlights, err := metricformula.CheckHighlightRules(ctx, db, e.modelID, metricRev, p.Name, p.HighlightRules)
 		if err != nil {
 			return "", "", err
 		}
-		if _, err := e.pool.Exec(ctx, `UPDATE model.metric_def SET highlight_rules=$2::jsonb WHERE id=$1::uuid`, p.MetricID, string(highlights)); err != nil {
+		if _, err := db.Exec(ctx, `UPDATE model.metric_def SET highlight_rules=$2::jsonb WHERE id=$1::uuid`, p.MetricID, string(highlights)); err != nil {
 			return "", "", fmt.Errorf("set highlight rules: %w", err)
 		}
 	}
@@ -1131,56 +1140,60 @@ func (e *WriteExecutor) updateMetric(ctx context.Context, raw json.RawMessage) (
 		if err != nil {
 			return "", "", err
 		}
-		if _, err := e.pool.Exec(ctx, `UPDATE model.metric_def SET row_style=$2 WHERE id=$1::uuid`, p.MetricID, style); err != nil {
+		if _, err := db.Exec(ctx, `UPDATE model.metric_def SET row_style=$2 WHERE id=$1::uuid`, p.MetricID, style); err != nil {
 			return "", "", fmt.Errorf("set row style: %w", err)
 		}
 	}
 	if p.ApprovalWatch != nil {
-		if _, err := e.pool.Exec(ctx, `UPDATE model.metric_def SET approval_watch=$2 WHERE id=$1::uuid`, p.MetricID, *p.ApprovalWatch); err != nil {
+		if _, err := db.Exec(ctx, `UPDATE model.metric_def SET approval_watch=$2 WHERE id=$1::uuid`, p.MetricID, *p.ApprovalWatch); err != nil {
 			return "", "", fmt.Errorf("set approval watch: %w", err)
 		}
 	}
 	if has("closed_when") {
-		closedRules, err := metricformula.CheckClosedRules(ctx, e.pool, e.modelID, metricRev, p.MetricID, p.ClosedWhen)
+		closedRules, err := metricformula.CheckClosedRules(ctx, db, e.modelID, metricRev, p.MetricID, p.ClosedWhen)
 		if err != nil {
 			return "", "", err
 		}
 		var isInput bool
-		_ = e.pool.QueryRow(ctx, `SELECT is_input FROM model.metric_def WHERE id=$1::uuid`, p.MetricID).Scan(&isInput)
+		_ = db.QueryRow(ctx, `SELECT is_input FROM model.metric_def WHERE id=$1::uuid`, p.MetricID).Scan(&isInput)
 		if string(closedRules) != "[]" && !isInput {
 			return "", "", fmt.Errorf("closed_when is for input metrics: a calculated metric takes no input anyway")
 		}
-		if _, err := e.pool.Exec(ctx, `UPDATE model.metric_def SET closed_when=$2::jsonb WHERE id=$1::uuid`, p.MetricID, string(closedRules)); err != nil {
+		if _, err := db.Exec(ctx, `UPDATE model.metric_def SET closed_when=$2::jsonb WHERE id=$1::uuid`, p.MetricID, string(closedRules)); err != nil {
 			return "", "", fmt.Errorf("set closed rules: %w", err)
 		}
 	}
 	if inputRules != nil {
-		if _, err := e.pool.Exec(ctx, `UPDATE model.metric_def SET input_rules=$2::jsonb WHERE id=$1::uuid AND input_rules IS DISTINCT FROM $2::jsonb`, p.MetricID, string(inputRules)); err != nil {
+		if _, err := db.Exec(ctx, `UPDATE model.metric_def SET input_rules=$2::jsonb WHERE id=$1::uuid AND input_rules IS DISTINCT FROM $2::jsonb`, p.MetricID, string(inputRules)); err != nil {
 			return "", "", fmt.Errorf("set input rules: %w", err)
 		}
 	}
 	if dimensionRules != nil {
-		if err := metricformula.SetMetricDimensionRules(ctx, e.pool, p.MetricID, dimensionRules); err != nil {
+		if err := metricformula.SetMetricDimensionRules(ctx, db, p.MetricID, dimensionRules); err != nil {
 			return "", "", err
 		}
 	}
 	// Re-wire dependencies when the formula changed.
 	if formulaSent {
-		if er := metricformula.WriteDependencies(ctx, e.pool, p.MetricID, formulaEdges); er != nil {
+		if er := metricformula.WriteDependencies(ctx, db, p.MetricID, formulaEdges); er != nil {
 			return "", "", fmt.Errorf("wire formula dependencies: %w", er)
 		}
 	}
 	// A rename carries into the formulas and workflow conditions naming it.
+	msg := fmt.Sprintf("Metric '%s' updated", p.Name)
 	if p.Name != storedName {
-		n, err := metricformula.RenameMetricInFormulas(ctx, e.pool, p.MetricID, storedName, p.Name)
+		n, err := metricformula.RenameMetricInFormulas(ctx, db, p.MetricID, storedName, p.Name)
 		if err != nil {
 			return "", "", fmt.Errorf("rename %s in the formulas that read it: %w", storedName, err)
 		}
 		if n > 0 {
-			return fmt.Sprintf("Metric '%s' updated (renamed from '%s'; %d formula(s) reading it now use the new name)", p.Name, storedName, n), "", nil
+			msg = fmt.Sprintf("Metric '%s' updated (renamed from '%s'; %d formula(s) reading it now use the new name)", p.Name, storedName, n)
 		}
 	}
-	return fmt.Sprintf("Metric '%s' updated", p.Name), "", nil
+	if err := db.Commit(ctx); err != nil {
+		return "", "", fmt.Errorf("update metric: %w", err)
+	}
+	return msg, "", nil
 }
 
 // ── delete_metric ─────────────────────────────────────────────────────────────
