@@ -241,7 +241,7 @@ Certificates cannot be issued until they do.
 ```bash
 git clone https://github.com/Mavericka-SARL/maverick-builds-app.git maverickbuilds
 cd maverickbuilds
-git checkout 2026.12.14.1          # a release: the newest is on the Releases page
+git checkout 2026.12.14.2          # a release: the newest is on the Releases page
 cd deploy/compose
 ```
 
@@ -352,7 +352,7 @@ checked out:
 
 ```bash
 COMPOSE_FILE=docker-compose.yml:docker-compose.release.yml
-MAVERICKS_RELEASE=2026.12.14.1
+MAVERICKS_RELEASE=2026.12.14.2
 ```
 
 To run changes of your own instead, remove both lines and build from
@@ -601,7 +601,7 @@ restore.
 
 ```bash
 docker compose exec backup backup-schedule.sh now   # a restore point
-git fetch --tags && git checkout <new release>       # e.g. 2026.12.14.1
+git fetch --tags && git checkout <new release>       # e.g. 2026.12.14.2
 # published images: set MAVERICKS_RELEASE=<new release> in .env, then
 docker compose pull && docker compose up -d
 # built from source instead:
@@ -696,6 +696,35 @@ docker compose up -d
 ```
 
 A changed `AUTH_HOST` needs nothing more than `docker compose up -d`.
+
+### Claude and ChatGPT (optional)
+
+People can read their grids and records from Claude or ChatGPT, and change
+values there, as themselves and under the same access as in the console
+([CHAT_CONNECTOR.md](CHAT_CONNECTOR.md)). It is off until you turn it on:
+
+```bash
+./setup.sh connector
+```
+
+It registers one client per chat app in Keycloak, writes their secrets to
+`.env` as `MCP_CLIENT_SECRETS`, sets `MCP_ENABLED=true` and restarts the
+gateway, then checks that `https://mavericks.example.com/mcp` answers. Save
+the new `.env` lines with the rest of it. The step runs inside the gateway
+image, so it needs no Go on the server, and it is safe to repeat: run it
+again after changing `CONSOLE_HOST`.
+
+Each person then adds the connector in their chat app once and signs in
+there with their own account. The console shows them the address and the
+client id and secret to enter, under the account menu's **Connect ChatGPT or
+Claude**, which also lists their connections and ends one. Claude and ChatGPT
+call your server from the internet, so the connector works only when both
+host names are reachable from it: not on a `*.localhost` trial or a private
+network.
+
+`./setup.sh check` then also checks that the connector refuses an anonymous
+call. To turn it off again, set `MCP_ENABLED=false` in `.env` and run
+`docker compose up -d gateway`.
 
 ### Keycloak's admin console
 
@@ -836,7 +865,7 @@ of your own. Then edit it:
    appear several times and must agree everywhere), the storage class, the
    SMTP relay and sender, and the address the backup watchdog alerts.
 2. **`kustomization.yaml`** — its `images:` block pins every image to the
-   release `2026.12.14.1`; set the release you deploy, or, if you built your
+   release `2026.12.14.2`; set the release you deploy, or, if you built your
    own images, replace the block with the one `build-images.sh` printed.
 3. **Object storage.** By default MinIO runs in the cluster and holds the
    backups and WAL archive. To keep them outside the cluster, as you should in
@@ -1035,7 +1064,7 @@ start again. `pg-restore.sh` drops the database and loads the dump into an
 empty one; `latest` is the newest dump of the database the URL names:
 
 ```bash
-IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2026.12.14.1     # the one your overlay runs
+IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2026.12.14.2     # the one your overlay runs
 kubectl -n mavericks scale deployment --replicas=0 \
   -l 'app.kubernetes.io/component in (api-gateway,service,identity)'
 for db in mavericks keycloak; do          # and each tenant_… database, if dedicated

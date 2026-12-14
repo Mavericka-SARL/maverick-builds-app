@@ -2,62 +2,23 @@ package importpkg_test
 
 import (
 	"context"
-	"embed"
 	"errors"
 	"testing"
 	"time"
 
-	"github.com/testcontainers/testcontainers-go"
-	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
-	"github.com/testcontainers/testcontainers-go/wait"
-
 	importpkgv1 "github.com/mavericks-engine/mavericks/gen/go/importpkg/v1"
 	"github.com/mavericks-engine/mavericks/internal/importpkg"
-	"github.com/mavericks-engine/mavericks/pkg/db"
-	"github.com/mavericks-engine/mavericks/pkg/migrate"
+	"github.com/mavericks-engine/mavericks/internal/testdb"
+	migrationfs "github.com/mavericks-engine/mavericks/migrations"
 )
 
-//go:embed testdata/*.sql
-var testMigrations embed.FS
-
+// setupDB is a private database on the shared test server, with the real
+// migrations (internal/testdb). It used to start a Postgres container per
+// test on a hand-kept mini schema under testdata/, which ran past go test's
+// deadline under load and drifted from the real schema (O076, O231).
 func setupDB(t *testing.T) (*importpkg.Store, func()) {
 	t.Helper()
-	ctx := context.Background()
-
-	pgc, err := tcpostgres.Run(ctx, "postgres:16-alpine",
-		tcpostgres.WithDatabase("mavericks"),
-		tcpostgres.WithUsername("mavericks"),
-		tcpostgres.WithPassword("mavericks"),
-		testcontainers.WithWaitStrategy(
-			wait.ForLog("database system is ready to accept connections").WithOccurrence(2),
-		),
-	)
-	if err != nil {
-		t.Fatalf("start postgres: %v", err)
-	}
-
-	dsn, err := pgc.ConnectionString(ctx, "sslmode=disable")
-	if err != nil {
-		_ = pgc.Terminate(ctx)
-		t.Fatalf("connection string: %v", err)
-	}
-
-	pool, err := db.Connect(ctx, dsn)
-	if err != nil {
-		_ = pgc.Terminate(ctx)
-		t.Fatalf("connect: %v", err)
-	}
-
-	if err := migrate.Run(ctx, pool, testMigrations, "testdata"); err != nil {
-		pool.Close()
-		_ = pgc.Terminate(ctx)
-		t.Fatalf("migrate: %v", err)
-	}
-
-	return importpkg.NewStore(pool), func() {
-		pool.Close()
-		_ = pgc.Terminate(ctx)
-	}
+	return importpkg.NewStore(testdb.New(t, migrationfs.FS, ".")), func() {}
 }
 
 // insertFixtures creates the minimum identity + model rows needed by the import tests.
@@ -65,16 +26,20 @@ func insertFixtures(t *testing.T, store *importpkg.Store) (userID, modelID, metr
 	t.Helper()
 	ctx := context.Background()
 
+	var custID, wsID, appID string
+	store.Pool().QueryRow(ctx, `INSERT INTO core.customer (name) VALUES ('C1') RETURNING id::text`).Scan(&custID) //nolint:errcheck
 	if err := store.Pool().QueryRow(ctx, `
-		INSERT INTO identity.user (email) VALUES ('importer@example.com') RETURNING id::text
-	`).Scan(&userID); err != nil {
+		INSERT INTO identity.user (keycloak_sub, email, display_name, customer_id)
+		VALUES ('importer', 'importer@example.com', 'Importer', $1::uuid) RETURNING id::text
+	`, custID).Scan(&userID); err != nil {
 		t.Fatalf("insert user: %v", err)
 	}
-
-	var custID, wsID, appID string
-	store.Pool().QueryRow(ctx, `INSERT INTO core.customer (name) VALUES ('C1') RETURNING id::text`).Scan(&custID)                                 //nolint:errcheck
-	store.Pool().QueryRow(ctx, `INSERT INTO core.workspace (customer_id, name) VALUES ($1::uuid, 'W1') RETURNING id::text`, custID).Scan(&wsID)   //nolint:errcheck
-	store.Pool().QueryRow(ctx, `INSERT INTO core.application (workspace_id, name) VALUES ($1::uuid, 'A1') RETURNING id::text`, wsID).Scan(&appID) //nolint:errcheck
+	if err := store.Pool().QueryRow(ctx, `INSERT INTO core.workspace (customer_id, name) VALUES ($1::uuid, 'W1') RETURNING id::text`, custID).Scan(&wsID); err != nil {
+		t.Fatalf("insert workspace: %v", err)
+	}
+	if err := store.Pool().QueryRow(ctx, `INSERT INTO core.application (workspace_id, customer_id, name, mode) VALUES ($1::uuid, $2::uuid, 'A1', 'planning') RETURNING id::text`, wsID, custID).Scan(&appID); err != nil {
+		t.Fatalf("insert application: %v", err)
+	}
 
 	if err := store.Pool().QueryRow(ctx, `
 		INSERT INTO core.model (application_id, name) VALUES ($1::uuid, 'M1') RETURNING id::text
@@ -82,13 +47,31 @@ func insertFixtures(t *testing.T, store *importpkg.Store) (userID, modelID, metr
 		t.Fatalf("insert model: %v", err)
 	}
 
+	// Every fact and metric belongs to a revision in the real schema.
+	var revID string
+	if err := store.Pool().QueryRow(ctx, `INSERT INTO model.revision (model_id, name) VALUES ($1::uuid, 'Working') RETURNING id::text`, modelID).Scan(&revID); err != nil {
+		t.Fatalf("insert revision: %v", err)
+	}
+	if _, err := store.Pool().Exec(ctx, `UPDATE core.model SET active_revision_name = 'Working' WHERE id = $1::uuid`, modelID); err != nil {
+		t.Fatalf("activate revision: %v", err)
+	}
 	if err := store.Pool().QueryRow(ctx, `
-		INSERT INTO model.metric_def (model_id, name, is_input) VALUES ($1::uuid, 'revenue', true) RETURNING id::text
-	`, modelID).Scan(&metricID); err != nil {
+		INSERT INTO model.metric_def (model_id, revision_id, name, is_input) VALUES ($1::uuid, $2::uuid, 'revenue', true) RETURNING id::text
+	`, modelID, revID).Scan(&metricID); err != nil {
 		t.Fatalf("insert metric: %v", err)
 	}
 
 	return userID, modelID, metricID
+}
+
+// revisionOf is the revision insertFixtures made for modelID.
+func revisionOf(t *testing.T, store *importpkg.Store, modelID string) string {
+	t.Helper()
+	var id string
+	if err := store.Pool().QueryRow(context.Background(), `SELECT id::text FROM model.revision WHERE model_id = $1::uuid ORDER BY created_at LIMIT 1`, modelID).Scan(&id); err != nil {
+		t.Fatalf("revision of %s: %v", modelID, err)
+	}
+	return id
 }
 
 func TestCreateAndGetImportJob(t *testing.T) {
@@ -98,7 +81,7 @@ func TestCreateAndGetImportJob(t *testing.T) {
 
 	userID, modelID, _ := insertFixtures(t, store)
 
-	job, err := store.CreateImportJob(ctx, modelID, "", "file://test.csv", userID, nil)
+	job, err := store.CreateImportJob(ctx, modelID, revisionOf(t, store, modelID), "file://test.csv", userID, nil)
 	if err != nil {
 		t.Fatalf("CreateImportJob: %v", err)
 	}
@@ -125,7 +108,7 @@ func TestStageRowsAndCommit(t *testing.T) {
 
 	userID, modelID, metricID := insertFixtures(t, store)
 
-	job, _ := store.CreateImportJob(ctx, modelID, "", "file://test.csv", userID, nil)
+	job, _ := store.CreateImportJob(ctx, modelID, revisionOf(t, store, modelID), "file://test.csv", userID, nil)
 
 	rows := []importpkg.StagingRow{
 		{MetricID: metricID, DimMembers: map[string]string{"region": "EMEA"}, Value: 1000.0, RowNumber: 1},
@@ -146,7 +129,7 @@ func TestStageRowsAndCommit(t *testing.T) {
 	}
 
 	// Commit: flush staging → fact_input
-	if _, err := store.CommitImport(ctx, job.Id, modelID, "", userID, importpkg.ModeIncremental); err != nil {
+	if _, err := store.CommitImport(ctx, job.Id, modelID, revisionOf(t, store, modelID), userID, importpkg.ModeIncremental); err != nil {
 		t.Fatalf("CommitImport: %v", err)
 	}
 
@@ -182,7 +165,7 @@ func TestCommitImportRejectsHiddenMetric(t *testing.T) {
 		t.Fatalf("seed hidden metric rule: %v", err)
 	}
 
-	job, _ := store.CreateImportJob(ctx, modelID, "", "file://test.csv", userID, nil)
+	job, _ := store.CreateImportJob(ctx, modelID, revisionOf(t, store, modelID), "file://test.csv", userID, nil)
 	rows := []importpkg.StagingRow{
 		{MetricID: metricID, DimMembers: map[string]string{"region": "EMEA"}, Value: 1000.0, RowNumber: 1},
 	}
@@ -190,7 +173,7 @@ func TestCommitImportRejectsHiddenMetric(t *testing.T) {
 		t.Fatalf("StageRows: %v", err)
 	}
 
-	if _, err := store.CommitImport(ctx, job.Id, modelID, "", userID, importpkg.ModeIncremental); err == nil {
+	if _, err := store.CommitImport(ctx, job.Id, modelID, revisionOf(t, store, modelID), userID, importpkg.ModeIncremental); err == nil {
 		t.Fatal("CommitImport: want an error (metric is hidden for this user), got nil")
 	} else if !errors.Is(err, importpkg.ErrWriteDenied) {
 		t.Errorf("CommitImport error = %v, want it to wrap importpkg.ErrWriteDenied", err)
@@ -210,7 +193,7 @@ func TestStageRowsWithErrors(t *testing.T) {
 
 	userID, modelID, metricID := insertFixtures(t, store)
 
-	job, _ := store.CreateImportJob(ctx, modelID, "", "file://test.csv", userID, nil)
+	job, _ := store.CreateImportJob(ctx, modelID, revisionOf(t, store, modelID), "file://test.csv", userID, nil)
 
 	rows := []importpkg.StagingRow{
 		{MetricID: metricID, DimMembers: nil, Value: 500.0, RowNumber: 1},
@@ -249,7 +232,7 @@ func TestNoValidRowsResultsInFailed(t *testing.T) {
 	ctx := context.Background()
 
 	userID, modelID, _ := insertFixtures(t, store)
-	job, _ := store.CreateImportJob(ctx, modelID, "", "file://bad.csv", userID, nil)
+	job, _ := store.CreateImportJob(ctx, modelID, revisionOf(t, store, modelID), "file://bad.csv", userID, nil)
 
 	errs := []*importpkgv1.ImportError{
 		{RowNumber: 1, Column: "value", ErrorCode: "MISSING_VALUE", Message: "value required"},
@@ -292,12 +275,12 @@ func TestFullReloadOnlyDeletesWhatTheActorMayWrite(t *testing.T) {
 		t.Fatalf("insert dimension: %v", err)
 	}
 	if err := store.Pool().QueryRow(ctx,
-		`INSERT INTO model.dimension_member (dimension_id, code) VALUES ($1::uuid, 'EMEA') RETURNING id::text`,
+		`INSERT INTO model.dimension_member (dimension_id, code, label) VALUES ($1::uuid, 'EMEA', 'EMEA') RETURNING id::text`,
 		dimID).Scan(&visibleMemberID); err != nil {
 		t.Fatalf("insert visible member: %v", err)
 	}
 	if err := store.Pool().QueryRow(ctx,
-		`INSERT INTO model.dimension_member (dimension_id, code) VALUES ($1::uuid, 'APAC') RETURNING id::text`,
+		`INSERT INTO model.dimension_member (dimension_id, code, label) VALUES ($1::uuid, 'APAC', 'APAC') RETURNING id::text`,
 		dimID).Scan(&hiddenMemberID); err != nil {
 		t.Fatalf("insert hidden member: %v", err)
 	}
@@ -327,8 +310,8 @@ func TestFullReloadOnlyDeletesWhatTheActorMayWrite(t *testing.T) {
 	seed := func(metric, code string, value float64, sourceRef *string) {
 		t.Helper()
 		if _, err := store.Pool().Exec(ctx, `
-			INSERT INTO runtime.fact_input (model_id, metric_id, dim_members, value, entered_by, source_ref)
-			VALUES ($1::uuid, $2::uuid, jsonb_build_object($3::text, $4::text), $5, $6::uuid, $7::uuid)
+			INSERT INTO runtime.fact_input (model_id, revision_id, metric_id, dim_members, value, entered_by, source_ref)
+			VALUES ($1::uuid, (SELECT id FROM model.revision WHERE model_id = $1::uuid ORDER BY created_at LIMIT 1), $2::uuid, jsonb_build_object($3::text, $4::text), $5, $6::uuid, $7::uuid)
 		`, modelID, metric, dimID, code, value, userID, sourceRef); err != nil {
 			t.Fatalf("seed fact: %v", err)
 		}
@@ -339,7 +322,7 @@ func TestFullReloadOnlyDeletesWhatTheActorMayWrite(t *testing.T) {
 	seed(otherMetricID, "EMEA", 30, nil)    // read-only metric  → must survive
 	seed(metricID, "EMEA", 40, &mappingRef) // form-posted       → must survive
 
-	job, err := store.CreateImportJob(ctx, modelID, "", "file://reload.csv", userID, nil)
+	job, err := store.CreateImportJob(ctx, modelID, revisionOf(t, store, modelID), "file://reload.csv", userID, nil)
 	if err != nil {
 		t.Fatalf("CreateImportJob: %v", err)
 	}
@@ -348,7 +331,7 @@ func TestFullReloadOnlyDeletesWhatTheActorMayWrite(t *testing.T) {
 	}, nil); err != nil {
 		t.Fatalf("StageRows: %v", err)
 	}
-	if _, err := store.CommitImport(ctx, job.Id, modelID, "", userID, importpkg.ModeFullReload); err != nil {
+	if _, err := store.CommitImport(ctx, job.Id, modelID, revisionOf(t, store, modelID), userID, importpkg.ModeFullReload); err != nil {
 		t.Fatalf("CommitImport(full_reload): %v", err)
 	}
 
@@ -420,8 +403,8 @@ func TestFullReloadClearsOnlyTheGridsItWrites(t *testing.T) {
 	headcount := q(`INSERT INTO model.metric_def (model_id, name, is_input) VALUES ($1::uuid, 'headcount', true) RETURNING id::text`, modelID)
 	loose := q(`INSERT INTO model.metric_def (model_id, name, is_input) VALUES ($1::uuid, 'loose', true) RETURNING id::text`, modelID)
 	dimID := q(`INSERT INTO model.dimension_def (model_id, name) VALUES ($1::uuid, 'region') RETURNING id::text`, modelID)
-	q(`INSERT INTO model.dimension_member (dimension_id, code) VALUES ($1::uuid, 'EMEA') RETURNING id::text`, dimID)
-	q(`INSERT INTO model.dimension_member (dimension_id, code) VALUES ($1::uuid, 'APAC') RETURNING id::text`, dimID)
+	q(`INSERT INTO model.dimension_member (dimension_id, code, label) VALUES ($1::uuid, 'EMEA', 'EMEA') RETURNING id::text`, dimID)
+	q(`INSERT INTO model.dimension_member (dimension_id, code, label) VALUES ($1::uuid, 'APAC', 'APAC') RETURNING id::text`, dimID)
 	sales := q(`INSERT INTO model.grid_def (model_id, name) VALUES ($1::uuid, 'Sales') RETURNING id::text`, modelID)
 	hr := q(`INSERT INTO model.grid_def (model_id, name) VALUES ($1::uuid, 'HR') RETURNING id::text`, modelID)
 	for _, gm := range [][2]string{{sales, revenue}, {sales, cost}, {hr, headcount}} {
@@ -430,8 +413,8 @@ func TestFullReloadClearsOnlyTheGridsItWrites(t *testing.T) {
 	seed := func(metric, code string, value float64) {
 		t.Helper()
 		if _, err := store.Pool().Exec(ctx, `
-			INSERT INTO runtime.fact_input (model_id, metric_id, dim_members, value, entered_by)
-			VALUES ($1::uuid, $2::uuid, jsonb_build_object($3::text, $4::text), $5, $6::uuid)`,
+			INSERT INTO runtime.fact_input (model_id, revision_id, metric_id, dim_members, value, entered_by)
+			VALUES ($1::uuid, (SELECT id FROM model.revision WHERE model_id = $1::uuid ORDER BY created_at LIMIT 1), $2::uuid, jsonb_build_object($3::text, $4::text), $5, $6::uuid)`,
 			modelID, metric, dimID, code, value, userID); err != nil {
 			t.Fatalf("seed fact: %v", err)
 		}
@@ -441,7 +424,7 @@ func TestFullReloadClearsOnlyTheGridsItWrites(t *testing.T) {
 	seed(headcount, "EMEA", 5) // another grid → kept
 	seed(loose, "EMEA", 7)     // on no grid, not in the file → kept
 
-	job, err := store.CreateImportJob(ctx, modelID, "", "file://reload.csv", userID, nil)
+	job, err := store.CreateImportJob(ctx, modelID, revisionOf(t, store, modelID), "file://reload.csv", userID, nil)
 	if err != nil {
 		t.Fatalf("CreateImportJob: %v", err)
 	}
@@ -450,7 +433,7 @@ func TestFullReloadClearsOnlyTheGridsItWrites(t *testing.T) {
 	}, nil); err != nil {
 		t.Fatalf("StageRows: %v", err)
 	}
-	metricIDs, err := store.CommitImport(ctx, job.Id, modelID, "", userID, importpkg.ModeFullReload)
+	metricIDs, err := store.CommitImport(ctx, job.Id, modelID, revisionOf(t, store, modelID), userID, importpkg.ModeFullReload)
 	if err != nil {
 		t.Fatalf("CommitImport(full_reload): %v", err)
 	}
@@ -494,7 +477,7 @@ func TestDescribeJobDatesTheJobFromItsStart(t *testing.T) {
 	userID, modelID, _ := insertFixtures(t, store)
 
 	started := time.Now()
-	job, err := store.CreateImportJob(ctx, modelID, "", "file://test.csv", userID, nil)
+	job, err := store.CreateImportJob(ctx, modelID, revisionOf(t, store, modelID), "file://test.csv", userID, nil)
 	if err != nil {
 		t.Fatalf("CreateImportJob: %v", err)
 	}

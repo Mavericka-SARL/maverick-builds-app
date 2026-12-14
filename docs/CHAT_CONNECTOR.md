@@ -217,6 +217,19 @@ KEYCLOAK_ADMIN=… KEYCLOAK_ADMIN_PASSWORD=… go run ./cmd/connector-clients \
   -keycloak https://auth.example.com -resource https://app.example.com/mcp
 ```
 
+The gateway image runs the same command, so a server without Go can too:
+
+```sh
+docker run --rm -e KEYCLOAK_ADMIN -e KEYCLOAK_ADMIN_PASSWORD \
+  ghcr.io/mavericka-sarl/mavericks/gateway:<release> connector-clients \
+  -keycloak https://auth.example.com -resource https://app.example.com/mcp
+```
+
+On a Docker Compose stack, `./setup.sh connector` does all of this section and
+the next for you ([SELF_HOSTING.md](SELF_HOSTING.md), "Claude and ChatGPT").
+`-secrets-env` prints only the gateway's `MCP_CLIENT_SECRETS=…` line, with
+every client's secret.
+
 It signs in as a master-realm administrator (the gateway's own service account
 deliberately cannot change clients) and, idempotently, creates or updates:
 
@@ -232,7 +245,12 @@ deliberately cannot change clients) and, idempotently, creates or updates:
 Both are confidential clients: authorization code with S256 PKCE only, consent
 required, no realm roles in tokens, five-minute access tokens, refresh and
 offline tokens allowed (the hosts keep the connection until the person revokes
-it). It prints each client's id, and its secret when created (`-show-secrets`
+it — in the chat app, or under the account menu's **Connect ChatGPT or Claude ›
+Your connections**, which lists the hosts the person connected and ends one:
+`DELETE /api/me/connections/{client}` revokes the consent, the offline tokens
+and the sessions through the gateway's Keycloak administration client, so it
+needs `KEYCLOAK_ADMIN_CLIENT_ID/SECRET`; without them the section is not
+shown). It prints each client's id, and its secret when created (`-show-secrets`
 reprints them). Put the secrets in the gateway's optional secret
 `mavericks-connector` as `MCP_CLIENT_SECRETS=chatgpt-connector=…,claude-connector=…`
 (sealed, in production) so the account menu can show them. The secrets

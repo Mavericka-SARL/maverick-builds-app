@@ -5,7 +5,7 @@ import { api, withTenant, type AdminModel, type AdminTenant, type ApiError } fro
 import { DetailsEditor } from "../DetailsEditor";
 import { ModelCheckSection } from "./ModelCheckTab";
 import { formatIsoDate } from "../dateSerial";
-import { Button, IconButton, TextInput, Select, Field, Toolbar, ToolbarGroup, LoadingState, EmptyState, StatusBadge, RevisionBadge, KindTag, kindHint, useConfirm, useCollapsed, CollapseToggle, Txt } from "../../ui";
+import { Button, IconButton, TextInput, Select, Field, Toolbar, ToolbarGroup, LoadingState, EmptyState, StatusBadge, RevisionBadge, KindTag, kindHint, useConfirm, useCollapsed, CollapseToggle, Txt, SELECTED_APP_KEY } from "../../ui";
 
 function DevModelRevisions({
   model,
@@ -408,9 +408,11 @@ export function DevApplicationsTab({
   // most recently created revision. It waits for the default model's answer:
   // deciding before it arrived picked the newest revision of ANY model, so
   // which model Build (and Triggers) opened in depended on request timing.
+  // An application of a tenant the person administers but is no developer
+  // of opens here, and builds nowhere: it is never the fallback (O201).
   React.useEffect(() => {
     if (revisionId || isLoading || defaultRevisionPending || apps.length === 0) return;
-    const allScenarios = apps.flatMap((a) => a.models.flatMap((m) =>
+    const allScenarios = apps.filter((a) => a.can_build !== false).flatMap((a) => a.models.flatMap((m) =>
       (m.revisions ?? []).map((s) => ({ ...s, modelId: m.id, appId: a.id }))
     ));
     if (allScenarios.length === 0) return;
@@ -424,6 +426,9 @@ export function DevApplicationsTab({
 
   if (isLoading) return <LoadingState />;
   const createBar = canCreate ? <CreateBar tenants={tenants} /> : null;
+  // The application the console works in, when the person cannot build it.
+  const selectedApp = (() => { try { return localStorage.getItem(SELECTED_APP_KEY) ?? ""; } catch { return ""; } })();
+  const notBuiltHere = apps.find((a) => a.id === selectedApp && a.can_build === false);
   if (apps.length === 0) return <div className="mvx-admin-stack">{createBar}<EmptyState label="No applications found." /></div>;
 
   return (
@@ -441,6 +446,11 @@ export function DevApplicationsTab({
       ) : (
         <div className="mvx-context-banner mvx-context-banner--warning">
           No revision selected — select a revision below to start working
+        </div>
+      )}
+      {notBuiltHere && (
+        <div className="mvx-context-banner mvx-context-banner--warning" data-testid="not-built-here">
+          {`You administer ${notBuiltHere.name} but are not a developer in its tenant, so it cannot be built here. Choose a revision of another application below to build.`}
         </div>
       )}
       {revisionId && <ModelCheckSection revisionId={revisionId} revisionName={revisionName} />}
@@ -469,7 +479,14 @@ export function DevApplicationsTab({
           )}
 
           {/* Models */}
-          {appOpen && <div className="mvx-admin-object__body">
+          {appOpen && app.can_build === false && (
+            <div className="mvx-admin-object__body">
+              <p className="mvx-admin-muted" data-testid={`admin-only-${app.id}`}>
+                You administer this application but are not a developer in its tenant: its models and revisions are built by its developers.
+              </p>
+            </div>
+          )}
+          {appOpen && app.can_build !== false && <div className="mvx-admin-object__body">
             {app.models.length === 0 && <p className="mvx-admin-muted">No models.</p>}
             {app.models.map((m) => {
               const modelOpen = !isCollapsed(`model:${m.id}`);

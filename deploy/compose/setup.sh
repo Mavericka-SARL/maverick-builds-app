@@ -9,6 +9,10 @@
 #   ./setup.sh admin EMAIL "First Last"     the first platform administrator
 #                                           (asks for a password, or reads
 #                                           ADMIN_PASSWORD)
+#   ./setup.sh connector                    optional: Claude and ChatGPT at
+#                                           https://CONSOLE_HOST/mcp (their
+#                                           clients in Keycloak, their secrets
+#                                           in .env, the connector on)
 #   ./setup.sh check                        is everything answering?
 #   ./setup.sh restore [RUN|latest]         list the backup runs, or put one
 #                                           back: every database it holds
@@ -216,6 +220,81 @@ cmd_admin() {
   log "name your organisation; it gets the Getting started application, and you every role in it"
 }
 
+# The Claude and ChatGPT connector (docs/SELF_HOSTING.md, "Claude and
+# ChatGPT"). The gateway image registers the two hosts' clients in Keycloak
+# (connector-clients: cmd/connector-clients, run from the image so no Go is
+# needed here), signing in as Keycloak's administrator; their secrets go to
+# .env, where the gateway shows them to signed-in people for their chat
+# app's connector settings. Safe to repeat: the clients are updated, their
+# secrets kept.
+cmd_connector() {
+  need_env
+  need_hosts
+  [ -n "$(env_get KEYCLOAK_ADMIN_CLIENT_SECRET)" ] || die "sign-in is not set up yet — run ./setup.sh keycloak first"
+  local console_host line curl_opts metadata i name out pid
+  console_host="$(env_get CONSOLE_HOST)"
+  curl_opts="$(proxy_curl_opts)"
+
+  log "registering the Claude and ChatGPT clients in Keycloak"
+  # A gateway image from before connector-clients ignores the word and
+  # starts a gateway, which never exits: wait three minutes at most (the
+  # registration itself gives up after two), then say why.
+  name="mavericks-connector-clients-$$"
+  out="$(mktemp)"
+  KEYCLOAK_ADMIN_PASSWORD="$(env_get KEYCLOAK_ADMIN_PASSWORD)" docker compose run --rm --no-deps -T --name "$name" \
+      -e KEYCLOAK_ADMIN=admin -e KEYCLOAK_ADMIN_PASSWORD \
+      gateway connector-clients -keycloak http://keycloak:8080 \
+      -resource "https://${console_host}/mcp" -secrets-env > "$out" &
+  pid=$!
+  for i in $(seq 1 90); do
+    kill -0 "$pid" 2>/dev/null || break
+    sleep 2
+  done
+  if kill -0 "$pid" 2>/dev/null; then
+    docker rm -f "$name" >/dev/null 2>&1 || true
+    wait "$pid" 2>/dev/null || true
+    rm -f "$out"
+    die "the gateway image has no 'connector-clients' (it started a gateway instead): upgrade to a newer release first (docs/SELF_HOSTING.md, Upgrading)"
+  fi
+  if ! wait "$pid"; then
+    rm -f "$out"
+    die "registering the connector's clients failed (above)"
+  fi
+  line="$(cat "$out")"
+  rm -f "$out"
+  case "$line" in
+    MCP_CLIENT_SECRETS=*=*) ;;
+    *) die "the gateway image printed no client secrets — is it a release with 'connector-clients'?" ;;
+  esac
+  env_set MCP_CLIENT_SECRETS "${line#MCP_CLIENT_SECRETS=}"
+  env_set MCP_ENABLED true
+  log "stored MCP_CLIENT_SECRETS and MCP_ENABLED=true in .env"
+
+  log "restarting the gateway with the connector on"
+  docker compose up -d gateway
+  for i in $(seq 1 30); do
+    # shellcheck disable=SC2086
+    metadata="$(curl -sf $curl_opts --max-time 5 "https://${console_host}/.well-known/oauth-protected-resource/mcp" || true)"
+    case "$metadata" in *"https://${console_host}/mcp"*) break ;; esac
+    [ "$i" = 30 ] && die "the connector did not answer at https://${console_host}/.well-known/oauth-protected-resource/mcp within a minute — see 'docker compose logs gateway proxy'"
+    sleep 2
+  done
+  cat >&2 <<EOF
+
+The connector answers at https://${console_host}/mcp.
+
+Each person adds it in their chat app once, and signs in there with their own
+account:
+  - Claude: Settings › Connectors › Add custom connector; the URL above, and
+    under Advanced settings the claude-connector client id and secret.
+  - ChatGPT: Settings › Apps & Connectors (developer mode) › Create; the URL
+    above, OAuth, and the chatgpt-connector client id and secret.
+The console shows both, with the URL, under the account menu's
+"Connect ChatGPT or Claude". Claude and ChatGPT reach this server from the
+internet: the connector works only where both host names do.
+EOF
+}
+
 cmd_check() {
   need_env
   need_hosts
@@ -252,6 +331,10 @@ cmd_check() {
     echo "  ok    no e-mail relay: new users get a temporary password (TEMPORARY_PASSWORDS); nothing is e-mailed"
   else
     echo "  FAIL  SMTP_HOST is empty — the console cannot invite users (set SMTP_* or TEMPORARY_PASSWORDS=true)"; failed=1
+  fi
+
+  if [ "$(env_get MCP_ENABLED)" = "true" ]; then
+    check "Claude and ChatGPT connector (refuses an anonymous call)" 401 "$console/mcp"
   fi
 
   echo "Backups:"
@@ -319,7 +402,8 @@ case "${1:-}" in
   env)      cmd_env ;;
   keycloak) cmd_keycloak ;;
   admin)    shift; cmd_admin "$@" ;;
+  connector) cmd_connector ;;
   check)    cmd_check ;;
   restore)  shift; cmd_restore "$@" ;;
-  *)        sed -n '2,21p' "$HERE/setup.sh" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *)        sed -n '2,25p' "$HERE/setup.sh" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

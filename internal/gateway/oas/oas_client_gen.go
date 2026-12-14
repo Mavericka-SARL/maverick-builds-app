@@ -78,6 +78,14 @@ type Invoker interface {
 	//
 	// POST /api/developer/grids/{id}/metrics/{metricId}
 	AddGridMetric(ctx context.Context, request OptAddGridMetricReq, params AddGridMetricParams) (AddGridMetricRes, error)
+	// AddTenantGettingStarted invokes addTenantGettingStarted operation.
+	//
+	// The tour and a guide for each role, as sign-up installs them, for a tenant made without them. A
+	// platform administrator, or the tenant's own tenant administrator; refused (409) where the tenant
+	// already holds it. Audited as tenant.getting_started_added.
+	//
+	// POST /api/admin/tenants/{id}/getting-started
+	AddTenantGettingStarted(ctx context.Context, params AddTenantGettingStartedParams) (AddTenantGettingStartedRes, error)
 	// AdminInfraNodes invokes adminInfraNodes operation.
 	//
 	// Latest health sample per cluster node (disk/memory/load), fed by the node-stats DaemonSet.
@@ -748,6 +756,13 @@ type Invoker interface {
 	//
 	// POST /api/admin/users/{id}/enable
 	EnableAdminUser(ctx context.Context, params EnableAdminUserParams) (EnableAdminUserRes, error)
+	// EndConnectorConnection invokes endConnectorConnection operation.
+	//
+	// Revokes the consent, the offline tokens and the sessions of the host's client; a token the host
+	// already holds lasts until it expires (minutes). Audited as connector.disconnected.
+	//
+	// DELETE /api/me/connections/{client}
+	EndConnectorConnection(ctx context.Context, params EndConnectorConnectionParams) (EndConnectorConnectionRes, error)
 	// ExportAudit invokes exportAudit operation.
 	//
 	// Stream the caller's audit events, oldest first, as a CSV download or JSON Lines for a collector;
@@ -1009,6 +1024,14 @@ type Invoker interface {
 	//
 	// GET /api/developer/model-check
 	GetModelCheck(ctx context.Context, params GetModelCheckParams) (GetModelCheckRes, error)
+	// GetMyIntegrationRun invokes getMyIntegrationRun operation.
+	//
+	// Whoever started the run reads its status, the values written and skipped, and the error; the full
+	// run stays the developer's (/api/developer/integration-runs/{runId}). A run someone else started
+	// answers 404.
+	//
+	// GET /api/integration-runs/{runId}
+	GetMyIntegrationRun(ctx context.Context, params GetMyIntegrationRunParams) (GetMyIntegrationRunRes, error)
 	// GetMyWorkflowHistory invokes getMyWorkflowHistory operation.
 	//
 	// The caller's runs — started, assigned a step, or notified of — in the selected application
@@ -1324,6 +1347,14 @@ type Invoker interface {
 	//
 	// GET /api/admin/tenants
 	ListAdminTenants(ctx context.Context) ([]AdminTenant, error)
+	// ListAdminUserAPITokens invokes listAdminUserAPITokens operation.
+	//
+	// The tokens the person holds, never the tokens themselves: name, access, expiry, last use, and
+	// whether an administrator stopped it in this tenant. Allowed where AdminUser.permissions.disable
+	// says.
+	//
+	// GET /api/admin/users/{id}/api-tokens
+	ListAdminUserAPITokens(ctx context.Context, params ListAdminUserAPITokensParams) (ListAdminUserAPITokensRes, error)
 	// ListAdminUsers invokes listAdminUsers operation.
 	//
 	// Available to platform_admin, tenant_admin, and developer roles. Platform admins (and platform-wide
@@ -1454,6 +1485,14 @@ type Invoker interface {
 	//
 	// GET /api/integrations
 	ListBusinessIntegrations(ctx context.Context, params ListBusinessIntegrationsParams) (ListBusinessIntegrationsRes, error)
+	// ListConnectorConnections invokes listConnectorConnections operation.
+	//
+	// Keycloak's consents for the connector clients (MCP_CLIENTS). available is false where the gateway
+	// cannot ask the identity provider; the person then disconnects in the chat app. Not with an API
+	// token.
+	//
+	// GET /api/me/connections
+	ListConnectorConnections(ctx context.Context) (ListConnectorConnectionsRes, error)
 	// ListDashboards invokes listDashboards operation.
 	//
 	// List dashboards (with widgets) for a model, defaulting to its active revision.
@@ -1911,6 +1950,14 @@ type Invoker interface {
 	//
 	// DELETE /api/me/api-tokens/{id}
 	RevokeAPIToken(ctx context.Context, params RevokeAPITokenParams) (RevokeAPITokenRes, error)
+	// RevokeAdminUserAPIToken invokes revokeAdminUserAPIToken operation.
+	//
+	// With a database per tenant the token stops working in this tenant and goes on in the person's
+	// other tenants (scope "tenant"); with one shared database it is revoked (scope "token"). Audited as
+	// api_token.revoked. Allowed where AdminUser.permissions.disable says.
+	//
+	// DELETE /api/admin/users/{id}/api-tokens/{token}
+	RevokeAdminUserAPIToken(ctx context.Context, params RevokeAdminUserAPITokenParams) (RevokeAdminUserAPITokenRes, error)
 	// RevokeAdminUserAppAccess invokes revokeAdminUserAppAccess operation.
 	//
 	// Requires platform_admin or tenant_admin. See grantAdminUserAppAccess. When this is the last
@@ -3372,6 +3419,134 @@ func (c *Client) sendAddGridMetric(ctx context.Context, request OptAddGridMetric
 
 	stage = "DecodeResponse"
 	result, err := decodeAddGridMetricResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// AddTenantGettingStarted invokes addTenantGettingStarted operation.
+//
+// The tour and a guide for each role, as sign-up installs them, for a tenant made without them. A
+// platform administrator, or the tenant's own tenant administrator; refused (409) where the tenant
+// already holds it. Audited as tenant.getting_started_added.
+//
+// POST /api/admin/tenants/{id}/getting-started
+func (c *Client) AddTenantGettingStarted(ctx context.Context, params AddTenantGettingStartedParams) (AddTenantGettingStartedRes, error) {
+	res, err := c.sendAddTenantGettingStarted(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendAddTenantGettingStarted(ctx context.Context, params AddTenantGettingStartedParams) (res AddTenantGettingStartedRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("addTenantGettingStarted"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/api/admin/tenants/{id}/getting-started"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, AddTenantGettingStartedOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/api/admin/tenants/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/getting-started"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, AddTenantGettingStartedOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeAddTenantGettingStartedResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -14853,6 +15028,132 @@ func (c *Client) sendEnableAdminUser(ctx context.Context, params EnableAdminUser
 	return result, nil
 }
 
+// EndConnectorConnection invokes endConnectorConnection operation.
+//
+// Revokes the consent, the offline tokens and the sessions of the host's client; a token the host
+// already holds lasts until it expires (minutes). Audited as connector.disconnected.
+//
+// DELETE /api/me/connections/{client}
+func (c *Client) EndConnectorConnection(ctx context.Context, params EndConnectorConnectionParams) (EndConnectorConnectionRes, error) {
+	res, err := c.sendEndConnectorConnection(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendEndConnectorConnection(ctx context.Context, params EndConnectorConnectionParams) (res EndConnectorConnectionRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("endConnectorConnection"),
+		semconv.HTTPRequestMethodKey.String("DELETE"),
+		semconv.URLTemplateKey.String("/api/me/connections/{client}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, EndConnectorConnectionOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [2]string
+	pathParts[0] = "/api/me/connections/"
+	{
+		// Encode "client" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "client",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.StringToString(params.Client))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "DELETE", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, EndConnectorConnectionOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeEndConnectorConnectionResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // ExportAudit invokes exportAudit operation.
 //
 // Stream the caller's audit events, oldest first, as a CSV download or JSON Lines for a collector;
@@ -19721,6 +20022,133 @@ func (c *Client) sendGetModelCheck(ctx context.Context, params GetModelCheckPara
 	return result, nil
 }
 
+// GetMyIntegrationRun invokes getMyIntegrationRun operation.
+//
+// Whoever started the run reads its status, the values written and skipped, and the error; the full
+// run stays the developer's (/api/developer/integration-runs/{runId}). A run someone else started
+// answers 404.
+//
+// GET /api/integration-runs/{runId}
+func (c *Client) GetMyIntegrationRun(ctx context.Context, params GetMyIntegrationRunParams) (GetMyIntegrationRunRes, error) {
+	res, err := c.sendGetMyIntegrationRun(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetMyIntegrationRun(ctx context.Context, params GetMyIntegrationRunParams) (res GetMyIntegrationRunRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getMyIntegrationRun"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/integration-runs/{runId}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetMyIntegrationRunOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [2]string
+	pathParts[0] = "/api/integration-runs/"
+	{
+		// Encode "runId" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "runId",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.RunId))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, GetMyIntegrationRunOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetMyIntegrationRunResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // GetMyWorkflowHistory invokes getMyWorkflowHistory operation.
 //
 // The caller's runs — started, assigned a step, or notified of — in the selected application
@@ -24564,6 +24992,134 @@ func (c *Client) sendListAdminTenants(ctx context.Context) (res []AdminTenant, e
 	return result, nil
 }
 
+// ListAdminUserAPITokens invokes listAdminUserAPITokens operation.
+//
+// The tokens the person holds, never the tokens themselves: name, access, expiry, last use, and
+// whether an administrator stopped it in this tenant. Allowed where AdminUser.permissions.disable
+// says.
+//
+// GET /api/admin/users/{id}/api-tokens
+func (c *Client) ListAdminUserAPITokens(ctx context.Context, params ListAdminUserAPITokensParams) (ListAdminUserAPITokensRes, error) {
+	res, err := c.sendListAdminUserAPITokens(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendListAdminUserAPITokens(ctx context.Context, params ListAdminUserAPITokensParams) (res ListAdminUserAPITokensRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listAdminUserAPITokens"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/admin/users/{id}/api-tokens"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListAdminUserAPITokensOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/api/admin/users/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/api-tokens"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, ListAdminUserAPITokensOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeListAdminUserAPITokensResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // ListAdminUsers invokes listAdminUsers operation.
 //
 // Available to platform_admin, tenant_admin, and developer roles. Platform admins (and platform-wide
@@ -26825,6 +27381,115 @@ func (c *Client) sendListBusinessIntegrations(ctx context.Context, params ListBu
 
 	stage = "DecodeResponse"
 	result, err := decodeListBusinessIntegrationsResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// ListConnectorConnections invokes listConnectorConnections operation.
+//
+// Keycloak's consents for the connector clients (MCP_CLIENTS). available is false where the gateway
+// cannot ask the identity provider; the person then disconnects in the chat app. Not with an API
+// token.
+//
+// GET /api/me/connections
+func (c *Client) ListConnectorConnections(ctx context.Context) (ListConnectorConnectionsRes, error) {
+	res, err := c.sendListConnectorConnections(ctx)
+	return res, err
+}
+
+func (c *Client) sendListConnectorConnections(ctx context.Context) (res ListConnectorConnectionsRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listConnectorConnections"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/me/connections"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListConnectorConnectionsOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/api/me/connections"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, ListConnectorConnectionsOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeListConnectorConnectionsResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -34830,6 +35495,152 @@ func (c *Client) sendRevokeAPIToken(ctx context.Context, params RevokeAPITokenPa
 
 	stage = "DecodeResponse"
 	result, err := decodeRevokeAPITokenResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// RevokeAdminUserAPIToken invokes revokeAdminUserAPIToken operation.
+//
+// With a database per tenant the token stops working in this tenant and goes on in the person's
+// other tenants (scope "tenant"); with one shared database it is revoked (scope "token"). Audited as
+// api_token.revoked. Allowed where AdminUser.permissions.disable says.
+//
+// DELETE /api/admin/users/{id}/api-tokens/{token}
+func (c *Client) RevokeAdminUserAPIToken(ctx context.Context, params RevokeAdminUserAPITokenParams) (RevokeAdminUserAPITokenRes, error) {
+	res, err := c.sendRevokeAdminUserAPIToken(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendRevokeAdminUserAPIToken(ctx context.Context, params RevokeAdminUserAPITokenParams) (res RevokeAdminUserAPITokenRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("revokeAdminUserAPIToken"),
+		semconv.HTTPRequestMethodKey.String("DELETE"),
+		semconv.URLTemplateKey.String("/api/admin/users/{id}/api-tokens/{token}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, RevokeAdminUserAPITokenOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [4]string
+	pathParts[0] = "/api/admin/users/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/api-tokens/"
+	{
+		// Encode "token" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "token",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.Token))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[3] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "DELETE", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, RevokeAdminUserAPITokenOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeRevokeAdminUserAPITokenResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}

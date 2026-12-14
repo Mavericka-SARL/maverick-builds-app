@@ -51,6 +51,9 @@ export function useAdminSection({ enabled, tab, scope }: SectionInput & { scope:
   // Whose settings the per-tenant tabs show at platform scope: a tenant, or
   // the deployment's own row (SettingsScopePicker).
   const [settingsScope, setSettingsScope] = useState(DEPLOYMENT_SCOPE);
+  // The tenants a tenant admin administers, each in its own database: more
+  // than one, and the settings tabs ask which (O236).
+  const administered = scope === "tenant" ? (tenants ?? []).filter((t) => t.dedicated) : [];
 
   if (!enabled) return null;
   const t = (id: Tab) => tabId(section, id);
@@ -124,6 +127,12 @@ export function useAdminSection({ enabled, tab, scope }: SectionInput & { scope:
           {!isLoading && !error && cur === "audit" && audit && <AuditView events={audit} />}
           {scope === "platform" && SCOPED_TABS.has(cur) && (
             <SettingsScopePicker tenants={tenants ?? []} value={settingsScope} onChange={setSettingsScope} deploymentRow={DEPLOYMENT_ROW_TABS.has(cur)} />
+          )}
+          {/* A tenant admin of several tenants, each with its own database,
+              chooses whose settings and usage these tabs show (O236, O237);
+              they used to follow the oldest membership alone. */}
+          {scope === "tenant" && (SCOPED_TABS.has(cur) || cur === "usage") && administered.length > 1 && (
+            <SettingsScopePicker tenants={administered} value={settingsScope || administered[0].id} onChange={setSettingsScope} deploymentRow={false} />
           )}
           {cur === "notifications" && <NotificationSettingsTab />}
           {cur === "chat-connector" && tenantChosen(scope, settingsScope) && <ChatConnectorSettingsTab />}

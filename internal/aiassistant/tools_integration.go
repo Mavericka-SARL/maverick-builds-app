@@ -632,6 +632,10 @@ type fileIntegrationConfig struct {
 	// ReplaceBy (a table) names the fields whose values each file replaces,
 	// comma-joined: its period, or an entity and a period.
 	ReplaceBy replaceByParam `json:"replace_by,omitempty"`
+	// MatchBy (a table) names the field each row's record is found by — a
+	// source system's id, or the auto-code — so a run updates the records it
+	// names instead of adding them again (O044). Exclusive with ReplaceBy.
+	MatchBy string `json:"match_by,omitempty"`
 	// Parameters are the values a run asks for (the gateway's runParameter),
 	// stamped on every row as fixed-value columns: a TB's period end.
 	Parameters []loaderParameter `json:"parameters,omitempty"`
@@ -728,6 +732,7 @@ func (e *WriteExecutor) createFileIntegration(ctx context.Context, raw json.RawM
 		SheetURL   string             `json:"sheet_url"`
 		Sheet      string             `json:"sheet"`
 		ReplaceBy  replaceByParam     `json:"replace_by"`
+		MatchBy    string             `json:"match_by"`
 		Parameters []loaderParameter  `json:"parameters"`
 	}
 	if err := decodeParams(raw, &p); err != nil {
@@ -783,6 +788,19 @@ func (e *WriteExecutor) createFileIntegration(ctx context.Context, raw json.RawM
 			return "", "", err
 		}
 		cfg.ReplaceBy = replaceByParam(names)
+	}
+	if mb := strings.TrimSpace(p.MatchBy); mb != "" {
+		if p.TargetType != "form" {
+			return "", "", fmt.Errorf("match_by applies to a table's loader: a grid's or dimension's rows already update the cells and members they name")
+		}
+		if cfg.ReplaceBy != "" {
+			return "", "", fmt.Errorf("match_by: a loader either replaces records (replace_by) or updates them by a field (match_by), not both")
+		}
+		name, err := e.tableMatchBy(ctx, targetID, mb)
+		if err != nil {
+			return "", "", err
+		}
+		cfg.MatchBy = name
 	}
 	if len(p.Parameters) > 0 {
 		if kindOf == "google_sheets" {
@@ -899,6 +917,7 @@ func (e *WriteExecutor) updateIntegration(ctx context.Context, raw json.RawMessa
 		SheetURL      *string            `json:"sheet_url"`
 		Sheet         *string            `json:"sheet"`
 		ReplaceBy     *replaceByParam    `json:"replace_by"`
+		MatchBy       *string            `json:"match_by"`
 		Parameters    *[]loaderParameter `json:"parameters"`
 	}
 	if err := decodeParams(raw, &p); err != nil {
@@ -1049,6 +1068,30 @@ func (e *WriteExecutor) updateIntegration(ctx context.Context, raw json.RawMessa
 			if _, err := e.tableReplaceBy(ctx, targetID, rb); err != nil {
 				return "", "", err
 			}
+		}
+		// match_by: the field a table's loader updates records by; ""
+		// removes it (O044).
+		if p.MatchBy != nil {
+			if row.TargetType != "form" {
+				return "", "", fmt.Errorf("match_by applies to a table's loader only")
+			}
+			if s := strings.TrimSpace(*p.MatchBy); s == "" {
+				delete(c, "match_by")
+			} else {
+				name, err := e.tableMatchBy(ctx, targetID, s)
+				if err != nil {
+					return "", "", err
+				}
+				c["match_by"] = name
+			}
+			changed = append(changed, "match_by")
+		} else if mb, _ := c["match_by"].(string); mb != "" && targetID != row.TargetID {
+			if _, err := e.tableMatchBy(ctx, targetID, mb); err != nil {
+				return "", "", err
+			}
+		}
+		if mb, _ := c["match_by"].(string); mb != "" && configReplaceBy(c["replace_by"]) != "" {
+			return "", "", fmt.Errorf("match_by: a loader either replaces records (replace_by) or updates them by a field (match_by), not both")
 		}
 		// parameters: the values each run asks for; [] removes them.
 		if p.Parameters != nil {

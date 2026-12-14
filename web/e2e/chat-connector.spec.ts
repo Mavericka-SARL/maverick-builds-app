@@ -40,3 +40,31 @@ test("a deployment without the connector shows no item", async ({ page }) => {
   await expect(page.getByRole("menuitem", { name: "Sign out" })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Connect ChatGPT or Claude" })).toHaveCount(0);
 });
+
+test("a person sees the chat hosts they connected and disconnects one (O043)", async ({ page }) => {
+  let connections = [
+    { client_id: "claude-connector", host: "Claude", writes: true, connected_at: "2026-12-01T10:00:00Z",
+      updated_at: "2026-12-10T10:00:00Z", kept_open: true },
+  ];
+  let ended = "";
+  await openMenu(page, {
+    enabled: true, url: "https://app.example.test/mcp", scope: "models:read",
+    hosts: [{ name: "Claude", client_id: "claude-connector", client_secret: "s" }],
+  });
+  await page.route("**/api/me/connections**", (route) => {
+    if (route.request().method() === "DELETE") {
+      ended = decodeURIComponent(new URL(route.request().url()).pathname.split("/").pop() ?? "");
+      connections = connections.filter((c) => c.client_id !== ended);
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ disconnected: true }) });
+    }
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ available: true, connections }) });
+  });
+  await page.getByRole("menuitem", { name: "Connect ChatGPT or Claude" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("Your connections")).toBeVisible();
+  await expect(dialog.getByText(/Claude · Connected .* · reads and changes data/)).toBeVisible();
+  await dialog.getByRole("button", { name: "Disconnect Claude" }).click();
+  await page.getByRole("button", { name: "Disconnect", exact: true }).click();
+  await expect.poll(() => ended).toBe("claude-connector");
+  await expect(dialog.getByText("You have not connected ChatGPT or Claude.")).toBeVisible();
+});

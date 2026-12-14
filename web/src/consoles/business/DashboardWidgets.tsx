@@ -6,7 +6,7 @@ import { serialToLocal } from "../dateSerial";
 import { DateFormatContext, useDateFormat } from "../dateFormat";
 import { scaleFor, scales } from "../numberScale";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Check as CheckIcon, Maximize2, X as XIcon } from "lucide-react";
+import { Check as CheckIcon, ChevronRight, Maximize2, X as XIcon } from "lucide-react";
 import { api, type ApiError, type ImportRowError, type AutomationRule, type DashboardWidget, type DemoContext, type WidgetProps, type GridData, type IntegrationDef, type FormDef, type ChartContextDim, type ButtonCorners, type SelectorBarEntry, type RecordFilter, type BoardSettings, type GanttSettings } from "../../api/client";
 import { useDemo } from "../../api/useDemo";
 import { useImportKey } from "../../api/useImportKey";
@@ -65,6 +65,46 @@ export function DashboardWidgetGrid({ widgets, ctx, dashboardId, selectorBar, on
 // tile or a button.
 const FULL_SCREEN_TYPES = new Set(["grid", "chart", "form", "board", "gantt", "text", "image", "workflow_status"]);
 
+// A part of a dashboard wider than the space beside the sidebar scrolls
+// sideways, and says so: a fade over the edge with more beyond it, a button
+// that scrolls on, and a scroll bar that stays in sight. On a 1,440 px laptop
+// a 1,180 px widget lost its right edge with no sign of it (O127, O138).
+function ScrollSegment({ children }: { children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState({ left: false, right: false });
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => {
+      const left = el.scrollLeft > 1;
+      const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+      setMore(m => (m.left === left && m.right === right ? m : { left, right }));
+    };
+    measure();
+    el.addEventListener("scroll", measure, { passive: true });
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    if (el.firstElementChild) observer.observe(el.firstElementChild);
+    return () => { el.removeEventListener("scroll", measure); observer.disconnect(); };
+  }, []);
+  return (
+    <div className="mvx-dash-scroll">
+      <div ref={ref} className="mvx-dash-segment">{children}</div>
+      {more.left && <div className="mvx-dash-scroll__fade mvx-dash-scroll__fade--left" aria-hidden="true" />}
+      {more.right && (
+        <>
+          <div className="mvx-dash-scroll__fade mvx-dash-scroll__fade--right" aria-hidden="true" />
+          <button type="button" className="mvx-dash-scroll__more" data-testid="dashboard-more-right"
+            onClick={() => ref.current?.scrollBy({ left: Math.round(ref.current.clientWidth * 0.8), behavior: "smooth" })}>
+            <span>More to the right</span>
+            <ChevronRight size={14} aria-hidden="true" />
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
 function DashboardBody({ widgets, ctx, bar, columns, width, onOpenInstance }: { widgets: DashboardWidget[]; ctx: DemoContext; bar: SelectorBarEntry[]; columns: number; width: number; onOpenInstance?: (instanceId: string) => void }) {
   // The bar stands above the first row with a widget that follows it, so a
   // changed selector shows its effect right below it; rows above (a grid
@@ -108,9 +148,10 @@ function DashboardBody({ widgets, ctx, bar, columns, width, onOpenInstance }: { 
     // widget designed at 600px wide IS 600px wide here — previously the
     // 60-column grid spanned the whole viewport and silently scaled
     // every widget up on wide monitors, making Preview disagree with
-    // Design (reported live). Below that width the grid still shrinks
-    // proportionally, so nothing overflows on smaller screens.
-    <div key={key} className="mvx-dash-segment">
+    // Design (reported live). Narrower than that, the dashboard keeps its
+    // design width and scrolls sideways, and ScrollSegment shows that it
+    // does (owner, 2026-12-14: keep the design width).
+    <ScrollSegment key={key}>
       <div style={{ display: "flex", flexDirection: "column", gap: 8, width, maxWidth: width }}>
         {part.map(row => (
           // Keyed by its widgets, not its place: when the bar moves below
@@ -215,7 +256,7 @@ function DashboardBody({ widgets, ctx, bar, columns, width, onOpenInstance }: { 
           </div>
         ))}
       </div>
-    </div>
+    </ScrollSegment>
   );
   return (
     <DashboardContextSyncProvider
@@ -697,6 +738,17 @@ export function IntegrationButtonWidget({ integrationId, label, buttonColor, cor
   const integration = (integrations as IntegrationDef[]).find(i => i.id === integrationId);
   const type = integration?.type;
   const isSheets = type === "google_sheets";
+  // A REST API connector, an SFTP source or a model link reads its own
+  // source: the click queues a run the worker carries out, and the button
+  // follows it to its outcome (O109). It used to open a file picker.
+  const isRemote = type === "rest_api";
+  const [queued, setQueued] = useState("");
+  const followed = useQuery({
+    queryKey: ["my-integration-run", queued],
+    queryFn: () => api.getMyIntegrationRun(queued),
+    enabled: !!queued,
+    refetchInterval: (q) => (q.state.data?.finished ? false : 1500),
+  });
   // An export downloads a file built from this user's own view of the grid.
   const isExport = type === "file_export";
 
@@ -711,7 +763,12 @@ export function IntegrationButtonWidget({ integrationId, label, buttonColor, cor
     mutationFn: (file?: { csv?: string; xlsx_base64?: string }) =>
       api.runIntegration(integrationId, file && params.length ? { ...file, parameters: paramValues } : file, undefined, undefined, undefined,
         importKey.keyFor(JSON.stringify([integrationId, file ?? null, params.length ? paramValues : null]))),
-    onSuccess: (data) => { importKey.done(); setResult(data as typeof result); },
+    onSuccess: (data) => {
+      importKey.done();
+      const queuedRun = (data as { run_id?: string }).run_id;
+      if (queuedRun) setQueued(queuedRun);
+      else setResult(data as typeof result);
+    },
     // A refused file lists its rows in the error's body: nothing went in.
     onError: (err) => setResult({ message: (err as Error).message, errors: (err as ApiError).body?.errors as ImportRowError[] | undefined }),
   });
@@ -762,15 +819,26 @@ export function IntegrationButtonWidget({ integrationId, label, buttonColor, cor
         color={run.isSuccess ? "var(--color-info-solid)" : buttonColor}
         onClick={() => {
           setResult(null);
-          if (isSheets) run.mutate(undefined);
+          setQueued("");
+          if (isSheets || isRemote) run.mutate(undefined);
           else if (params.length > 0) setAskParams(true);
           else fileRef.current?.click();
         }}
-        disabled={run.isPending}
+        disabled={run.isPending || (!!queued && !followed.data?.finished)}
       >
-        {run.isSuccess && <CheckIcon size={15} aria-hidden="true" />}
-        <Txt>{run.isPending ? (isSheets ? "Syncing…" : "Importing…") : run.isSuccess ? "Done" : label}</Txt>
+        {run.isSuccess && (!queued || followed.data?.finished) && <CheckIcon size={15} aria-hidden="true" />}
+        <Txt>{run.isPending ? (isSheets ? "Syncing…" : isRemote ? "Starting…" : "Importing…")
+          : queued && !followed.data?.finished ? "Running…"
+          : run.isSuccess ? "Done" : label}</Txt>
       </CommandButton>
+      {queued && followed.data?.finished && (
+        <div style={{ fontSize: 12, color: followed.data.status === "success" || followed.data.status === "partial" ? "var(--color-live)" : "var(--color-danger)" }}
+          data-testid="integration-run-outcome">
+          {followed.data.status === "success" || followed.data.status === "partial"
+            ? `${followed.data.records_written} values written${followed.data.records_skipped ? `, ${followed.data.records_skipped} skipped` : ""}`
+            : followed.data.message || `The run ended: ${followed.data.status}`}
+        </div>
+      )}
       <RunParametersDialog open={askParams} title={label} params={params} values={paramValues} onChange={setParamValues}
         onCancel={() => setAskParams(false)} onChoose={() => { setAskParams(false); fileRef.current?.click(); }} />
       {result && !run.isPending && (

@@ -17,7 +17,7 @@ import { Field, InlineAlert, Select } from "../../ui";
  */
 
 /** Query keys of the tabs that show per-tenant settings. */
-const SCOPED_QUERY_KEYS = ["notification-settings", "audit-settings", "tenant-ai-settings", "sso-settings", "scim-tokens", "branding", "admin-audit"];
+const SCOPED_QUERY_KEYS = ["notification-settings", "audit-settings", "tenant-ai-settings", "sso-settings", "scim-tokens", "branding", "admin-audit", "usage", "connector-settings"];
 
 export const DEPLOYMENT_SCOPE = "";
 

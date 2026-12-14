@@ -152,6 +152,12 @@ services:
       LEGAL_UPDATED: ${LEGAL_UPDATED:-}
       LEGAL_TERMS_URL: ${LEGAL_TERMS_URL:-}
       LEGAL_PRIVACY_URL: ${LEGAL_PRIVACY_URL:-}
+      # The Claude and ChatGPT connector at https://CONSOLE_HOST/mcp: off
+      # until `./setup.sh connector` registers its clients in Keycloak,
+      # writes their secrets to .env and turns it on.
+      MCP_ENABLED: ${MCP_ENABLED:-false}
+      MCP_RESOURCE_URL: https://${CONSOLE_HOST}/mcp
+      MCP_CLIENT_SECRETS: ${MCP_CLIENT_SECRETS:-}
     depends_on:
       postgres:
         condition: service_healthy

@@ -24,6 +24,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -31,6 +32,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/mavericks-engine/mavericks/pkg/auditlog"
+	"github.com/mavericks-engine/mavericks/pkg/tenantdb"
 )
 
 const (
@@ -51,6 +53,15 @@ type apiTokenKey struct{}
 // apiTokenUse is the token a request was made with.
 type apiTokenUse struct {
 	ID, Name, Subject, Access string
+	// Blocked are the tenants whose administrators stopped the token there
+	// (platform.api_token_tenant_block, O140): it reaches none of them.
+	Blocked []string
+}
+
+// blockedIn reports whether an administrator of tenant stopped the token
+// there.
+func (t *apiTokenUse) blockedIn(tenant string) bool {
+	return slices.Contains(t.Blocked, tenant)
 }
 
 func withAPIToken(ctx context.Context, t *apiTokenUse) context.Context {
@@ -135,9 +146,11 @@ func (h *handler) apiTokenAuth(next http.Handler) http.Handler {
 func (h *handler) lookupAPIToken(ctx context.Context, raw string) (*apiTokenUse, error) {
 	var t apiTokenUse
 	err := h.db.Control().QueryRow(ctx, `
-		SELECT id::text, name, keycloak_sub, access FROM platform.api_token
-		WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > now()`,
-		hashAPIToken(raw)).Scan(&t.ID, &t.Name, &t.Subject, &t.Access)
+		SELECT t.id::text, t.name, t.keycloak_sub, t.access,
+		       ARRAY(SELECT b.customer_id::text FROM platform.api_token_tenant_block b WHERE b.token_id = t.id)
+		FROM platform.api_token t
+		WHERE t.token_hash = $1 AND t.revoked_at IS NULL AND t.expires_at > now()`,
+		hashAPIToken(raw)).Scan(&t.ID, &t.Name, &t.Subject, &t.Access, &t.Blocked)
 	if err != nil {
 		return nil, err
 	}
@@ -329,4 +342,109 @@ func (h *handler) revokeAPIToken(w http.ResponseWriter, r *http.Request) {
 		Metadata: map[string]string{"name": name},
 	})
 	jsonOK(w, map[string]any{"revoked": true})
+}
+
+// adminAPITokenItem is one of a person's tokens as their administrator sees
+// it: never the token, and whether it is stopped in this tenant.
+type adminAPITokenItem struct {
+	apiTokenItem
+	// BlockedHere: an administrator stopped it in this tenant; it works in
+	// the person's other tenants.
+	BlockedHere bool `json:"blocked_here"`
+}
+
+// adminUserAPITokens serves GET /api/admin/users/{id}/api-tokens, the
+// person's tokens, and DELETE /api/admin/users/{id}/api-tokens/{token},
+// which stops one in this tenant (O140): an administrator answering "what
+// can still reach our data" no longer takes each person's word for it, nor
+// disables the person to end one token. Whoever may disable the account
+// may do both (accountActionAllowed). A token acts as its person in every
+// tenant that holds them, so with a database per tenant the revoke stops it
+// in this tenant only (platform.api_token_tenant_block, migration 210); with
+// one shared database a person belongs to one tenant, and it ends the token.
+// Audited either way.
+func (h *handler) adminUserAPITokens(ctx context.Context, w http.ResponseWriter, r *http.Request, act *actor, tiers adminTiers, userID string, rest []string) {
+	listing := r.Method == http.MethodGet && len(rest) == 0
+	revoking := r.Method == http.MethodDelete && len(rest) == 1 && rest[0] != ""
+	if !listing && !revoking {
+		jsonErr(w, fmt.Errorf("not found"), http.StatusNotFound)
+		return
+	}
+	if !h.accountActionAllowed(ctx, w, act, tiers, userID, "manage the API tokens of",
+		func(p accountPermissions) bool { return p.Disable }) {
+		return
+	}
+	var sub, customer string
+	if err := h.db.QueryRow(ctx, `SELECT keycloak_sub, COALESCE(customer_id::text, '') FROM identity.user WHERE id = $1::uuid`, userID).
+		Scan(&sub, &customer); err != nil {
+		jsonErr(w, fmt.Errorf("user not found"), http.StatusNotFound)
+		return
+	}
+	// The tenant the administrator acts in: the routed tenant's own
+	// database, or with one shared database the person's tenant.
+	tenant, dedicated := tenantdb.TenantFrom(ctx), h.db.Router() != nil
+	if !dedicated || tenant == "" {
+		tenant, dedicated = customer, false
+	}
+	if listing {
+		rows, err := h.db.Control().Query(ctx, `
+			SELECT t.id::text, t.name, t.hint, t.access, t.created_at, t.expires_at, t.last_used_at, t.expires_at <= now(),
+			       EXISTS (SELECT 1 FROM platform.api_token_tenant_block b WHERE b.token_id = t.id AND b.customer_id::text = $2)
+			FROM platform.api_token t WHERE t.keycloak_sub = $1 AND t.revoked_at IS NULL
+			ORDER BY t.created_at DESC`, sub, tenant)
+		if err != nil {
+			jsonErr(w, err, http.StatusInternalServerError)
+			return
+		}
+		defer rows.Close()
+		out := []adminAPITokenItem{}
+		for rows.Next() {
+			var t adminAPITokenItem
+			if err := rows.Scan(&t.ID, &t.Name, &t.Hint, &t.Access, &t.CreatedAt, &t.ExpiresAt, &t.LastUsedAt, &t.Expired, &t.BlockedHere); err != nil {
+				jsonErr(w, err, http.StatusInternalServerError)
+				return
+			}
+			out = append(out, t)
+		}
+		if err := rows.Err(); err != nil {
+			jsonErr(w, err, http.StatusInternalServerError)
+			return
+		}
+		jsonOK(w, out)
+		return
+	}
+	tokenID := rest[0]
+	var name string
+	var err error
+	if dedicated {
+		err = h.db.Control().QueryRow(ctx, `
+			WITH t AS (SELECT id, name FROM platform.api_token WHERE id::text = $1 AND keycloak_sub = $2 AND revoked_at IS NULL),
+			ins AS (INSERT INTO platform.api_token_tenant_block (token_id, customer_id, blocked_by)
+			        SELECT id, $3::uuid, $4::text FROM t ON CONFLICT DO NOTHING)
+			SELECT name FROM t`, tokenID, sub, tenant, h.subjectOf(r)).Scan(&name)
+	} else {
+		err = h.db.Control().QueryRow(ctx, `
+			UPDATE platform.api_token SET revoked_at = now()
+			WHERE id::text = $1 AND keycloak_sub = $2 AND revoked_at IS NULL
+			RETURNING name`, tokenID, sub).Scan(&name)
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		jsonErr(w, fmt.Errorf("no such API token"), http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		jsonErr(w, err, http.StatusInternalServerError)
+		return
+	}
+	scope := "token"
+	if dedicated {
+		scope = "tenant"
+	}
+	auditlog.Log(ctx, h.db.For(ctx), h.log, auditlog.Fields{
+		Category: auditlog.CategoryAuth, EventType: auditlog.EventAPITokenRevoked,
+		ActorUserID: act.UserID, ActorRole: strings.Join(act.Roles, ","),
+		ResourceType: "api_token", ResourceID: tokenID,
+		Metadata: map[string]string{"name": name, "owner_user_id": userID, "revoked_by": "administrator", "scope": scope},
+	})
+	jsonOK(w, map[string]any{"revoked": true, "scope": scope})
 }

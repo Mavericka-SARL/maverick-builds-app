@@ -1313,6 +1313,10 @@ export function PlanningGrid({ ctx, gridDefId, defaultView, metricIds, showMembe
   }).filter(Boolean).join(" · ") || "Value";
   // A wide matrix (a year of months) fits its box before it scrolls.
   const colMin = colCombos.length > 8 ? 74 : 90;
+  // Its column headers keep 6 px each side, not 12: a one-word layer name
+  // ("Intercompany") set its column's width, and 11 of them held a
+  // consolidation matrix past its widget (O051).
+  const wideHeaderPad: React.CSSProperties = colMin < 90 ? { paddingLeft: 6, paddingRight: 6 } : {};
 
   // Build full DimMember[] in dims order for a (rowCombo, colCombo) pair
   function fullCombo(rc: DimMember[], cc: DimMember[]): DimMember[] {
@@ -2096,7 +2100,7 @@ export function PlanningGrid({ ctx, gridDefId, defaultView, metricIds, showMembe
         writeback.mutate({ cellKey: key, metric_id: m.id, dim_codes, text: iso });
       };
       return (
-        <td className={tone || undefined} style={{ ...td, whiteSpace: "nowrap", textAlign: "right", paddingTop: 4, paddingRight: 5, paddingBottom: 4, paddingLeft: 5, borderLeft }} onContextMenu={(e) => openHistory(e, m, fc)} title="Right-click for history">
+        <td className={tone || undefined} style={{ ...td, whiteSpace: "nowrap", textAlign: "right", paddingTop: 4, paddingRight: colMin < 90 ? 3 : 5, paddingBottom: 4, paddingLeft: colMin < 90 ? 3 : 5, borderLeft }} onContextMenu={(e) => openHistory(e, m, fc)} title="Right-click for history">
           <DateInput value={stored} format={dateFormat} className="mvx-cell-input" ariaLabel={`${m.label ?? m.name} — date`}
             {...pasteAttrs("date", stored)} onCommit={writeDate} />
         </td>
@@ -2108,7 +2112,7 @@ export function PlanningGrid({ ctx, gridDefId, defaultView, metricIds, showMembe
       // list, written at once (the key; "—" clears it).
       const current = val != null && val !== 0 ? String(val) : "";
       return (
-        <td className={tone || undefined} style={{ ...td, whiteSpace: "nowrap", textAlign: "right", paddingTop: 4, paddingRight: 5, paddingBottom: 4, paddingLeft: 5, borderLeft }} onContextMenu={(e) => openHistory(e, m, fc)} title="Right-click for history">
+        <td className={tone || undefined} style={{ ...td, whiteSpace: "nowrap", textAlign: "right", paddingTop: 4, paddingRight: colMin < 90 ? 3 : 5, paddingBottom: 4, paddingLeft: colMin < 90 ? 3 : 5, borderLeft }} onContextMenu={(e) => openHistory(e, m, fc)} title="Right-click for history">
           <select
             className="mvx-cell-input mvx-cell-select"
             aria-label={`${m.label ?? m.name} — choose a member`}
@@ -2143,13 +2147,15 @@ export function PlanningGrid({ ctx, gridDefId, defaultView, metricIds, showMembe
       ? editing[key]
       : (val != null ? fmtMetric(cellMetric(m, fc), val, gridScale) : "");
     return (
-      <td className={tone || undefined} style={{ ...td, whiteSpace: "nowrap", textAlign: "right", paddingTop: 4, paddingRight: 5, paddingBottom: 4, paddingLeft: 5, borderLeft }} onContextMenu={(e) => openHistory(e, m, fc)} title="Right-click for history">
+      <td className={tone || undefined} style={{ ...td, whiteSpace: "nowrap", textAlign: "right", paddingTop: 4, paddingRight: colMin < 90 ? 3 : 5, paddingBottom: 4, paddingLeft: colMin < 90 ? 3 : 5, borderLeft }} onContextMenu={(e) => openHistory(e, m, fc)} title="Right-click for history">
         <input
           value={dispVal} placeholder="—"
           className={["mvx-cell-input", isActive ? "mvx-cell-input--active" : ""].filter(Boolean).join(" ")}
           // As wide as its value (€44,000.00 or every digit while typing),
-          // never narrower than the usual box: the column grows with it.
-          style={{ width: `max(78px, calc(${dispVal.length}ch + 14px))` }}
+          // never narrower than the usual box: the column grows with it. In
+          // a wide matrix (colMin's narrow column) the box is narrower too:
+          // 78 px held each of 11 columns at 89 px (O051).
+          style={{ width: `max(${colMin < 90 ? 64 : 78}px, calc(${dispVal.length}ch + 14px))` }}
           aria-invalid={badInput?.key === key || undefined}
           {...pasteAttrs("number", val != null ? String(pctFraction ? val * 100 : val) : "")}
           onChange={e => setEditing(p => ({ ...p, [key]: e.target.value }))}
@@ -2299,7 +2305,10 @@ export function PlanningGrid({ ctx, gridDefId, defaultView, metricIds, showMembe
                         <th key={`${cell.member.code}-${cell.isTotal ? "total" : "self"}-${ci}`}
                           {...(cell.isTotal ? {} : pickProps(colDims[0]?.id, colDims[0]?.name, cell.member.code, cell.member.label))}
                           colSpan={cell.colSpan} rowSpan={cell.rowSpan}
-                          style={{ ...th, textAlign: "center", minWidth: colMin * cell.colSpan,
+                          // Labels wrap at their spaces when the columns
+                          // would overflow the widget, never inside a word;
+                          // with room they keep one line (O051).
+                          style={{ ...th, ...wideHeaderPad, whiteSpace: "normal", overflowWrap: "normal", textAlign: "center", minWidth: colMin * cell.colSpan,
                             borderLeft: "1px solid var(--color-grid-col-header-border)",
                             color: cell.isTotal ? "var(--color-text-quiet)" : (cell.colSpan > 1 ? "var(--color-grid-col-header-text)" : "var(--color-text-strong)"),
                             fontWeight: cell.isTotal ? 700 : (cell.colSpan > 1 ? 600 : 500),
@@ -2406,8 +2415,11 @@ export function PlanningGrid({ ctx, gridDefId, defaultView, metricIds, showMembe
             <table className="mvx-grid-frozen" style={{ borderCollapse: "collapse", fontSize: 13, width: "100%",
               // What the columns need, and no more: a floor of 500 px pushed a
               // one-column grid in a 360 px widget past its edge, its values
-              // out of view (2026-11-16).
-              minWidth: effectiveColCombos.length * numMetrics * 86 + (hasRowDims ? (labelWidth ?? 160) : 80) }}>
+              // out of view (2026-11-16). Past 8 columns the floor is the
+              // narrow matrix column (colMin's 74 px): 86 px each held an
+              // 11-layer consolidation matrix past its 1,100 px widget, its
+              // Consolidated column out of view (O051).
+              minWidth: effectiveColCombos.length * numMetrics * (effectiveColCombos.length * numMetrics > 8 ? 74 : 86) + (hasRowDims ? (labelWidth ?? 160) : 80) }}>
               <thead>
                 {metricsOuter ? (<>
                   <tr style={{ background: "var(--color-surface-faint)", borderBottom: "1px solid var(--color-grid-col-header-border)" }}>
@@ -2470,7 +2482,7 @@ export function PlanningGrid({ ctx, gridDefId, defaultView, metricIds, showMembe
                         <th key={`${cell.member.code}-${cell.isTotal ? "total" : "self"}-${ci}`}
                           {...(cell.isTotal ? {} : pickProps(colDims[0]?.id, colDims[0]?.name, cell.member.code, cell.member.label))}
                           colSpan={cell.colSpan * numMetrics} rowSpan={cell.rowSpan}
-                          style={{ ...th, textAlign: "center",
+                          style={{ ...th, ...wideHeaderPad, whiteSpace: "normal", overflowWrap: "normal", textAlign: "center",
                             minWidth: 82 * cell.colSpan * numMetrics,
                             borderLeft: ci > 0 ? "1px solid var(--color-grid-col-header-border)" : undefined,
                             color: cell.isTotal ? "var(--color-text-quiet)" : (cell.colSpan > 1 ? "var(--color-grid-col-header-text)" : "var(--color-text-strong)"),
@@ -2490,7 +2502,9 @@ export function PlanningGrid({ ctx, gridDefId, defaultView, metricIds, showMembe
                     </th>
                     {colCombos.map((cc, ci) => (
                       <th key={comboKey(cc)} colSpan={numMetrics} {...pickComboProps(cc, colDims)}
-                        style={{ ...th, textAlign: "center", borderLeft: ci > 0 ? "1px solid var(--color-grid-col-header-border)" : undefined, color: "var(--color-grid-col-header-text)", fontSize: 12 }}>
+                        // Wrapped at spaces when the columns would overflow
+                        // the widget, one line with room (O051).
+                        style={{ ...th, ...wideHeaderPad, whiteSpace: "normal", overflowWrap: "normal", textAlign: "center", borderLeft: ci > 0 ? "1px solid var(--color-grid-col-header-border)" : undefined, color: "var(--color-grid-col-header-text)", fontSize: colMin < 90 ? 11 : 12 }}>
                         {cc.map(m => m.label).join(" / ")}
                       </th>
                     ))}

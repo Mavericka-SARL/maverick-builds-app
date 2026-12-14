@@ -14,6 +14,7 @@ import { SELECTED_APP_KEY, useSelectModel } from "./modelSelection";
 import { api } from "../../api/client";
 import { useModelLabel } from "./modelLabel";
 import { NotifiedRecord } from "./NotifiedRecord";
+import { NoRevisionNotice } from "./NoRevisionNotice";
 
 // ── Section ───────────────────────────────────────────────────────────────────
 
@@ -78,7 +79,7 @@ export function useBusinessSection({ enabled, setTab }: SectionInput): ConsoleSe
     }],
     contextItems: ctx ? [
       ...(modelLabel ? [{ id: "model", label: "Model", value: modelLabel }] : []),
-      { id: "revision", label: "Revision", value: ctx.revision, tone: "live" as const },
+      ...(ctx.no_revision ? [] : [{ id: "revision", label: "Revision", value: ctx.revision, tone: "live" as const }]),
     ] : [],
     onNotificationNavigate: (resourceType, resourceId) => {
       if (resourceType === "form_record") {
@@ -98,7 +99,8 @@ export function useBusinessSection({ enabled, setTab }: SectionInput): ConsoleSe
         <PageLayout className={local === "dashboards" ? "mvx-page--flow" : undefined}>
           {isLoading && <LoadingState label="Connecting…" />}
           {error && <ErrorState message={`Cannot reach gateway: ${(error as Error).message}`} />}
-          {ctx && local === "dashboards" && (
+          {ctx?.no_revision && local !== "models" && <NoRevisionNotice onModels={() => setTab(t("models"))} />}
+          {ctx && !ctx.no_revision && local === "dashboards" && (
             <DashboardsView
               ctx={ctx}
               // Same jump the notification centre uses, so a run started from a
@@ -110,12 +112,12 @@ export function useBusinessSection({ enabled, setTab }: SectionInput): ConsoleSe
             <WorkflowViews
               view={view}
               onView={(v) => setTab(workflowView(v))}
-              inbox={<>{ctx && <WorkflowInbox />}</>}
+              inbox={<>{ctx && !ctx.no_revision && <WorkflowInbox />}</>}
               history={<WorkflowMyHistory focusInstanceId={focusInstanceId} />}
             />
           )}
           {local === "models" && <AppsTab />}
-          {notifiedRecordId && ctx && (
+          {notifiedRecordId && ctx && !ctx.no_revision && (
             <NotifiedRecord recordId={notifiedRecordId} revisionId={ctx.revision_id} onClose={() => setNotifiedRecordId(null)} />
           )}
         </PageLayout>

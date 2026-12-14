@@ -81,6 +81,17 @@ func (UnimplementedHandler) AddGridMetric(ctx context.Context, req OptAddGridMet
 	return r, ht.ErrNotImplemented
 }
 
+// AddTenantGettingStarted implements addTenantGettingStarted operation.
+//
+// The tour and a guide for each role, as sign-up installs them, for a tenant made without them. A
+// platform administrator, or the tenant's own tenant administrator; refused (409) where the tenant
+// already holds it. Audited as tenant.getting_started_added.
+//
+// POST /api/admin/tenants/{id}/getting-started
+func (UnimplementedHandler) AddTenantGettingStarted(ctx context.Context, params AddTenantGettingStartedParams) (r AddTenantGettingStartedRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // AdminInfraNodes implements adminInfraNodes operation.
 //
 // Latest health sample per cluster node (disk/memory/load), fed by the node-stats DaemonSet.
@@ -1027,6 +1038,16 @@ func (UnimplementedHandler) EnableAdminUser(ctx context.Context, params EnableAd
 	return r, ht.ErrNotImplemented
 }
 
+// EndConnectorConnection implements endConnectorConnection operation.
+//
+// Revokes the consent, the offline tokens and the sessions of the host's client; a token the host
+// already holds lasts until it expires (minutes). Audited as connector.disconnected.
+//
+// DELETE /api/me/connections/{client}
+func (UnimplementedHandler) EndConnectorConnection(ctx context.Context, params EndConnectorConnectionParams) (r EndConnectorConnectionRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ExportAudit implements exportAudit operation.
 //
 // Stream the caller's audit events, oldest first, as a CSV download or JSON Lines for a collector;
@@ -1397,6 +1418,17 @@ func (UnimplementedHandler) GetMe(ctx context.Context) (r GetMeRes, _ error) {
 //
 // GET /api/developer/model-check
 func (UnimplementedHandler) GetModelCheck(ctx context.Context, params GetModelCheckParams) (r GetModelCheckRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// GetMyIntegrationRun implements getMyIntegrationRun operation.
+//
+// Whoever started the run reads its status, the values written and skipped, and the error; the full
+// run stays the developer's (/api/developer/integration-runs/{runId}). A run someone else started
+// answers 404.
+//
+// GET /api/integration-runs/{runId}
+func (UnimplementedHandler) GetMyIntegrationRun(ctx context.Context, params GetMyIntegrationRunParams) (r GetMyIntegrationRunRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -1842,6 +1874,17 @@ func (UnimplementedHandler) ListAdminTenants(ctx context.Context) (r []AdminTena
 	return r, ht.ErrNotImplemented
 }
 
+// ListAdminUserAPITokens implements listAdminUserAPITokens operation.
+//
+// The tokens the person holds, never the tokens themselves: name, access, expiry, last use, and
+// whether an administrator stopped it in this tenant. Allowed where AdminUser.permissions.disable
+// says.
+//
+// GET /api/admin/users/{id}/api-tokens
+func (UnimplementedHandler) ListAdminUserAPITokens(ctx context.Context, params ListAdminUserAPITokensParams) (r ListAdminUserAPITokensRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ListAdminUsers implements listAdminUsers operation.
 //
 // Available to platform_admin, tenant_admin, and developer roles. Platform admins (and platform-wide
@@ -2026,6 +2069,17 @@ func (UnimplementedHandler) ListBusinessFolders(ctx context.Context, params List
 //
 // GET /api/integrations
 func (UnimplementedHandler) ListBusinessIntegrations(ctx context.Context, params ListBusinessIntegrationsParams) (r ListBusinessIntegrationsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ListConnectorConnections implements listConnectorConnections operation.
+//
+// Keycloak's consents for the connector clients (MCP_CLIENTS). available is false where the gateway
+// cannot ask the identity provider; the person then disconnects in the chat app. Not with an API
+// token.
+//
+// GET /api/me/connections
+func (UnimplementedHandler) ListConnectorConnections(ctx context.Context) (r ListConnectorConnectionsRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -2675,6 +2729,17 @@ func (UnimplementedHandler) RestoreWorkflow(ctx context.Context, params RestoreW
 //
 // DELETE /api/me/api-tokens/{id}
 func (UnimplementedHandler) RevokeAPIToken(ctx context.Context, params RevokeAPITokenParams) (r RevokeAPITokenRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// RevokeAdminUserAPIToken implements revokeAdminUserAPIToken operation.
+//
+// With a database per tenant the token stops working in this tenant and goes on in the person's
+// other tenants (scope "tenant"); with one shared database it is revoked (scope "token"). Audited as
+// api_token.revoked. Allowed where AdminUser.permissions.disable says.
+//
+// DELETE /api/admin/users/{id}/api-tokens/{token}
+func (UnimplementedHandler) RevokeAdminUserAPIToken(ctx context.Context, params RevokeAdminUserAPITokenParams) (r RevokeAdminUserAPITokenRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

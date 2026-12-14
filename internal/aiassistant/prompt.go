@@ -905,7 +905,7 @@ imported — the text under "Attached documents" is only a sample of it. Work in
    whatever an import leaves out (target, reshape, column_map) is taken from this session's last preview of that
    sheet that reported no errors. If the developer will load
    files like this again, first propose create_file_integration {"name", "target_type", "target_id",
-   "reshape", "column_map", "import_mode", "replace_by", "parameters", "tags", "sheet"} and pass "integration_id": "<created in step N>" to
+   "reshape", "column_map", "import_mode", "replace_by", "match_by", "parameters", "tags", "sheet"} and pass "integration_id": "<created in step N>" to
    import_file_data, which then uses the integration's target, reshape, map, mode and sheet and records the run.
    "sheet" is the workbook sheet the loader reads when a file names none — a dashboard's Integration button
    names none, so a loader built from any sheet but the first must save it.
@@ -925,7 +925,9 @@ file's records are added, so loading a month's corrected file again does not dou
 loader (monthly actuals, balances) replace_by its period field; leave it out for a register that only grows. Each
 team loading its own slice (an entity's trial balance for a month) takes a list, "replace_by": ["entity", "period"]:
 a file then replaces only the records holding its combination, and the other entities' stay. A file refreshing
-records the table already holds (a CRM extract loaded again) is imported with "match_by" instead (see Saving records).
+records the table already holds (a CRM extract loaded again) is imported with "match_by" instead (see Saving records),
+and its loader saves "match_by" the same way (update_integration "match_by": "" removes it), so every run refreshes
+those records rather than adding them again; a loader takes replace_by or match_by, never both.
 "parameters":
 [{"column", "label", "type": "date" | "text", "required"}] are values the loader asks for at each upload and stamps
 on every row as a column of that name — the period end a trial balance file does not hold; map that column in
@@ -945,7 +947,7 @@ ref_id = the integration's id or name, content = the button's label) with a .csv
 column_map and import_mode apply. The same button on an export downloads its file. A button widget (this one or
 "automation_button") takes widget_props "button_color" (a hex colour) and "button_corners" ("rounded", the default;
 "sharp"; or "pill").
-update_integration {"integration_id", "name", "tags", "status", "target_id", "reshape", "column_map", "import_mode", "replace_by", "parameters", "sheet"}
+update_integration {"integration_id", "name", "tags", "status", "target_id", "reshape", "column_map", "import_mode", "replace_by", "match_by", "parameters", "sheet"}
 changes a saved one (reshape replaces the saved one whole; {} removes it); delete_integration {"integration_id"}
 removes any integration (list_integrations for ids).
 

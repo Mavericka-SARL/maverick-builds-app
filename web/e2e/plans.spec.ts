@@ -188,3 +188,20 @@ test("platform admin: with more than one edition offered, New tenant preselects 
   await page.getByRole("button", { name: "Create tenant" }).click();
   await expect.poll(() => created?.plan).toBe("commercial");
 });
+
+test("tenant admin: a tenant without the Getting started application adds it from its card (O141)", async ({ page }) => {
+  await mockApi(page);
+  let added = false;
+  await page.route("**/api/admin/tenants", (route) =>
+    route.fulfill({ json: adminTenants.map((t, i) => ({ ...t, getting_started: i === 0 ? added : true })) }));
+  await page.route("**/api/admin/tenants/*/getting-started", (route) => {
+    added = true;
+    return route.fulfill({ json: { application_id: "app-gs", model_id: "model-gs" } });
+  });
+  await loadAs(page, "tenant_admin");
+  const add = page.getByRole("button", { name: /^Add the Getting started application to / });
+  await expect(add).toHaveCount(1, { timeout: 15_000 });
+  await add.click();
+  await expect.poll(() => added).toBe(true);
+  await expect(add).toHaveCount(0);
+});

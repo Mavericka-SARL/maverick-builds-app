@@ -104,6 +104,10 @@ interface WizardConfig {
   // an entity and a period), comma-joined — the table's records holding the
   // file's combination are deleted as the file's are added.
   replaceBy?: string;
+  // A table's load: the field each row's record is found by (a source
+  // system's id, or the auto-code) — the rows update those records instead
+  // of adding them again (match_by, O044). Exclusive with replaceBy.
+  matchBy?: string;
   // Fixed-value columns the saved loader asks for at each upload.
   askColumns?: string[];
 }
@@ -391,7 +395,7 @@ async function checkOnServer(cfg: WizardConfig, pf: ParsedFile, csv: string): Pr
     // The wizard's csv is mapped already: the saved map must not apply again.
     if (cfg.integrationId) res = await api.checkIntegrationRun(cfg.integrationId, csv, lines, true);
     else if (cfg.targetType === "grid") res = await api.checkImport(csv, cfg.revisionId, lines);
-    else res = await api.checkFormRecords(cfg.targetId, csv, lines, cfg.replaceBy);
+    else res = await api.checkFormRecords(cfg.targetId, csv, lines, cfg.replaceBy, cfg.matchBy);
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     // Refused as a whole (a column naming no metric or dimension) — or not
@@ -419,6 +423,15 @@ async function checkOnServer(cfg: WizardConfig, pf: ParsedFile, csv: string): Pr
 // naming a slice of it (a period, a site), not amounts. A table whose
 // records are a dimension's members has none: they are added and updated
 // by their code.
+// matchFieldsOf is the fields of a table a load may update its records by
+// (recordpost.MatchField): a text, number or auto-code field — the auto-code
+// alone where the table has one, since a record then has that identity only.
+function matchFieldsOf(form: FormDef | undefined): FormDef["fields"] {
+  if (!form || form.keeps_dimension_id) return [];
+  const code = form.fields.filter(f => f.type === "autocode");
+  return code.length ? code : form.fields.filter(f => f.type === "text" || f.type === "number");
+}
+
 function replaceFieldsOf(form: FormDef | undefined): FormDef["fields"] {
   if (!form || form.keeps_dimension_id) return [];
   return form.fields.filter(f => f.type === "dimension" || f.type === "select" || f.type === "text" || f.type === "date");
@@ -435,8 +448,11 @@ function sheetOf(pf?: ParsedFile | null): { sheet?: string } {
 // savedMode is the import mode a saved integration keeps: a grid's, from
 // a file as well as a sheet. A file integration used to keep none and run
 // as incremental, whatever was chosen (2026-10-21).
-function savedMode(cfg: WizardConfig): { import_mode?: WizardConfig["importMode"]; replace_by?: string[] } {
-  if (cfg.targetType === "form") return replaceByFields(cfg.replaceBy).length ? { replace_by: replaceByFields(cfg.replaceBy) } : {};
+function savedMode(cfg: WizardConfig): { import_mode?: WizardConfig["importMode"]; replace_by?: string[]; match_by?: string } {
+  if (cfg.targetType === "form") {
+    if (cfg.matchBy) return { match_by: cfg.matchBy };
+    return replaceByFields(cfg.replaceBy).length ? { replace_by: replaceByFields(cfg.replaceBy) } : {};
+  }
   return cfg.targetType === "grid" || cfg.source === "google_sheets" ? { import_mode: cfg.importMode } : {};
 }
 
@@ -586,7 +602,7 @@ function UploadStep({
         <Field label="Import target type">
           <Select
             value={config.targetType}
-            onChange={e => onConfigChange({ ...config, targetType: e.target.value as TargetType, targetId: "", targetLabel: "", revisionId: workingRevisionId ?? "", revisionName: "", replaceBy: undefined })}
+            onChange={e => onConfigChange({ ...config, targetType: e.target.value as TargetType, targetId: "", targetLabel: "", revisionId: workingRevisionId ?? "", revisionName: "", matchBy: undefined, replaceBy: undefined })}
           >
             <option value="grid">Grid</option>
             <option value="form">Table of records</option>
@@ -598,7 +614,7 @@ function UploadStep({
             value={config.targetId}
             onChange={e => {
               const opt = targetOpts.find(o => o.id === e.target.value);
-              onConfigChange({ ...config, targetId: e.target.value, targetLabel: opt?.label ?? "", replaceBy: undefined });
+              onConfigChange({ ...config, targetId: e.target.value, targetLabel: opt?.label ?? "", replaceBy: undefined, matchBy: undefined });
             }}
           >
             <option value="">— select —</option>
@@ -606,7 +622,8 @@ function UploadStep({
           </Select>
         </Field>
       </div>
-      {config.targetType === "form" && config.targetId && !config.integrationId && replaceFieldsOf(forms.find(f => f.id === config.targetId)).length > 0 && (
+      {config.targetType === "form" && config.targetId && !config.integrationId &&
+        (replaceFieldsOf(forms.find(f => f.id === config.targetId)).length > 0 || matchFieldsOf(forms.find(f => f.id === config.targetId)).length > 0) && (
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 24 }}>
           <Field
             label="When a file is loaded again"
@@ -619,13 +636,30 @@ function UploadStep({
                   <Checkbox key={f.name} label={`Replace the records with the same ${f.label || f.name}`} checked={chosen.includes(f.name)}
                     onChange={e => {
                       const next = e.target.checked ? [...chosen.filter(n => n !== f.name), f.name] : chosen.filter(n => n !== f.name);
-                      onConfigChange({ ...config, replaceBy: next.length ? next.join(",") : undefined });
+                      onConfigChange({ ...config, replaceBy: next.length ? next.join(",") : undefined, matchBy: undefined });
                     }} />
                 );
               })}
               <span className="mvx-admin-muted" style={{ fontSize: 12 }}>None ticked: a file's records are added to the earlier ones.</span>
             </div>
           </Field>
+          {matchFieldsOf(forms.find(f => f.id === config.targetId)).length > 0 && (
+            <Field
+              label="Or update the records it names"
+              description="An extract that names each record by an id (a CRM's deal id) refreshes them: a row updates the record holding its value, and adds one where none does."
+            >
+              <Select
+                data-testid="import-match-by"
+                value={config.matchBy ?? ""}
+                onChange={e => onConfigChange({ ...config, matchBy: e.target.value || undefined, replaceBy: e.target.value ? undefined : config.replaceBy })}
+              >
+                <option value="">Do not update: add the records</option>
+                {matchFieldsOf(forms.find(f => f.id === config.targetId)).map(f => (
+                  <option key={f.name} value={f.name}>{`Update the records with the same ${f.label || f.name}`}</option>
+                ))}
+              </Select>
+            </Field>
+          )}
         </div>
       )}
       {config.targetType === "grid" && (
@@ -1229,7 +1263,7 @@ function CommitStep({
       } else if (config.targetType === "form") {
         // Records too: sent to the grid importer, a table's columns were
         // refused as matching no metric or dimension.
-        const res = await api.importFormRecords(config.targetId, csv, rowLines, about, config.replaceBy, key);
+        const res = await api.importFormRecords(config.targetId, csv, rowLines, about, config.replaceBy, key, config.matchBy);
         out = { rows_imported: res.records_created + (res.records_updated ?? 0), error_rows: 0, replaced: res.records_replaced,
           updated: res.records_updated, unchanged: res.records_unchanged };
       } else {
@@ -1358,6 +1392,7 @@ function CommitStep({
             config.revisionName ? ["Revision", config.revisionName] : null,
             config.targetType === "grid" ? ["Import mode", IMPORT_MODE_LABEL[config.importMode] ?? config.importMode] : null,
             config.targetType === "form" && config.replaceBy ? ["When loaded again", `Replaces the records with the same ${replaceByFields(config.replaceBy).join(" and ")}`] : null,
+            config.targetType === "form" && config.matchBy ? ["When loaded again", `Updates the records with the same ${config.matchBy}`] : null,
             config.integrationId ? ["Integration", config.integrationName ?? config.integrationId] : null,
             ["Rows to import", String(rowsToImport.length)],
             ["Columns mapped", String(mappings.filter(m => m.targetField).length)],
@@ -1722,8 +1757,8 @@ function ImportWizard({
   const saveChanges = useMutation({
     mutationFn: async () => {
       const it = config.editIntegration!;
-      const { reshape: _old, column_map: _oldMap, replace_by: _oldReplace, parameters: _oldParams, ...rest } = it.config;
-      void _old; void _oldMap; void _oldReplace; void _oldParams;
+      const { reshape: _old, column_map: _oldMap, replace_by: _oldReplace, match_by: _oldMatch, parameters: _oldParams, ...rest } = it.config;
+      void _old; void _oldMap; void _oldReplace; void _oldMatch; void _oldParams;
       await api.updateIntegrationConfig(it.id, { ...rest, ...savedReshape(), column_map: columnMap(), ...savedMode(config), ...savedParameters(config), ...sheetOf(sourceFile) });
     },
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["dev-integrations"] }); onClose(); },
@@ -2041,6 +2076,11 @@ function SavedIntegrationsList({
                     Replaces by <Txt>{d.config.replace_by}</Txt>
                   </span>
                 )}
+                {d.target_type === "form" && d.config?.match_by && (
+                  <span className="mvx-admin-muted" style={{ fontSize: 11 }} data-testid={`integration-match-${d.id}`} title="Each run updates the table's records holding a row's value of this field, and adds the rest; change it with Edit shape and mapping">
+                    {`Updates by ${d.config.match_by}`}
+                  </span>
+                )}
                 {d.type === "csv_import" && d.config?.sheet && (
                   <span className="mvx-admin-muted" style={{ fontSize: 11 }} data-testid={`integration-sheet-${d.id}`} title="The workbook sheet each run reads when its file names none; change it with Edit shape and mapping">
                     Reads sheet {d.config.sheet}
@@ -2063,6 +2103,7 @@ function SavedIntegrationsList({
                     targetId: d.target_id,
                     ...(d.config?.import_mode ? { importMode: d.config.import_mode as WizardConfig["importMode"] } : {}),
                     ...(d.config?.replace_by ? { replaceBy: replaceByFields(d.config.replace_by).join(",") } : {}),
+                    ...(d.config?.match_by ? { matchBy: String(d.config.match_by) } : {}),
                     ...(runParametersOf(d.config).length ? { askColumns: runParametersOf(d.config).map(p => p.column) } : {}),
                     ...(d.config?.reshape ? { reshape: d.config.reshape } : {}),
                     ...(d.config?.sheet ? { sheet: d.config.sheet } : {}),
@@ -2090,6 +2131,7 @@ function SavedIntegrationsList({
                   onClick={() => onRun({ integrationId: d.id, integrationName: d.name, targetType: d.target_type as TargetType, targetId: d.target_id,
                     ...(d.config?.column_map ? { savedColumnMap: d.config.column_map } : {}),
                     ...(d.config?.replace_by ? { replaceBy: replaceByFields(d.config.replace_by).join(",") } : {}),
+                    ...(d.config?.match_by ? { matchBy: String(d.config.match_by) } : {}),
                     ...(runParametersOf(d.config).length ? { askColumns: runParametersOf(d.config).map(p => p.column) } : {}),
                     ...(d.config?.sheet ? { sheet: d.config.sheet } : {}) })}
                 >
@@ -2107,6 +2149,7 @@ function SavedIntegrationsList({
                     targetId: d.target_id,
                     importMode: (d.config?.import_mode as WizardConfig["importMode"] | undefined) ?? (d.type === "google_sheets" ? "replace" : "incremental"),
                     ...(d.config?.replace_by ? { replaceBy: replaceByFields(d.config.replace_by).join(",") } : {}),
+                    ...(d.config?.match_by ? { matchBy: String(d.config.match_by) } : {}),
                     ...(runParametersOf(d.config).length ? { askColumns: runParametersOf(d.config).map(p => p.column) } : {}),
                     ...(d.config?.sheet ? { sheet: d.config.sheet } : {}),
                     ...(d.config?.reshape ? { reshape: d.config.reshape } : {}),

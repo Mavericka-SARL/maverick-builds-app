@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Boxes, Users, UserCog, Sigma, ListTree, GitBranch, Zap, FileText, Table2, LayoutDashboard, Workflow, Plug, Sparkles } from "lucide-react";
 import { api, type AdminTenant, type AdminUser, type ApiError } from "../../api/client";
 import { computeAssignableRoles, canManageResourceAccess } from "../admin/roles";
-import { PageLayout, LoadingState, ErrorState, SELECTED_APP_KEY, useConfirm } from "../../ui";
+import { PageLayout, LoadingState, ErrorState, SELECTED_APP_KEY, useConfirm, Button } from "../../ui";
 import { setLiveEditGuard } from "../../api/liveEdit";
 import { useModelSwitches } from "../business/modelSelection";
 import { tabId, localTab, sectionOf, adminProvidesUsers, type ConsoleSection, type SectionId, type SectionInput } from "../../router/sections";
@@ -79,10 +79,18 @@ export function useDeveloperSection({ enabled, tab, setTab, roles }: SectionInpu
     } catch { /* kept for this page only */ }
   };
 
+  // The application the console works in, when the person cannot build it:
+  // a developer of one tenant who administers another opens the other's
+  // applications, and every Build screen answered 403 there. The group then
+  // offers Developer Models only, to choose an application it builds (O201).
+  const { data: myApps } = useQuery({ queryKey: ["apps"], queryFn: api.getApps, enabled });
+  const selectedAppId = (() => { try { return localStorage.getItem(SELECTED_APP_KEY) ?? ""; } catch { return ""; } })();
+  const notBuiltHere = myApps?.find((a) => a.id === selectedAppId && a.can_build === false);
+
   const { data: autoRevisions, isLoading: autoRevisionsLoading } = useQuery({
     queryKey: ["dev-revisions-auto"],
     queryFn: () => api.getDevRevisions(),
-    enabled,
+    enabled: enabled && !notBuiltHere,
   });
 
   const autoDefaultRevision = useMemo(() => {
@@ -105,7 +113,7 @@ export function useDeveloperSection({ enabled, tab, setTab, roles }: SectionInpu
       }
       throw e;
     }),
-    enabled,
+    enabled: enabled && !notBuiltHere,
   });
 
   // Whether Build is working in the model's live revision: then the badge
@@ -146,7 +154,7 @@ export function useDeveloperSection({ enabled, tab, setTab, roles }: SectionInpu
   const { data: dims, isLoading: dimsLoading, error: dimsError } = useQuery({
     queryKey: ["dev-dimensions", effectiveRevisionId],
     queryFn: () => api.getDevDimensions(effectiveRevisionId || undefined),
-    enabled,
+    enabled: enabled && !notBuiltHere,
   });
 
   const { data: graphGrids = [] } = useQuery({
@@ -185,7 +193,9 @@ export function useDeveloperSection({ enabled, tab, setTab, roles }: SectionInpu
   const navGroups = [
     {
       label: "Developer",
-      items: [
+      items: notBuiltHere ? [
+        { id: t("applications"), label: TAB_LABELS.applications, aliases: ["Models"], icon: <Boxes size={16} /> },
+      ] : [
         { id: t("ai"), label: TAB_LABELS.ai, icon: <Sparkles size={16} /> },
         { id: t("metrics"), label: TAB_LABELS.metrics, icon: <Sigma size={16} /> },
         { id: t("dimensions"), label: TAB_LABELS.dimensions, icon: <ListTree size={16} /> },
@@ -235,6 +245,16 @@ export function useDeveloperSection({ enabled, tab, setTab, roles }: SectionInpu
     },
     render: (active) => {
       const cur = localTab(active) as Tab;
+      if (notBuiltHere && cur !== "applications" && cur !== "users") {
+        return (
+          <PageLayout title={TAB_LABELS[cur]}>
+            <div className="mvx-context-banner mvx-context-banner--warning" data-testid="not-built-here">
+              {`You administer ${notBuiltHere.name} but are not a developer in its tenant, so it cannot be built here.`}
+            </div>
+            <Button size="sm" onClick={() => setTab(t("applications"))}>Choose an application to build</Button>
+          </PageLayout>
+        );
+      }
       if (cur === "workflows" || cur === "ai") {
         // The AI Developer fills the window below the context bar and scrolls
         // its chat inside: the page grew with the conversation, so the chat

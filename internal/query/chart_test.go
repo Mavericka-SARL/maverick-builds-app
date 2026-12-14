@@ -376,6 +376,16 @@ func TestResolveSubstitutesHiddenContextMember(t *testing.T) {
 		t.Errorf("unrestricted viewer's values = %v, want LAPTOP's (10 and 20)", got)
 	}
 
+	// All of a flat dimension's members (O243): product leaves the context
+	// and each region reads its total across the products.
+	res, err = resolver.Resolve(ctx, cfg, map[string]string{productDimID: query.AllMembers}, modelID, revisionID, gridID, otherUserID)
+	if err != nil {
+		t.Fatalf("Resolve with all products: %v", err)
+	}
+	if got := values(res); len(got) != 2 || got[0] != 11 || got[1] != 22 {
+		t.Errorf("all products' values = %v, want each region's total (11 and 22)", got)
+	}
+
 	// A member that does not exist is a config error, not an access rule.
 	_, err = resolver.Resolve(ctx, cfg, map[string]string{productDimID: "TABLET"}, modelID, revisionID, gridID, otherUserID)
 	if err == nil || !strings.Contains(err.Error(), "not found") || strings.Contains(err.Error(), "hidden") {

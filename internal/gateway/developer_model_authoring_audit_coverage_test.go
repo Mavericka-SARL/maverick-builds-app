@@ -320,3 +320,61 @@ func TestDeveloperModelAuthoringMutationsAreAudited(t *testing.T) {
 	}
 	f.latestAuditEvent(t, "dashboard.deleted")
 }
+
+// A model with no revision yet answers /api/demo as a state of its own
+// (no_revision), not 500 (O238): the business consoles show it and keep
+// the Models tab to switch with.
+func TestDemoContextOfAModelWithNoRevision(t *testing.T) {
+	f := setupDevAuthoringFixture(t)
+	var empty string
+	if err := f.pool.QueryRow(context.Background(), `INSERT INTO core.model (application_id, name) VALUES ($1::uuid, 'Not started') RETURNING id::text`, f.appID).Scan(&empty); err != nil {
+		t.Fatal(err)
+	}
+	req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, f.srv.URL+"/api/demo", nil)
+	req.Header.Set("X-Dev-User", "dev-audit-pa")
+	req.Header.Set("X-App-Id", f.appID)
+	req.Header.Set("X-Model-Id", empty)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close() //nolint:errcheck
+	var out map[string]any
+	_ = json.NewDecoder(resp.Body).Decode(&out)
+	if resp.StatusCode != http.StatusOK || out["no_revision"] != true || out["model_id"] != empty || out["revision_id"] != "" {
+		t.Fatalf("/api/demo for a model with no revision: %d %v", resp.StatusCode, out)
+	}
+}
+
+// The person who started an integration run reads its outcome — a dashboard
+// button's REST API run, queued for the worker — and nobody else does
+// (O109); the full run stays the developer's.
+func TestCallerReadsTheirOwnIntegrationRun(t *testing.T) {
+	f := setupDevAuthoringFixture(t)
+	ctx := context.Background()
+	var intg, mine, theirs, other string
+	if err := f.pool.QueryRow(ctx, `INSERT INTO model.integration_def (model_id, revision_id, name, type, target_type, status)
+		VALUES ($1::uuid, $2::uuid, 'CRM pull', 'rest_api', 'form', 'active') RETURNING id::text`, f.modelID, f.revID).Scan(&intg); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.pool.QueryRow(ctx, `INSERT INTO identity.user (keycloak_sub, email, display_name) VALUES ('run-other', 'o@runs.test', 'Other') RETURNING id::text`).Scan(&other); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range []struct {
+		out *string
+		by  string
+	}{{&mine, "dev-audit-pa"}, {&theirs, "run-other"}} {
+		if err := f.pool.QueryRow(ctx, `INSERT INTO model.integration_run (integration_id, status, trigger_type, run_by, records_written, records_skipped, message)
+			VALUES ($1::uuid, 'success', 'manual', (SELECT id FROM identity.user WHERE keycloak_sub = $2), 12, 1, '') RETURNING id::text`, intg, r.by).Scan(r.out); err != nil {
+			t.Fatal(err)
+		}
+	}
+	code, out := f.do(t, http.MethodGet, "/api/integration-runs/"+mine, nil)
+	if code != http.StatusOK || out["finished"] != true || out["records_written"] != float64(12) || out["records_skipped"] != float64(1) {
+		t.Fatalf("their own run: %d %v", code, out)
+	}
+	if code, out := f.do(t, http.MethodGet, "/api/integration-runs/"+theirs, nil); code != http.StatusNotFound {
+		t.Fatalf("someone else's run: %d %v, want 404", code, out)
+	}
+	_ = other
+}

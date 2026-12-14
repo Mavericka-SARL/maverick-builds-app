@@ -167,3 +167,32 @@ test("records are imported into their table", async ({ page }) => {
   expect(sent).toHaveLength(1);
   expect(sent[0].csv).toBe("vendor,amount\nAcme,120");
 });
+
+test("a table's import can update the records it names instead of adding them (O044)", async ({ page }) => {
+  const sent: Array<Record<string, unknown>> = [];
+  await page.route("**/api/forms/form-1/import", async (route) => {
+    const body = route.request().postDataJSON();
+    sent.push(body);
+    if (body.dry_run) return route.fulfill(json({ dry_run: true, rows: 1, error_rows: 0, errors: [] }));
+    await route.fulfill(json({ status: "ok", records_created: 0, records_updated: 1 }));
+  });
+  await loadAs(page, "developer");
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: "Integrations" }).click();
+  await page.getByRole("button", { name: "New Import" }).click();
+  await page.getByLabel("Import target type").selectOption("form");
+  await page.getByLabel("Table", { exact: true }).selectOption({ label: "Purchase Request" });
+  const match = page.getByTestId("import-match-by");
+  await match.selectOption({ index: 1 });
+  const field = await match.inputValue();
+  expect(field).not.toBe("");
+  await page.locator('input[type="file"]').setInputFiles({ name: "file.csv", mimeType: "text/csv", buffer: Buffer.from("Vendor,amount\nAcme,120\n") });
+  await page.getByRole("button", { name: "Next: Shape" }).click();
+  await page.getByRole("button", { name: /^Next: Map Columns/ }).click();
+  await commit(page);
+  await expect(page.getByText("Import Complete")).toBeVisible();
+  expect(sent.length).toBeGreaterThanOrEqual(2);
+  for (const body of sent) {
+    expect(body.match_by).toBe(field);
+    expect(body.replace_by).toBeUndefined();
+  }
+});

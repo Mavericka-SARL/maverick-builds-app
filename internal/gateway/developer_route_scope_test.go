@@ -341,3 +341,84 @@ func TestTenantAdminArmNeedsTheRoutesRoleInItsTenant(t *testing.T) {
 	f.gbUser(t, "ta2-ba2", f.cust2, [2]string{"tenant_admin", f.ws2}, [2]string{"business_admin", f.ws2})
 	f.expect(t, "ta2-ba2", "GET", "/api/business-admin/roles", f.app3, nil, http.StatusOK)
 }
+
+// Each application in the two lists says what the person may do there
+// (O201): a developer of tenant 1 who is tenant admin of tenant 2 builds in
+// tenant 1's application and administers tenant 2's, which it cannot build
+// in — Developer › Models then lists it without its revisions, and the
+// sidebar keeps the developer group out of it.
+func TestApplicationListsSayWhereThePersonBuildsAndAdministers(t *testing.T) {
+	f := setupDevRouteFixture(t)
+	type caps struct {
+		ID       string `json:"id"`
+		CanBuild bool   `json:"can_build"`
+		CanAdmin bool   `json:"can_admin"`
+	}
+	for _, sub := range f.crossSubs {
+		code, raw := f.do(t, "GET", "/api/developer/applications", sub, "", "", nil)
+		if code != http.StatusOK {
+			t.Fatalf("developer applications as %s: status %d %s", sub, code, raw)
+		}
+		var tenants []struct {
+			Applications []caps `json:"applications"`
+		}
+		if err := json.Unmarshal(raw, &tenants); err != nil {
+			t.Fatalf("decode developer applications: %v", err)
+		}
+		got := map[string]caps{}
+		for _, tn := range tenants {
+			for _, a := range tn.Applications {
+				got[a.ID] = a
+			}
+		}
+		if a, ok := got[f.app1]; !ok || !a.CanBuild || a.CanAdmin {
+			t.Errorf("%s: tenant 1's application %+v (listed %v), want can_build and not can_admin", sub, a, ok)
+		}
+		if a, ok := got[f.app3]; !ok || a.CanBuild || !a.CanAdmin {
+			t.Errorf("%s: tenant 2's application %+v (listed %v), want can_admin and not can_build", sub, a, ok)
+		}
+
+		code, raw = f.do(t, "GET", "/api/apps", sub, "", "", nil)
+		if code != http.StatusOK {
+			t.Fatalf("apps as %s: status %d %s", sub, code, raw)
+		}
+		var apps []caps
+		if err := json.Unmarshal(raw, &apps); err != nil {
+			t.Fatalf("decode apps: %v", err)
+		}
+		listed := false
+		for _, a := range apps {
+			if a.ID == f.app3 {
+				listed = true
+				if a.CanBuild || !a.CanAdmin {
+					t.Errorf("%s: /api/apps says %+v of tenant 2's application, want can_admin and not can_build", sub, a)
+				}
+			}
+			if a.ID == f.app1 && (!a.CanBuild || a.CanAdmin) {
+				t.Errorf("%s: /api/apps says %+v of tenant 1's application, want can_build and not can_admin", sub, a)
+			}
+		}
+		if !listed {
+			t.Errorf("%s: /api/apps leaves out tenant 2's application, which it administers: %s", sub, raw)
+		}
+	}
+	// A tenant admin who is no developer administers its tenant's
+	// application and builds in none.
+	f.gbUser(t, "caps-ta2", f.cust2, [2]string{"tenant_admin", f.ws2}, [2]string{"business_admin", f.ws2})
+	code, raw := f.do(t, "GET", "/api/apps", "caps-ta2", "", "", nil)
+	if code != http.StatusOK {
+		t.Fatalf("apps as a tenant admin: status %d %s", code, raw)
+	}
+	var apps []caps
+	if err := json.Unmarshal(raw, &apps); err != nil {
+		t.Fatalf("decode apps: %v", err)
+	}
+	if len(apps) == 0 {
+		t.Fatalf("a tenant admin opens no application: %s", raw)
+	}
+	for _, a := range apps {
+		if a.CanBuild || (a.ID == f.app3 && !a.CanAdmin) {
+			t.Errorf("tenant admin, no developer: %+v, want can_admin on tenant 2's application and can_build nowhere", a)
+		}
+	}
+}

@@ -632,6 +632,47 @@ func (s *AddRoleMemberRequest) SetUserID(val uuid.UUID) {
 	s.UserID = val
 }
 
+// AddTenantGettingStartedConflict is response for AddTenantGettingStarted operation.
+type AddTenantGettingStartedConflict struct{}
+
+func (*AddTenantGettingStartedConflict) addTenantGettingStartedRes() {}
+
+type AddTenantGettingStartedForbidden Error
+
+func (*AddTenantGettingStartedForbidden) addTenantGettingStartedRes() {}
+
+type AddTenantGettingStartedNotFound Error
+
+func (*AddTenantGettingStartedNotFound) addTenantGettingStartedRes() {}
+
+type AddTenantGettingStartedOK struct {
+	ApplicationID OptUUID `json:"application_id"`
+	// The model the application opens on.
+	ModelID OptUUID `json:"model_id"`
+}
+
+// GetApplicationID returns the value of ApplicationID.
+func (s *AddTenantGettingStartedOK) GetApplicationID() OptUUID {
+	return s.ApplicationID
+}
+
+// GetModelID returns the value of ModelID.
+func (s *AddTenantGettingStartedOK) GetModelID() OptUUID {
+	return s.ModelID
+}
+
+// SetApplicationID sets the value of ApplicationID.
+func (s *AddTenantGettingStartedOK) SetApplicationID(val OptUUID) {
+	s.ApplicationID = val
+}
+
+// SetModelID sets the value of ModelID.
+func (s *AddTenantGettingStartedOK) SetModelID(val OptUUID) {
+	s.ModelID = val
+}
+
+func (*AddTenantGettingStartedOK) addTenantGettingStartedRes() {}
+
 // Ref: #/components/schemas/AddUserRoleRequest
 type AddUserRoleRequest struct {
 	Role string `json:"role"`
@@ -668,6 +709,11 @@ type AdminApp struct {
 	Mode        AdminAppMode `json:"mode"`
 	Status      string       `json:"status"`
 	Models      []AdminModel `json:"models"`
+	// Whether the caller builds in the application (the developer-only routes open it). False for an
+	// application of a tenant the caller administers but is no developer of.
+	CanBuild OptBool `json:"can_build"`
+	// Whether the caller administers the application (the administrator-only routes open it).
+	CanAdmin OptBool `json:"can_admin"`
 }
 
 // GetID returns the value of ID.
@@ -700,6 +746,16 @@ func (s *AdminApp) GetModels() []AdminModel {
 	return s.Models
 }
 
+// GetCanBuild returns the value of CanBuild.
+func (s *AdminApp) GetCanBuild() OptBool {
+	return s.CanBuild
+}
+
+// GetCanAdmin returns the value of CanAdmin.
+func (s *AdminApp) GetCanAdmin() OptBool {
+	return s.CanAdmin
+}
+
 // SetID sets the value of ID.
 func (s *AdminApp) SetID(val uuid.UUID) {
 	s.ID = val
@@ -728,6 +784,16 @@ func (s *AdminApp) SetStatus(val string) {
 // SetModels sets the value of Models.
 func (s *AdminApp) SetModels(val []AdminModel) {
 	s.Models = val
+}
+
+// SetCanBuild sets the value of CanBuild.
+func (s *AdminApp) SetCanBuild(val OptBool) {
+	s.CanBuild = val
+}
+
+// SetCanAdmin sets the value of CanAdmin.
+func (s *AdminApp) SetCanAdmin(val OptBool) {
+	s.CanAdmin = val
 }
 
 type AdminAppMode string
@@ -1251,6 +1317,9 @@ type AdminTenant struct {
 	// The tenant has a database of its own. A platform admin acts on its people by addressing it
 	// (X-Tenant-Id).
 	Dedicated OptBool `json:"dedicated"`
+	// The tenant holds the Getting started application. Without it, its administrator can add it (POST
+	// /api/admin/tenants/{id}/getting-started).
+	GettingStarted OptBool `json:"getting_started"`
 }
 
 // GetStatus returns the value of Status.
@@ -1298,6 +1367,11 @@ func (s *AdminTenant) GetDedicated() OptBool {
 	return s.Dedicated
 }
 
+// GetGettingStarted returns the value of GettingStarted.
+func (s *AdminTenant) GetGettingStarted() OptBool {
+	return s.GettingStarted
+}
+
 // SetStatus sets the value of Status.
 func (s *AdminTenant) SetStatus(val OptString) {
 	s.Status = val
@@ -1341,6 +1415,11 @@ func (s *AdminTenant) SetPlanState(val OptPlanState) {
 // SetDedicated sets the value of Dedicated.
 func (s *AdminTenant) SetDedicated(val OptBool) {
 	s.Dedicated = val
+}
+
+// SetGettingStarted sets the value of GettingStarted.
+func (s *AdminTenant) SetGettingStarted(val OptBool) {
+	s.GettingStarted = val
 }
 
 // Ref: #/components/schemas/AdminUser
@@ -12467,6 +12546,42 @@ func (s *EnableAdminUserOK) SetDisabled(val OptBool) {
 
 func (*EnableAdminUserOK) enableAdminUserRes() {}
 
+// EndConnectorConnectionForbidden is response for EndConnectorConnection operation.
+type EndConnectorConnectionForbidden struct{}
+
+func (*EndConnectorConnectionForbidden) endConnectorConnectionRes() {}
+
+// EndConnectorConnectionNotFound is response for EndConnectorConnection operation.
+type EndConnectorConnectionNotFound struct{}
+
+func (*EndConnectorConnectionNotFound) endConnectorConnectionRes() {}
+
+type EndConnectorConnectionOK struct {
+	Disconnected OptBool `json:"disconnected"`
+}
+
+// GetDisconnected returns the value of Disconnected.
+func (s *EndConnectorConnectionOK) GetDisconnected() OptBool {
+	return s.Disconnected
+}
+
+// SetDisconnected sets the value of Disconnected.
+func (s *EndConnectorConnectionOK) SetDisconnected(val OptBool) {
+	s.Disconnected = val
+}
+
+func (*EndConnectorConnectionOK) endConnectorConnectionRes() {}
+
+// EndConnectorConnectionServiceUnavailable is response for EndConnectorConnection operation.
+type EndConnectorConnectionServiceUnavailable struct{}
+
+func (*EndConnectorConnectionServiceUnavailable) endConnectorConnectionRes() {}
+
+// EndConnectorConnectionUnauthorized is response for EndConnectorConnection operation.
+type EndConnectorConnectionUnauthorized struct{}
+
+func (*EndConnectorConnectionUnauthorized) endConnectorConnectionRes() {}
+
 // The shape every gateway error response actually has (internal/gateway's jsonErr helper) — a
 // single "error" string, not the {code, message} pair this schema previously (and incorrectly)
 // documented. A refusal the caller can act on (internal/metricformula.ValidationError) starts the
@@ -17233,6 +17348,99 @@ func (s *GetModelCheckOKFindingsItemSeverity) UnmarshalText(data []byte) error {
 		return errors.Errorf("invalid value: %q", data)
 	}
 }
+
+// GetMyIntegrationRunNotFound is response for GetMyIntegrationRun operation.
+type GetMyIntegrationRunNotFound struct{}
+
+func (*GetMyIntegrationRunNotFound) getMyIntegrationRunRes() {}
+
+type GetMyIntegrationRunOK struct {
+	ID OptUUID `json:"id"`
+	// Queued, running, then success, partial or an error.
+	Status         OptString `json:"status"`
+	Finished       OptBool   `json:"finished"`
+	RecordsWritten OptInt    `json:"records_written"`
+	RecordsSkipped OptInt    `json:"records_skipped"`
+	Message        OptString `json:"message"`
+	ErrorCode      OptString `json:"error_code"`
+}
+
+// GetID returns the value of ID.
+func (s *GetMyIntegrationRunOK) GetID() OptUUID {
+	return s.ID
+}
+
+// GetStatus returns the value of Status.
+func (s *GetMyIntegrationRunOK) GetStatus() OptString {
+	return s.Status
+}
+
+// GetFinished returns the value of Finished.
+func (s *GetMyIntegrationRunOK) GetFinished() OptBool {
+	return s.Finished
+}
+
+// GetRecordsWritten returns the value of RecordsWritten.
+func (s *GetMyIntegrationRunOK) GetRecordsWritten() OptInt {
+	return s.RecordsWritten
+}
+
+// GetRecordsSkipped returns the value of RecordsSkipped.
+func (s *GetMyIntegrationRunOK) GetRecordsSkipped() OptInt {
+	return s.RecordsSkipped
+}
+
+// GetMessage returns the value of Message.
+func (s *GetMyIntegrationRunOK) GetMessage() OptString {
+	return s.Message
+}
+
+// GetErrorCode returns the value of ErrorCode.
+func (s *GetMyIntegrationRunOK) GetErrorCode() OptString {
+	return s.ErrorCode
+}
+
+// SetID sets the value of ID.
+func (s *GetMyIntegrationRunOK) SetID(val OptUUID) {
+	s.ID = val
+}
+
+// SetStatus sets the value of Status.
+func (s *GetMyIntegrationRunOK) SetStatus(val OptString) {
+	s.Status = val
+}
+
+// SetFinished sets the value of Finished.
+func (s *GetMyIntegrationRunOK) SetFinished(val OptBool) {
+	s.Finished = val
+}
+
+// SetRecordsWritten sets the value of RecordsWritten.
+func (s *GetMyIntegrationRunOK) SetRecordsWritten(val OptInt) {
+	s.RecordsWritten = val
+}
+
+// SetRecordsSkipped sets the value of RecordsSkipped.
+func (s *GetMyIntegrationRunOK) SetRecordsSkipped(val OptInt) {
+	s.RecordsSkipped = val
+}
+
+// SetMessage sets the value of Message.
+func (s *GetMyIntegrationRunOK) SetMessage(val OptString) {
+	s.Message = val
+}
+
+// SetErrorCode sets the value of ErrorCode.
+func (s *GetMyIntegrationRunOK) SetErrorCode(val OptString) {
+	s.ErrorCode = val
+}
+
+func (*GetMyIntegrationRunOK) getMyIntegrationRunRes() {}
+
+// GetMyIntegrationRunUnauthorized is response for GetMyIntegrationRun operation.
+type GetMyIntegrationRunUnauthorized struct{}
+
+func (*GetMyIntegrationRunUnauthorized) getMyIntegrationRunRes() {}
 
 // GetNotificationSettingsForbidden is response for GetNotificationSettings operation.
 type GetNotificationSettingsForbidden struct{}
@@ -22874,6 +23082,164 @@ type ListAPITokensUnauthorized struct{}
 
 func (*ListAPITokensUnauthorized) listAPITokensRes() {}
 
+type ListAdminUserAPITokensForbidden Error
+
+func (*ListAdminUserAPITokensForbidden) listAdminUserAPITokensRes() {}
+
+type ListAdminUserAPITokensNotFound Error
+
+func (*ListAdminUserAPITokensNotFound) listAdminUserAPITokensRes() {}
+
+type ListAdminUserAPITokensOKApplicationJSON []ListAdminUserAPITokensOKItem
+
+func (*ListAdminUserAPITokensOKApplicationJSON) listAdminUserAPITokensRes() {}
+
+// Merged schema.
+type ListAdminUserAPITokensOKItem struct {
+	ID   OptUUID   `json:"id"`
+	Name OptString `json:"name"`
+	// The token's first characters, to tell tokens apart.
+	Hint       OptString                             `json:"hint"`
+	Access     OptListAdminUserAPITokensOKItemAccess `json:"access"`
+	CreatedAt  OptDateTime                           `json:"created_at"`
+	ExpiresAt  OptDateTime                           `json:"expires_at"`
+	LastUsedAt OptNilDateTime                        `json:"last_used_at"`
+	Expired    OptBool                               `json:"expired"`
+	// Stopped in this tenant by an administrator; it works in the person's other tenants.
+	BlockedHere OptBool `json:"blocked_here"`
+}
+
+// GetID returns the value of ID.
+func (s *ListAdminUserAPITokensOKItem) GetID() OptUUID {
+	return s.ID
+}
+
+// GetName returns the value of Name.
+func (s *ListAdminUserAPITokensOKItem) GetName() OptString {
+	return s.Name
+}
+
+// GetHint returns the value of Hint.
+func (s *ListAdminUserAPITokensOKItem) GetHint() OptString {
+	return s.Hint
+}
+
+// GetAccess returns the value of Access.
+func (s *ListAdminUserAPITokensOKItem) GetAccess() OptListAdminUserAPITokensOKItemAccess {
+	return s.Access
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *ListAdminUserAPITokensOKItem) GetCreatedAt() OptDateTime {
+	return s.CreatedAt
+}
+
+// GetExpiresAt returns the value of ExpiresAt.
+func (s *ListAdminUserAPITokensOKItem) GetExpiresAt() OptDateTime {
+	return s.ExpiresAt
+}
+
+// GetLastUsedAt returns the value of LastUsedAt.
+func (s *ListAdminUserAPITokensOKItem) GetLastUsedAt() OptNilDateTime {
+	return s.LastUsedAt
+}
+
+// GetExpired returns the value of Expired.
+func (s *ListAdminUserAPITokensOKItem) GetExpired() OptBool {
+	return s.Expired
+}
+
+// GetBlockedHere returns the value of BlockedHere.
+func (s *ListAdminUserAPITokensOKItem) GetBlockedHere() OptBool {
+	return s.BlockedHere
+}
+
+// SetID sets the value of ID.
+func (s *ListAdminUserAPITokensOKItem) SetID(val OptUUID) {
+	s.ID = val
+}
+
+// SetName sets the value of Name.
+func (s *ListAdminUserAPITokensOKItem) SetName(val OptString) {
+	s.Name = val
+}
+
+// SetHint sets the value of Hint.
+func (s *ListAdminUserAPITokensOKItem) SetHint(val OptString) {
+	s.Hint = val
+}
+
+// SetAccess sets the value of Access.
+func (s *ListAdminUserAPITokensOKItem) SetAccess(val OptListAdminUserAPITokensOKItemAccess) {
+	s.Access = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *ListAdminUserAPITokensOKItem) SetCreatedAt(val OptDateTime) {
+	s.CreatedAt = val
+}
+
+// SetExpiresAt sets the value of ExpiresAt.
+func (s *ListAdminUserAPITokensOKItem) SetExpiresAt(val OptDateTime) {
+	s.ExpiresAt = val
+}
+
+// SetLastUsedAt sets the value of LastUsedAt.
+func (s *ListAdminUserAPITokensOKItem) SetLastUsedAt(val OptNilDateTime) {
+	s.LastUsedAt = val
+}
+
+// SetExpired sets the value of Expired.
+func (s *ListAdminUserAPITokensOKItem) SetExpired(val OptBool) {
+	s.Expired = val
+}
+
+// SetBlockedHere sets the value of BlockedHere.
+func (s *ListAdminUserAPITokensOKItem) SetBlockedHere(val OptBool) {
+	s.BlockedHere = val
+}
+
+type ListAdminUserAPITokensOKItemAccess string
+
+const (
+	ListAdminUserAPITokensOKItemAccessRead  ListAdminUserAPITokensOKItemAccess = "read"
+	ListAdminUserAPITokensOKItemAccessWrite ListAdminUserAPITokensOKItemAccess = "write"
+)
+
+// AllValues returns all ListAdminUserAPITokensOKItemAccess values.
+func (ListAdminUserAPITokensOKItemAccess) AllValues() []ListAdminUserAPITokensOKItemAccess {
+	return []ListAdminUserAPITokensOKItemAccess{
+		ListAdminUserAPITokensOKItemAccessRead,
+		ListAdminUserAPITokensOKItemAccessWrite,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ListAdminUserAPITokensOKItemAccess) MarshalText() ([]byte, error) {
+	switch s {
+	case ListAdminUserAPITokensOKItemAccessRead:
+		return []byte(s), nil
+	case ListAdminUserAPITokensOKItemAccessWrite:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ListAdminUserAPITokensOKItemAccess) UnmarshalText(data []byte) error {
+	switch ListAdminUserAPITokensOKItemAccess(data) {
+	case ListAdminUserAPITokensOKItemAccessRead:
+		*s = ListAdminUserAPITokensOKItemAccessRead
+		return nil
+	case ListAdminUserAPITokensOKItemAccessWrite:
+		*s = ListAdminUserAPITokensOKItemAccessWrite
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
 type ListAiConversionsOKApplicationJSON []AiConversion
 
 func (*ListAiConversionsOKApplicationJSON) listAiConversionsRes() {}
@@ -23062,6 +23428,120 @@ func (*ListBusinessFoldersOKApplicationJSON) listBusinessFoldersRes() {}
 type ListBusinessIntegrationsOKApplicationJSON []IntegrationDef
 
 func (*ListBusinessIntegrationsOKApplicationJSON) listBusinessIntegrationsRes() {}
+
+// ListConnectorConnectionsBadGateway is response for ListConnectorConnections operation.
+type ListConnectorConnectionsBadGateway struct{}
+
+func (*ListConnectorConnectionsBadGateway) listConnectorConnectionsRes() {}
+
+// ListConnectorConnectionsForbidden is response for ListConnectorConnections operation.
+type ListConnectorConnectionsForbidden struct{}
+
+func (*ListConnectorConnectionsForbidden) listConnectorConnectionsRes() {}
+
+type ListConnectorConnectionsOK struct {
+	Available   OptBool                                     `json:"available"`
+	Connections []ListConnectorConnectionsOKConnectionsItem `json:"connections"`
+}
+
+// GetAvailable returns the value of Available.
+func (s *ListConnectorConnectionsOK) GetAvailable() OptBool {
+	return s.Available
+}
+
+// GetConnections returns the value of Connections.
+func (s *ListConnectorConnectionsOK) GetConnections() []ListConnectorConnectionsOKConnectionsItem {
+	return s.Connections
+}
+
+// SetAvailable sets the value of Available.
+func (s *ListConnectorConnectionsOK) SetAvailable(val OptBool) {
+	s.Available = val
+}
+
+// SetConnections sets the value of Connections.
+func (s *ListConnectorConnectionsOK) SetConnections(val []ListConnectorConnectionsOKConnectionsItem) {
+	s.Connections = val
+}
+
+func (*ListConnectorConnectionsOK) listConnectorConnectionsRes() {}
+
+type ListConnectorConnectionsOKConnectionsItem struct {
+	ClientID OptString `json:"client_id"`
+	// The chat app, as people know it.
+	Host OptString `json:"host"`
+	// Allowed to change grid values and records.
+	Writes      OptBool     `json:"writes"`
+	ConnectedAt OptDateTime `json:"connected_at"`
+	UpdatedAt   OptDateTime `json:"updated_at"`
+	// The host holds an offline token.
+	KeptOpen OptBool `json:"kept_open"`
+}
+
+// GetClientID returns the value of ClientID.
+func (s *ListConnectorConnectionsOKConnectionsItem) GetClientID() OptString {
+	return s.ClientID
+}
+
+// GetHost returns the value of Host.
+func (s *ListConnectorConnectionsOKConnectionsItem) GetHost() OptString {
+	return s.Host
+}
+
+// GetWrites returns the value of Writes.
+func (s *ListConnectorConnectionsOKConnectionsItem) GetWrites() OptBool {
+	return s.Writes
+}
+
+// GetConnectedAt returns the value of ConnectedAt.
+func (s *ListConnectorConnectionsOKConnectionsItem) GetConnectedAt() OptDateTime {
+	return s.ConnectedAt
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *ListConnectorConnectionsOKConnectionsItem) GetUpdatedAt() OptDateTime {
+	return s.UpdatedAt
+}
+
+// GetKeptOpen returns the value of KeptOpen.
+func (s *ListConnectorConnectionsOKConnectionsItem) GetKeptOpen() OptBool {
+	return s.KeptOpen
+}
+
+// SetClientID sets the value of ClientID.
+func (s *ListConnectorConnectionsOKConnectionsItem) SetClientID(val OptString) {
+	s.ClientID = val
+}
+
+// SetHost sets the value of Host.
+func (s *ListConnectorConnectionsOKConnectionsItem) SetHost(val OptString) {
+	s.Host = val
+}
+
+// SetWrites sets the value of Writes.
+func (s *ListConnectorConnectionsOKConnectionsItem) SetWrites(val OptBool) {
+	s.Writes = val
+}
+
+// SetConnectedAt sets the value of ConnectedAt.
+func (s *ListConnectorConnectionsOKConnectionsItem) SetConnectedAt(val OptDateTime) {
+	s.ConnectedAt = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *ListConnectorConnectionsOKConnectionsItem) SetUpdatedAt(val OptDateTime) {
+	s.UpdatedAt = val
+}
+
+// SetKeptOpen sets the value of KeptOpen.
+func (s *ListConnectorConnectionsOKConnectionsItem) SetKeptOpen(val OptBool) {
+	s.KeptOpen = val
+}
+
+// ListConnectorConnectionsUnauthorized is response for ListConnectorConnections operation.
+type ListConnectorConnectionsUnauthorized struct{}
+
+func (*ListConnectorConnectionsUnauthorized) listConnectorConnectionsRes() {}
 
 type ListDevPersonasOKApplicationJSON []DevPersona
 
@@ -31464,6 +31944,52 @@ func (o OptIntegrationRunRequestParameters) Or(d IntegrationRunRequestParameters
 	return d
 }
 
+// NewOptListAdminUserAPITokensOKItemAccess returns new OptListAdminUserAPITokensOKItemAccess with value set to v.
+func NewOptListAdminUserAPITokensOKItemAccess(v ListAdminUserAPITokensOKItemAccess) OptListAdminUserAPITokensOKItemAccess {
+	return OptListAdminUserAPITokensOKItemAccess{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptListAdminUserAPITokensOKItemAccess is optional ListAdminUserAPITokensOKItemAccess.
+type OptListAdminUserAPITokensOKItemAccess struct {
+	Value ListAdminUserAPITokensOKItemAccess
+	Set   bool
+}
+
+// IsSet returns true if OptListAdminUserAPITokensOKItemAccess was set.
+func (o OptListAdminUserAPITokensOKItemAccess) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptListAdminUserAPITokensOKItemAccess) Reset() {
+	var v ListAdminUserAPITokensOKItemAccess
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptListAdminUserAPITokensOKItemAccess) SetTo(v ListAdminUserAPITokensOKItemAccess) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptListAdminUserAPITokensOKItemAccess) Get() (v ListAdminUserAPITokensOKItemAccess, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptListAdminUserAPITokensOKItemAccess) Or(d ListAdminUserAPITokensOKItemAccess) ListAdminUserAPITokensOKItemAccess {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptListAiModelsReq returns new OptListAiModelsReq with value set to v.
 func NewOptListAiModelsReq(v ListAiModelsReq) OptListAiModelsReq {
 	return OptListAiModelsReq{
@@ -33502,6 +34028,52 @@ func (o OptReopenWorkflowInstanceOKStatus) Get() (v ReopenWorkflowInstanceOKStat
 
 // Or returns value if set, or given parameter if does not.
 func (o OptReopenWorkflowInstanceOKStatus) Or(d ReopenWorkflowInstanceOKStatus) ReopenWorkflowInstanceOKStatus {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptRevokeAdminUserAPITokenOKScope returns new OptRevokeAdminUserAPITokenOKScope with value set to v.
+func NewOptRevokeAdminUserAPITokenOKScope(v RevokeAdminUserAPITokenOKScope) OptRevokeAdminUserAPITokenOKScope {
+	return OptRevokeAdminUserAPITokenOKScope{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptRevokeAdminUserAPITokenOKScope is optional RevokeAdminUserAPITokenOKScope.
+type OptRevokeAdminUserAPITokenOKScope struct {
+	Value RevokeAdminUserAPITokenOKScope
+	Set   bool
+}
+
+// IsSet returns true if OptRevokeAdminUserAPITokenOKScope was set.
+func (o OptRevokeAdminUserAPITokenOKScope) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptRevokeAdminUserAPITokenOKScope) Reset() {
+	var v RevokeAdminUserAPITokenOKScope
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptRevokeAdminUserAPITokenOKScope) SetTo(v RevokeAdminUserAPITokenOKScope) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptRevokeAdminUserAPITokenOKScope) Get() (v RevokeAdminUserAPITokenOKScope, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptRevokeAdminUserAPITokenOKScope) Or(d RevokeAdminUserAPITokenOKScope) RevokeAdminUserAPITokenOKScope {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -38566,6 +39138,82 @@ func (*RevokeAPITokenOK) revokeAPITokenRes() {}
 type RevokeAPITokenUnauthorized struct{}
 
 func (*RevokeAPITokenUnauthorized) revokeAPITokenRes() {}
+
+type RevokeAdminUserAPITokenForbidden Error
+
+func (*RevokeAdminUserAPITokenForbidden) revokeAdminUserAPITokenRes() {}
+
+type RevokeAdminUserAPITokenNotFound Error
+
+func (*RevokeAdminUserAPITokenNotFound) revokeAdminUserAPITokenRes() {}
+
+type RevokeAdminUserAPITokenOK struct {
+	Revoked OptBool                           `json:"revoked"`
+	Scope   OptRevokeAdminUserAPITokenOKScope `json:"scope"`
+}
+
+// GetRevoked returns the value of Revoked.
+func (s *RevokeAdminUserAPITokenOK) GetRevoked() OptBool {
+	return s.Revoked
+}
+
+// GetScope returns the value of Scope.
+func (s *RevokeAdminUserAPITokenOK) GetScope() OptRevokeAdminUserAPITokenOKScope {
+	return s.Scope
+}
+
+// SetRevoked sets the value of Revoked.
+func (s *RevokeAdminUserAPITokenOK) SetRevoked(val OptBool) {
+	s.Revoked = val
+}
+
+// SetScope sets the value of Scope.
+func (s *RevokeAdminUserAPITokenOK) SetScope(val OptRevokeAdminUserAPITokenOKScope) {
+	s.Scope = val
+}
+
+func (*RevokeAdminUserAPITokenOK) revokeAdminUserAPITokenRes() {}
+
+type RevokeAdminUserAPITokenOKScope string
+
+const (
+	RevokeAdminUserAPITokenOKScopeTenant RevokeAdminUserAPITokenOKScope = "tenant"
+	RevokeAdminUserAPITokenOKScopeToken  RevokeAdminUserAPITokenOKScope = "token"
+)
+
+// AllValues returns all RevokeAdminUserAPITokenOKScope values.
+func (RevokeAdminUserAPITokenOKScope) AllValues() []RevokeAdminUserAPITokenOKScope {
+	return []RevokeAdminUserAPITokenOKScope{
+		RevokeAdminUserAPITokenOKScopeTenant,
+		RevokeAdminUserAPITokenOKScopeToken,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s RevokeAdminUserAPITokenOKScope) MarshalText() ([]byte, error) {
+	switch s {
+	case RevokeAdminUserAPITokenOKScopeTenant:
+		return []byte(s), nil
+	case RevokeAdminUserAPITokenOKScopeToken:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *RevokeAdminUserAPITokenOKScope) UnmarshalText(data []byte) error {
+	switch RevokeAdminUserAPITokenOKScope(data) {
+	case RevokeAdminUserAPITokenOKScopeTenant:
+		*s = RevokeAdminUserAPITokenOKScopeTenant
+		return nil
+	case RevokeAdminUserAPITokenOKScopeToken:
+		*s = RevokeAdminUserAPITokenOKScopeToken
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
 
 type RevokeAdminUserAppAccessOK struct {
 	Status OptString `json:"status"`
@@ -44687,8 +45335,12 @@ type UserApp struct {
 	// The tenant the application belongs to; a person's applications span every database that holds them.
 	TenantID   OptString `json:"tenant_id"`
 	TenantName OptString `json:"tenant_name"`
-	ID         uuid.UUID `json:"id"`
-	Name       string    `json:"name"`
+	// Whether the caller builds in the application (the developer-only routes open it).
+	CanBuild OptBool `json:"can_build"`
+	// Whether the caller administers the application (the administrator-only routes open it).
+	CanAdmin OptBool   `json:"can_admin"`
+	ID       uuid.UUID `json:"id"`
+	Name     string    `json:"name"`
 	// What the application is for, as its creator wrote it.
 	Description    OptString   `json:"description"`
 	Mode           UserAppMode `json:"mode"`
@@ -44707,6 +45359,16 @@ func (s *UserApp) GetTenantID() OptString {
 // GetTenantName returns the value of TenantName.
 func (s *UserApp) GetTenantName() OptString {
 	return s.TenantName
+}
+
+// GetCanBuild returns the value of CanBuild.
+func (s *UserApp) GetCanBuild() OptBool {
+	return s.CanBuild
+}
+
+// GetCanAdmin returns the value of CanAdmin.
+func (s *UserApp) GetCanAdmin() OptBool {
+	return s.CanAdmin
 }
 
 // GetID returns the value of ID.
@@ -44757,6 +45419,16 @@ func (s *UserApp) SetTenantID(val OptString) {
 // SetTenantName sets the value of TenantName.
 func (s *UserApp) SetTenantName(val OptString) {
 	s.TenantName = val
+}
+
+// SetCanBuild sets the value of CanBuild.
+func (s *UserApp) SetCanBuild(val OptBool) {
+	s.CanBuild = val
+}
+
+// SetCanAdmin sets the value of CanAdmin.
+func (s *UserApp) SetCanAdmin(val OptBool) {
+	s.CanAdmin = val
 }
 
 // SetID sets the value of ID.

@@ -13,12 +13,19 @@ events of their own tenant, a platform admin everything. The download is
 streamed and complete: without `limit` or `after` the gateway pages through
 the whole matching log itself (100,000 events per internal page, one CSV
 header), so it is bound neither by the listing's 200 rows nor by a page
-size.
+size. With a database per tenant, "everything" is every database: a
+platform admin who names no tenant downloads each tenant's events and the
+platform's own, one after another under one header, each row naming its
+tenant (`tenant_id`, `control-plane` for the platform's own). It used to be the
+platform's own events alone. Naming a tenant (`X-Tenant-Id`) exports that
+tenant's.
 
 - **CSV** — one row per event with a stable column order:
   `occurred_at, category, event_type, actor_name, actor_email, actor_role,
   application_id, application_name, revision_id, revision_name,
-  resource_type, resource_id, metadata (JSON), id`.
+  resource_type, resource_id, metadata (JSON), id, tenant_id`. `tenant_id`
+  names the tenant whose database holds the event, with a database per
+  tenant; it is empty with one shared database.
 - **JSON Lines** — one object per event, with `metadata`, `before_state`
   and `after_state` as JSON.
 
@@ -41,7 +48,11 @@ The cursor is the position after an event (its time and id), so it is
 stable across events with the same timestamp and across restarts. Poll on a
 schedule with the last cursor you stored; nothing is missed and nothing is
 repeated. Authenticate as an administrator: a Keycloak access token for an
-account holding the `tenant_admin` (or `platform_admin`) role.
+account holding the `tenant_admin` (or `platform_admin`) role. With a
+database per tenant a cursor follows one database, so a platform admin's
+paged pull names the tenant in `X-Tenant-Id` (`control-plane` for the platform's
+own events); one naming none is refused with 409. Run one collector per
+tenant.
 
 ## Retention
 

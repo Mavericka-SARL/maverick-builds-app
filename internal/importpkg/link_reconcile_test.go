@@ -18,7 +18,7 @@ func TestLinkRunClearsOnlyWhatTheLinkWrote(t *testing.T) {
 	defer cleanup()
 	ctx := context.Background()
 	userID, modelID, metricID := insertFixtures(t, store)
-	revID := "" // the test schema's write guard reads no revision
+	revID := revisionOf(t, store, modelID)
 	link, other := uuid.NewString(), uuid.NewString()
 	run := func(linkRef string, rows ...importpkg.StagingRow) int {
 		t.Helper()
@@ -53,7 +53,7 @@ func TestLinkRunClearsOnlyWhatTheLinkWrote(t *testing.T) {
 	run(other, row(metricID, "NA", 4, 1))
 	// Typed over since the link wrote it, and typed where no link wrote.
 	if _, err := store.Pool().Exec(ctx, `INSERT INTO runtime.fact_input (model_id, revision_id, metric_id, dim_members, value, entered_by)
-		VALUES ($1::uuid, NULL, $2::uuid, '{"region":"APAC"}', 20, $3::uuid), ($1::uuid, NULL, $2::uuid, '{"region":"MEA"}', 5, $3::uuid)`, modelID, metricID, userID); err != nil {
+		VALUES ($1::uuid, $4::uuid, $2::uuid, '{"region":"APAC"}', 20, $3::uuid), ($1::uuid, $4::uuid, $2::uuid, '{"region":"MEA"}', 5, $3::uuid)`, modelID, metricID, userID, revID); err != nil {
 		t.Fatal(err)
 	}
 

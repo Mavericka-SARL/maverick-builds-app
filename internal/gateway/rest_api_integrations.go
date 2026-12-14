@@ -944,3 +944,28 @@ func orRoot(p string) string {
 	}
 	return p
 }
+
+// myIntegrationRun serves GET /api/integration-runs/{runId}: the outcome of
+// a run the caller started — a dashboard Integration button's REST API or
+// model-link run, which the worker runs after the click (O109). Whoever
+// started it reads its status, the values written and skipped, and the
+// error; the full run, with its requests, stays the developer's
+// (/api/developer/integration-runs/{runId}).
+func (h *handler) myIntegrationRun(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	act, err := h.resolveActor(ctx, r)
+	if err != nil {
+		jsonErr(w, err, http.StatusUnauthorized)
+		return
+	}
+	run, err := h.intStore(ctx).GetRun(ctx, r.PathValue("runId"))
+	if err != nil || run.RunBy == "" || run.RunBy != act.UserID {
+		jsonErr(w, fmt.Errorf("run not found"), http.StatusNotFound)
+		return
+	}
+	jsonOK(w, map[string]any{
+		"id": run.ID, "status": run.Status, "finished": run.Status != "queued" && run.Status != "running",
+		"records_written": run.RecordsWritten, "records_skipped": run.RecordsSkipped,
+		"message": run.Message, "error_code": run.ErrorCode,
+	})
+}

@@ -323,3 +323,34 @@ test("a file integration the AI set up to reshape says how in the Integrations t
   await expect(page.getByRole("status").filter({ hasText: "2 row(s) imported (4 values)" })).toBeVisible();
   expect(sent).toEqual({ csv: "Plan FY26\n\nCountry,Line,Quarter 1\nCanada,Revenue,10\n" });
 });
+
+test("a dashboard Integration button runs a REST API connector without a file and shows its outcome (O109)", async ({ page }) => {
+  await mockApi(page);
+  await page.route("**/api/dashboards/dash-5", (route) =>
+    route.fulfill({ json: { id: "dash-5", name: "Explainer", tags: ["guide"], folder_id: null, widgets: [
+      { id: "w-api", widget_type: "integration_button", ref_id: "api-1", content: "Refresh deals", sort_order: 0,
+        pos_x: 0, pos_y: 0, size_w: 240, size_h: 80 },
+    ] } }));
+  await page.route(url => url.pathname === "/api/integrations", (route) =>
+    route.fulfill({ json: [{ id: "api-1", name: "CRM pull", type: "rest_api", target_type: "form", target_id: "form-1", config: {} }] }));
+  let ran = 0;
+  await page.route("**/api/integrations/api-1/run", async (route) => {
+    ran++;
+    expect(route.request().postData() ?? "").not.toContain("csv");
+    await route.fulfill({ status: 202, json: { run_id: "run-9", status: "queued" } });
+  });
+  let polls = 0;
+  await page.route("**/api/integration-runs/run-9", (route) => {
+    polls++;
+    return route.fulfill({ json: polls < 2
+      ? { id: "run-9", status: "running", finished: false, records_written: 0, records_skipped: 0 }
+      : { id: "run-9", status: "success", finished: true, records_written: 42, records_skipped: 3 } });
+  });
+  page.on("filechooser", () => { throw new Error("a REST API run opened a file picker"); });
+  await loadAs(page, "business_admin");
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: "Dashboards" }).click();
+  await page.getByRole("button", { name: "Explainer" }).first().click();
+  await page.getByRole("button", { name: "Refresh deals" }).click();
+  await expect(page.getByTestId("integration-run-outcome")).toHaveText("42 values written, 3 skipped", { timeout: 15_000 });
+  expect(ran).toBe(1);
+});

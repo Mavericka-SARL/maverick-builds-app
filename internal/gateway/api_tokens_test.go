@@ -5,8 +5,13 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/mavericks-engine/mavericks/internal/testdb"
+	migrationfs "github.com/mavericks-engine/mavericks/migrations"
+	"github.com/mavericks-engine/mavericks/pkg/logger"
 )
 
 // A personal API token acts as the person who made it, in what they may do
@@ -171,4 +176,63 @@ func TestAPITokensAreTheirOwnersAlone(t *testing.T) {
 func tokenListJSON(v any) string {
 	b, _ := json.Marshal(v)
 	return string(b)
+}
+
+// With one shared database a person belongs to one tenant: their tenant
+// administrator's revoke ends the token (O140).
+func TestTenantAdminRevokesAPersonsTokenInASharedDatabase(t *testing.T) {
+	ctx := context.Background()
+	pool := testdb.New(t, migrationfs.FS, ".")
+	t.Setenv("DEV_MODE", "true")
+	q := func(sql string, args ...any) string {
+		t.Helper()
+		var s string
+		if err := pool.QueryRow(ctx, sql, args...).Scan(&s); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+		return s
+	}
+	cust := q(`INSERT INTO core.customer (name) VALUES ('Shared Co') RETURNING id::text`)
+	ws := q(`INSERT INTO core.workspace (customer_id, name) VALUES ($1::uuid, 'Main') RETURNING id::text`, cust)
+	ta := q(`INSERT INTO identity.user (keycloak_sub, email, display_name, customer_id) VALUES ('shared-ta', 'ta@shared.test', 'Tia', $1::uuid) RETURNING id::text`, cust)
+	q(`INSERT INTO identity.role_assignment (user_id, role, workspace_id) VALUES ($1::uuid, 'tenant_admin', $2::uuid) RETURNING id::text`, ta, ws)
+	bu := q(`INSERT INTO identity.user (keycloak_sub, email, display_name, customer_id) VALUES ('shared-bu', 'bu@shared.test', 'Bo', $1::uuid) RETURNING id::text`, cust)
+	q(`INSERT INTO identity.role_assignment (user_id, role, workspace_id) VALUES ($1::uuid, 'business_user', $2::uuid) RETURNING id::text`, bu, ws)
+	raw, hint, err := newAPIToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok := q(`INSERT INTO platform.api_token (keycloak_sub, name, token_hash, hint, access, expires_at)
+		VALUES ('shared-bu', 'sheet', $1, $2, 'read', now() + interval '30 days') RETURNING id::text`, hashAPIToken(raw), hint)
+	srv := httptest.NewServer(NewHandler(logger.New("test"), pool, nil))
+	t.Cleanup(srv.Close)
+	send := func(method, path, persona, token string) (int, string) {
+		t.Helper()
+		req, _ := http.NewRequestWithContext(ctx, method, srv.URL+path, nil)
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		} else {
+			req.Header.Set("X-Dev-User", persona)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close() //nolint:errcheck
+		var b bytes.Buffer
+		_, _ = b.ReadFrom(resp.Body)
+		return resp.StatusCode, b.String()
+	}
+	if code, body := send(http.MethodGet, "/api/me", "", raw); code != http.StatusOK {
+		t.Fatalf("the token before: %d %s", code, body)
+	}
+	if code, body := send(http.MethodGet, "/api/admin/users/"+bu+"/api-tokens", "shared-ta", ""); code != http.StatusOK || !strings.Contains(body, `"name":"sheet"`) {
+		t.Fatalf("the tenant admin's list: %d %s", code, body)
+	}
+	if code, body := send(http.MethodDelete, "/api/admin/users/"+bu+"/api-tokens/"+tok, "shared-ta", ""); code != http.StatusOK || !strings.Contains(body, `"scope":"token"`) {
+		t.Fatalf("the tenant admin's revoke: %d %s", code, body)
+	}
+	if code, body := send(http.MethodGet, "/api/me", "", raw); code != http.StatusUnauthorized {
+		t.Fatalf("the token after: %d %s, want 401", code, body)
+	}
 }

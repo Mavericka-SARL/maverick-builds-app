@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mavericks-engine/mavericks/ee/sso"
 	"github.com/mavericks-engine/mavericks/internal/calculation"
+	"github.com/mavericks-engine/mavericks/internal/connectorclients"
 	"github.com/mavericks-engine/mavericks/internal/dormancy"
 	"github.com/mavericks-engine/mavericks/internal/gateway"
 	"github.com/mavericks-engine/mavericks/internal/identity"
@@ -163,6 +164,12 @@ type cfg struct {
 }
 
 func main() {
+	// The image's one tool besides the gateway: registering the chat
+	// connector's clients in Keycloak, so a self-hosted stack sets the
+	// connector up with no Go toolchain (deploy/compose/setup.sh connector).
+	if len(os.Args) > 1 && os.Args[1] == "connector-clients" {
+		os.Exit(connectorclients.Main(os.Args[2:], os.Stdout, os.Stderr))
+	}
 	log := logger.New("gateway")
 	if limit, ok := memlimit.Set(); ok {
 		log.Info().Int64("bytes", limit).Msg("Go memory limit set from the container's")

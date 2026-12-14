@@ -5,6 +5,7 @@ import { CHART_TYPE_LABELS } from "./chartTypes";
 import { defaultLeafCode } from "../dashboardLayout";
 import { HierarchicalMemberSelect } from "../HierarchicalMemberSelect";
 import { MemberChooser } from "../developer/MemberChooser";
+import { withAllMembers } from "./allMembers";
 
 const inputS: React.CSSProperties = {
   border: "1px solid var(--color-border-muted)", borderRadius: 4, padding: "4px 8px",
@@ -231,7 +232,7 @@ export function ChartWidgetEditor({ gridDefId, draft, ctx, onChange }: ChartWidg
                   <label style={{ display: "block", fontSize: 10, color: "var(--color-text-quiet)", marginBottom: 2 }}>{dim.name}</label>
                   <HierarchicalMemberSelect
                     ariaLabel={dim.name}
-                    members={dim.members}
+                    members={withAllMembers(dim.name, dim.members)}
                     value={currentCode}
                     onChange={code => setContextDefault(dim.id, code)}
                     className="mvx-hier-select__trigger--full-width"

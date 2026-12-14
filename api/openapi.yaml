@@ -1956,6 +1956,8 @@ components:
         mode:   { type: string, enum: [planning, crud, execution] }
         status: { type: string }
         models: { type: array, items: { $ref: "#/components/schemas/AdminModel" } }
+        can_build: { type: boolean, description: "Whether the caller builds in the application (the developer-only routes open it). False for an application of a tenant the caller administers but is no developer of." }
+        can_admin: { type: boolean, description: Whether the caller administers the application (the administrator-only routes open it). }
 
     AdminWorkspace:
       type: object
@@ -2006,6 +2008,11 @@ components:
           description: >-
             The tenant has a database of its own. A platform admin acts on its
             people by addressing it (X-Tenant-Id).
+        getting_started:
+          type: boolean
+          description: >-
+            The tenant holds the Getting started application. Without it, its
+            administrator can add it (POST /api/admin/tenants/{id}/getting-started).
 
     CreateTenantRequest:
       type: object
@@ -3222,6 +3229,8 @@ components:
       properties:
         tenant_id:   { type: string, description: The tenant the application belongs to; a person's applications span every database that holds them. }
         tenant_name: { type: string }
+        can_build:   { type: boolean, description: Whether the caller builds in the application (the developer-only routes open it). }
+        can_admin:   { type: boolean, description: Whether the caller administers the application (the administrator-only routes open it). }
         id:              { type: string, format: uuid }
         name:            { type: string }
         description:     { type: string, description: "What the application is for, as its creator wrote it" }
@@ -3355,6 +3364,65 @@ paths:
         "401": { description: Unauthorized }
         "403": { description: Asked with an API token }
         "409": { description: The caller holds 20 live tokens already }
+
+  /api/me/connections:
+    get:
+      operationId: listConnectorConnections
+      summary: The chat hosts the caller connected (ChatGPT, Claude), to see and end them from the console
+      description: >
+        Keycloak's consents for the connector clients (MCP_CLIENTS). available
+        is false where the gateway cannot ask the identity provider; the
+        person then disconnects in the chat app. Not with an API token.
+      responses:
+        "200":
+          description: The connections
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  available: { type: boolean }
+                  connections:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        client_id:    { type: string }
+                        host:         { type: string, description: "The chat app, as people know it" }
+                        writes:       { type: boolean, description: "Allowed to change grid values and records" }
+                        connected_at: { type: string, format: date-time }
+                        updated_at:   { type: string, format: date-time }
+                        kept_open:    { type: boolean, description: "The host holds an offline token" }
+        "401": { description: Unauthorized }
+        "403": { description: Asked with an API token }
+        "502": { description: The identity provider did not answer }
+
+  /api/me/connections/{client}:
+    delete:
+      operationId: endConnectorConnection
+      summary: End one of the caller's chat connections
+      description: >
+        Revokes the consent, the offline tokens and the sessions of the host's
+        client; a token the host already holds lasts until it expires
+        (minutes). Audited as connector.disconnected.
+      parameters:
+        - name: client
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Ended
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  disconnected: { type: boolean }
+        "401": { description: Unauthorized }
+        "403": { description: Asked with an API token }
+        "404": { description: Not a connection the caller holds }
+        "503": { description: The gateway cannot ask the identity provider here }
 
   /api/me/api-tokens/{id}:
     delete:
@@ -8300,6 +8368,35 @@ paths:
         "409":
           description: join was asked, and the account already belongs to a tenant
 
+  /api/admin/tenants/{id}/getting-started:
+    post:
+      operationId: addTenantGettingStarted
+      tags: [Admin]
+      summary: Add the Getting started application to a tenant that has none
+      description: >
+        The tour and a guide for each role, as sign-up installs them, for a
+        tenant made without them. A platform administrator, or the tenant's own
+        tenant administrator; refused (409) where the tenant already holds it.
+        Audited as tenant.getting_started_added.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Added
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  application_id: { type: string, format: uuid }
+                  model_id:       { type: string, format: uuid, description: "The model the application opens on" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: The tenant already has it }
+
   /api/admin/tenants/{id}:
     patch:
       operationId: updateTenant
@@ -9078,6 +9175,68 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
+
+  /api/admin/users/{id}/api-tokens:
+    get:
+      operationId: listAdminUserAPITokens
+      tags: [Admin]
+      summary: A person's personal API tokens, for their administrator
+      description: >
+        The tokens the person holds, never the tokens themselves: name, access,
+        expiry, last use, and whether an administrator stopped it in this
+        tenant. Allowed where AdminUser.permissions.disable says.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: The person's live tokens, newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  allOf:
+                    - $ref: "#/components/schemas/APIToken"
+                    - type: object
+                      properties:
+                        blocked_here: { type: boolean, description: "Stopped in this tenant by an administrator; it works in the person's other tenants" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/admin/users/{id}/api-tokens/{token}:
+    delete:
+      operationId: revokeAdminUserAPIToken
+      tags: [Admin]
+      summary: Stop one of a person's API tokens in this tenant
+      description: >
+        With a database per tenant the token stops working in this tenant and
+        goes on in the person's other tenants (scope "tenant"); with one
+        shared database it is revoked (scope "token"). Audited as
+        api_token.revoked. Allowed where AdminUser.permissions.disable says.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: token
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Stopped
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  revoked: { type: boolean }
+                  scope: { type: string, enum: [tenant, token] }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
 
   /api/admin/users/{id}/disable:
     post:
@@ -11083,6 +11242,38 @@ paths:
                 type: array
                 items: { $ref: "#/components/schemas/IntegrationDef" }
         "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/integration-runs/{runId}:
+    get:
+      operationId: getMyIntegrationRun
+      summary: The outcome of a run the caller started (a dashboard Integration button's REST API or model-link run)
+      description: >
+        Whoever started the run reads its status, the values written and
+        skipped, and the error; the full run stays the developer's
+        (/api/developer/integration-runs/{runId}). A run someone else started
+        answers 404.
+      parameters:
+        - name: runId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: The run's outcome so far
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:              { type: string, format: uuid }
+                  status:          { type: string, description: "queued, running, then success, partial or an error" }
+                  finished:        { type: boolean }
+                  records_written: { type: integer }
+                  records_skipped: { type: integer }
+                  message:         { type: string }
+                  error_code:      { type: string }
+        "401": { description: Unauthorized }
+        "404": { description: Not a run the caller started }
 
   /api/integrations/{id}/run:
     post:

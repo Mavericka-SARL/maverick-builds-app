@@ -554,6 +554,7 @@ func (h *handler) registerRoutes(mux *http.ServeMux, routes *[]RouteInfo) {
 	register("GET", "/api/integrations/oauth/callback", "public", cors(h.integrationOAuthCallback))
 	register("GET", "/api/integrations", "any", cors(h.listIntegrations))
 	register("POST", "/api/integrations/{id}/run", "any", cors(h.integrationRun))
+	register("GET", "/api/integration-runs/{runId}", "any", cors(h.myIntegrationRun))
 	register("GET", "/api/integrations/{id}/export", "any", cors(h.integrationExport))
 	register("GET", "/api/developer/form-integrations", "developer", dev(h.developerFormIntegrations))
 	register("POST", "/api/developer/form-integrations", "developer", dev(h.developerFormIntegrations))
@@ -607,6 +608,8 @@ func (h *handler) registerRoutes(mux *http.ServeMux, routes *[]RouteInfo) {
 	// The chat connector's connection details, for every signed-in person
 	// from the account menu (mcp.go).
 	register("GET", "/api/connector", "any", cors(h.connectorInfo))
+	register("GET", "/api/me/connections", "any", cors(h.listConnectorConnections))
+	register("DELETE", "/api/me/connections/{client}", "any", cors(h.endConnectorConnection))
 	register("GET", "/api/ai/settings", "developer", dev(h.aiSettings))
 	register("PUT", "/api/ai/settings", "developer", dev(h.aiSettings))
 	register("POST", "/api/ai/settings/test", "developer", dev(h.aiTestSettings))
@@ -621,6 +624,11 @@ func (h *handler) registerRoutes(mux *http.ServeMux, routes *[]RouteInfo) {
 	register("GET", "/api/admin/tenants", "admin", adm(h.adminTenants))
 	register("POST", "/api/admin/tenants", "admin", adm(h.adminTenants))
 	register("PATCH", "/api/admin/tenants/{id}", "admin", adm(h.adminTenantAction))
+	// A tenant's own administrator or a platform administrator.
+	tenantAdmOnly := func(fn http.HandlerFunc) http.HandlerFunc {
+		return cors(h.guard(adminRoute(fn), "tenant_admin", "platform_admin"))
+	}
+	register("POST", "/api/admin/tenants/{id}/getting-started", "admin", tenantAdmOnly(h.addGettingStarted))
 	register("DELETE", "/api/admin/tenants/{id}", "admin", adm(h.adminTenantAction))
 	register("GET", "/api/admin/applications", "admin", adm(h.adminApplications))
 	register("POST", "/api/admin/applications", "admin", adm(h.adminApplications))
@@ -660,6 +668,8 @@ func (h *handler) registerRoutes(mux *http.ServeMux, routes *[]RouteInfo) {
 	// roles and access grants.
 	register("POST", "/api/admin/users/{id}/invite", "user_admin", userAdm(h.adminUserAction))
 	register("POST", "/api/admin/users/{id}/temporary-password", "user_admin", userAdm(h.adminUserAction))
+	register("GET", "/api/admin/users/{id}/api-tokens", "user_admin", userAdm(h.adminUserAction))
+	register("DELETE", "/api/admin/users/{id}/api-tokens/{token}", "user_admin", userAdm(h.adminUserAction))
 	register("POST", "/api/admin/users/{id}/disable", "user_admin", userAdm(h.adminUserAction))
 	register("POST", "/api/admin/users/{id}/enable", "user_admin", userAdm(h.adminUserAction))
 	register("POST", "/api/admin/users/{id}/roles", "user_admin", userAdm(h.adminUserAction))
@@ -1867,6 +1877,9 @@ type demoContext struct {
 	// PercentMode is how the model's percentage metrics hold their values:
 	// "units" (25 is 25%) or "fractions" (0.25 is 25%; migration 208).
 	PercentMode string `json:"percent_mode,omitempty"`
+	// NoRevision: the model has no revision yet — one a tenant admin made,
+	// which no developer has started (O238). RevisionID is then empty.
+	NoRevision bool `json:"no_revision,omitempty"`
 }
 
 // errRevisionNotInModel reports that the caller explicitly asked for a
@@ -2031,6 +2044,13 @@ func (h *handler) demo(w http.ResponseWriter, r *http.Request) {
 	}
 
 	revisionID, scenario, err := h.resolveRevisionCtx(ctx, "", modelID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		// A model with no revision yet is a state of its own (O238): it
+		// used to answer 500, which the business consoles showed as
+		// "Cannot reach gateway", with no way back to another model.
+		jsonOK(w, demoContext{AppID: appID, ModelID: modelID, Actor: a, NoRevision: true})
+		return
+	}
 	if err != nil {
 		jsonErr(w, fmt.Errorf("no revision found for model: %w", err), http.StatusInternalServerError)
 		return
@@ -8068,6 +8088,11 @@ type adminAppItem struct {
 	Mode        string           `json:"mode"`
 	Status      string           `json:"status"`
 	Models      []adminModelItem `json:"models"`
+	// CanBuild and CanAdmin: as appInfo's (appCapabilities). Developer ›
+	// Models lists an application its tenant admin opens but cannot build
+	// in without its revisions, and never falls back to it (O201).
+	CanBuild bool `json:"can_build"`
+	CanAdmin bool `json:"can_admin"`
 }
 
 type adminTenantItem struct {
@@ -8086,6 +8111,10 @@ type adminTenantItem struct {
 	// read (provisioning, failed, disabled); empty when it was.
 	Status string `json:"status,omitempty"`
 	Error  string `json:"error,omitempty"`
+	// GettingStarted: the tenant holds the Getting started application's
+	// models (core.starter_model). Without it, its administrator can add it
+	// (POST /api/admin/tenants/{id}/getting-started, O141).
+	GettingStarted bool `json:"getting_started"`
 }
 
 func (h *handler) adminMe(w http.ResponseWriter, r *http.Request) {
@@ -8384,6 +8413,20 @@ func (h *handler) tenantsIn(ctx context.Context, act *actor) ([]adminTenantItem,
 		}
 		tenants[i].Applications = apps
 	}
+	// Which of them hold the Getting started application (O141).
+	if rows, err := h.db.Query(ctx, `SELECT DISTINCT customer_id::text FROM core.starter_model WHERE model_id IS NOT NULL`); err == nil {
+		held := map[string]bool{}
+		for rows.Next() {
+			var id string
+			if rows.Scan(&id) == nil {
+				held[id] = true
+			}
+		}
+		rows.Close()
+		for i := range tenants {
+			tenants[i].GettingStarted = held[tenants[i].ID]
+		}
+	}
 
 	return tenants, nil
 }
@@ -8500,11 +8543,16 @@ func (h *handler) openTenantApplications(ctx context.Context, act *actor, apps [
 	if err != nil {
 		return nil, err
 	}
+	build, admin, err := h.appCapabilities(ctx, act, appIDs)
+	if err != nil {
+		return nil, err
+	}
 	out := []adminAppItem{}
 	for _, ap := range apps {
 		if !open[ap.ID] {
 			continue
 		}
+		ap.CanBuild, ap.CanAdmin = build[ap.ID], admin[ap.ID]
 		kept := []adminModelItem{}
 		for _, m := range ap.Models {
 			if modelOpen[m.ID] {
@@ -11772,6 +11820,12 @@ type appInfo struct {
 	// (homesOf); opening one routes by its id (X-App-Id).
 	TenantID   string `json:"tenant_id"`
 	TenantName string `json:"tenant_name"`
+	// CanBuild and CanAdmin say what the person may do in the application
+	// beyond opening it: build (the developer-only routes) and administer
+	// it (the administrator-only routes). The console keeps a group it
+	// cannot use there out of the sidebar (appCapabilities, O201).
+	CanBuild bool `json:"can_build"`
+	CanAdmin bool `json:"can_admin"`
 }
 
 // userApps returns applications accessible to the current user, scoped by
@@ -11890,11 +11944,17 @@ func (h *handler) appsIn(ctx context.Context, a *actor) ([]appInfo, error) {
 		return nil, err
 	}
 
+	build, admin, err := h.appCapabilities(ctx, a, openIDs)
+	if err != nil {
+		return nil, err
+	}
+
 	apps := []appInfo{}
 	for _, app := range candidates {
 		if !open[app.ID] {
 			continue
 		}
+		app.CanBuild, app.CanAdmin = build[app.ID], admin[app.ID]
 		for _, m := range models[app.ID] {
 			if modelOpen[m.ID] {
 				app.Models = append(app.Models, m)
@@ -16002,11 +16062,15 @@ func (h *handler) removeGrants(ctx context.Context, w http.ResponseWriter, act *
 			return nil, false
 		}
 	}
+	// The grants it also took are recorded with it (O217).
+	if err := h.auditRevoked(ctx, tx, act, revoked, cause); err != nil {
+		jsonErr(w, err, http.StatusInternalServerError)
+		return nil, false
+	}
 	if err := tx.Commit(ctx); err != nil {
 		jsonErr(w, err, http.StatusInternalServerError)
 		return nil, false
 	}
-	h.auditRevoked(ctx, act, revoked, cause)
 	return revoked, true
 }
 
@@ -16623,6 +16687,13 @@ func (h *handler) adminUserAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// GET /api/admin/users/{id}/api-tokens and DELETE …/api-tokens/{token}:
+	// the person's API tokens, and stopping one (adminUserAPITokens, O140).
+	if len(parts) >= 2 && parts[1] == "api-tokens" {
+		h.adminUserAPITokens(ctx, w, r, act, tiers, userID, parts[2:])
+		return
+	}
+
 	// POST /api/admin/users/{id}/disable and /enable — suspend an account,
 	// or let it sign in again (adminSetAccountEnabled).
 	if len(parts) == 2 && (parts[1] == "disable" || parts[1] == "enable") && r.Method == http.MethodPost {
@@ -16715,30 +16786,36 @@ func (h *handler) adminUserAction(w http.ResponseWriter, r *http.Request) {
 		if !h.platformAccountRolesAllowed(ctx, w, act, tiers, userID) {
 			return
 		}
-		var execErr error
-		if body.WorkspaceID != "" {
-			_, execErr = h.db.Exec(ctx, `
-				INSERT INTO identity.role_assignment (user_id, role, workspace_id, assigned_by)
-				VALUES ($1::uuid, $2::identity.user_role, $3::uuid, (SELECT id FROM identity.user WHERE id = NULLIF($4,'')::uuid))
-				ON CONFLICT DO NOTHING
-			`, userID, body.Role, body.WorkspaceID, act.UserID)
-		} else {
-			_, execErr = h.db.Exec(ctx, `
-				INSERT INTO identity.role_assignment (user_id, role, assigned_by)
-				VALUES ($1::uuid, $2::identity.user_role, (SELECT id FROM identity.user WHERE id = NULLIF($3,'')::uuid))
-				ON CONFLICT DO NOTHING
-			`, userID, body.Role, act.UserID)
-		}
+		// The grant and its record commit together (O217).
+		execErr := h.guardNothing(ctx, func(tx pgx.Tx) error {
+			var err error
+			if body.WorkspaceID != "" {
+				_, err = tx.Exec(ctx, `
+					INSERT INTO identity.role_assignment (user_id, role, workspace_id, assigned_by)
+					VALUES ($1::uuid, $2::identity.user_role, $3::uuid, (SELECT id FROM identity.user WHERE id = NULLIF($4,'')::uuid))
+					ON CONFLICT DO NOTHING
+				`, userID, body.Role, body.WorkspaceID, act.UserID)
+			} else {
+				_, err = tx.Exec(ctx, `
+					INSERT INTO identity.role_assignment (user_id, role, assigned_by)
+					VALUES ($1::uuid, $2::identity.user_role, (SELECT id FROM identity.user WHERE id = NULLIF($3,'')::uuid))
+					ON CONFLICT DO NOTHING
+				`, userID, body.Role, act.UserID)
+			}
+			if err != nil {
+				return err
+			}
+			return auditlog.Write(ctx, tx, auditlog.Fields{
+				Category: auditlog.CategoryAdmin, EventType: auditlog.EventUserRoleGranted,
+				ActorUserID: act.UserID, ActorRole: strings.Join(act.Roles, ","),
+				ResourceType: "identity_user", ResourceID: userID,
+				Metadata: map[string]string{"role": body.Role, "workspace_id": body.WorkspaceID},
+			})
+		}, nil)
 		if execErr != nil {
 			jsonErr(w, execErr, http.StatusInternalServerError)
 			return
 		}
-		auditlog.Log(ctx, h.db.For(ctx), h.log, auditlog.Fields{
-			Category: auditlog.CategoryAdmin, EventType: auditlog.EventUserRoleGranted,
-			ActorUserID: act.UserID, ActorRole: strings.Join(act.Roles, ","),
-			ResourceType: "identity_user", ResourceID: userID,
-			Metadata: map[string]string{"role": body.Role, "workspace_id": body.WorkspaceID},
-		})
 		jsonOK(w, map[string]string{"status": "ok"})
 		return
 	}
@@ -16829,7 +16906,15 @@ func (h *handler) adminUserAction(w http.ResponseWriter, r *http.Request) {
 		if role != "tenant_admin" {
 			guardTenant = ""
 		}
-		if execErr := h.revokeRole(ctx, userID, role, wsID, guardTenant); execErr != nil {
+		revokedRecord := func(tx pgx.Tx) error {
+			return auditlog.Write(ctx, tx, auditlog.Fields{
+				Category: auditlog.CategoryAdmin, EventType: auditlog.EventUserRoleRevoked,
+				ActorUserID: act.UserID, ActorRole: strings.Join(act.Roles, ","),
+				ResourceType: "identity_user", ResourceID: userID,
+				Metadata: map[string]string{"role": role, "workspace_id": wsID},
+			})
+		}
+		if execErr := h.revokeRole(ctx, userID, role, wsID, guardTenant, revokedRecord); execErr != nil {
 			if errors.Is(execErr, errLastTenantAdmin) {
 				jsonErr(w, execErr, http.StatusConflict)
 				return
@@ -16837,12 +16922,6 @@ func (h *handler) adminUserAction(w http.ResponseWriter, r *http.Request) {
 			jsonErr(w, execErr, http.StatusInternalServerError)
 			return
 		}
-		auditlog.Log(ctx, h.db.For(ctx), h.log, auditlog.Fields{
-			Category: auditlog.CategoryAdmin, EventType: auditlog.EventUserRoleRevoked,
-			ActorUserID: act.UserID, ActorRole: strings.Join(act.Roles, ","),
-			ResourceType: "identity_user", ResourceID: userID,
-			Metadata: map[string]string{"role": role, "workspace_id": wsID},
-		})
 		jsonOK(w, map[string]string{"status": "ok"})
 		return
 	}
@@ -17048,9 +17127,16 @@ func (h *handler) adminUserAction(w http.ResponseWriter, r *http.Request) {
 		// revocations and re-checks that an enabled one remains
 		// (guardLastTenantAdmin); a platform admin may delete the last.
 		h.forgetUser(ctx, delSub)
+		// Recorded in the delete's transaction (O217).
 		del := func(tx pgx.Tx) error {
-			_, err := tx.Exec(ctx, `DELETE FROM identity.user WHERE id=$1::uuid`, userID)
-			return err
+			if _, err := tx.Exec(ctx, `DELETE FROM identity.user WHERE id=$1::uuid`, userID); err != nil {
+				return err
+			}
+			return auditlog.Write(ctx, tx, auditlog.Fields{
+				Category: auditlog.CategoryAdmin, EventType: auditlog.EventUserDeleted,
+				ActorUserID: act.UserID, ActorRole: strings.Join(act.Roles, ","),
+				ResourceType: "identity_user", ResourceID: userID,
+			})
 		}
 		var delErr error
 		if tiers.platform {
@@ -17067,11 +17153,6 @@ func (h *handler) adminUserAction(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		h.removeIdentityAccount(ctx, userID, delSub)
-		auditlog.Log(ctx, h.db.For(ctx), h.log, auditlog.Fields{
-			Category: auditlog.CategoryAdmin, EventType: auditlog.EventUserDeleted,
-			ActorUserID: act.UserID, ActorRole: strings.Join(act.Roles, ","),
-			ResourceType: "identity_user", ResourceID: userID,
-		})
 		jsonOK(w, map[string]string{"status": "deleted"})
 
 	default:

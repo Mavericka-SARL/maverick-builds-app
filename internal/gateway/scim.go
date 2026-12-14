@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/mavericks-engine/mavericks/ee/scim"
 	"github.com/mavericks-engine/mavericks/ee/sso"
 	"github.com/mavericks-engine/mavericks/pkg/auditlog"
@@ -200,13 +202,14 @@ func (h *handler) scimRemoveFromTenant(ctx context.Context, customerID, userID s
 		return false, nil
 	}
 	scope := []string{customerID}
-	removed, revoked, err := h.removeFromTenant(ctx, userID, own, scope)
+	_, _, err := h.removeFromTenant(ctx, userID, own, scope, func(tx pgx.Tx, removed tenantAccessRemoval, revoked []revokedGrant) error {
+		return h.auditRemovedFromTenant(ctx, tx, &actor{Roles: []string{"scim"}}, userID, email, homeTenant(own, false, scope), scope, removed, revoked)
+	})
 	var ue *unrevocableRolesErr
 	if errors.As(err, &ue) {
 		return false, nil
 	} else if err != nil {
 		return false, err
 	}
-	h.auditRemovedFromTenant(ctx, &actor{Roles: []string{"scim"}}, userID, email, homeTenant(own, false, scope), scope, removed, revoked)
 	return true, nil
 }

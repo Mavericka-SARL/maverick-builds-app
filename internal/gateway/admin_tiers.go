@@ -182,8 +182,14 @@ type adminRouteKey struct{}
 // route (adminRouteKey), which is a builder route too (builderRouteKey).
 func adminRoute(fn http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		fn(w, r.WithContext(context.WithValue(withBuilderRoute(r.Context()), adminRouteKey{}, true)))
+		fn(w, r.WithContext(withAdminRoute(r.Context())))
 	}
+}
+
+// withAdminRoute is ctx as an administrator-only route's (adminRouteKey).
+// A developer-only route's ctx stays one: onAdminRoute is false there.
+func withAdminRoute(ctx context.Context) context.Context {
+	return context.WithValue(withBuilderRoute(ctx), adminRouteKey{}, true)
 }
 
 // onAdminRoute reports whether ctx is an administrator-only route's.
@@ -330,7 +336,9 @@ var errLastTenantAdmin = errors.New("this is the tenant's last tenant admin: mak
 // only a platform admin could restore. Revocations counted against one
 // tenant run one after the other, so two tenant admins removing each other
 // at once do not each see the other remain.
-func (h *handler) revokeRole(ctx context.Context, userID, role, wsID, guardTenant string) error {
+//
+// record writes the revocation's audit row in its transaction (O217).
+func (h *handler) revokeRole(ctx context.Context, userID, role, wsID, guardTenant string, record func(pgx.Tx) error) error {
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
 		return err
@@ -354,6 +362,11 @@ func (h *handler) revokeRole(ctx context.Context, userID, role, wsID, guardTenan
 		}
 		if !remains {
 			return errLastTenantAdmin
+		}
+	}
+	if record != nil {
+		if err := record(tx); err != nil {
+			return err
 		}
 	}
 	return tx.Commit(ctx)

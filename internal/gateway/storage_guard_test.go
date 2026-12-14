@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mavericks-engine/mavericks/internal/plan"
 )
@@ -51,12 +53,13 @@ func TestStorageLimitRefusesTheWriteThatWouldCrossIt(t *testing.T) {
 	dev := call{persona: "pg-dev", tenant: id, app: app}
 
 	// The Community Edition's limit, a little above what the workspace
-	// holds; the workspace moves onto it and the guard goes on at once.
-	base, err := plan.StorageBytes(tctx, pool, id)
-	if err != nil {
-		t.Fatal(err)
-	}
-	limitMB := int(base>>20) + 2
+	// holds once its figure stops moving; the workspace moves onto it and
+	// the guard goes on at once. The headroom was 2 MB over a figure taken
+	// at once, and background work squeezed the small file out of it on a
+	// busy CI server (O102): 4 MB over a settled figure, and a refused file
+	// well past it.
+	base := settledStorage(t, tctx, pool, id)
+	limitMB := int(base>>20) + 4
 	setCommunityLimit(t, f, limitMB)
 	if code, body := do(t, f.srv, f.pa, http.MethodPatch, "/api/admin/tenants/"+id, map[string]string{"plan": "community"}); code != http.StatusOK {
 		t.Fatalf("move to community: %d %s", code, body)
@@ -82,7 +85,7 @@ func TestStorageLimitRefusesTheWriteThatWouldCrossIt(t *testing.T) {
 	// A file that would cross the limit is refused whole, with the reason.
 	var csv strings.Builder
 	csv.WriteString("code,label\n")
-	for i := range 40000 {
+	for i := range 80000 {
 		fmt.Fprintf(&csv, "M%05d,Member number %d with a long enough label to weigh something\n", i, i)
 	}
 	code, body = do(t, f.srv, dev, http.MethodPost, "/api/import/dimension-members", map[string]any{"dimension_id": dim.ID, "csv": csv.String()})
@@ -141,6 +144,28 @@ func TestStorageLimitRefusesTheWriteThatWouldCrossIt(t *testing.T) {
 	if code, body := do(t, f.srv, dev, http.MethodPost, "/api/import/dimension-members", map[string]any{"dimension_id": dim.ID, "csv": csv.String()}); code != http.StatusOK {
 		t.Fatalf("the same file on enterprise: %d %s", code, body)
 	}
+}
+
+// settledStorage is the workspace's storage figure once two readings a
+// second apart agree within 64 KB, or after 30 s.
+func settledStorage(t *testing.T, ctx context.Context, pool *pgxpool.Pool, id string) int64 {
+	t.Helper()
+	prev, err := plan.StorageBytes(ctx, pool, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); {
+		time.Sleep(time.Second)
+		cur, err := plan.StorageBytes(ctx, pool, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d := cur - prev; d > -64<<10 && d < 64<<10 {
+			return cur
+		}
+		prev = cur
+	}
+	return prev
 }
 
 // setCommunityLimit sets the Community Edition's storage limit as the

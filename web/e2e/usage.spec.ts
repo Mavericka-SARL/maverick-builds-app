@@ -36,3 +36,22 @@ test("enterprise: one row per tenant with the period selector", async ({ page })
   await view.getByRole("button", { name: "90 days" }).click();
   await expect.poll(() => lastPeriod).toBe("90d");
 });
+
+test("a tenant admin of two tenants with their own databases chooses whose usage and settings (O236, O237)", async ({ page }) => {
+  await mockApi(page, { license: enterpriseLicense });
+  const asked: string[] = [];
+  await page.route("**/api/admin/tenants", (route) => route.fulfill({ json: [
+    { id: "t-first", name: "First Co", plan: "enterprise", created_at: "2026-01-01T00:00:00Z", applications: [], dedicated: true },
+    { id: "t-second", name: "Second Co", plan: "enterprise", created_at: "2026-02-01T00:00:00Z", applications: [], dedicated: true },
+  ] }));
+  await page.route("**/api/admin/usage*", async (route) => {
+    asked.push(route.request().headers()["x-tenant-id"] ?? "");
+    await route.fallback();
+  });
+  await loadAs(page, "tenant_admin");
+  await page.getByRole("button", { name: "Usage", exact: true }).click();
+  const picker = page.getByLabel("Settings scope");
+  await expect(picker).toHaveValue("t-first");
+  await picker.selectOption("t-second");
+  await expect.poll(() => asked.at(-1)).toBe("t-second");
+});

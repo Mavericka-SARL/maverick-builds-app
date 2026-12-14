@@ -1910,11 +1910,15 @@ func TestDimensionMemberRenameReKeysFactAndCalcRows(t *testing.T) {
 	f := setupRollupFixture(t)
 	ctx := context.Background()
 
+	// The hand-made calculated row is in the other revision: the re-key
+	// reaches every revision's rows, and the recalculation the rename starts
+	// rewrites the working revision's, which dropped a row seeded there
+	// before the read whenever it ran first (O049).
 	dimMembers := fmt.Sprintf(`{"%s":"STAFF_A1"}`, f.staffDimID)
 	if _, err := f.pool.Exec(ctx, `
 		INSERT INTO runtime.calc_result (model_id, revision_id, dim_members, metric_id, value)
 		VALUES ($1::uuid, $2::uuid, $3::jsonb, $4::uuid, 42)
-	`, f.modelID, f.workingRevID, dimMembers, f.deptTotalMetricID); err != nil {
+	`, f.modelID, f.annualRevID, dimMembers, f.deptTotalMetricID); err != nil {
 		t.Fatalf("seed calc_result: %v", err)
 	}
 

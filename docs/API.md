@@ -90,6 +90,17 @@ user with a role; the handler then applies the scope checks above.
 | `/api/tasks`, `/api/tasks/{id}` | inbox and task decisions | authenticated + task eligibility |
 | `/api/workflow/submit`, `/api/workflow/instances`, `/api/workflow/my-history` | start, inspect and act on instances | authenticated; admin status override `business_admin`, on instances `/api/workflow/history` lists (otherwise 404) |
 | `/api/workflow/history` | latest instances of the applications the caller administers (its business_admin workspaces; `X-App-Id` narrows to one application), without test runs | `business_admin` |
+
+**Which database a history reads.** With a database per tenant, an application's
+runs live in its tenant's database, and a request naming the application
+(`X-App-Id`, as the console always does) reads that one: the history is the
+application's whole history. Without `X-App-Id`, `/api/workflow/my-history` and
+`/api/workflow/history` read the tenant the request is routed to — the one
+`X-Tenant-Id` names, else the person's first — not every tenant the person
+belongs to; a script that wants each tenant's runs asks each in turn. The task
+inbox (`GET /api/tasks`) is the one list that spans a person's tenants. A
+platform administrator's audit export naming no tenant spans every database
+(`tenant_id` on each row); a paged pull names the tenant.
 | `/api/notifications`, `…/mark-read` | list and mark read (own notifications only) | authenticated |
 | `/api/notifications/settings*` | per-tenant e-mail delivery settings and a test send | `platform_admin` or `tenant_admin` |
 | `GET /api/workflow/definitions/{id}` | one published workflow with its steps (name, type, instructions, role names, deadlines, routing — never conditions or recipients) | authenticated + model access |
@@ -103,6 +114,8 @@ user with a role; the handler then applies the scope checks above.
 | `POST /api/import/dimension-members` | bulk member import; a `property:<name>` column fills the property declared under that name in any case (or its identifier), any other declares its identifier; `notices` name properties declared again over values members kept | `developer` |
 | `/api/integrations/*` | run saved integrations: a `csv_import` run's file (`csv`, or `xlsx_base64` + `sheet`) is reshaped and mapped by the integration's saved `reshape` and `column_map`, unless sent with `"mapped": true` — csv the Import Wizard's Run Import already shaped and mapped, its columns under the model's names | authenticated + model scope |
 | `/api/me/api-tokens*` | the caller's personal API tokens: list, make (`name`, `access` read or write, `expires_in_days`), revoke — signed in, never with a token | authenticated |
+| `GET /api/admin/users/{id}/api-tokens`, `DELETE …/api-tokens/{token}` | a person's API tokens for whoever may disable their account (name, access, created, expiry, last use, `blocked_here`), and stopping one: with a database per tenant it stops in this tenant only and goes on in the person's other tenants (`scope: "tenant"`), with one shared database it is revoked (`scope: "token"`); audited as `api_token.revoked` | `permissions.disable` |
+| `/api/me/connections*` | the chat hosts the caller connected (`available`, and per host `client_id`, `host`, `writes`, `connected_at`, `kept_open`), and `DELETE /api/me/connections/{client}` ending one: Keycloak revokes the consent, the offline tokens and the sessions; a token the host holds lasts until it expires (minutes); audited as `connector.disconnected` — signed in, never with a token | authenticated |
 | `POST /api/developer/grids/{id}/clear-values`, `POST /api/developer/metrics/{id}/clear-values` | typed values cleared in bulk in the grid's or metric's revision: a grid's input metrics (`metric_ids` narrows them) or one metric, under `members` (`{"<dimension id>": ["<code>", …]}`, a parent standing for what is under it) or all; `dry_run` counts. Members the caller may only read and values a table's records post stay (`withheld`, `posted`); each cell's history keeps what was cleared (reason `cleared`) | `developer` with access to the grid or metric |
 | `GET /api/developer/model-check` | the model check of a revision (`revision_id`, else the active one): findings with rule, severity, what they are about, message, fix and key, ignored ones marked; `PUT …/model-check/ignores` keeps one with a reason, `DELETE …/model-check/ignores?revision_id=&key=` brings it back. A metric create or edit answers with its `warnings` | `developer` |
 | `GET /api/developer/reconciliation` | a revision's workbook reconciliation: the stored workbook (name, size, sheets), its map (rules of cells in model terms) and cases, the last run's status and report (first 500 differences), and whether this server recalculates cases (`RECONCILE_SOFFICE`); `PUT …/reconciliation/workbook` stores the .xlsx (base64, at most 25 MB), `PUT …/reconciliation/map` the map and cases, `POST …/reconciliation/propose` drafts a map from the workbook, `POST …/reconciliation/run` compares in the background (202), `GET …/reconciliation/differences.csv` lists the differences, `DELETE …/reconciliation` removes it | `developer` |

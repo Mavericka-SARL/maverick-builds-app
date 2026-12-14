@@ -454,6 +454,28 @@ function StorageMeter({ tenant }: { tenant: AdminTenant }) {
 }
 
 /**
+ * A tenant made without the Getting started application (the tour and a
+ * guide for each role) gets it here, from its administrator or a platform
+ * administrator (O141); it used to have no way to.
+ */
+function AddGettingStarted({ tenant }: { tenant: AdminTenant }) {
+  const qc = useQueryClient();
+  const add = useMutation({
+    mutationFn: () => api.addTenantGettingStarted(tenant.id),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["admin-tenants"] }),
+  });
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 4 }}>
+      <Button size="sm" variant="ghost" onClick={() => add.mutate()} loading={add.isPending} loadingLabel="Adding…"
+        aria-label={`Add the Getting started application to ${tenant.name}`}>
+        Add the Getting started application
+      </Button>
+      {add.isError && <span className="mvx-admin-error">{(add.error as Error).message}</span>}
+    </div>
+  );
+}
+
+/**
  * The platform admin's plan control on a tenant card: move the tenant to
  * another plan. The next usage sweep judges it by the new limits.
  */
@@ -577,6 +599,7 @@ function TenantSection({ tenant, onDelete, isPlatformAdmin, canTransferModels }:
               {planLabel(tenant)} · {(tenant.applications ?? []).length} app<Txt>{(tenant.applications ?? []).length !== 1 ? "s" : ""}</Txt>
             </div>
             <StorageMeter tenant={tenant} />
+            {tenant.getting_started === false && <AddGettingStarted tenant={tenant} />}
           </div>
         )}
         {!editing && (

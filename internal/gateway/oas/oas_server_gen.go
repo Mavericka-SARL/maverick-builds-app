@@ -58,6 +58,14 @@ type Handler interface {
 	//
 	// POST /api/developer/grids/{id}/metrics/{metricId}
 	AddGridMetric(ctx context.Context, req OptAddGridMetricReq, params AddGridMetricParams) (AddGridMetricRes, error)
+	// AddTenantGettingStarted implements addTenantGettingStarted operation.
+	//
+	// The tour and a guide for each role, as sign-up installs them, for a tenant made without them. A
+	// platform administrator, or the tenant's own tenant administrator; refused (409) where the tenant
+	// already holds it. Audited as tenant.getting_started_added.
+	//
+	// POST /api/admin/tenants/{id}/getting-started
+	AddTenantGettingStarted(ctx context.Context, params AddTenantGettingStartedParams) (AddTenantGettingStartedRes, error)
 	// AdminInfraNodes implements adminInfraNodes operation.
 	//
 	// Latest health sample per cluster node (disk/memory/load), fed by the node-stats DaemonSet.
@@ -728,6 +736,13 @@ type Handler interface {
 	//
 	// POST /api/admin/users/{id}/enable
 	EnableAdminUser(ctx context.Context, params EnableAdminUserParams) (EnableAdminUserRes, error)
+	// EndConnectorConnection implements endConnectorConnection operation.
+	//
+	// Revokes the consent, the offline tokens and the sessions of the host's client; a token the host
+	// already holds lasts until it expires (minutes). Audited as connector.disconnected.
+	//
+	// DELETE /api/me/connections/{client}
+	EndConnectorConnection(ctx context.Context, params EndConnectorConnectionParams) (EndConnectorConnectionRes, error)
 	// ExportAudit implements exportAudit operation.
 	//
 	// Stream the caller's audit events, oldest first, as a CSV download or JSON Lines for a collector;
@@ -989,6 +1004,14 @@ type Handler interface {
 	//
 	// GET /api/developer/model-check
 	GetModelCheck(ctx context.Context, params GetModelCheckParams) (GetModelCheckRes, error)
+	// GetMyIntegrationRun implements getMyIntegrationRun operation.
+	//
+	// Whoever started the run reads its status, the values written and skipped, and the error; the full
+	// run stays the developer's (/api/developer/integration-runs/{runId}). A run someone else started
+	// answers 404.
+	//
+	// GET /api/integration-runs/{runId}
+	GetMyIntegrationRun(ctx context.Context, params GetMyIntegrationRunParams) (GetMyIntegrationRunRes, error)
 	// GetMyWorkflowHistory implements getMyWorkflowHistory operation.
 	//
 	// The caller's runs — started, assigned a step, or notified of — in the selected application
@@ -1304,6 +1327,14 @@ type Handler interface {
 	//
 	// GET /api/admin/tenants
 	ListAdminTenants(ctx context.Context) ([]AdminTenant, error)
+	// ListAdminUserAPITokens implements listAdminUserAPITokens operation.
+	//
+	// The tokens the person holds, never the tokens themselves: name, access, expiry, last use, and
+	// whether an administrator stopped it in this tenant. Allowed where AdminUser.permissions.disable
+	// says.
+	//
+	// GET /api/admin/users/{id}/api-tokens
+	ListAdminUserAPITokens(ctx context.Context, params ListAdminUserAPITokensParams) (ListAdminUserAPITokensRes, error)
 	// ListAdminUsers implements listAdminUsers operation.
 	//
 	// Available to platform_admin, tenant_admin, and developer roles. Platform admins (and platform-wide
@@ -1434,6 +1465,14 @@ type Handler interface {
 	//
 	// GET /api/integrations
 	ListBusinessIntegrations(ctx context.Context, params ListBusinessIntegrationsParams) (ListBusinessIntegrationsRes, error)
+	// ListConnectorConnections implements listConnectorConnections operation.
+	//
+	// Keycloak's consents for the connector clients (MCP_CLIENTS). available is false where the gateway
+	// cannot ask the identity provider; the person then disconnects in the chat app. Not with an API
+	// token.
+	//
+	// GET /api/me/connections
+	ListConnectorConnections(ctx context.Context) (ListConnectorConnectionsRes, error)
 	// ListDashboards implements listDashboards operation.
 	//
 	// List dashboards (with widgets) for a model, defaulting to its active revision.
@@ -1891,6 +1930,14 @@ type Handler interface {
 	//
 	// DELETE /api/me/api-tokens/{id}
 	RevokeAPIToken(ctx context.Context, params RevokeAPITokenParams) (RevokeAPITokenRes, error)
+	// RevokeAdminUserAPIToken implements revokeAdminUserAPIToken operation.
+	//
+	// With a database per tenant the token stops working in this tenant and goes on in the person's
+	// other tenants (scope "tenant"); with one shared database it is revoked (scope "token"). Audited as
+	// api_token.revoked. Allowed where AdminUser.permissions.disable says.
+	//
+	// DELETE /api/admin/users/{id}/api-tokens/{token}
+	RevokeAdminUserAPIToken(ctx context.Context, params RevokeAdminUserAPITokenParams) (RevokeAdminUserAPITokenRes, error)
 	// RevokeAdminUserAppAccess implements revokeAdminUserAppAccess operation.
 	//
 	// Requires platform_admin or tenant_admin. See grantAdminUserAppAccess. When this is the last

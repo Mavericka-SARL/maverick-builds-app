@@ -76,3 +76,27 @@ test("a chart pinned to a hidden member resolves for a visible one and says so",
   await expect(card).toHaveCount(1);
   await expect(card).toContainText("CARDED-TEXT");
 });
+
+test("a chart offers all of a flat dimension's members, read as their total (O243)", async ({ page }) => {
+  await mockApi(page);
+  const json = (body: unknown) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+  const flat = { ...dashboard, widgets: [{ ...dashboard.widgets[0], widget_props: { chart: { chart_type: "bar", dimension_id: REGION, metric_ids: ["m-units"], context_defaults: { [PERIOD]: "JAN" } } } }] };
+  await page.route("**/api/dashboards", (route) => route.fulfill(json([flat])));
+  await page.route(`**/api/dashboards/${DASH_ID}`, (route) => route.fulfill(json(flat)));
+  const requested: string[] = [];
+  await page.route("**/api/dashboard-widgets/w-chart/chart-data", (route) => {
+    const body = route.request().postDataJSON() as { context?: Record<string, string> };
+    const asked = body?.context?.[PERIOD] ?? "";
+    requested.push(asked);
+    const payload = chartPayload(asked === "*" ? "JAN" : asked || "JAN");
+    // The server leaves a dimension read as all its members out of the context it reports.
+    return route.fulfill(json(asked === "*" ? { ...payload, context: {} } : payload));
+  });
+  await loadAs(page, "dept_head");
+  const select = page.getByLabel("Period");
+  await expect(select).toHaveText("January", { timeout: 15_000 });
+  await select.click();
+  await page.getByRole("option", { name: "All Period" }).click();
+  await expect.poll(() => requested.at(-1)).toBe("*");
+  await expect(select).toHaveText("All Period");
+});

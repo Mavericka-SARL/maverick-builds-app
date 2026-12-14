@@ -262,8 +262,11 @@ func TestCatalogChecksAndSweep(t *testing.T) {
 		t.Fatalf("storage sweep over = %+v err=%v", tt, err)
 	}
 	// What it measured is recorded, and the state a tenant admin reads
-	// carries it beside the limit.
-	if b, _ := StorageBytes(ctx, pool, cust); tt.StorageBytes == nil || *tt.StorageBytes != b {
+	// carries it beside the limit. A second measurement is not the sweep's:
+	// a statistics flush or autovacuum between the two, likelier when every
+	// package's databases share the test server, adds pages (O021). It must
+	// agree within those pages; the state below must agree exactly.
+	if b, _ := StorageBytes(ctx, pool, cust); tt.StorageBytes == nil || *tt.StorageBytes < b-512<<10 || *tt.StorageBytes > b+512<<10 {
 		t.Fatalf("recorded storage = %v, measured %d", tt.StorageBytes, b)
 	}
 	if st, _ := e.State(ctx, pool, cust); st.StorageBytes == nil || *st.StorageBytes != *tt.StorageBytes || st.Plan.Limits.MaxStorageMB != 1 {

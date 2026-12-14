@@ -98,7 +98,7 @@ func TestAuditExportAndRetention(t *testing.T) {
 		t.Fatalf("csv lines: %d\n%s", len(lines), body)
 	}
 	for i, want := range []string{e1, e2, e3} {
-		if !strings.HasSuffix(lines[i+1], ","+want) {
+		if !strings.HasSuffix(lines[i+1], ","+want+",") { // id, then tenant_id (empty with one database)
 			t.Errorf("csv row %d should be event %s: %s", i+1, want, lines[i+1])
 		}
 	}
@@ -231,5 +231,48 @@ func TestAuditExportAndRetention(t *testing.T) {
 	if code != http.StatusOK || strings.Count(string(body), "occurred_at,category") != 1 || strings.Count(string(body), ",bulk.test,") != extra {
 		t.Errorf("full download: %d, %d lines, %d bulk rows, want all %d under one header",
 			code, len(lines), strings.Count(string(body), ",bulk.test,"), extra)
+	}
+}
+
+// With a database per tenant, a platform admin's export naming no tenant
+// holds every database's events, each row naming its tenant (O234); it used
+// to be the control plane's alone, labelled "platform". A paged pull, which
+// follows one database's cursor, has to name the tenant; naming one exports
+// that tenant's events.
+func TestPlatformAuditExportReadsEveryDatabase(t *testing.T) {
+	f := newDedicatedFixture(t, Deps{License: enterpriseManager(t)})
+	a, wsA, ctxA := f.tenant(t, "Export A")
+	b, wsB, ctxB := f.tenant(t, "Export B")
+	f.seed(t, ctxA, "exp-ta-a", "ta@a.test", "Ann", "tenant_admin", wsA)
+	f.seed(t, ctxB, "exp-ta-b", "ta@b.test", "Ben", "tenant_admin", wsB)
+	for _, c := range []struct {
+		ctx  context.Context
+		mark string
+	}{{ctxA, "only-in-a"}, {ctxB, "only-in-b"}} {
+		if _, err := f.reader.db.Exec(c.ctx, `INSERT INTO audit.audit_event (category, event_type, resource_type, resource_id, metadata)
+			VALUES ('admin', 'test.marker', 'test', $1, '{}')`, c.mark); err != nil {
+			t.Fatal(err)
+		}
+	}
+	code, body := do(t, f.srv, f.pa, http.MethodGet, "/api/admin/audit/export?format=csv", nil)
+	out := string(body)
+	if code != http.StatusOK || !strings.Contains(out, "only-in-a") || !strings.Contains(out, "only-in-b") {
+		t.Fatalf("the platform's export: %d, has A %v, has B %v", code, strings.Contains(out, "only-in-a"), strings.Contains(out, "only-in-b"))
+	}
+	if header := strings.SplitN(out, "\n", 2)[0]; !strings.HasSuffix(strings.TrimSpace(header), ",tenant_id") || strings.Count(out, "occurred_at,") != 1 {
+		t.Fatalf("one header naming the tenant column: %q", header)
+	}
+	for _, line := range strings.Split(out, "\n") {
+		if strings.Contains(line, "only-in-a") && !strings.HasSuffix(strings.TrimSpace(line), ","+a) ||
+			strings.Contains(line, "only-in-b") && !strings.HasSuffix(strings.TrimSpace(line), ","+b) {
+			t.Fatalf("a row without its tenant: %s", line)
+		}
+	}
+	if code, body := do(t, f.srv, f.pa, http.MethodGet, "/api/admin/audit/export?format=jsonl&limit=10", nil); code != http.StatusConflict {
+		t.Fatalf("a paged pull naming no tenant: %d %s, want 409", code, body)
+	}
+	code, body = do(t, f.srv, call{persona: "held-pa", tenant: a}, http.MethodGet, "/api/admin/audit/export?format=csv", nil)
+	if out := string(body); code != http.StatusOK || !strings.Contains(out, "only-in-a") || strings.Contains(out, "only-in-b") {
+		t.Fatalf("the export naming tenant A: %d %s", code, body)
 	}
 }

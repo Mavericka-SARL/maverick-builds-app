@@ -2191,6 +2191,26 @@
   padding-top: 12px;
   margin-top: -12px;
 }
+/* Its scroll bar stays in sight (macOS hides an unstyled one until it is
+   used), and a fade and a "More to the right" button mark an edge with more
+   beyond it (O127, O138). */
+.mvx-dash-segment::-webkit-scrollbar { height: 10px; }
+.mvx-dash-segment::-webkit-scrollbar-track { background: transparent; }
+.mvx-dash-segment::-webkit-scrollbar-thumb { background: var(--color-border-strong); border-radius: 999px; }
+.mvx-dash-scroll { position: relative; }
+.mvx-dash-scroll__fade {
+  position: absolute; top: 0; bottom: 10px; width: 40px; pointer-events: none; z-index: 3;
+}
+.mvx-dash-scroll__fade--right { right: 0; background: linear-gradient(to right, transparent, var(--color-page)); }
+.mvx-dash-scroll__fade--left { left: 0; background: linear-gradient(to left, transparent, var(--color-page)); }
+.mvx-dash-scroll__more {
+  position: absolute; top: 4px; right: 6px; z-index: 5;
+  display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px 3px 10px;
+  font-size: 12px; color: var(--color-text); cursor: pointer;
+  background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 999px;
+  box-shadow: var(--shadow-card);
+}
+.mvx-dash-scroll__more:hover, .mvx-dash-scroll__more:focus-visible { border-color: var(--color-brand-500); }
 
 /* A widget's frame: as tall as its cell, scrolling a designed height. */
 .mvx-dash-cell__frame,
@@ -3127,8 +3147,11 @@ td[data-sel] .mvx-cell-input { background: transparent; }
 .mvx-board {
   display: flex; gap: 12px; padding: 12px 16px 16px; overflow-x: auto; flex: 1; min-height: 0; align-items: stretch;
 }
+/* Columns share the board's width, 170 to 360 px each; only past that
+   minimum does the board scroll sideways. At a fixed 260 px, six statuses ran
+   298 px past a full-width widget, a column's cards out of sight (O013). */
 .mvx-board__column {
-  flex: 0 0 260px; display: flex; flex-direction: column; min-height: 120px;
+  flex: 1 1 260px; min-width: 170px; max-width: 360px; display: flex; flex-direction: column; min-height: 120px;
   background: var(--color-surface-muted); border: 1px solid var(--color-border);
   border-top: 4px solid var(--color-border-strong); border-radius: var(--radius-panel);
 }

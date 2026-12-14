@@ -45,7 +45,9 @@ type fakeBroker struct {
 	deleted   []string
 	// realmRoles lists each subject a realm role was assigned to.
 	realmRoles []string
-	nextID     int
+	// consents are each subject's client consents, as Keycloak lists them.
+	consents map[string][]map[string]any
+	nextID   int
 	// failInvite makes the invitation mail fail, as a realm without SMTP does.
 	failInvite bool
 	// holdInvite, when set, parks the invitation call until release is
@@ -61,7 +63,7 @@ type inviteHold struct {
 
 func newFakeBroker(t *testing.T) *fakeBroker {
 	t.Helper()
-	f := &fakeBroker{users: map[string]*fakeKCUser{}, idps: map[string]map[string]any{}, federated: map[string][]map[string]string{}}
+	f := &fakeBroker{users: map[string]*fakeKCUser{}, idps: map[string]map[string]any{}, federated: map[string][]map[string]string{}, consents: map[string][]map[string]any{}}
 	mux := http.NewServeMux()
 	const base = "/admin/realms/mavericks"
 	mux.HandleFunc("/realms/mavericks/protocol/openid-connect/token", func(w http.ResponseWriter, _ *http.Request) {
@@ -122,6 +124,26 @@ func newFakeBroker(t *testing.T) *fakeBroker {
 				creds = append(creds, map[string]string{"type": "password"})
 			}
 			_ = json.NewEncoder(w).Encode(creds)
+		case tail == "consents" && r.Method == http.MethodGet:
+			list := f.consents[sub]
+			if list == nil {
+				list = []map[string]any{}
+			}
+			_ = json.NewEncoder(w).Encode(list)
+		case strings.HasPrefix(tail, "consents/") && r.Method == http.MethodDelete:
+			client := strings.TrimPrefix(tail, "consents/")
+			kept := f.consents[sub][:0:0]
+			for _, c := range f.consents[sub] {
+				if c["clientId"] != client {
+					kept = append(kept, c)
+				}
+			}
+			if len(kept) == len(f.consents[sub]) {
+				http.Error(w, `{"error":"Consent nor offline token not found"}`, http.StatusNotFound)
+				return
+			}
+			f.consents[sub] = kept
+			w.WriteHeader(http.StatusNoContent)
 		case tail == "federated-identity":
 			links := f.federated[sub]
 			if links == nil {

@@ -36,11 +36,13 @@ const (
 
 // ChartConfig holds the developer-saved chart configuration from widget_props.chart.
 type ChartConfig struct {
-	ChartType       ChartType         `json:"chart_type"`
-	DimensionID     string            `json:"dimension_id"`
-	MetricIDs       []string          `json:"metric_ids"`
-	XMetricID       string            `json:"x_metric_id,omitempty"`
-	YMetricID       string            `json:"y_metric_id,omitempty"`
+	ChartType   ChartType `json:"chart_type"`
+	DimensionID string    `json:"dimension_id"`
+	MetricIDs   []string  `json:"metric_ids"`
+	XMetricID   string    `json:"x_metric_id,omitempty"`
+	YMetricID   string    `json:"y_metric_id,omitempty"`
+	// ContextDefaults pins each other dimension to a member, or with
+	// AllMembers to all of them (their total).
 	ContextDefaults map[string]string `json:"context_defaults"`
 	BinCount        int               `json:"bin_count,omitempty"`
 	ShowLegend      *bool             `json:"show_legend,omitempty"`
@@ -346,6 +348,15 @@ func (r *ChartResolver) Resolve(
 	}
 	for k, v := range runtimeContext {
 		effectiveCtx[k] = v
+	}
+
+	// "*" for a dimension reads all its members: the dimension leaves the
+	// context, so every value is its total across them — what a flat
+	// dimension, with no total member to choose, could not show (O243).
+	for dimID, memberCode := range effectiveCtx {
+		if memberCode == AllMembers && dimID != cfg.DimensionID {
+			delete(effectiveCtx, dimID)
+		}
 	}
 
 	// Validate context dimensions
@@ -2180,3 +2191,7 @@ func (r *ChartResolver) percentFractions(ctx context.Context, modelID string) bo
 	_ = r.pool.QueryRow(ctx, `SELECT percent_mode FROM core.model WHERE id = $1::uuid`, modelID).Scan(&mode)
 	return mode == "fractions"
 }
+
+// AllMembers, as a chart's context member, reads all of a dimension's
+// members: their total (O243).
+const AllMembers = "*"

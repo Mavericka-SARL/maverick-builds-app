@@ -24,6 +24,13 @@
 	handle @legal {
 		reverse_proxy gateway:8080
 	}
+	# The Claude and ChatGPT connector and the metadata that names where
+	# its tokens come from (docs/CHAT_CONNECTOR.md). The gateway answers 404
+	# while MCP_ENABLED is off.
+	@connector path /mcp /mcp/* /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/* /.well-known/openai-apps-challenge
+	handle @connector {
+		reverse_proxy gateway:8080
+	}
 	handle {
 		reverse_proxy web:8080
 	}

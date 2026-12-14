@@ -25,6 +25,10 @@ type AddGridMetricRes interface {
 	addGridMetricRes()
 }
 
+type AddTenantGettingStartedRes interface {
+	addTenantGettingStartedRes()
+}
+
 type AdminSwitchModelLinkRes interface {
 	adminSwitchModelLinkRes()
 }
@@ -313,6 +317,10 @@ type EnableAdminUserRes interface {
 	enableAdminUserRes()
 }
 
+type EndConnectorConnectionRes interface {
+	endConnectorConnectionRes()
+}
+
 type ExportAuditRes interface {
 	exportAuditRes()
 }
@@ -423,6 +431,10 @@ type GetMeRes interface {
 
 type GetModelCheckRes interface {
 	getModelCheckRes()
+}
+
+type GetMyIntegrationRunRes interface {
+	getMyIntegrationRunRes()
 }
 
 type GetNotificationSettingsRes interface {
@@ -549,6 +561,10 @@ type ListAPITokensRes interface {
 	listAPITokensRes()
 }
 
+type ListAdminUserAPITokensRes interface {
+	listAdminUserAPITokensRes()
+}
+
 type ListAiConversionsRes interface {
 	listAiConversionsRes()
 }
@@ -591,6 +607,10 @@ type ListBusinessFoldersRes interface {
 
 type ListBusinessIntegrationsRes interface {
 	listBusinessIntegrationsRes()
+}
+
+type ListConnectorConnectionsRes interface {
+	listConnectorConnectionsRes()
 }
 
 type ListDevPersonasRes interface {
@@ -791,6 +811,10 @@ type RestoreWorkflowRes interface {
 
 type RevokeAPITokenRes interface {
 	revokeAPITokenRes()
+}
+
+type RevokeAdminUserAPITokenRes interface {
+	revokeAdminUserAPITokenRes()
 }
 
 type RevokeAdminUserAppAccessRes interface {

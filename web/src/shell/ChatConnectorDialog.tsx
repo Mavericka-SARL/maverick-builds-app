@@ -1,6 +1,8 @@
 import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check } from "lucide-react";
-import { Button, Dialog, Field, InlineAlert, TextInput } from "../ui";
+import { Button, Dialog, Field, InlineAlert, TextInput, useConfirm } from "../ui";
+import { api } from "../api/client";
 import { useConnectorInfo } from "./connectorInfo";
 
 /**
@@ -71,8 +73,59 @@ export function ChatConnectorDialog({ open, onClose }: { open: boolean; onClose:
                 : <InlineAlert tone="warning">The {host.name} client secret is not configured on this deployment yet.</InlineAlert>}
             </div>
           ))}
+          <YourConnections />
         </div>
       )}
     </Dialog>
+  );
+}
+
+/**
+ * The chat hosts this person connected, each with Disconnect (O043): someone
+ * who lost a device, or connected the wrong account, ends the connection
+ * here rather than only in the chat app.
+ */
+function YourConnections() {
+  const qc = useQueryClient();
+  const { confirm, confirmElement } = useConfirm();
+  const list = useQuery({ queryKey: ["connector-connections"], queryFn: api.listConnectorConnections });
+  const end = useMutation({
+    mutationFn: (clientId: string) => api.endConnectorConnection(clientId),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["connector-connections"] }),
+  });
+  if (list.isLoading) return null;
+  if (list.error) return <p className="mvx-admin-error">{(list.error as Error).message}</p>;
+  if (!list.data?.available) return null;
+  const connections = list.data.connections;
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      <strong style={{ fontSize: 13 }}>Your connections</strong>
+      {connections.length === 0 && <p style={{ fontSize: 12, margin: 0 }}>You have not connected ChatGPT or Claude.</p>}
+      {connections.map((c) => {
+        const since = `Connected ${new Date(c.connected_at).toLocaleDateString()}`;
+        const reach = c.writes ? "reads and changes data" : "reads data";
+        return (
+          <div key={c.client_id} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12 }}>
+            <span style={{ flex: 1 }}>{`${c.host} · ${since} · ${reach}`}</span>
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-label={`Disconnect ${c.host}`}
+              disabled={end.isPending}
+              onClick={() => confirm({
+                title: `Disconnect ${c.host}?`,
+                body: `${c.host} stops reaching your models within minutes. Connect again from ${c.host} to use it again.`,
+                confirmLabel: "Disconnect",
+                onConfirm: () => end.mutate(c.client_id),
+              })}
+            >
+              Disconnect
+            </Button>
+          </div>
+        );
+      })}
+      {end.isError && <p className="mvx-admin-error" role="alert">{`Not disconnected: ${(end.error as Error).message}`}</p>}
+      {confirmElement}
+    </div>
   );
 }

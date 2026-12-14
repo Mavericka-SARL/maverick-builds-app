@@ -10,12 +10,14 @@ package keycloak
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"path"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -303,3 +305,59 @@ func (c *Client) ensureClientScope(ctx context.Context, scope clientScopeRep, ma
 	}
 	return id, nil
 }
+
+// Consent is one client a person granted access to (Keycloak's user consent
+// representation): a chat host's connector, for instance.
+type Consent struct {
+	ClientID            string   `json:"clientId"`
+	GrantedClientScopes []string `json:"grantedClientScopes"`
+	// CreatedDate and LastUpdatedDate are milliseconds since the epoch.
+	CreatedDate     int64 `json:"createdDate"`
+	LastUpdatedDate int64 `json:"lastUpdatedDate"`
+	// AdditionalGrants names what else the person holds for the client; an
+	// "Offline Token" one is a connection the host keeps open.
+	AdditionalGrants []struct {
+		Client string `json:"client"`
+		Key    string `json:"key"`
+	} `json:"additionalGrants"`
+}
+
+// Offline reports whether the person holds an offline token for the client:
+// a connection the host keeps until it is revoked.
+func (c Consent) Offline() bool {
+	for _, g := range c.AdditionalGrants {
+		if strings.EqualFold(g.Key, "Offline Token") {
+			return true
+		}
+	}
+	return false
+}
+
+// UserConsents lists the clients the person granted access to, with the
+// offline tokens they hold for each.
+func (c *Client) UserConsents(ctx context.Context, sub string) ([]Consent, error) {
+	var out []Consent
+	if _, err := c.do(ctx, http.MethodGet, "/users/"+url.PathEscape(sub)+"/consents", nil, &out); err != nil {
+		return nil, fmt.Errorf("consents of %s: %w", sub, err)
+	}
+	return out, nil
+}
+
+// RevokeConsent ends the person's access through one client: Keycloak
+// removes the consent, revokes the client's offline tokens and signs the
+// client's sessions out. An access token the host already holds lasts until
+// it expires (minutes). A client the person never consented to answers
+// ErrNoConsent.
+func (c *Client) RevokeConsent(ctx context.Context, sub, clientID string) error {
+	res, err := c.do(ctx, http.MethodDelete, "/users/"+url.PathEscape(sub)+"/consents/"+url.PathEscape(clientID), nil, nil)
+	if err != nil {
+		if res.StatusCode == http.StatusNotFound {
+			return ErrNoConsent
+		}
+		return fmt.Errorf("revoke consent of %s for %s: %w", sub, clientID, err)
+	}
+	return nil
+}
+
+// ErrNoConsent is RevokeConsent for a client the person holds no consent to.
+var ErrNoConsent = errors.New("no consent to that client")

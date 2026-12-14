@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { pasteHint, useCellPaste } from "../../ui/cellPaste";
 import { roleLabel } from "../../ui/roleLabel";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { KeyRound, Mail, Pencil, Plus, Trash2, UserCheck, UserMinus, UserX, X } from "lucide-react";
+import { KeyRound, KeySquare, Mail, Pencil, Plus, Trash2, UserCheck, UserMinus, UserX, X } from "lucide-react";
 import {
   api,
   type AccessRemovalResult,
@@ -33,6 +33,7 @@ import {
 } from "../../ui";
 import { CopyField } from "../../shell/ChatConnectorDialog";
 import { accessRemovalNotice } from "./accessRemoval";
+import { UserApiTokensDialog } from "./UserApiTokensDialog";
 
 const ROLE_TONE: Record<string, DesignTone> = {
   platform_admin: "danger",
@@ -244,6 +245,7 @@ export function UsersPanel({
   const [showCreate, setShowCreate] = useState(false);
   const [newUser, setNewUser] = useState({ email: "", first_name: "", last_name: "", role: "", workspace_id: "", temporary_password: false });
   const [editId, setEditId] = useState<string | null>(null);
+  const [tokensOf, setTokensOf] = useState<AdminUser | null>(null);
   // An account a revoke or a removal takes out of the list stops being
   // edited: its row used to reopen in edit mode if it was listed again later.
   const listedIds = users.map(u => u.id).join(",");
@@ -1024,6 +1026,16 @@ export function UsersPanel({
                           <KeyRound size={14} aria-hidden="true" />
                         </IconButton>
                       )}
+                      {permissionsOf(u).disable && (
+                        <IconButton
+                          aria-label={`API tokens of ${u.display_name}`}
+                          title="API tokens: what reaches your data as this person"
+                          size={28}
+                          onClick={() => setTokensOf(u)}
+                        >
+                          <KeySquare size={14} aria-hidden="true" />
+                        </IconButton>
+                      )}
                       {permissionsOf(u).disable && (u.disabled_at ? (
                         <IconButton
                           aria-label={`Enable ${u.display_name}`}
@@ -1112,6 +1124,7 @@ export function UsersPanel({
         </table>
       </div>
       {confirmElement}
+      <UserApiTokensDialog user={tokensOf} at={atUser} onClose={() => setTokensOf(null)} />
     </div>
   );
 }

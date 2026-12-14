@@ -526,3 +526,36 @@ test("a platform admin keeps inviting with no role or no specific workspace", as
   const post = calls.find((r) => r.method() === "POST" && new URL(r.url()).pathname === "/api/admin/users");
   expect(post?.postDataJSON()).toMatchObject({ email: "pat@new.test", role: "developer", workspace_id: "" });
 });
+
+test("API tokens lists a person's tokens and revokes one in this tenant (O140)", async ({ page }) => {
+  await openConsole(page);
+  let revoked = "";
+  await page.route(`**/api/admin/users/${OWN_ID}/api-tokens**`, (route) => {
+    const req = route.request();
+    if (req.method() === "DELETE") {
+      revoked = new URL(req.url()).pathname.split("/").pop() ?? "";
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ revoked: true, scope: "tenant" }) });
+    }
+    return route.fulfill({
+      status: 200, contentType: "application/json", body: JSON.stringify([
+        { id: "tok-1", name: "nightly loader", hint: "mvx_AbCd", access: "write", created_at: "2026-12-01T00:00:00Z",
+          expires_at: "2027-03-01T00:00:00Z", last_used_at: "2026-12-13T00:00:00Z", expired: false, blocked_here: revoked === "tok-1" },
+        { id: "tok-2", name: "old sheet", hint: "mvx_EfGh", access: "read", created_at: "2026-10-01T00:00:00Z",
+          expires_at: "2027-01-01T00:00:00Z", last_used_at: null, expired: false, blocked_here: true },
+      ]),
+    });
+  });
+  await openUsers(page);
+  // Only where the account may be disabled.
+  await expect(page.getByLabel("API tokens of Fred Foreign")).toHaveCount(0);
+  await page.getByLabel("API tokens of Olivia Own").click();
+  const dialog = page.getByRole("dialog", { name: "API tokens of Olivia Own" });
+  await expect(dialog.getByText("nightly loader")).toBeVisible();
+  await expect(dialog.getByText("Read and write")).toBeVisible();
+  await expect(dialog.getByText("Revoked here")).toBeVisible();
+  await dialog.getByRole("button", { name: "Revoke nightly loader" }).click();
+  await page.getByRole("button", { name: "Revoke", exact: true }).click();
+  await expect.poll(() => revoked).toBe("tok-1");
+  await expect(dialog.getByRole("button", { name: "Revoke nightly loader" })).toHaveCount(0);
+  await expect(dialog.getByText("Revoked here")).toHaveCount(2);
+});

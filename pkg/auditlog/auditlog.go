@@ -8,6 +8,7 @@ package auditlog
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/rs/zerolog"
@@ -87,14 +88,20 @@ const (
 	EventValuesGenerated EventType = "values.generated"
 	// A person's API token for scripts, made or revoked (the token itself is
 	// never logged).
-	EventAPITokenCreated    EventType = "api_token.created"
-	EventAPITokenRevoked    EventType = "api_token.revoked"
-	EventTenantDeleted      EventType = "tenant.deleted"
-	EventApplicationCreated EventType = "application.created"
-	EventApplicationUpdated EventType = "application.updated"
-	EventApplicationDeleted EventType = "application.deleted"
-	EventModelCreated       EventType = "model.created"
-	EventModelUpdated       EventType = "model.updated"
+	EventAPITokenCreated EventType = "api_token.created"
+	EventAPITokenRevoked EventType = "api_token.revoked"
+	// EventConnectorDisconnected: a person ended a chat host's connection
+	// from the console (O043): its consent and offline tokens revoked.
+	EventConnectorDisconnected EventType = "connector.disconnected"
+	// EventGettingStartedAdded: an administrator added the Getting started
+	// application to a tenant that had none (O141).
+	EventGettingStartedAdded EventType = "tenant.getting_started_added"
+	EventTenantDeleted       EventType = "tenant.deleted"
+	EventApplicationCreated  EventType = "application.created"
+	EventApplicationUpdated  EventType = "application.updated"
+	EventApplicationDeleted  EventType = "application.deleted"
+	EventModelCreated        EventType = "model.created"
+	EventModelUpdated        EventType = "model.updated"
 	// EventModelActiveRevisionSet is deliberately distinct from
 	// EventRevisionActivated (the developer-console path): both flip a
 	// model's active revision, but through different UIs/roles, and should
@@ -325,6 +332,19 @@ type Execer interface {
 }
 
 func Log(ctx context.Context, pool Execer, log zerolog.Logger, f Fields) {
+	if err := Write(ctx, pool, f); err != nil {
+		log.Warn().Err(err).Str("event_type", string(f.EventType)).Str("resource_id", f.ResourceID).Msg("audit log write failed")
+	}
+}
+
+// Write writes one audit.audit_event row through exec and returns its
+// error. Given the transaction of the change it records, the row and the
+// change commit together or not at all, and the caller refuses the change
+// when the row cannot be written: a security-sensitive change (a role, a
+// grant, an account's state) is never left without its record by a crash
+// between the change's commit and the log's (O217). Log is Write for the
+// changes whose record may be lost.
+func Write(ctx context.Context, exec Execer, f Fields) error {
 	if f.Metadata == nil {
 		// A nil map marshals to the JSON scalar null; every reader expects an
 		// object, and exports render null as the word "null".
@@ -342,17 +362,17 @@ func Log(ctx context.Context, pool Execer, log zerolog.Logger, f Fields) {
 	}
 	metaJSON, err := json.Marshal(f.Metadata)
 	if err != nil {
-		log.Warn().Err(err).Str("event_type", string(f.EventType)).Msg("audit log metadata marshal failed")
-		return
+		return fmt.Errorf("audit metadata: %w", err)
 	}
 	actorArg, appArg, revArg := nullableArgs(f)
-	_, err = pool.Exec(ctx, `
+	_, err = exec.Exec(ctx, `
 		INSERT INTO audit.audit_event
 		    (category, event_type, actor_user_id, actor_role, application_id,
 		     resource_type, resource_id, metadata, revision_id)
 		VALUES ($9, $1, $2::uuid, $3, $4::uuid, $5, $6, $7, $8::uuid)
 	`, string(f.EventType), actorArg, f.ActorRole, appArg, f.ResourceType, f.ResourceID, metaJSON, revArg, string(f.Category))
 	if err != nil {
-		log.Warn().Err(err).Str("event_type", string(f.EventType)).Str("resource_id", f.ResourceID).Msg("audit log write failed")
+		return fmt.Errorf("audit %s: %w", f.EventType, err)
 	}
+	return nil
 }

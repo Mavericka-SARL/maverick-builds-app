@@ -3,7 +3,9 @@ package gateway
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -89,6 +91,12 @@ func (h *handler) tenantRouting(next http.Handler) http.Handler {
 		// row answered 401 to every request the person made elsewhere.
 		member, _ := catalog.TenantsForUser(ctx, sub)
 		member = h.activeHomes(ctx, sub, member)
+		// A token an administrator stopped in a tenant reaches no longer
+		// reaches it (O140), nor does any request made with it there.
+		tok, byToken := apiTokenOf(ctx)
+		if byToken && len(tok.Blocked) > 0 {
+			member = slices.DeleteFunc(slices.Clone(member), tok.blockedIn)
+		}
 		// platformLevel: platform reach in the control plane (a platform
 		// admin or a platform-wide builder, whose roles are the control
 		// plane's even when a tenant also holds them): any tenant may be
@@ -140,6 +148,11 @@ func (h *handler) tenantRouting(next http.Handler) http.Handler {
 		}
 		if target == "" && !toControl && !platformLevel && len(member) > 0 {
 			target = member[0]
+		}
+		if byToken && (tok.blockedIn(target) || tok.blockedIn(r.Header.Get(tenantHeader))) {
+			w.Header().Set("WWW-Authenticate", `Bearer error="invalid_token"`)
+			jsonErr(w, fmt.Errorf("this API token was revoked for this tenant by its administrator"), http.StatusUnauthorized)
+			return
 		}
 		if target != "" {
 			if pool, err := router.Pool(ctx, target); err == nil {
@@ -366,6 +379,9 @@ func (h *handler) homesOf(ctx context.Context, r *http.Request, routed *actor) [
 	member, err := router.Catalog().TenantsForUser(ctx, sub)
 	if err != nil {
 		h.log.Warn().Err(err).Msg("tenant memberships not read; listing the control plane only")
+	}
+	if tok, ok := apiTokenOf(ctx); ok && len(tok.Blocked) > 0 {
+		member = slices.DeleteFunc(slices.Clone(member), tok.blockedIn)
 	}
 	var out []home
 	for _, id := range member {

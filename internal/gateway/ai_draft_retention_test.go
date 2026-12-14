@@ -74,8 +74,15 @@ func TestModelKeepsItsLatestThreeAIDrafts(t *testing.T) {
 	// A fifth draft: the latest 3 drafts are it, draft 3 and draft 2; draft 1
 	// goes, draft 0 stays as the active revision.
 	_, fifth := draft(4)
+	// The pruning runs after the answer: the draft goes, the workspace is
+	// re-measured, then the record and the session's note are written.
+	noted := func() bool {
+		var n int
+		_ = f.pool.QueryRow(ctx, `SELECT count(*) FROM ai_assistant.message WHERE session_id = $1::uuid AND content LIKE '%latest 3 AI drafts%'`, sessions[1]).Scan(&n)
+		return n > 0
+	}
 	deadline := time.Now().Add(30 * time.Second)
-	for exists(revs[1]) && time.Now().Before(deadline) {
+	for (exists(revs[1]) || !noted()) && time.Now().Before(deadline) {
 		time.Sleep(200 * time.Millisecond)
 	}
 	if exists(revs[1]) {

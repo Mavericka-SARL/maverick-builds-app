@@ -53,6 +53,9 @@ func passes(ctx context.Context, g wake.Gate) *atomic.Int64 {
 
 // A quiet tenant's loop stops polling; activity recorded by another process
 // wakes it within a poll, and it sleeps again once ActiveFor has passed.
+// It waits for what it checks instead of sleeping fixed times and counting:
+// a machine busy with dozens of test databases starved the loop it
+// measured, and the counts fell short (O050).
 func TestWakerSleepsWhileQuietAndWakesOnActivityElsewhere(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -66,8 +69,7 @@ func TestWakerSleepsWhileQuietAndWakesOnActivityElsewhere(t *testing.T) {
 	n := passes(ctx, here.Gate(id, control))
 
 	// The first visit runs one pass; nothing is due, so it sleeps.
-	time.Sleep(300 * time.Millisecond)
-	settled := n.Load()
+	settled := settle(t, n, "the first visit")
 	if settled < 1 {
 		t.Fatal("the first visit ran no pass")
 	}
@@ -76,17 +78,39 @@ func TestWakerSleepsWhileQuietAndWakesOnActivityElsewhere(t *testing.T) {
 		t.Fatalf("a quiet tenant's loop ran %d passes while it should sleep", got-settled)
 	}
 
+	// Activity elsewhere wakes it, at the poll cadence: more than one pass.
 	elsewhere.Touch(ctx, id)
-	time.Sleep(300 * time.Millisecond)
-	if got := n.Load() - settled; got < 5 {
-		t.Fatalf("after activity elsewhere: %d passes in 300ms, want the 20ms cadence", got)
+	deadline := time.Now().Add(10 * time.Second)
+	for n.Load()-settled < 2 {
+		if time.Now().After(deadline) {
+			t.Fatalf("after activity elsewhere: %d passes in 10s, want the loop polling again", n.Load()-settled)
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
-	time.Sleep(600 * time.Millisecond) // past ActiveFor
-	quiet := n.Load()
+	// Past ActiveFor it sleeps again.
+	quiet := settle(t, n, "the woken loop")
 	time.Sleep(300 * time.Millisecond)
 	if got := n.Load(); got != quiet {
 		t.Fatalf("%d passes after the tenant went quiet again", got-quiet)
 	}
+}
+
+// settle waits until n has not moved for 300ms, failing after 10s, and
+// returns it.
+func settle(t *testing.T, n *atomic.Int64, what string) int64 {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	last, since := n.Load(), time.Now()
+	for time.Since(since) < 300*time.Millisecond {
+		if time.Now().After(deadline) {
+			t.Fatalf("%s kept running passes for 10s; it should sleep", what)
+		}
+		time.Sleep(10 * time.Millisecond)
+		if cur := n.Load(); cur != last {
+			last, since = cur, time.Now()
+		}
+	}
+	return last
 }
 
 // A quiet tenant is visited when its next scheduled item comes due, not

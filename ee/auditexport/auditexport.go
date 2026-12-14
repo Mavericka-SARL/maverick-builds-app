@@ -37,6 +37,10 @@ type Query struct {
 	Category  string
 	EventType string
 	Limit     int
+	// Tenant names the tenant whose database the events come from, written
+	// on each row (tenant_id): an export across a database per tenant says
+	// whose each event is (O234). Empty with one database.
+	Tenant string
 
 	noHeader bool // set by StreamAll for every page after the first
 }
@@ -71,12 +75,14 @@ type Event struct {
 	Metadata        json.RawMessage `json:"metadata"`
 	BeforeState     json.RawMessage `json:"before_state,omitempty"`
 	AfterState      json.RawMessage `json:"after_state,omitempty"`
+	// TenantID is the tenant whose database holds the event (Query.Tenant).
+	TenantID string `json:"tenant_id,omitempty"`
 }
 
 // csvHeader is the column order of a CSV export; stable, so a spreadsheet
 // built on one export keeps working on the next.
 var csvHeader = []string{"occurred_at", "category", "event_type", "actor_name", "actor_email", "actor_role",
-	"application_id", "application_name", "revision_id", "revision_name", "resource_type", "resource_id", "metadata", "id"}
+	"application_id", "application_name", "revision_id", "revision_name", "resource_type", "resource_id", "metadata", "id", "tenant_id"}
 
 // EncodeCursor names the position after an event: its time and id.
 func EncodeCursor(t time.Time, id string) string {
@@ -198,9 +204,10 @@ func Stream(ctx context.Context, pool *pgxpool.Pool, q Query, format Format, w i
 		}
 		e.Metadata = jsonOrNull(meta)
 		e.BeforeState, e.AfterState = jsonOrNil(before), jsonOrNil(after)
+		e.TenantID = q.Tenant
 		if cw != nil {
 			if err := cw.Write([]string{e.OccurredAt.UTC().Format(time.RFC3339), e.Category, e.EventType, e.ActorName, e.ActorEmail, e.ActorRole,
-				e.ApplicationID, e.ApplicationName, e.RevisionID, e.RevisionName, e.ResourceType, e.ResourceID, string(e.Metadata), e.ID}); err != nil {
+				e.ApplicationID, e.ApplicationName, e.RevisionID, e.RevisionName, e.ResourceType, e.ResourceID, string(e.Metadata), e.ID, e.TenantID}); err != nil {
 				return res, err
 			}
 		} else if err := enc.Encode(e); err != nil {
@@ -235,6 +242,29 @@ func StreamAll(ctx context.Context, pool *pgxpool.Pool, q Query, format Format, 
 		}
 		q.After, q.noHeader = res.NextCursor, true
 	}
+}
+
+// Part is one database's share of an export across several (StreamAllParts).
+type Part struct {
+	Pool  *pgxpool.Pool
+	Query Query
+}
+
+// StreamAllParts writes every matching event of each part in turn — one CSV
+// header, then each database's events — for a download across a database
+// per tenant (O234). Its Result carries the total count.
+func StreamAllParts(ctx context.Context, parts []Part, format Format, w io.Writer) (Result, error) {
+	total := Result{}
+	for i, p := range parts {
+		q := p.Query
+		q.noHeader = i > 0
+		res, err := StreamAll(ctx, p.Pool, q, format, w)
+		total.Count += res.Count
+		if err != nil {
+			return total, err
+		}
+	}
+	return total, nil
 }
 
 // A metadata column holds "{}" for most events, but rows written with a

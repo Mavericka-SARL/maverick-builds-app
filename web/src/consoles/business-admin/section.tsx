@@ -2,6 +2,7 @@ import { useState, Suspense } from "react";
 import { Workflow, Shield, KeyRound, Boxes, SlidersHorizontal } from "lucide-react";
 import { useDemo } from "../../api/useDemo";
 import { AppsTab } from "../business/AppsTab";
+import { NoRevisionNotice } from "../business/NoRevisionNotice";
 import { useModelLabel } from "../business/modelLabel";
 import { PageLayout, LoadingState } from "../../ui";
 import { tabId, localTab, pageTab, tabView, viewTab, type ConsoleSection, type SectionId, type SectionInput } from "../../router/sections";
@@ -75,7 +76,7 @@ export function useBusinessAdminSection({ enabled, setTab, roles }: SectionInput
     ],
     contextItems: ctx ? [
       ...(modelLabel ? [{ id: "model", label: "Model", value: modelLabel }] : []),
-      { id: "revision", label: "Revision", value: ctx.revision, tone: "live" as const },
+      ...(ctx.no_revision ? [] : [{ id: "revision", label: "Revision", value: ctx.revision, tone: "live" as const }]),
     ] : [],
     onNotificationNavigate: (resourceType, resourceId) => {
       if (resourceType !== "workflow_instance") return false;
@@ -89,6 +90,7 @@ export function useBusinessAdminSection({ enabled, setTab, roles }: SectionInput
       return (
         <PageLayout title={TAB_LABELS[cur]}>
           <Suspense fallback={<LoadingState />}>
+          {ctx?.no_revision && cur !== "models" && cur !== "workflow" && <NoRevisionNotice onModels={() => setTab(t("models"))} />}
           {cur === "workflow" && (
             <WorkflowViews
               view={view}
@@ -97,9 +99,9 @@ export function useBusinessAdminSection({ enabled, setTab, roles }: SectionInput
               history={<WorkflowHistory focusInstanceId={focusInstanceId} />}
             />
           )}
-          {cur === "roles" && <RolesTab builds={roles.includes("developer")} />}
-          {cur === "access" && <AccessRulesTab />}
-          {cur === "values" && (
+          {cur === "roles" && !ctx?.no_revision && <RolesTab builds={roles.includes("developer")} />}
+          {cur === "access" && !ctx?.no_revision && <AccessRulesTab />}
+          {cur === "values" && !ctx?.no_revision && (
             <ManageValues view={tabView(active) === "freeze" ? "freeze" : "copy"} onView={(v) => setTab(valuesView(v))} />
           )}
           {cur === "models" && <AppsTab />}

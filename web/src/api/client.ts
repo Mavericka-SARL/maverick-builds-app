@@ -32,6 +32,25 @@ export interface ApiToken {
   expired: boolean;
 }
 
+/** One of a person's API tokens as their administrator sees it (O140). */
+/** A chat host the person connected (GET /api/me/connections, O043). */
+export interface ConnectorConnection {
+  client_id: string;
+  /** The chat app, as people know it. */
+  host: string;
+  /** Allowed to change grid values and records. */
+  writes: boolean;
+  connected_at: string;
+  updated_at: string;
+  /** The host keeps the connection open (an offline token). */
+  kept_open: boolean;
+}
+
+export interface AdminApiToken extends ApiToken {
+  /** Stopped in this tenant by an administrator; it works in the person's other tenants. */
+  blocked_here: boolean;
+}
+
 export interface DevMetric {
   id: string;
   name: string;
@@ -585,6 +604,9 @@ export interface AppInfo {
   /** The tenant the application belongs to: a person's applications span every database that holds them. */
   tenant_id?: string;
   tenant_name?: string;
+  /** Whether the person builds here (the developer screens) and administers it (the tenant admin screens). */
+  can_build?: boolean;
+  can_admin?: boolean;
 }
 
 export interface DemoContext {
@@ -596,6 +618,8 @@ export interface DemoContext {
   // How the model writes dates (DD/MM/YYYY, MM/DD/YYYY, YYYY-MM-DD, DD.MM.YYYY,
   // D MMM YYYY); absent: the reader's browser decides.
   date_format?: string;
+  /** The model has no revision yet (a developer starts it); revision_id is then empty. */
+  no_revision?: boolean;
 }
 
 export interface Metric {
@@ -1364,6 +1388,9 @@ export interface AdminApp {
   mode: string;
   status: string;
   models: AdminModel[];
+  /** Whether the person builds here: false for an application of a tenant it administers but is no developer of. */
+  can_build?: boolean;
+  can_admin?: boolean;
 }
 
 export interface AdminTenant {
@@ -1371,6 +1398,8 @@ export interface AdminTenant {
   name: string;
   plan: string;
   created_at: string;
+  /** The tenant holds the Getting started application; without it, its administrator can add it (O141). */
+  getting_started?: boolean;
   applications: AdminApp[];
   /** The plan as it applies right now: read-only and why. */
   plan_state?: PlanState;
@@ -1921,6 +1950,8 @@ export interface IntegrationDef {
     // are added (a month's file loaded again replaces that month). Several
     // fields — a list, or a comma-joined string — replace that combination.
     replace_by?: string | string[];
+    /** A table loader: the field each row's record is found by; a row updates that record (O044). */
+    match_by?: string;
     // Values a run asks for at each upload, stamped as fixed-value columns.
     parameters?: { column: string; label?: string; type?: "date" | "text"; required?: boolean }[];
   } & Partial<ExportSpec>;
@@ -3579,14 +3610,16 @@ export const api = {
   // replaceBy: the field whose values the file replaces (IntegrationDef
   // config.replace_by); omitted, the file's records are added.
   // key: the import's Idempotency-Key (newImportKey), as for uploadImport.
-  importFormRecords: (formId: string, csv: string, rowLines?: number[], about?: ImportAbout, replaceBy?: string, key?: string) =>
+  // matchBy: the field each row's record is found by (match_by, O044): a
+  // row updates the record holding its value. Exclusive with replaceBy.
+  importFormRecords: (formId: string, csv: string, rowLines?: number[], about?: ImportAbout, replaceBy?: string, key?: string, matchBy?: string) =>
     apiFetch<{ status: string; records_created: number; records_updated?: number; records_unchanged?: number; records_replaced?: number; job_id?: string; replayed?: boolean }>(`/api/forms/${formId}/import`, {
       method: "POST",
-      body: JSON.stringify({ csv, row_lines: rowLines, file_name: about?.fileName, ...(replaceBy ? { replace_by: replaceBy } : {}) }),
+      body: JSON.stringify({ csv, row_lines: rowLines, file_name: about?.fileName, ...(replaceBy ? { replace_by: replaceBy } : {}), ...(matchBy ? { match_by: matchBy } : {}) }),
       ...(key ? { headers: { "Idempotency-Key": key } } : {}),
     }),
-  checkFormRecords: (formId: string, csv: string, rowLines?: number[], replaceBy?: string) =>
-    apiFetch<ImportCheck>(`/api/forms/${formId}/import`, { method: "POST", body: JSON.stringify({ csv, dry_run: true, row_lines: rowLines, ...(replaceBy ? { replace_by: replaceBy } : {}) }) }),
+  checkFormRecords: (formId: string, csv: string, rowLines?: number[], replaceBy?: string, matchBy?: string) =>
+    apiFetch<ImportCheck>(`/api/forms/${formId}/import`, { method: "POST", body: JSON.stringify({ csv, dry_run: true, row_lines: rowLines, ...(replaceBy ? { replace_by: replaceBy } : {}), ...(matchBy ? { match_by: matchBy } : {}) }) }),
   importFormRecordsXlsx: (formId: string, xlsxBase64: string) =>
     apiFetch<{ status: string; records_created: number }>(`/api/forms/${formId}/import`, {
       method: "POST",
@@ -3701,6 +3734,19 @@ export const api = {
     apiFetch<{ status: string }>(`/api/admin/users/${id}/roles/${role}${workspaceId ? `?workspace_id=${workspaceId}` : ""}`, { method: "DELETE" }),
   deleteAdminUser: (id: string) =>
     apiFetch<{ status: string }>(`/api/admin/users/${id}`, { method: "DELETE" }),
+  // A person's personal API tokens and stopping one (O140) — where
+  // permissions.disable says. With a database per tenant a stopped token
+  // goes on in the person's other tenants (scope "tenant").
+  // The outcome of a run the caller started (a REST API or model-link run
+  // queued from a dashboard button, O109).
+  getMyIntegrationRun: (runId: string) =>
+    apiFetch<{ id: string; status: string; finished: boolean; records_written: number; records_skipped: number; message?: string; error_code?: string }>(`/api/integration-runs/${runId}`),
+  addTenantGettingStarted: (tenantId: string) =>
+    apiFetch<{ application_id: string; model_id: string }>(`/api/admin/tenants/${tenantId}/getting-started`, { method: "POST" }),
+  listAdminUserApiTokens: (id: string) =>
+    apiFetch<AdminApiToken[]>(`/api/admin/users/${id}/api-tokens`),
+  revokeAdminUserApiToken: (id: string, tokenId: string) =>
+    apiFetch<{ revoked: boolean; scope: "tenant" | "token" }>(`/api/admin/users/${id}/api-tokens/${tokenId}`, { method: "DELETE" }),
   // Suspend an account (it cannot sign in; roles and data stay), or let it
   // sign in again — where permissions.disable says.
   setAdminUserEnabled: (id: string, enabled: boolean) =>
@@ -4149,6 +4195,11 @@ export const api = {
   aiGetSettings: () => apiFetch<AISettings>("/api/ai/settings"),
   aiWorkbookMap: (sessionId: string) => apiFetch<AIWorkbookMap>(`/api/ai/sessions/${sessionId}/workbook-map`),
   getConnectorInfo: () => apiFetch<ConnectorInfo>("/api/connector"),
+  // The chat hosts the caller connected, and ending one (O043).
+  listConnectorConnections: () =>
+    apiFetch<{ available: boolean; connections: ConnectorConnection[] }>("/api/me/connections"),
+  endConnectorConnection: (clientId: string) =>
+    apiFetch<{ disconnected: boolean }>(`/api/me/connections/${encodeURIComponent(clientId)}`, { method: "DELETE" }),
   aiSaveSettings: (body: { provider: string; model: string; api_key?: string; reasoning_effort?: string; daily_call_limit?: number | null }) =>
     apiFetch<{ status: string }>("/api/ai/settings", { method: "PUT", body: JSON.stringify(body) }),
 

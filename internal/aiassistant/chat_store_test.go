@@ -11,10 +11,7 @@ import (
 )
 
 // seedAppAndUser creates the customer -> workspace -> application chain plus
-// an identity.user row, using the real migrations (via setupWriteExecutorDB)
-// rather than the older hand-curated testdata fixture used by store_test.go —
-// that fixture predates ai_assistant.message/llm_settings and identity.user's
-// keycloak_sub column, so it can't seed what ChatStore needs.
+// an identity.user row, using the real migrations (via setupWriteExecutorDB).
 func seedAppAndUser(t *testing.T, pool *pgxpool.Pool, email string) (appID, modelID, userID string) {
 	t.Helper()
 	ctx := context.Background()

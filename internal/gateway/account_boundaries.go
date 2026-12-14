@@ -508,7 +508,7 @@ func revokeUnnarrowed(ctx context.Context, tx pgx.Tx, accounts []string) ([]revo
 
 // auditRevoked records each grant revokeUnnarrowed took away as its own
 // event, with what caused it.
-func (h *handler) auditRevoked(ctx context.Context, act *actor, revoked []revokedGrant, cause map[string]string) {
+func (h *handler) auditRevoked(ctx context.Context, exec auditlog.Execer, act *actor, revoked []revokedGrant, cause map[string]string) error {
 	for _, g := range revoked {
 		meta := map[string]string{"role": g.Role, "workspace_id": "", "email": g.Email,
 			"reason": "last_grant_removed: without an application or model grant this account, which has no tenant, " +
@@ -516,13 +516,16 @@ func (h *handler) auditRevoked(ctx context.Context, act *actor, revoked []revoke
 		for k, v := range cause {
 			meta[k] = v
 		}
-		auditlog.Log(ctx, h.db.For(ctx), h.log, auditlog.Fields{
+		if err := auditlog.Write(ctx, exec, auditlog.Fields{
 			Category: auditlog.CategoryAdmin, EventType: auditlog.EventUserRoleRevoked,
 			ActorUserID: act.UserID, ActorRole: strings.Join(act.Roles, ","),
 			ResourceType: "identity_user", ResourceID: g.UserID,
 			Metadata: meta,
-		})
+		}); err != nil {
+			return err
+		}
 	}
+	return nil
 }
 
 // withRevoked adds the grants a removal also took away to its response.
@@ -648,7 +651,9 @@ func (h *handler) adminRemoveFromTenant(ctx context.Context, w http.ResponseWrit
 		return
 	}
 
-	removed, revoked, err := h.removeFromTenant(ctx, f.ID, f.CustomerID, scope)
+	_, revoked, err := h.removeFromTenant(ctx, f.ID, f.CustomerID, scope, func(tx pgx.Tx, removed tenantAccessRemoval, revoked []revokedGrant) error {
+		return h.auditRemovedFromTenant(ctx, tx, act, f.ID, f.Email, home, scope, removed, revoked)
+	})
 	var ue *unrevocableRolesErr
 	if errors.As(err, &ue) {
 		jsonErr(w, err, http.StatusForbidden)
@@ -657,7 +662,6 @@ func (h *handler) adminRemoveFromTenant(ctx context.Context, w http.ResponseWrit
 		jsonErr(w, err, http.StatusInternalServerError)
 		return
 	}
-	h.auditRemovedFromTenant(ctx, act, f.ID, f.Email, home, scope, removed, revoked)
 	jsonOK(w, withRevoked(map[string]any{"status": "removed"}, revoked))
 }
 
@@ -674,7 +678,11 @@ func (e *unrevocableRolesErr) Error() string {
 // left unnarrowed (revokeUnnarrowed), and leaves the account. customerID is
 // the account's own tenant. Remove from this tenant on the Users screen and a
 // SCIM delete of a member the tenant does not own both remove this way.
-func (h *handler) removeFromTenant(ctx context.Context, userID, customerID string, scope []string) (tenantAccessRemoval, []revokedGrant, error) {
+//
+// audit records the removal in the same transaction (O217): the removal and
+// its record commit together or not at all.
+func (h *handler) removeFromTenant(ctx context.Context, userID, customerID string, scope []string,
+	audit func(tx pgx.Tx, removed tenantAccessRemoval, revoked []revokedGrant) error) (tenantAccessRemoval, []revokedGrant, error) {
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
 		return tenantAccessRemoval{}, nil, err
@@ -705,6 +713,9 @@ func (h *handler) removeFromTenant(ctx context.Context, userID, customerID strin
 	if err != nil {
 		return tenantAccessRemoval{}, nil, err
 	}
+	if err := audit(tx, removed, revoked); err != nil {
+		return tenantAccessRemoval{}, nil, err
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return tenantAccessRemoval{}, nil, err
 	}
@@ -723,9 +734,9 @@ func (h *handler) removeFromTenant(ctx context.Context, userID, customerID strin
 }
 
 // auditRemovedFromTenant records a removal from the tenants of scope, and the
-// developer grants it also took (auditRevoked).
-func (h *handler) auditRemovedFromTenant(ctx context.Context, act *actor, userID, email, home string, scope []string, removed tenantAccessRemoval, revoked []revokedGrant) {
-	auditlog.Log(ctx, h.db.For(ctx), h.log, auditlog.Fields{
+// developer grants it also took (auditRevoked), in the removal's transaction.
+func (h *handler) auditRemovedFromTenant(ctx context.Context, exec auditlog.Execer, act *actor, userID, email, home string, scope []string, removed tenantAccessRemoval, revoked []revokedGrant) error {
+	if err := auditlog.Write(ctx, exec, auditlog.Fields{
 		Category: auditlog.CategoryAdmin, EventType: auditlog.EventUserRemovedFromTenant,
 		ActorUserID: act.UserID, ActorRole: strings.Join(act.Roles, ","),
 		ResourceType: "identity_user", ResourceID: userID,
@@ -740,8 +751,10 @@ func (h *handler) auditRemovedFromTenant(ctx context.Context, act *actor, userID
 			"model_access":   fmt.Sprint(removed.ModelAccess),
 			"access_rules":   fmt.Sprint(removed.AccessRules),
 		},
-	})
-	h.auditRevoked(ctx, act, revoked, map[string]string{"cause": "removed_from_tenant"})
+	}); err != nil {
+		return err
+	}
+	return h.auditRevoked(ctx, exec, act, revoked, map[string]string{"cause": "removed_from_tenant"})
 }
 
 // ── Inviting an address that already has an account ─────────────────────────
@@ -1168,11 +1181,23 @@ func (h *handler) adminSetAccountEnabled(ctx context.Context, w http.ResponseWri
 		}
 		return nil
 	}
+	event := auditlog.EventUserDisabled
+	if enabled {
+		event = auditlog.EventUserEnabled
+	}
+	// Recorded in the change's transaction (O217).
 	write := func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `
+		if _, err := tx.Exec(ctx, `
 			UPDATE identity.user SET disabled_at = CASE WHEN $2 THEN NULL ELSE COALESCE(disabled_at, now()) END, updated_at = now()
-			WHERE id = $1::uuid`, userID, enabled)
-		return err
+			WHERE id = $1::uuid`, userID, enabled); err != nil {
+			return err
+		}
+		return auditlog.Write(ctx, tx, auditlog.Fields{
+			Category: auditlog.CategoryAdmin, EventType: event,
+			ActorUserID: act.UserID, ActorRole: strings.Join(act.Roles, ","),
+			ResourceType: "identity_user", ResourceID: userID,
+			Metadata: map[string]string{"email": email},
+		})
 	}
 	// A tenant admin's disable is serialised with tenant_admin revocations
 	// and re-checks that one remains; a platform admin may disable the last.
@@ -1193,15 +1218,5 @@ func (h *handler) adminSetAccountEnabled(ctx context.Context, w http.ResponseWri
 		jsonErr(w, err, http.StatusInternalServerError)
 		return
 	}
-	event := auditlog.EventUserDisabled
-	if enabled {
-		event = auditlog.EventUserEnabled
-	}
-	auditlog.Log(ctx, h.db.For(ctx), h.log, auditlog.Fields{
-		Category: auditlog.CategoryAdmin, EventType: event,
-		ActorUserID: act.UserID, ActorRole: strings.Join(act.Roles, ","),
-		ResourceType: "identity_user", ResourceID: userID,
-		Metadata: map[string]string{"email": email},
-	})
 	jsonOK(w, map[string]any{"status": "ok", "disabled": !enabled})
 }

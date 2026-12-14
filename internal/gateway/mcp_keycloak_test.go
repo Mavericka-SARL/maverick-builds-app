@@ -12,6 +12,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"html"
 	"io"
 	"net/http"
@@ -21,6 +22,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -285,6 +287,33 @@ func TestConnectorClientsAgainstKeycloak(t *testing.T) {
 				"client_id": {host.ClientID}, "client_secret": {secrets[host.ClientID]}})
 			if status != http.StatusOK || !strings.Contains(refreshed.Scope, "models:read") || !strings.Contains(refreshed.Scope, "grids:write") {
 				t.Errorf("refresh: %d scope %q", status, refreshed.Scope)
+			}
+
+			// The person sees the connection and ends it from the console
+			// (O043): consent and offline token gone, the host's refresh
+			// refused.
+			consents, err := admin.UserConsents(ctx, sub)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var held *keycloak.Consent
+			for i := range consents {
+				if consents[i].ClientID == host.ClientID {
+					held = &consents[i]
+				}
+			}
+			if held == nil || !held.Offline() || held.CreatedDate == 0 || !slices.Contains(held.GrantedClientScopes, "grids:write") {
+				t.Fatalf("the connection as Keycloak lists it: %+v", consents)
+			}
+			if err := admin.RevokeConsent(ctx, sub, host.ClientID); err != nil {
+				t.Fatalf("end the connection: %v", err)
+			}
+			if err := admin.RevokeConsent(ctx, sub, host.ClientID); !errors.Is(err, keycloak.ErrNoConsent) {
+				t.Errorf("ending it again: %v, want ErrNoConsent", err)
+			}
+			if _, status := exchange(t, base, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {refreshed.RefreshToken},
+				"client_id": {host.ClientID}, "client_secret": {secrets[host.ClientID]}}); status == http.StatusOK {
+				t.Error("the host refreshed its token after the connection was ended")
 			}
 		})
 	}

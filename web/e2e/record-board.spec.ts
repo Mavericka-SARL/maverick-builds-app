@@ -51,11 +51,11 @@ const STAGES = [
   { key: "QUAL", label: "Qualification", color: "#4A90D9" }, { key: "MEET", label: "1st Meeting", color: "#56B4E9" },
   { key: "WON", label: "Closed Won", color: "#7ED3D9", read_only: true }];
 
-async function serveBoard(page: Page, columns: { key: string; label: string; color?: string; read_only?: boolean }[] = STAGES): Promise<Server> {
+async function serveBoard(page: Page, columns: { key: string; label: string; color?: string; read_only?: boolean }[] = STAGES, sizeW = 1000): Promise<Server> {
   const server: Server = { puts: [], created: [] };
   const records = [deal("d-1", "Big", "QUAL", 1000, "2020-01-01"), deal("d-2", "Small", "QUAL", 50), deal("d-3", "Done", "WON", 700)];
   const dashboard = { id: "dash-board", name: "Pipeline", tags: [], widgets: [{ id: "wb", widget_type: "board", ref_id: "deals", content: null, title: "Pipeline",
-    sort_order: 0, col_start: 1, col_span: 12, pos_x: 0, pos_y: 0, size_w: 1000, size_h: 520,
+    sort_order: 0, col_start: 1, col_span: 12, pos_x: 0, pos_y: 0, size_w: sizeW, size_h: 520,
     widget_props: { board: { column_field: "stage", sum_field: "value", card_fields: ["account", "value", "next_date"], color_property: "Color" }, new_record_button: true } }] };
   await page.route((url) => url.pathname === "/api/dashboards" || url.pathname.startsWith("/api/dashboards/"), (route) =>
     route.fulfill({ json: new URL(route.request().url()).pathname === "/api/dashboards" ? [dashboard] : dashboard }));
@@ -145,7 +145,8 @@ test.describe("board widget", () => {
 
   test("a card held at the board's edge scrolls it, and drops into a column that was out of sight", async ({ page }) => {
     const server = await serveBoard(page, [STAGES[0], STAGES[1],
-      { key: "DEMO", label: "Demo" }, { key: "POC", label: "Validation" }, { key: "OFFER", label: "Offer sent" }, { key: "NEG", label: "Negotiation" }]);
+      { key: "DEMO", label: "Demo" }, { key: "POC", label: "Validation" }, { key: "OFFER", label: "Offer sent" },
+      { key: "LEGAL", label: "Legal review" }, { key: "PROC", label: "Procurement" }, { key: "NEG", label: "Negotiation" }]);
     await page.setViewportSize({ width: 1500, height: 900 }); // the whole widget in sight, the board's last columns not
     await openBoard(page);
     const board = page.locator(".mvx-board");
@@ -174,6 +175,16 @@ test.describe("board widget", () => {
     await page.mouse.up();
     await expect.poll(() => server.puts.length).toBe(1);
     expect(server.puts[0]).toMatchObject({ id: "d-1", body: { data: { stage: "NEG" } } });
+  });
+
+  test("six columns share a full-width widget: none is out of sight (O013)", async ({ page }) => {
+    await serveBoard(page, [STAGES[0], STAGES[1],
+      { key: "DEMO", label: "Demo" }, { key: "POC", label: "Validation" }, { key: "OFFER", label: "Offer sent" }, { key: "NEG", label: "Negotiation" }], 1180);
+    await page.setViewportSize({ width: 1500, height: 900 });
+    await openBoard(page);
+    const board = page.locator(".mvx-board");
+    await expect(page.getByRole("listitem", { name: "Negotiation" })).toBeVisible();
+    expect(await board.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   });
 
   test("the full-screen button on the board's top edge shows whole", async ({ page }) => {

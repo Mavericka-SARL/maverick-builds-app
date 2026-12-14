@@ -10,6 +10,7 @@ import (
 
 	"github.com/mavericks-engine/mavericks/ee/auditexport"
 	"github.com/mavericks-engine/mavericks/pkg/auditlog"
+	"github.com/mavericks-engine/mavericks/pkg/tenantdb"
 )
 
 // Audit export and retention (enterprise). The scope is the listing's own
@@ -83,8 +84,44 @@ func (h *handler) auditExport(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// A platform administrator naming no tenant, with a database per tenant:
+	// every database's events, each row naming its tenant (O234). It used to
+	// be the control plane's alone, under the label "platform". A collector's
+	// paged pull follows one database's cursor, so it names the tenant.
+	var parts []auditexport.Part
+	if h.db.Router() != nil {
+		q.Tenant = h.homeAddress(tenantdb.TenantFrom(ctx))
+		if r.Header.Get(tenantHeader) == "" && h.isPlatformLevel(ctx, act) {
+			if q.Limit > 0 || q.After != "" {
+				jsonErr(w, fmt.Errorf("a paged pull reads one database: name the tenant in the X-Tenant-Id header (%q for the platform's own events)", controlPlaneAddress), http.StatusConflict)
+				return
+			}
+			homes, unavailable := h.platformHomes(ctx, act)
+			if len(unavailable) > 0 {
+				jsonErr(w, fmt.Errorf("%d tenant database(s) cannot be read now, so the export would be incomplete: try again shortly, or name a tenant", len(unavailable)), http.StatusServiceUnavailable)
+				return
+			}
+			for _, hm := range homes {
+				hctx := tenantdb.WithScope(ctx, hm.Scope)
+				hcond, hargs, hvisible, err := h.auditScope(hctx, hm.Actor)
+				if err != nil {
+					jsonErr(w, err, http.StatusInternalServerError)
+					return
+				}
+				pq := q
+				pq.ScopeCond, pq.ScopeArgs, pq.Tenant = hcond, hargs, h.homeAddress(hm.TenantID)
+				if !hvisible {
+					pq.ScopeCond, pq.ScopeArgs = "FALSE", nil
+				}
+				parts = append(parts, auditexport.Part{Pool: h.db.For(hctx), Query: pq})
+			}
+		}
+	}
+
 	tenant := "platform"
-	if !visible || cond != "" {
+	if parts != nil {
+		tenant = "all-tenants"
+	} else if !visible || cond != "" {
 		if ids, ok := args[0].([]string); ok && len(ids) == 1 {
 			tenant = ids[0][:8]
 		} else {
@@ -111,7 +148,12 @@ func (h *handler) auditExport(w http.ResponseWriter, r *http.Request) {
 	if q.Limit <= 0 && q.After == "" {
 		stream = auditexport.StreamAll
 	}
-	res, err := stream(ctx, h.db.For(ctx), q, format, cw)
+	var res auditexport.Result
+	if parts != nil {
+		res, err = auditexport.StreamAllParts(ctx, parts, format, cw)
+	} else {
+		res, err = stream(ctx, h.db.For(ctx), q, format, cw)
+	}
 	if err != nil {
 		if cw.n == 0 {
 			// Nothing sent yet, so a real status can still go out.

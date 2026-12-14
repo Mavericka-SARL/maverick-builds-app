@@ -811,3 +811,47 @@ func TestDeleteMetricRemeasuresStorage(t *testing.T) {
 		t.Fatalf("after deleting two together: re-measured %d times, want 2", measured)
 	}
 }
+
+// A table's loader saves match_by, so every run updates the records it names
+// rather than adding them again (O044): create and update take it, update ""
+// removes it, and a loader takes replace_by or match_by, never both.
+func TestFileLoaderSavesMatchBy(t *testing.T) {
+	h := newEditHarness(t)
+	if _, err := h.pool.Exec(h.ctx, `
+		INSERT INTO model.form_def (model_id, revision_id, name, label, fields)
+		VALUES ($1::uuid, $2::uuid, 'deals', 'Deals',
+			jsonb_build_array(jsonb_build_object('name','deal_id','label','Deal ID','type','text'),
+			                  jsonb_build_object('name','stage','label','Stage','type','text'),
+			                  jsonb_build_object('name','amount','label','Amount','type','number')))`, h.modelID, h.revID); err != nil {
+		t.Fatal(err)
+	}
+	loader := map[string]any{"name": "Deals extract", "target_type": "table", "target_id": "deals",
+		"column_map": map[string]string{"Deal ID": "deal_id", "Stage": "stage", "Amount": "amount"}}
+	both := map[string]any{"replace_by": "stage", "match_by": "deal_id"}
+	for k, v := range loader {
+		both[k] = v
+	}
+	both["name"] = "Both"
+	if _, _, err := h.run("create_file_integration", both); err == nil || !strings.Contains(err.Error(), "not both") {
+		t.Fatalf("replace_by and match_by together: %v", err)
+	}
+	loader["match_by"] = "Deal ID"
+	_, id := h.must("create_file_integration", loader)
+	saved := func() string {
+		return h.scalar(`SELECT COALESCE(config->>'match_by', '') FROM model.integration_def WHERE id = $1::uuid`, id)
+	}
+	if got := saved(); got != "deal_id" {
+		t.Fatalf("saved match_by %q, want deal_id", got)
+	}
+	if _, _, err := h.run("update_integration", map[string]any{"integration_id": id, "replace_by": "stage"}); err == nil || !strings.Contains(err.Error(), "not both") {
+		t.Fatalf("adding replace_by to a matching loader: %v", err)
+	}
+	h.must("update_integration", map[string]any{"integration_id": id, "match_by": ""})
+	if got := saved(); got != "" {
+		t.Fatalf("after removing it: %q", got)
+	}
+	h.must("update_integration", map[string]any{"integration_id": id, "match_by": "deal_id"})
+	if got := saved(); got != "deal_id" {
+		t.Fatalf("after setting it again: %q", got)
+	}
+}

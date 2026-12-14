@@ -40,6 +40,32 @@ func (h *handler) openableAppsBy(ctx context.Context, a *actor, appIDs []string)
 	return h.openable(ctx, a, "app", appIDs)
 }
 
+// appCapabilities reports which of appIDs a builds in — what the
+// developer-only routes open it to (Build, its revisions, its model: the
+// dev guard asks for the developer role, developer reach decides the
+// application) — and which it administers — what the administrator-only
+// routes open. A developer of one tenant who is tenant admin of another
+// opens the other's applications on the developer-or-administrator routes
+// but builds in none of them; the lists offered them as if it did, and
+// every Build screen answered 403 there (O201).
+func (h *handler) appCapabilities(ctx context.Context, a *actor, appIDs []string) (build, admin map[string]bool, err error) {
+	build, admin = map[string]bool{}, map[string]bool{}
+	if len(appIDs) == 0 {
+		return build, admin, nil
+	}
+	if a.hasRole("developer") {
+		if build, err = h.openableApps(withDeveloperRoute(ctx), a, appIDs); err != nil {
+			return nil, nil, err
+		}
+	}
+	if a.hasRole("tenant_admin") || a.hasRole("platform_admin") {
+		if admin, err = h.openableApps(withAdminRoute(ctx), a, appIDs); err != nil {
+			return nil, nil, err
+		}
+	}
+	return build, admin, nil
+}
+
 // openableModels is openableApps for models.
 func (h *handler) openableModels(ctx context.Context, a *actor, modelIDs []string) (map[string]bool, error) {
 	open, _, err := h.openable(ctx, a, "model", modelIDs)

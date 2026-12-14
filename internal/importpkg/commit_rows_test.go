@@ -12,14 +12,14 @@ import (
 func commit(t *testing.T, store *importpkg.Store, modelID, userID string, mode importpkg.ImportMode, rows []importpkg.StagingRow) {
 	t.Helper()
 	ctx := context.Background()
-	job, err := store.CreateImportJob(ctx, modelID, "", "file://rows.csv", userID, nil)
+	job, err := store.CreateImportJob(ctx, modelID, revisionOf(t, store, modelID), "file://rows.csv", userID, nil)
 	if err != nil {
 		t.Fatalf("create job: %v", err)
 	}
 	if err := store.StageRows(ctx, job.Id, rows, nil); err != nil {
 		t.Fatalf("stage: %v", err)
 	}
-	if _, err := store.CommitImport(ctx, job.Id, modelID, "", userID, mode); err != nil {
+	if _, err := store.CommitImport(ctx, job.Id, modelID, revisionOf(t, store, modelID), userID, mode); err != nil {
 		t.Fatalf("commit %s: %v", mode, err)
 	}
 }
@@ -127,11 +127,11 @@ func TestImportJobKeys(t *testing.T) {
 	if j, err := store.JobByKey(ctx, modelID, userID, "k1"); err != nil || j != nil {
 		t.Fatalf("an unused key found %v (%v)", j, err)
 	}
-	first, _ := store.CreateImportJob(ctx, modelID, "", "upload", userID, nil)
+	first, _ := store.CreateImportJob(ctx, modelID, revisionOf(t, store, modelID), "upload", userID, nil)
 	if err := store.SetJobKey(ctx, first.Id, "k1"); err != nil {
 		t.Fatalf("set key: %v", err)
 	}
-	second, _ := store.CreateImportJob(ctx, modelID, "", "upload", userID, nil)
+	second, _ := store.CreateImportJob(ctx, modelID, revisionOf(t, store, modelID), "upload", userID, nil)
 	if err := store.SetJobKey(ctx, second.Id, "k1"); err != importpkg.ErrImportKeyInUse {
 		t.Errorf("a second job under the same key: %v, want ErrImportKeyInUse", err)
 	}
@@ -153,7 +153,7 @@ func TestImportJobKeys(t *testing.T) {
 	if err := store.SetJobKey(ctx, second.Id, "k1"); err != nil {
 		t.Errorf("the released key could not be used again: %v", err)
 	}
-	if _, err := store.CommitImport(ctx, first.Id, modelID, "", userID, importpkg.ModeIncremental); err == nil {
+	if _, err := store.CommitImport(ctx, first.Id, modelID, revisionOf(t, store, modelID), userID, importpkg.ModeIncremental); err == nil {
 		t.Error("an aborted job committed")
 	}
 }

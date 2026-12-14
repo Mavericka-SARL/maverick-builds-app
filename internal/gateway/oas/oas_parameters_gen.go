@@ -511,6 +511,71 @@ func decodeAddGridMetricParams(args [2]string, argsEscaped bool, r *http.Request
 	return params, nil
 }
 
+// AddTenantGettingStartedParams is parameters of addTenantGettingStarted operation.
+type AddTenantGettingStartedParams struct {
+	ID uuid.UUID
+}
+
+func unpackAddTenantGettingStartedParams(packed middleware.Parameters) (params AddTenantGettingStartedParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "id",
+			In:   "path",
+		}
+		params.ID = packed[key].(uuid.UUID)
+	}
+	return params
+}
+
+func decodeAddTenantGettingStartedParams(args [1]string, argsEscaped bool, r *http.Request) (params AddTenantGettingStartedParams, _ error) {
+	// Decode path: id.
+	if err := func() error {
+		param := args[0]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[0])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "id",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToUUID(val)
+				if err != nil {
+					return err
+				}
+
+				params.ID = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "id",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
 // AdminSwitchModelLinkParams is parameters of adminSwitchModelLink operation.
 type AdminSwitchModelLinkParams struct {
 	ID uuid.UUID
@@ -5621,6 +5686,71 @@ func decodeEnableAdminUserParams(args [1]string, argsEscaped bool, r *http.Reque
 	return params, nil
 }
 
+// EndConnectorConnectionParams is parameters of endConnectorConnection operation.
+type EndConnectorConnectionParams struct {
+	Client string
+}
+
+func unpackEndConnectorConnectionParams(packed middleware.Parameters) (params EndConnectorConnectionParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "client",
+			In:   "path",
+		}
+		params.Client = packed[key].(string)
+	}
+	return params
+}
+
+func decodeEndConnectorConnectionParams(args [1]string, argsEscaped bool, r *http.Request) (params EndConnectorConnectionParams, _ error) {
+	// Decode path: client.
+	if err := func() error {
+		param := args[0]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[0])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "client",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.Client = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "client",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
 // ExportAuditParams is parameters of exportAudit operation.
 type ExportAuditParams struct {
 	Format OptExportAuditFormat `json:",omitempty,omitzero"`
@@ -9136,6 +9266,71 @@ func decodeGetModelCheckParams(args [0]string, argsEscaped bool, r *http.Request
 	return params, nil
 }
 
+// GetMyIntegrationRunParams is parameters of getMyIntegrationRun operation.
+type GetMyIntegrationRunParams struct {
+	RunId uuid.UUID
+}
+
+func unpackGetMyIntegrationRunParams(packed middleware.Parameters) (params GetMyIntegrationRunParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "runId",
+			In:   "path",
+		}
+		params.RunId = packed[key].(uuid.UUID)
+	}
+	return params
+}
+
+func decodeGetMyIntegrationRunParams(args [1]string, argsEscaped bool, r *http.Request) (params GetMyIntegrationRunParams, _ error) {
+	// Decode path: runId.
+	if err := func() error {
+		param := args[0]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[0])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "runId",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToUUID(val)
+				if err != nil {
+					return err
+				}
+
+				params.RunId = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "runId",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
 // GetMyWorkflowHistoryParams is parameters of getMyWorkflowHistory operation.
 type GetMyWorkflowHistoryParams struct {
 	InstanceID OptUUID `json:",omitempty,omitzero"`
@@ -11198,6 +11393,71 @@ func unpackIssueAdminUserTemporaryPasswordParams(packed middleware.Parameters) (
 }
 
 func decodeIssueAdminUserTemporaryPasswordParams(args [1]string, argsEscaped bool, r *http.Request) (params IssueAdminUserTemporaryPasswordParams, _ error) {
+	// Decode path: id.
+	if err := func() error {
+		param := args[0]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[0])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "id",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToUUID(val)
+				if err != nil {
+					return err
+				}
+
+				params.ID = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "id",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
+// ListAdminUserAPITokensParams is parameters of listAdminUserAPITokens operation.
+type ListAdminUserAPITokensParams struct {
+	ID uuid.UUID
+}
+
+func unpackListAdminUserAPITokensParams(packed middleware.Parameters) (params ListAdminUserAPITokensParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "id",
+			In:   "path",
+		}
+		params.ID = packed[key].(uuid.UUID)
+	}
+	return params
+}
+
+func decodeListAdminUserAPITokensParams(args [1]string, argsEscaped bool, r *http.Request) (params ListAdminUserAPITokensParams, _ error) {
 	// Decode path: id.
 	if err := func() error {
 		param := args[0]
@@ -15339,6 +15599,124 @@ func decodeRevokeAPITokenParams(args [1]string, argsEscaped bool, r *http.Reques
 	}(); err != nil {
 		return params, &ogenerrors.DecodeParamError{
 			Name: "id",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
+// RevokeAdminUserAPITokenParams is parameters of revokeAdminUserAPIToken operation.
+type RevokeAdminUserAPITokenParams struct {
+	ID    uuid.UUID
+	Token uuid.UUID
+}
+
+func unpackRevokeAdminUserAPITokenParams(packed middleware.Parameters) (params RevokeAdminUserAPITokenParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "id",
+			In:   "path",
+		}
+		params.ID = packed[key].(uuid.UUID)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "token",
+			In:   "path",
+		}
+		params.Token = packed[key].(uuid.UUID)
+	}
+	return params
+}
+
+func decodeRevokeAdminUserAPITokenParams(args [2]string, argsEscaped bool, r *http.Request) (params RevokeAdminUserAPITokenParams, _ error) {
+	// Decode path: id.
+	if err := func() error {
+		param := args[0]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[0])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "id",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToUUID(val)
+				if err != nil {
+					return err
+				}
+
+				params.ID = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "id",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: token.
+	if err := func() error {
+		param := args[1]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[1])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "token",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToUUID(val)
+				if err != nil {
+					return err
+				}
+
+				params.Token = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "token",
 			In:   "path",
 			Err:  err,
 		}

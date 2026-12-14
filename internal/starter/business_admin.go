@@ -269,7 +269,9 @@ Roles decide which pages a person opens. **Access rules** decide which numbers o
 
 A dimension member can also be marked **Only these** (or **Only these, read-only**): the person then sees only the members so marked in that dimension, with their totals above and their own members below. Every other member is hidden from them, including members added later — mark the two accounts a manager looks after, and a new account stays out of their sight until you add it.
 
-A metric takes the same three levels: *Read* on *spent* makes it read-only for that person in every grid. *Hidden* on a metric hides every metric calculated from it as well — *remaining*, built on *spent*, would otherwise show it.`, 300),
+A metric takes the same three levels: *Read* on *spent* makes it read-only for that person in every grid. *Hidden* on a metric hides every metric calculated from it as well — *remaining*, built on *spent*, would otherwise show it.
+
+A rule on a metric names that metric alone. An input metric a developer adds later is open to everyone who can see its grid — *Write* is the default — until you give it a rule: when a model gains inputs, check **Access Rules** for the roles that should only read them.`, 350),
 
 		baText(`## Totals for someone who cannot see everything
 

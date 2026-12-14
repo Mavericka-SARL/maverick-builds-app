@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import { defaultLeafCode, type LeafCodeMember } from "./dashboardLayout";
+import { ALL_MEMBERS } from "./dashboard/allMembers";
 
 export interface DashboardContextSyncValue {
   values: Record<string, string>; // dimension id -> shared member code
@@ -127,6 +128,9 @@ export function useWidgetContextSync<T extends { id: string; members: LeafCodeMe
         continue;
       }
       if (!active) continue;
+      // A chart reading all of a dimension's members keeps them until its
+      // viewer picks one: no member to share, nor one to adopt (O243).
+      if (local[d.id] === ALL_MEMBERS) continue;
       if (shared === undefined) {
         // First synced widget to touch this dimension on this dashboard —
         // seed the shared pool from its own already-resolved default.
@@ -150,7 +154,7 @@ export function useWidgetContextSync<T extends { id: string; members: LeafCodeMe
   return useCallback(
     (dimId: string, code: string) => {
       setLocal(prev => (prev[dimId] === code ? prev : { ...prev, [dimId]: code }));
-      if (active && sync) sync.setValue(dimId, code);
+      if (active && sync && code !== ALL_MEMBERS) sync.setValue(dimId, code);
     },
     [active, sync, setLocal],
   );
