@@ -1707,6 +1707,17 @@ func (h *handler) aiConfirmProposal(w http.ResponseWriter, r *http.Request) {
 			return "", fmt.Errorf("save draft revision: %w", dErr)
 		}
 		sess.DraftRevisionID = newRevID
+		// A new draft may leave an old one beyond the latest 3 the model
+		// keeps (ai_draft_retention.go): deleted apart from this turn.
+		go func(ctx context.Context) {
+			ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+			defer cancel()
+			if n, err := h.pruneAIDrafts(ctx, modelID, a.UserID); err != nil {
+				h.log.Warn().Err(err).Str("model_id", modelID).Msg("AI draft retention: an old draft was not deleted")
+			} else if n > 0 {
+				h.log.Info().Int("deleted", n).Str("model_id", modelID).Msg("AI draft retention: old drafts deleted")
+			}
+		}(context.WithoutCancel(ctx))
 		return newRevID, nil
 	}
 	revID := sess.DraftRevisionID

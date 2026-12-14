@@ -229,3 +229,33 @@ func TestFormFieldTypeToPayloadType(t *testing.T) {
 		}
 	}
 }
+
+// Every source's events have keys no other source has (O205): a later table
+// whose name makes a key already taken, and an integration named after a
+// system event, get keys qualified by their ids; the first keeps its own.
+func TestUniqueEventKeys(t *testing.T) {
+	const formA, formB, intg = "aaaaaaaa-1111-4111-8111-111111111111", "bbbbbbbb-2222-4222-8222-222222222222", "cccccccc-3333-4333-8333-333333333333"
+	got := uniqueEventKeys([]TriggerEventCatalogItem{
+		{Key: "budget_request.submitted", SourceType: "form", SourceID: formA},
+		{Key: "budget_request.approved", SourceType: "form", SourceID: formA},
+		{Key: "budget_request.submitted", SourceType: "form", SourceID: formB},
+		{Key: "budget_request.approved", SourceType: "form", SourceID: formB},
+		{Key: "integration.import.completed", SourceType: "integration", SourceID: intg},
+		{Key: "integration.import.completed"},
+	})
+	want := []string{
+		"budget_request.submitted", "budget_request.approved",
+		"budget_request_bbbbbbbb.submitted", "budget_request_bbbbbbbb.approved",
+		"integration_cccccccc.import.completed", "integration.import.completed",
+	}
+	seen := map[string]bool{}
+	for i, it := range got {
+		if it.Key != want[i] {
+			t.Errorf("item %d key %q, want %q", i, it.Key, want[i])
+		}
+		if seen[it.Key] {
+			t.Errorf("key %q appears twice", it.Key)
+		}
+		seen[it.Key] = true
+	}
+}

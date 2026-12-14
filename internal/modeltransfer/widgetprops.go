@@ -188,6 +188,72 @@ func RemapWidgetPropsIDs(props []byte, metricMap, dimMap map[string]string) ([]b
 	return out, true
 }
 
+// WidgetPropsIDs lists the metric and dimension IDs a widget's widget_props
+// carries, in the fields RemapWidgetPropsIDs rewrites — so a writer that
+// takes IDs from a caller (the AI Developer) resolves every one of them, not
+// the chart's alone (O208). The "__metrics__" axis entry is no ID.
+func WidgetPropsIDs(props []byte) (metricIDs, dimIDs []string) {
+	var root map[string]any
+	if json.Unmarshal(props, &root) != nil || root == nil {
+		return nil, nil
+	}
+	str := func(c map[string]any, key string) string {
+		v, _ := c[key].(string)
+		return v
+	}
+	add := func(list *[]string, id string) {
+		if id != "" && id != "__metrics__" {
+			*list = append(*list, id)
+		}
+	}
+	keys := func(list *[]string, c map[string]any, key string) {
+		if byID, ok := c[key].(map[string]any); ok {
+			for id := range byID {
+				add(list, id)
+			}
+		}
+	}
+	each := func(list *[]string, c map[string]any, key string) {
+		if ids, ok := c[key].([]any); ok {
+			for _, v := range ids {
+				if id, ok := v.(string); ok {
+					add(list, id)
+				}
+			}
+		}
+	}
+	if chart, ok := root["chart"].(map[string]any); ok {
+		add(&dimIDs, str(chart, "dimension_id"))
+		for _, k := range []string{"x_metric_id", "y_metric_id", "actual_metric_id"} {
+			add(&metricIDs, str(chart, k))
+		}
+		each(&metricIDs, chart, "metric_ids")
+		keys(&dimIDs, chart, "context_defaults")
+		keys(&metricIDs, chart, "series_names")
+	}
+	each(&metricIDs, root, "metric_ids")
+	for _, k := range []string{"kpi_scope", "kpi_compare"} {
+		if c, ok := root[k].(map[string]any); ok {
+			add(&dimIDs, str(c, "dimension_id"))
+		}
+	}
+	if view, ok := root["default_view"].(map[string]any); ok {
+		for _, axis := range []string{"rows", "cols", "context"} {
+			each(&dimIDs, view, axis)
+		}
+		keys(&dimIDs, view, "filter_sel")
+	}
+	keys(&dimIDs, root, "show_members")
+	if rs, ok := root["row_sort"].(map[string]any); ok {
+		add(&metricIDs, str(rs, "metric_id"))
+	}
+	if win, ok := root["time_window"].(map[string]any); ok {
+		add(&dimIDs, str(win, "dimension_id"))
+		add(&metricIDs, str(win, "from_metric_id"))
+	}
+	return metricIDs, dimIDs
+}
+
 // RemapSelectorBarIDs rewrites the dimension ids of a dashboard's selector
 // bar (model.dashboard_def.selector_bar, [{"dimension_id", "default"}])
 // through dimMap and reports whether anything changed. Same reasoning as

@@ -1,6 +1,7 @@
 package rollup
 
 import (
+	"sort"
 	"strings"
 
 	"github.com/mavericks-engine/mavericks/internal/formula"
@@ -23,6 +24,37 @@ type CalculatedMember struct {
 // it is evaluated for: METRICFORMAT() = "percentage" lets a variance be
 // points for a margin and a percentage change for an amount.
 const MetricFormatFunc = "METRICFORMAT"
+
+// CellFormat is the number format a cell at combo (dimension id → member
+// code) is read in, as the grid reads it: a calculated member's own format
+// first (a Variance % column is a percentage on every line), then the first
+// other member that carries one (dimensions in id order), else base — the
+// metric's own. skipDim is passed over: a calculated member's METRICFORMAT()
+// asks for the format of the cell it is worked out for, not its own.
+func CellFormat(base string, combo map[string]string, dims map[string]*Dimension, skipDim string) string {
+	ids := make([]string, 0, len(combo))
+	for id := range combo {
+		if id != skipDim && dims[id] != nil && len(dims[id].Formats) > 0 {
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 {
+		return base
+	}
+	sort.Strings(ids)
+	for _, calcFirst := range []bool{true, false} {
+		for _, id := range ids {
+			d := dims[id]
+			if _, isCalc := d.CalculatedCode(combo[id]); isCalc != calcFirst {
+				continue
+			}
+			if f := d.Formats[strings.ToUpper(combo[id])]; f != "" {
+				return f
+			}
+		}
+	}
+	return base
+}
 
 // CalculatedCode finds the calculated member with code (case-insensitively,
 // as formula identifiers match).

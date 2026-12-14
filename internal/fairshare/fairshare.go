@@ -23,6 +23,7 @@ import (
 	"runtime"
 	"strconv"
 	"sync"
+	"sync/atomic"
 )
 
 // Limiter hands out turns for heavy work, fairly between keys (tenants).
@@ -62,21 +63,31 @@ func (l *Limiter) Limits() (total, perKey int) { return l.total, l.perKey }
 
 type heldKey struct{}
 
+// heldTurn marks a context as holding a turn of l until the turn is
+// released: work started from that context afterwards — an import's
+// postings, posted in the background once the request has answered —
+// takes a turn of its own instead of going on as if it held one.
+type heldTurn struct {
+	l        *Limiter
+	released atomic.Bool
+}
+
 // Acquire waits for a turn for key and returns ctx marked as holding it, and
 // the turn's release (safe to call more than once). Work already holding a
 // turn of l — a grid read answering a calculated member by reading its
 // siblings — goes on without waiting for another, so a tenant at its share
-// never waits on itself. ctx ending first (the caller went away) returns its
-// error and takes no turn.
+// never waits on itself — while that turn is held: work a context carried
+// past its turn's release waits as any other. ctx ending first (the caller
+// went away) returns its error and takes no turn.
 func (l *Limiter) Acquire(ctx context.Context, key string) (context.Context, func(), error) {
-	if held, _ := ctx.Value(heldKey{}).(*Limiter); held == l {
+	if held, _ := ctx.Value(heldKey{}).(*heldTurn); held != nil && held.l == l && !held.released.Load() {
 		return ctx, func() {}, nil
 	}
 	l.mu.Lock()
 	if l.inUse < l.total && l.running[key] < l.perKey && len(l.waiting[key]) == 0 {
 		l.take(key)
 		l.mu.Unlock()
-		return context.WithValue(ctx, heldKey{}, l), l.releaser(key), nil
+		return l.holding(ctx, key)
 	}
 	l.seq++
 	w := &waiter{ready: make(chan struct{}), seq: l.seq}
@@ -85,7 +96,7 @@ func (l *Limiter) Acquire(ctx context.Context, key string) (context.Context, fun
 
 	select {
 	case <-w.ready:
-		return context.WithValue(ctx, heldKey{}, l), l.releaser(key), nil
+		return l.holding(ctx, key)
 	case <-ctx.Done():
 		l.mu.Lock()
 		if w.granted {
@@ -108,15 +119,19 @@ func (l *Limiter) Acquire(ctx context.Context, key string) (context.Context, fun
 	}
 }
 
-func (l *Limiter) releaser(key string) func() {
+// holding marks ctx as holding a turn of l for key, and is the turn's
+// release.
+func (l *Limiter) holding(ctx context.Context, key string) (context.Context, func(), error) {
+	h := &heldTurn{l: l}
 	var once sync.Once
-	return func() {
+	return context.WithValue(ctx, heldKey{}, h), func() {
 		once.Do(func() {
+			h.released.Store(true)
 			l.mu.Lock()
 			l.give(key)
 			l.mu.Unlock()
 		})
-	}
+	}, nil
 }
 
 // take counts a turn for key; l.mu is held.

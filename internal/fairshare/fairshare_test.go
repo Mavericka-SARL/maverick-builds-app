@@ -174,3 +174,38 @@ func TestTurnsUnderLoad(t *testing.T) {
 		t.Errorf("%d of 90 served", served.Load())
 	}
 }
+
+// A context carried past its turn's release — work an import starts in the
+// background once its request has answered — waits for a turn like any
+// other, instead of going on as if it still held one.
+func TestReleasedTurnNoLongerCounts(t *testing.T) {
+	l := New(1, 1)
+	ctx, release, err := l.Acquire(context.Background(), "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Held: a nested read goes on at once.
+	if _, rel, err := l.Acquire(ctx, "a"); err != nil {
+		t.Fatal(err)
+	} else {
+		rel()
+	}
+	release()
+	// Another tenant takes the only turn; the released context must wait.
+	_, other, err := l.Acquire(context.Background(), "b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitCtx, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
+	defer cancel()
+	if _, rel, err := l.Acquire(waitCtx, "a"); err == nil {
+		rel()
+		t.Fatal("a context whose turn was released went on without waiting for one")
+	}
+	other()
+	if _, rel, err := l.Acquire(ctx, "a"); err != nil {
+		t.Fatalf("with the turn free: %v", err)
+	} else {
+		rel()
+	}
+}

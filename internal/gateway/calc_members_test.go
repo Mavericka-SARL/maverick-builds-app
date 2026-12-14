@@ -381,9 +381,11 @@ func TestMemberFormatsReachCalculatedMembers(t *testing.T) {
 	}
 	const varPct = `IF(METRICFORMAT() = "percentage", {RF} - {LY}, IF({LY} = 0, 0, ({RF} - {LY}) / ABS({LY}) * 100))`
 	scen := must("POST", "/api/developer/dimensions", map[string]any{"name": "scenario", "revision_id": f.workingRevID})
+	must("POST", "/api/developer/dimensions/"+scen+"/properties", map[string]any{"name": "format", "data_type": "text"})
 	must("POST", "/api/developer/dimensions/"+scen+"/members", map[string]any{"code": "RF", "label": "RF"})
 	must("POST", "/api/developer/dimensions/"+scen+"/members", map[string]any{"code": "LY", "label": "LY"})
-	must("POST", "/api/developer/dimensions/"+scen+"/members", map[string]any{"code": "VARPCT", "label": "Variance %", "formula": varPct})
+	must("POST", "/api/developer/dimensions/"+scen+"/members", map[string]any{"code": "VARPCT", "label": "Variance %", "formula": varPct,
+		"properties": map[string]string{"format": "percentage"}})
 	line := must("POST", "/api/developer/dimensions", map[string]any{"name": "line", "revision_id": f.workingRevID})
 	prop := must("POST", "/api/developer/dimensions/"+line+"/properties", map[string]any{"name": "format", "data_type": "text"})
 	must("POST", "/api/developer/dimensions/"+line+"/members", map[string]any{"code": "REV", "label": "Revenue", "properties": map[string]string{"format": "currency"}})
@@ -446,6 +448,45 @@ func TestMemberFormatsReachCalculatedMembers(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("the grid does not say which property formats the line's members: %+v", g.Dimensions)
+	}
+
+	// A chart reads the same (O124): pinned to Variance %, by line, the
+	// margin's variance is points there too — METRICFORMAT() follows the
+	// line's member format, as in the grid — and the series is a percentage,
+	// the calculated member's own format, though the metric is a number.
+	must("PATCH", "/api/developer/dimensions/"+scen, map[string]any{"format_property": "format"})
+	dash := must("POST", "/api/developer/dashboards", map[string]any{"name": "Variance by line", "revision_id": f.workingRevID})
+	chart := must("POST", "/api/developer/dashboards/"+dash+"/widgets", map[string]any{"widget_type": "chart", "ref_id": grid,
+		"pos_x": 0, "pos_y": 0, "size_w": 400, "size_h": 300, "widget_props": map[string]any{"chart": map[string]any{
+			"chart_type": "bar", "dimension_id": line, "metric_ids": []string{amount}}}})
+	_, raw := call("POST", "/api/dashboard-widgets/"+chart+"/chart-data", map[string]any{"context": map[string]string{scen: "VARPCT"}})
+	var cd struct {
+		Categories []struct {
+			Key string `json:"key"`
+		} `json:"categories"`
+		Series []struct {
+			Values []*float64 `json:"values"`
+			Format string     `json:"format"`
+		} `json:"series"`
+	}
+	_ = json.Unmarshal([]byte(raw), &cd)
+	if len(cd.Series) != 1 {
+		t.Fatalf("chart: %s", raw)
+	}
+	plotted := map[string]float64{}
+	for i, c := range cd.Categories {
+		if i < len(cd.Series[0].Values) && cd.Series[0].Values[i] != nil {
+			plotted[c.Key] = *cd.Series[0].Values[i]
+		}
+	}
+	if v := plotted["GM"]; math.Abs(v-5) > 1e-6 {
+		t.Errorf("the chart's margin variance %% = %v, want 5 points, as the grid reads it", v)
+	}
+	if v := plotted["REV"]; math.Abs(v-20) > 1e-6 {
+		t.Errorf("the chart's revenue variance %% = %v, want 20 %%", v)
+	}
+	if cd.Series[0].Format != "percentage" {
+		t.Errorf("the chart pinned to Variance %% reads in %q, want percentage (the member's own format)", cd.Series[0].Format)
 	}
 	must("PATCH", "/api/developer/dimensions/"+line+"/properties/"+prop, map[string]any{"name": "fmt", "data_type": "text"})
 	var after string

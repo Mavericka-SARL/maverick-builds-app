@@ -4832,30 +4832,51 @@ func (h *handler) grid(w http.ResponseWriter, r *http.Request) {
 				continue // this branch reads calc_result directly, bypassing all_metrics' own filtering above
 			}
 			ownDims := metricDims[metricID]
+			// Each key's members are read in place (calculation.KeyMembers),
+			// not decoded into a map per cell: 77 MB of a 108,900-cell read's
+			// 195 MB (O139, 2026-12-13).
+			var ks, vs [8]string
+			var key strings.Builder
 			for dk, val := range byCombo {
+				n, fast := calculation.KeyMembers(dk, &ks, &vs)
 				var dm map[string]string
-				if json.Unmarshal([]byte(dk), &dm) != nil {
-					continue
+				if !fast {
+					if json.Unmarshal([]byte(dk), &dm) != nil {
+						continue
+					}
+					n = len(dm)
 				}
-				if len(dm) == 0 {
+				if n == 0 {
 					totals[metricID] = val // the '{}' aggregate row
 					continue
 				}
 				if len(ownDims) == 0 {
 					continue // scalar-only metric: already covered by the aggregate above
 				}
-				codes := make([]string, 0, len(ownDims))
+				key.Reset()
+				key.WriteString(metricID)
 				valid := true
 				for _, dimID := range ownDims {
-					code, ok := dm[dimID]
+					code, ok := "", false
+					if fast {
+						for j := 0; j < n; j++ {
+							if ks[j] == dimID {
+								code, ok = vs[j], true
+								break
+							}
+						}
+					} else {
+						code, ok = dm[dimID]
+					}
 					if !ok {
 						valid = false
 						break
 					}
-					codes = append(codes, code)
+					key.WriteByte(':')
+					key.WriteString(code)
 				}
 				if valid {
-					cells[metricID+":"+strings.Join(codes, ":")] = val
+					cells[key.String()] = val
 				}
 			}
 		}
@@ -9045,11 +9066,19 @@ func (h *handler) importUpload(w http.ResponseWriter, r *http.Request) {
 	extendImportDeadlines(w)
 	started := time.Now()
 	r.Body = http.MaxBytesReader(w, r.Body, 16<<20) // 16 MB limit
-	ctx := r.Context()
 	key, ok := importIdempotencyKey(w, r)
 	if !ok {
 		return
 	}
+	ctx := r.Context()
+	// A file import takes a turn of the tenant's heavy work (O040).
+	turnCtx, releaseTurn, turnOK := h.heavyWork(ctx, w, r)
+	if !turnOK {
+		return
+	}
+	defer releaseTurn()
+	ctx = turnCtx
+	r = r.WithContext(ctx)
 
 	modelID, err := h.resolveDemoModelID(ctx, r)
 	if err != nil {
@@ -10799,8 +10828,16 @@ func (h *handler) integrationRun(w http.ResponseWriter, r *http.Request) {
 		jsonErr(w, fmt.Errorf("not found"), http.StatusNotFound)
 		return
 	}
-
 	ctx := r.Context()
+	// A run loads a file, a connector's records or a model link: a turn of
+	// the tenant's heavy work (O040).
+	turnCtx, releaseTurn, turnOK := h.heavyWork(ctx, w, r)
+	if !turnOK {
+		return
+	}
+	defer releaseTurn()
+	ctx = turnCtx
+	r = r.WithContext(ctx)
 
 	// Load integration definition
 	var intg integrationDef
@@ -12416,7 +12453,13 @@ func (h *handler) formsRouter(w http.ResponseWriter, r *http.Request) {
 
 	// /api/forms/{id}/import — bulk-create records from an uploaded CSV or XLSX
 	if len(parts) == 2 && parts[1] == "import" && r.Method == http.MethodPost {
-		h.formImport(w, r, formID)
+		// A table load takes a turn of the tenant's heavy work (O040).
+		turnCtx, releaseTurn, turnOK := h.heavyWork(r.Context(), w, r)
+		if !turnOK {
+			return
+		}
+		defer releaseTurn()
+		h.formImport(w, r.WithContext(turnCtx), formID)
 		return
 	}
 
@@ -14242,6 +14285,15 @@ func (h *handler) developerDimensionAction(w http.ResponseWriter, r *http.Reques
 				jsonErr(w, err, http.StatusInternalServerError)
 				return
 			}
+			// A changed or cleared parent dimension takes along the members'
+			// parents in the old one (O078), in the same transaction.
+			var clearedParents int64
+			if parentSent {
+				if clearedParents, err = metricformula.ClearStrayMemberParents(ctx, tx, dimID); err != nil {
+					jsonErr(w, err, http.StatusInternalServerError)
+					return
+				}
+			}
 			if body.Name != "" && body.Name != storedName {
 				if _, err := metricformula.RenameDimensionInFormulas(ctx, tx, dimID, storedName, body.Name); err != nil {
 					jsonErr(w, err, http.StatusInternalServerError)
@@ -14262,7 +14314,7 @@ func (h *handler) developerDimensionAction(w http.ResponseWriter, r *http.Reques
 					return
 				}
 			}
-			if grouping.Changed || len(derived) > 0 {
+			if grouping.Changed || len(derived) > 0 || clearedParents > 0 {
 				// What the dimension's members stand for changed: every
 				// formula reading through the grouping recalculates.
 				h.recalcDimensionLater(context.WithoutCancel(ctx), dimID, false, "") //nolint:contextcheck
@@ -14279,7 +14331,11 @@ func (h *handler) developerDimensionAction(w http.ResponseWriter, r *http.Reques
 				if derived == nil {
 					derived = []string{}
 				}
-				jsonOK(w, map[string]any{"status": "ok", "derived_members": derived})
+				jsonOK(w, map[string]any{"status": "ok", "derived_members": derived, "cleared_member_parents": clearedParents})
+				return
+			}
+			if clearedParents > 0 {
+				jsonOK(w, map[string]any{"status": "ok", "cleared_member_parents": clearedParents})
 				return
 			}
 			jsonOK(w, map[string]string{"status": "ok"})
@@ -17637,7 +17693,7 @@ func (h *handler) developerGridAction(w http.ResponseWriter, r *http.Request) {
 			}
 			// The values the grid's metrics kept along it go with it
 			// (crudapp.RemoveGridDimensionSQL); what reads them recalculates.
-			if err := h.gridChangeTx(ctx, gridID, metricformula.ValidateGridDimensional,
+			if err := h.gridChangeTx(ctx, gridID, metricformula.ValidateGridRemoval,
 				crudapp.RemoveGridDimensionSQL, gridID, subID); err != nil {
 				if metricformula.IsValidationError(err) {
 					jsonErr(w, err, http.StatusBadRequest)
@@ -21158,6 +21214,58 @@ func formFieldTypeToPayloadType(t string) string {
 	}
 }
 
+// uniqueEventKeys gives every source's events keys no other source has
+// (O205). Keys are made from names (toEventKey): tables named "Budget
+// request" and "budget-request" made one key, and an integration named
+// "integration" made the system's "any import" event — the console, finding
+// a workflow's source by its key, took the first. A system event keeps its
+// key; so does the first source to make a key; a later source whose keys
+// meet one already taken has all its keys qualified by its id
+// ("budget_request_3f2a1b9c.submitted"). A workflow saved with a key
+// before still finds the source it found then.
+func uniqueEventKeys(catalog []TriggerEventCatalogItem) []TriggerEventCatalogItem {
+	source := func(it TriggerEventCatalogItem) string {
+		if it.SourceID == "" {
+			return ""
+		}
+		return it.SourceType + ":" + it.SourceID
+	}
+	owner := map[string]string{}
+	for _, it := range catalog {
+		if it.SourceID == "" {
+			owner[it.Key] = ""
+		}
+	}
+	clash := map[string]bool{}
+	for _, it := range catalog {
+		src := source(it)
+		if src == "" {
+			continue
+		}
+		if o, taken := owner[it.Key]; taken && o != src {
+			clash[src] = true
+			continue
+		}
+		owner[it.Key] = src
+	}
+	if len(clash) == 0 {
+		return catalog
+	}
+	for i, it := range catalog {
+		if !clash[source(it)] {
+			continue
+		}
+		short := strings.ReplaceAll(it.SourceID, "-", "")
+		if len(short) > 8 {
+			short = short[:8]
+		}
+		if name, event, ok := strings.Cut(it.Key, "."); ok {
+			catalog[i].Key = name + "_" + short + "." + event
+		}
+	}
+	return catalog
+}
+
 func toEventKey(name string) string {
 	return strings.ToLower(strings.NewReplacer(" ", "_", "-", "_").Replace(name))
 }
@@ -21451,7 +21559,7 @@ func buildWorkflowTriggerEventCatalog(ctx context.Context, pool *pgxpool.Pool, a
 		// one never fired, silently. They return when something emits them.
 	}
 
-	return catalog, nil
+	return uniqueEventKeys(catalog), nil
 }
 
 func (h *handler) developerWorkflowTriggerEvents(w http.ResponseWriter, r *http.Request) {

@@ -35,6 +35,15 @@ func (h *handler) gridExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	// An export reads the whole grid: a turn of the tenant's heavy work
+	// (O040), the reads within it going on under it.
+	turnCtx, releaseTurn, turnOK := h.heavyWork(ctx, w, r)
+	if !turnOK {
+		return
+	}
+	defer releaseTurn()
+	ctx = turnCtx
+	r = r.WithContext(ctx)
 
 	gridDefID := r.URL.Query().Get("grid_def_id")
 	if gridDefID == "" {

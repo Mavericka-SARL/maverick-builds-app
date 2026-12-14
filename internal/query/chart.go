@@ -16,6 +16,7 @@ import (
 
 	"github.com/mavericks-engine/mavericks/internal/calculation"
 	"github.com/mavericks-engine/mavericks/internal/formula"
+	"github.com/mavericks-engine/mavericks/internal/metricformula"
 	"github.com/mavericks-engine/mavericks/internal/readset"
 	"github.com/mavericks-engine/mavericks/internal/rollup"
 	"github.com/mavericks-engine/mavericks/internal/writeguard"
@@ -587,14 +588,17 @@ func (r *ChartResolver) resolveCategoryChart(
 		if err != nil {
 			return nil, fmt.Errorf("resolve metric %s: %w", m.Name, err)
 		}
+		// A member the chart is pinned to may carry its own format (a
+		// Variance % scenario, a margin line): the series reads in it.
+		format := rollup.CellFormat(m.Format, effectiveCtx, allDims, cfg.DimensionID)
 		series = append(series, GridChartSeries{
 			MetricID:        m.ID,
 			Label:           m.Label,
 			Values:          values,
-			Format:          m.Format,
+			Format:          format,
 			FormatDecimals:  m.FormatDecimals,
 			FormatCurrency:  m.FormatCurrency,
-			PercentFraction: m.Format == "percentage" && r.percentFractions(ctx, modelID),
+			PercentFraction: format == "percentage" && r.percentFractions(ctx, modelID),
 		})
 	}
 
@@ -716,12 +720,13 @@ func (r *ChartResolver) resolveHistogramChart(
 	}
 
 	bins := buildHistogramBins(obs, binCount)
+	format := rollup.CellFormat(m.Format, effectiveCtx, allDims, cfg.DimensionID)
 
 	return &HistogramChartData{
 		ChartType: string(cfg.ChartType),
 		AsOf:      asOf,
-		Metric: metricLabel{ID: m.ID, Label: m.Label, Format: m.Format, FormatDecimals: m.FormatDecimals, FormatCurrency: m.FormatCurrency,
-			PercentFraction: m.Format == "percentage" && r.percentFractions(ctx, modelID)},
+		Metric: metricLabel{ID: m.ID, Label: m.Label, Format: format, FormatDecimals: m.FormatDecimals, FormatCurrency: m.FormatCurrency,
+			PercentFraction: format == "percentage" && r.percentFractions(ctx, modelID)},
 		ObservationCount: len(obs),
 		Bins:             bins,
 		ContextDims:      contextDims,
@@ -798,7 +803,7 @@ func (r *ChartResolver) resolveMetricPerMember(
 			if !isCalc || depth > 8 {
 				continue
 			}
-			v, ok, _ := rollup.EvalCalculated(calc.Formula, m.Format, func(ref string) (float64, bool, error) {
+			v, ok, _ := rollup.EvalCalculated(calc.Formula, rollup.CellFormat(m.Format, combo, allDims, dimID), func(ref string) (float64, bool, error) {
 				sib := make(map[string]string, len(combo))
 				for k, v := range combo {
 					sib[k] = v
@@ -1998,7 +2003,8 @@ func (r *ChartResolver) loadAllDimensions(ctx context.Context, modelID, revision
 		SELECT d.id::text, COALESCE(d.parent_dimension_id::text,''),
 		       COALESCE(d.source_dimension_id::text,''), COALESCE(d.source_property,''),
 		       d.dimension_type = 'time', COALESCE(d.time_granularity,''), COALESCE(d.fiscal_year_start_month,0),
-		       m.id::text, m.code, m.properties, COALESCE(pm.code,'') AS parent_code, COALESCE(m.time_index,-1), COALESCE(btrim(m.formula),'')
+		       m.id::text, m.code, m.properties, COALESCE(pm.code,'') AS parent_code, COALESCE(m.time_index,-1), COALESCE(btrim(m.formula),''),
+		       d.format_property
 		FROM model.dimension_def d
 		JOIN model.dimension_member m ON m.dimension_id = d.id
 		LEFT JOIN model.dimension_member pm ON pm.id = m.parent_member_id
@@ -2019,9 +2025,9 @@ func (r *ChartResolver) loadAllDimensions(ctx context.Context, modelID, revision
 		var memberID, code, parentCode string
 		var properties []byte
 		var timeIndex int
-		var memberFormula string
+		var memberFormula, formatProp string
 		if err := rows.Scan(&dimID, &parentDimID, &sourceDimID, &sourceProp, &isTime, &granularity, &fiscalStart,
-			&memberID, &code, &properties, &parentCode, &timeIndex, &memberFormula); err != nil {
+			&memberID, &code, &properties, &parentCode, &timeIndex, &memberFormula, &formatProp); err != nil {
 			return nil, err
 		}
 		dim, ok := dims[dimID]
@@ -2032,6 +2038,15 @@ func (r *ChartResolver) loadAllDimensions(ctx context.Context, modelID, revision
 		}
 		if dimRules[memberID] == "hidden" {
 			continue
+		}
+		// A member's own number format (format_property, migration 190), as
+		// the grid reads it: its cells are shown in it, and a calculated
+		// member's METRICFORMAT() reads it (rollup.CellFormat).
+		if f := memberFormat(properties, formatProp); f != "" {
+			if dim.Formats == nil {
+				dim.Formats = map[string]string{}
+			}
+			dim.Formats[strings.ToUpper(code)] = f
 		}
 		if memberFormula != "" {
 			// Computed from its siblings at plot time (rollup.CalculatedMember).
@@ -2055,6 +2070,26 @@ func (r *ChartResolver) loadAllDimensions(ctx context.Context, modelID, revision
 	}
 	rules.Apply(dims)
 	return dims, nil
+}
+
+// memberFormat is the number format a member's properties give it through
+// its dimension's format property: percentage, number or currency, or "".
+func memberFormat(properties []byte, formatProp string) string {
+	if formatProp == "" || len(properties) == 0 {
+		return ""
+	}
+	var props map[string]any
+	if json.Unmarshal(properties, &props) != nil {
+		return ""
+	}
+	for k, v := range props {
+		if strings.EqualFold(k, formatProp) {
+			if f := strings.ToLower(strings.TrimSpace(fmt.Sprint(v))); metricformula.MemberFormats[f] {
+				return f
+			}
+		}
+	}
+	return ""
 }
 
 // loadMetricDimensionIDs returns each metric's own native dimension IDs, via

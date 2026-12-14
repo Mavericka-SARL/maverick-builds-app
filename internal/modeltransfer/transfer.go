@@ -413,6 +413,11 @@ type Fact struct {
 }
 
 type Package struct {
+	// Notes, when the caller sets it, collects what the import found that
+	// today's checks refuse but the file is still imported with — a
+	// published workflow whose steps those checks refuse. Not part of the
+	// file.
+	Notes      *[]string `json:"-"`
 	Format     string    `json:"format"`
 	Version    int       `json:"version"`
 	ExportedAt time.Time `json:"exported_at"`
@@ -976,7 +981,7 @@ func CollectExportWithOptions(ctx context.Context, q Queryer, modelID, revisionI
 		SELECT wd.id::text, wd.name, COALESCE(wd.description,''), wd.trigger_event,
 		       COALESCE(wd.subject_type,''), COALESCE(wd.subject_config,'{}'::jsonb),
 		       wd.steps, wd.context_schema, wd.status, wd.single_active_instance, wd.approver_may_start, wd.start_roles,
-		       wd.reopen_roles
+		       wd.reopen_roles, wd.revision_id IS NULL
 		FROM workflow.workflow_def wd
 		WHERE wd.application_id = (SELECT application_id FROM core.model WHERE id=$1::uuid)
 		  AND (wd.revision_id=$2::uuid OR wd.revision_id IS NULL)
@@ -985,13 +990,18 @@ func CollectExportWithOptions(ctx context.Context, q Queryer, modelID, revisionI
 	if err != nil {
 		return nil, err
 	}
+	appLevelWorkflow := map[string]bool{}
 	for rows.Next() {
 		var wf Workflow
+		var appLevel bool
 		if err := rows.Scan(&wf.ID, &wf.Name, &wf.Description, &wf.TriggerEvent,
 			&wf.SubjectType, &wf.SubjectConfig, &wf.Steps, &wf.ContextSchema, &wf.Status, &wf.SingleActiveInstance, &wf.ApproverMayStart, &wf.StartRoles,
-			&wf.ReopenRoles); err != nil {
+			&wf.ReopenRoles, &appLevel); err != nil {
 			rows.Close()
 			return nil, err
+		}
+		if appLevel {
+			appLevelWorkflow[wf.ID] = true
 		}
 		pkg.Workflows = append(pkg.Workflows, wf)
 	}
@@ -1157,8 +1167,56 @@ func CollectExportWithOptions(ctx context.Context, q Queryer, modelID, revisionI
 	if err := resolveSiblingRefs(ctx, q, pkg, modelID, revisionID); err != nil {
 		return nil, err
 	}
+	pkg.dropCopiedAppWorkflows(appLevelWorkflow)
 	pkg.Version = pkg.MinimumVersion()
 	return pkg, nil
+}
+
+// dropCopiedAppWorkflows leaves out an application-level workflow (one with
+// no revision) the revision has its own copy of, by name, and points what
+// named it — an automation rule, a widget — at the copy (O239): a model
+// imported into an application with such a workflow gets a revision copy of
+// it, and its export carried both, so importing it again failed on the
+// revision's unique workflow names.
+func (p *Package) dropCopiedAppWorkflows(appLevel map[string]bool) {
+	if len(appLevel) == 0 {
+		return
+	}
+	own := map[string]string{} // lower(name) → the revision's workflow
+	for _, wf := range p.Workflows {
+		if !appLevel[wf.ID] {
+			own[strings.ToLower(wf.Name)] = wf.ID
+		}
+	}
+	alias := map[string]string{}
+	kept := p.Workflows[:0]
+	for _, wf := range p.Workflows {
+		if copyID, ok := own[strings.ToLower(wf.Name)]; ok && appLevel[wf.ID] {
+			alias[wf.ID] = copyID
+			continue
+		}
+		kept = append(kept, wf)
+	}
+	p.Workflows = kept
+	if len(alias) == 0 {
+		return
+	}
+	for i := range p.AutomationRules {
+		if id := p.AutomationRules[i].WorkflowDefID; id != nil {
+			if to, ok := alias[*id]; ok {
+				p.AutomationRules[i].WorkflowDefID = &to
+			}
+		}
+	}
+	for di := range p.Dashboards {
+		for wi := range p.Dashboards[di].Widgets {
+			if id := p.Dashboards[di].Widgets[wi].RefID; id != nil {
+				if to, ok := alias[*id]; ok {
+					p.Dashboards[di].Widgets[wi].RefID = &to
+				}
+			}
+		}
+	}
 }
 
 // ── Import ────────────────────────────────────────────────────────────────────
@@ -2262,6 +2320,53 @@ func importRevision(ctx context.Context, tx pgx.Tx, modelID, revisionName string
 			return "", fmt.Errorf("dimension %q: %w", d.Name, err)
 		}
 	}
+	// A dimension's parent dimension and property grouping are held to the
+	// checks a save applies (O080), once every dimension's links are in
+	// place: no time dimension with a parent or a grouping, no dimension its
+	// own parent or source, no cycle, the property declared on the source.
+	for _, d := range pkg.Dimensions {
+		dimType := d.DimensionType
+		if dimType == "" {
+			dimType = "standard"
+		}
+		parent, _ := optionalPackageRef(dimMap, d.ParentDimensionID)
+		if parent != nil {
+			if err = metricformula.ValidateParentDimension(ctx, tx, metricformula.ParentDimension{
+				ModelID: modelID, RevisionID: revisionID, DimensionID: dimMap[d.ID],
+				DimensionType: dimType, ParentDimensionID: *parent,
+			}); err != nil {
+				return "", fmt.Errorf("dimension %q: %w", d.Name, err)
+			}
+		}
+		source, _ := optionalPackageRef(dimMap, d.SourceDimensionID)
+		if source != nil && d.SourceProperty != nil && strings.TrimSpace(*d.SourceProperty) != "" {
+			// A package exported before a grouping's property had to be
+			// declared on its source names it on the members only: declared
+			// here, as a save now requires.
+			if _, err = tx.Exec(ctx, `
+				INSERT INTO model.dimension_property (dimension_id, name, data_type)
+				SELECT $1::uuid, $2, 'text'
+				WHERE NOT EXISTS (SELECT 1 FROM model.dimension_property WHERE dimension_id = $1::uuid AND lower(name) = lower($2))`,
+				*source, strings.TrimSpace(*d.SourceProperty)); err != nil {
+				return "", fmt.Errorf("dimension %q: declare its grouping property: %w", d.Name, err)
+			}
+		}
+		if source != nil || (d.SourceProperty != nil && strings.TrimSpace(*d.SourceProperty) != "") {
+			g := metricformula.Grouping{
+				ModelID: modelID, RevisionID: revisionID, DimensionID: dimMap[d.ID],
+				DimensionType: dimType, HasParentDimension: parent != nil,
+			}
+			if source != nil {
+				g.SourceDimensionID = *source
+			}
+			if d.SourceProperty != nil {
+				g.SourceProperty = *d.SourceProperty
+			}
+			if _, err = metricformula.ValidateGrouping(ctx, tx, g); err != nil {
+				return "", fmt.Errorf("dimension %q: %w", d.Name, err)
+			}
+		}
+	}
 	// A calculated member is held to the check its save applies, once every
 	// member and parent of every dimension is in place.
 	for _, d := range pkg.Dimensions {
@@ -2653,6 +2758,25 @@ func importRevision(ctx context.Context, tx pgx.Tx, modelID, revisionName string
 			return "", fmt.Errorf("workflow %q: %w", wf.Name, err)
 		}
 		wfMap[wf.ID] = newID
+		// A published workflow is held to the checks its publishing applies
+		// (O079): its steps' shape and the fields and metrics its conditions
+		// name, which exist by now. A draft is imported as it is, as the
+		// console saves one.
+		if status == "published" {
+			ws := workflow.NewStoreOn(tx)
+			def, gErr := ws.GetWorkflowDefFull(ctx, newID)
+			if gErr != nil {
+				return "", fmt.Errorf("workflow %q: %w", wf.Name, gErr)
+			}
+			if problems := append(workflow.ValidateDef(def), ws.CheckConditionNames(ctx, def)...); len(problems) > 0 {
+				// Named, not refused: a model exported before a check
+				// existed still imports, with the approvals that locked its
+				// values (an approved run of this workflow), and the
+				// developer is told what to fix before its next run.
+				pkg.note(fmt.Sprintf("workflow %q does not pass the checks publishing applies: %s. Fix it in Developer › Workflows before its next run.",
+					wf.Name, strings.Join(problems, "; ")))
+			}
+		}
 	}
 
 	// ruleMap / integrationMap: dashboard widgets of type automation_button
@@ -3069,4 +3193,11 @@ func editorFieldArg(field, keeps string) string {
 		return ""
 	}
 	return field
+}
+
+// note adds what the import changed to the caller's Notes, when it set one.
+func (p *Package) note(text string) {
+	if p.Notes != nil {
+		*p.Notes = append(*p.Notes, text)
+	}
 }

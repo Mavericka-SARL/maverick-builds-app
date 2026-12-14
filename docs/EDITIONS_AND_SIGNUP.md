@@ -190,6 +190,16 @@ another edition puts the guard on or takes it off at once; an edition without a
 limit has no guard and pays nothing for it. A shared database has no guard: its
 tenants are checked before bulk writes (`plan.CheckStorage`) and by the sweep.
 
+**Storage limits are a dedicated-database feature** (owner decision 2026-12-13).
+Only a workspace with a database of its own (`TENANT_DB_MODE=dedicated`, the
+Playground's layout) is held to its limit at every write and gets the disk of
+deleted data back (`plan.Compact`). In a shared database (`TENANT_DB_MODE=shared`,
+the self-hosting default) a storage limit is a soft one: an ordinary write — a
+cell, a record, a calculation — can take a tenant past it until the next bulk
+write or sweep turns the workspace read-only, and deleted rows' disk stays with
+the database's files. A self-hosted deployment that relies on storage limits
+runs with `TENANT_DB_MODE=dedicated`.
+
 A tenant that names an edition with no row is treated
 as unlimited and shown as "(no such edition)": a catalog gap must never lock a
 paying customer out.

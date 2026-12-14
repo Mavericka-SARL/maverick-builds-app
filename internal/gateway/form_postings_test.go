@@ -9,6 +9,7 @@ package gateway
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -86,6 +87,22 @@ func TestFormPostingsFollowRunsAndDeletes(t *testing.T) {
 	if n := instances(); n != before+1 {
 		t.Errorf("workflow instances after importing a submitted record: %d, want %d", n, before+1)
 	}
+	// A file of many rows fires the rule for each, through a few workers
+	// and one look-up of the table's rules (O120), not a goroutine per row.
+	var file strings.Builder
+	file.WriteString("staff,amt,status\n")
+	for i := 0; i < 25; i++ {
+		fmt.Fprintf(&file, "STAFF_B1,%d,submitted\n", 100+i)
+	}
+	beforeMany := instances()
+	if status, raw := run(file.String()); status != http.StatusOK {
+		t.Fatalf("run of 25 submitted records: %d %s", status, raw)
+	}
+	for deadline := time.Now().Add(30 * time.Second); instances() < beforeMany+25 && time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+	}
+	if n := instances(); n != beforeMany+25 {
+		t.Errorf("workflow instances after importing 25 submitted records: %d, want %d", n, beforeMany+25)
+	}
 
 	// Switched off for imported records (fires_on_import), the rule leaves
 	// out the next import's record: loading records that already exist need
@@ -107,8 +124,8 @@ func TestFormPostingsFollowRunsAndDeletes(t *testing.T) {
 	if status, raw := run("staff,amt,status\nSTAFF_A2,1,approved\nSTAFF_ZZ,1,approved\n"); status != http.StatusUnprocessableEntity || !strings.Contains(raw, "STAFF_ZZ") {
 		t.Errorf("run naming an unknown member: %d %s, want 422 naming it", status, raw)
 	}
-	if n := countRows(t, f.rollupFixture, `SELECT count(*) FROM runtime.form_record WHERE form_id=$1::uuid`, f.formID); n != 4 { // A2, A1, B1 and the second A1
-		t.Errorf("records after a refused run = %d, want 4", n)
+	if n := countRows(t, f.rollupFixture, `SELECT count(*) FROM runtime.form_record WHERE form_id=$1::uuid`, f.formID); n != 29 { // A2, A1, B1, the 25 B1s and the second A1
+		t.Errorf("records after a refused run = %d, want 29", n)
 	}
 
 	// Retargeting the mapping moves its total to the new metric.

@@ -174,6 +174,11 @@ func (e *ToolExecutor) checkSheetTool(ctx context.Context, raw json.RawMessage) 
 	if e.hooks.AttachedFile == nil {
 		return "", fmt.Errorf("checking an attached file is not available here")
 	}
+	ctx, release, err := e.heavyTurn(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer release()
 	var p struct {
 		File   string    `json:"file"`
 		Sheet  string    `json:"sheet"`

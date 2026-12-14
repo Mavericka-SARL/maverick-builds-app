@@ -3093,6 +3093,48 @@ func (s *Store) TriggerScheduledRule(ctx context.Context, rule AutomationRule, s
 // revision-global (NULL revision) rules — without it, every revision's copy
 // of a rule would fire for a single event.
 func (s *Store) DispatchEventRules(ctx context.Context, appID, revisionID, triggerType, sourceID, userID string, payload map[string]string) {
+	s.dispatchEventRules(ctx, appID, revisionID, triggerType, sourceID, userID, payload, false)
+}
+
+// DispatchEventRulesInTurn is DispatchEventRules with each matching rule
+// started in the caller's goroutine, one after another: a file's rows fire
+// their rules through a few workers, not a goroutine per row and per rule
+// (O120: 9,900 rows started 19,800 statements at once while their batch
+// posted).
+func (s *Store) DispatchEventRulesInTurn(ctx context.Context, appID, revisionID, triggerType, sourceID, userID string, payload map[string]string) {
+	s.dispatchEventRules(ctx, appID, revisionID, triggerType, sourceID, userID, payload, true)
+}
+
+// EventRulesFor says which of triggerTypes have an enabled rule of appID
+// that an event of the table sourceID could fire (imported: one switched
+// on for imports), whatever a record holds. A file asks once, and its rows
+// raise no event a rule could not take.
+func (s *Store) EventRulesFor(ctx context.Context, appID, revisionID, sourceID string, imported bool, triggerTypes ...string) (map[string]bool, error) {
+	rows, err := s.db.Query(ctx, `
+		SELECT DISTINCT trigger_type::text FROM workflow.automation_rule
+		WHERE application_id = $1::uuid
+		  AND enabled = true
+		  AND trigger_type::text = ANY($2)
+		  AND ($3 = '' OR revision_id IS NULL OR revision_id::text = $3)
+		  AND (NOT $4 OR fires_on_import)
+		  AND (source_form_id IS NULL OR source_form_id::text = $5)`,
+		appID, triggerTypes, revisionID, imported, sourceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var t string
+		if err := rows.Scan(&t); err != nil {
+			return nil, err
+		}
+		out[t] = true
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) dispatchEventRules(ctx context.Context, appID, revisionID, triggerType, sourceID, userID string, payload map[string]string, inTurn bool) {
 	// form_submit means a record was SUBMITTED — drafts being saved must not
 	// start approval workflows. Callers that don't know the status (legacy)
 	// pass no status and are dispatched as before.
@@ -3143,6 +3185,10 @@ func (s *Store) DispatchEventRules(ctx context.Context, appID, revisionID, trigg
 
 	for _, id := range ruleIDs {
 		ruleID := id
+		if inTurn {
+			_, _ = s.TriggerRule(context.WithoutCancel(ctx), ruleID, userID, payload)
+			continue
+		}
 		go func() {
 			bgCtx := context.WithoutCancel(ctx)
 			if _, err := s.TriggerRule(bgCtx, ruleID, userID, payload); err != nil {

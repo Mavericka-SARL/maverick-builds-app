@@ -228,6 +228,14 @@ func (e *WriteExecutor) updateDimension(ctx context.Context, raw json.RawMessage
 		}
 		return "", "", fmt.Errorf("update dimension: %w", err)
 	}
+	// A changed or cleared parent dimension takes along the members' parents
+	// in the old one (O078), as the developer's update does.
+	var clearedParents int64
+	if parentSent {
+		if clearedParents, err = metricformula.ClearStrayMemberParents(ctx, e.pool, dimID); err != nil {
+			return "", "", err
+		}
+	}
 	// A rename carries into the formulas, highlight rules and data exports
 	// naming the dimension, as the developer's rename does.
 	var renamedIn []string
@@ -343,6 +351,9 @@ func (e *WriteExecutor) updateDimension(ctx context.Context, raw json.RawMessage
 		} else {
 			changes = append(changes, "no new members to derive")
 		}
+	}
+	if clearedParents > 0 {
+		changes = append(changes, fmt.Sprintf("%d member(s) whose parent was in the former parent dimension are now at its top level", clearedParents))
 	}
 	msg := fmt.Sprintf("Dimension '%s' updated (id: %s)", display, dimID)
 	if len(changes) > 0 {

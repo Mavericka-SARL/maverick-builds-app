@@ -202,3 +202,22 @@ func derefString(s *string) string {
 	}
 	return *s
 }
+
+// ClearStrayMemberParents clears the parent of every member of dimID whose
+// parent is a member of another dimension than dimID and its parent
+// dimension — what a change or a clear of the parent dimension leaves
+// behind (O078: a City kept its Region parent after City stopped declaring
+// Region). Run after the dimension's parent dimension is written, in the
+// same transaction; returns how many it cleared. The members stay, at the
+// top of their dimension.
+func ClearStrayMemberParents(ctx context.Context, db Execer, dimID string) (int64, error) {
+	tag, err := db.Exec(ctx, `
+		UPDATE model.dimension_member m SET parent_member_id = NULL
+		FROM model.dimension_member p, model.dimension_def d
+		WHERE m.dimension_id = $1::uuid AND d.id = $1::uuid AND p.id = m.parent_member_id
+		  AND p.dimension_id <> $1::uuid AND p.dimension_id IS DISTINCT FROM d.parent_dimension_id`, dimID)
+	if err != nil {
+		return 0, fmt.Errorf("clear members' parents outside the parent dimension: %w", err)
+	}
+	return tag.RowsAffected(), nil
+}

@@ -68,6 +68,12 @@ type Dimension struct {
 	// Calculated are the dimension's calculated members, kept out of
 	// Members (see CalculatedMember).
 	Calculated []CalculatedMember
+	// Formats are the number formats its members carry (format_property,
+	// migration 190): member code (upper case) → percentage, number or
+	// currency. Set by readers that show or evaluate cells — a cell at such
+	// a member is read in that format, and a calculated member's
+	// METRICFORMAT() reads it there (CellFormat). Nil: none.
+	Formats map[string]string
 	// TotalRule is how its members total ("" or "sum": they add up; see
 	// totalrules.go), and MetricRules each metric's own rule over it
 	// (metric id → rule), which wins over TotalRule. RevisionTotalRules.

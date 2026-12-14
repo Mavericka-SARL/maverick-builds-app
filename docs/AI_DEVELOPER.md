@@ -15,7 +15,12 @@ Nothing is written until then.
 session's first confirmed proposal copies the developer's working revision
 (else the active one) into a new AI draft, and every later proposal of the
 session writes there until the developer promotes or discards it. A new
-session starts a fresh draft; there is no separate "new draft" action. The
+session starts a fresh draft; there is no separate "new draft" action. A model
+keeps its latest 3 AI drafts (owner decision, 2026-12-13): a new draft deletes
+the older ones — by their sessions' last message, never the model's active
+revision, never one whose session spoke in the last half hour — and each such
+session is told so; continued, it starts a new draft. Promote a draft to keep
+its work: a promoted draft is the developer's revision, not an AI draft. The
 session goes on as one thread — no per-session call cap by default
 (`AI_MAX_CALLS_PER_SESSION` sets one per deployment; the developer's call
 budget, the daily limit — the developer's own, their tenant admin's or the

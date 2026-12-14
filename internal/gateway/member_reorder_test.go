@@ -346,27 +346,24 @@ func TestReorderDimensionMembers_ParentOnEitherSide(t *testing.T) {
 	call("PUT", "/api/developer/dimensions/"+org+"/members/order", map[string]any{"parent_member_id": f.memberA, "member_ids": []string{}})
 
 	// The reverse: Stores' members hang under T1 of Teams, its parent
-	// dimension; then the developer clears the parent dimension. T1 is still
-	// S1's and S2's parent.
+	// dimension; then the developer clears the parent dimension. S1 and S2
+	// leave T1 with it (O078: a parent in a dimension that is no longer the
+	// parent dimension is cleared) and are ordered at the top of Stores.
 	teams := dim("Teams", nil)
 	t1 := member(teams, "T1", nil, 1)
 	stores := dim("Stores", &teams)
-	member(stores, "S0", nil, 1)
+	s0 := member(stores, "S0", nil, 1)
 	s1, s2 := member(stores, "S1", &t1, 2), member(stores, "S2", &t1, 3)
 	call("PATCH", "/api/developer/dimensions/"+stores, map[string]any{"parent_dimension_id": nil})
 	if got := q(`SELECT COALESCE(parent_dimension_id::text, 'none') FROM model.dimension_def WHERE id=$1::uuid`, stores); got != "none" {
 		t.Fatalf("Stores' parent dimension is %s after clearing it", got)
 	}
-	call("PUT", "/api/developer/dimensions/"+stores+"/members/order", map[string]any{"parent_member_id": t1, "member_ids": []string{s2, s1}})
-	// While Stores was a child of Teams its members took Build's order — T1's
-	// group, then the unassigned S0 (migration 171) — and the group keeps
-	// those slots once the parent dimension is cleared.
-	if got := order(stores); got != "S2,S1,S0" {
-		t.Errorf("Stores after reordering T1's children: %s, want S2,S1,S0 (the group keeps its slots)", got)
+	if got := q(`SELECT count(*)::text FROM model.dimension_member WHERE dimension_id=$1::uuid AND parent_member_id IS NOT NULL`, stores); got != "0" {
+		t.Errorf("%s members of Stores still have a parent in Teams after its parent dimension was cleared", got)
 	}
-	if got := q(`SELECT metadata->>'parent_code' FROM audit.audit_event
-		WHERE event_type='dimension.members_reordered' AND resource_id=$1 ORDER BY occurred_at DESC LIMIT 1`, stores); got != "T1" {
-		t.Errorf("audit parent_code %q, want T1", got)
+	call("PUT", "/api/developer/dimensions/"+stores+"/members/order", map[string]any{"parent_member_id": nil, "member_ids": []string{s2, s1, s0}})
+	if got := order(stores); got != "S2,S1,S0" {
+		t.Errorf("Stores after reordering its top level: %s, want S2,S1,S0", got)
 	}
 }
 

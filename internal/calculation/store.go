@@ -684,11 +684,14 @@ func keyOf(raw string) (string, bool) {
 	return dimKey(dm), true
 }
 
-// plainObjectKey is keyOf's direct path: raw is a flat object of at most
-// eight string members, none with an escape or a character json.Marshal
-// writes escaped.
-func plainObjectKey(raw string) (string, bool) {
-	var keys, vals [8]string
+// KeyMembers reads a flat object of at most eight string members — a
+// stored dim_members text or a dimKey — into keys and vals, sorted by key,
+// without a map, and says how many; ok is false for one it cannot read
+// that way (an escape, a character json.Marshal writes escaped, more than
+// eight members, a repeated key): decode that one with encoding/json. A grid
+// read placing 108,900 cells decoded each key into a map of its own — 77 MB
+// of a read's 195 (O139, 2026-12-13).
+func KeyMembers(raw string, keys, vals *[8]string) (int, bool) {
 	n, i := 0, 0
 	skip := func() {
 		for i < len(raw) && raw[i] == ' ' {
@@ -714,28 +717,28 @@ func plainObjectKey(raw string) (string, bool) {
 		return v, true
 	}
 	if len(raw) < 2 || raw[0] != '{' {
-		return "", false
+		return 0, false
 	}
 	i = 1
 	skip()
 	if i < len(raw) && raw[i] == '}' {
-		return "{}", i == len(raw)-1
+		return 0, i == len(raw)-1
 	}
 	for {
 		skip()
 		k, ok := str()
 		if !ok {
-			return "", false
+			return 0, false
 		}
 		skip()
 		if i >= len(raw) || raw[i] != ':' {
-			return "", false
+			return 0, false
 		}
 		i++
 		skip()
 		v, ok := str()
 		if !ok || n == len(keys) {
-			return "", false
+			return 0, false
 		}
 		at := n
 		for at > 0 && keys[at-1] > k {
@@ -743,24 +746,38 @@ func plainObjectKey(raw string) (string, bool) {
 			at--
 		}
 		if at > 0 && keys[at-1] == k {
-			return "", false // a repeated key: json.Unmarshal's rules
+			return 0, false // a repeated key: json.Unmarshal's rules
 		}
 		keys[at], vals[at] = k, v
 		n++
 		skip()
 		if i >= len(raw) {
-			return "", false
+			return 0, false
 		}
 		if raw[i] == '}' {
 			if i != len(raw)-1 {
-				return "", false
+				return 0, false
 			}
-			break
+			return n, true
 		}
 		if raw[i] != ',' {
-			return "", false
+			return 0, false
 		}
 		i++
+	}
+}
+
+// plainObjectKey is keyOf's direct path: raw is a flat object of at most
+// eight string members, none with an escape or a character json.Marshal
+// writes escaped.
+func plainObjectKey(raw string) (string, bool) {
+	var keys, vals [8]string
+	n, ok := KeyMembers(raw, &keys, &vals)
+	if !ok {
+		return "", false
+	}
+	if n == 0 {
+		return "{}", true
 	}
 	var b strings.Builder
 	b.Grow(len(raw))

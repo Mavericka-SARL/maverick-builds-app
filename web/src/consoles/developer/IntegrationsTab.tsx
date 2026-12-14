@@ -386,15 +386,18 @@ function FormMappingCard({
   );
 }
 
-function FormRecordsSection() {
+function FormRecordsSection({ revisionId }: { revisionId?: string }) {
   const qc = useQueryClient();
   const [showNew, setShowNew] = useState(false);
 
-  const { data: mappings = [] } = useQuery({ queryKey: ["form-mappings"], queryFn: () => api.listFormMappings() });
-  const { data: forms = [] } = useQuery({ queryKey: ["forms"], queryFn: () => api.listForms() });
-  const { data: model } = useQuery({ queryKey: ["dev-model"], queryFn: () => api.getDevModel() });
-  const { data: dims = [] } = useQuery({ queryKey: ["dev-dimensions-all"], queryFn: () => api.getDevDimensions() });
-  const { data: gridsRaw = [] } = useQuery({ queryKey: ["dev-grids"], queryFn: () => api.listGrids() });
+  // Everything the section lists is the working revision's (O204): without
+  // it the server took the X-Model-Id or default model, and a model built
+  // beside another listed the other's tables, metrics and grids.
+  const { data: mappings = [] } = useQuery({ queryKey: ["form-mappings", revisionId], queryFn: () => api.listFormMappings(revisionId) });
+  const { data: forms = [] } = useQuery({ queryKey: ["forms", revisionId], queryFn: () => api.listForms(revisionId) });
+  const { data: model } = useQuery({ queryKey: ["dev-model", revisionId], queryFn: () => api.getDevModel(revisionId) });
+  const { data: dims = [] } = useQuery({ queryKey: ["dev-dimensions-all", revisionId], queryFn: () => api.getDevDimensions(revisionId) });
+  const { data: gridsRaw = [] } = useQuery({ queryKey: ["dev-grids", revisionId], queryFn: () => api.listGrids(revisionId) });
   // Deduplicate by name — same grid may exist in multiple revisions.
   const grids = gridsRaw.filter((g, i, arr) => arr.findIndex(x => x.name === g.name) === i);
 
@@ -587,7 +590,7 @@ export function IntegrationsTab({ revisionId }: { revisionId?: string } = {}) {
         <EmptyState label="Supabase integration is coming soon — import data directly from a Supabase table or view." />
       )}
 
-      {activeSource === "form_records" && <FormRecordsSection />}
+      {activeSource === "form_records" && <FormRecordsSection revisionId={revisionId} />}
 
       {activeSource === "export" && <ExportSection revisionId={revisionId} />}
 

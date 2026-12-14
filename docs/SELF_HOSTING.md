@@ -241,7 +241,7 @@ Certificates cannot be issued until they do.
 ```bash
 git clone https://github.com/Mavericka-SARL/maverick-builds-app.git maverickbuilds
 cd maverickbuilds
-git checkout 2026.12.13.2          # a release: the newest is on the Releases page
+git checkout 2026.12.14          # a release: the newest is on the Releases page
 cd deploy/compose
 ```
 
@@ -271,7 +271,8 @@ Two choices are easier to make now than later:
 
 - **`TENANT_DB_MODE`** — `shared` (the default) keeps every tenant in one
   database; `dedicated` gives each tenant a database of its own on the same
-  server ([TENANT_DATABASES.md](TENANT_DATABASES.md)). Switching later only
+  server ([TENANT_DATABASES.md](TENANT_DATABASES.md)) and is the layout in
+  which storage limits hold at every write. Switching later only
   affects tenants created afterwards. With `dedicated`, a platform
   administrator works in every tenant as platform administrator only, so
   the first administrator cannot take a tenant as their own (step 8):
@@ -351,7 +352,7 @@ checked out:
 
 ```bash
 COMPOSE_FILE=docker-compose.yml:docker-compose.release.yml
-MAVERICKS_RELEASE=2026.12.13.2
+MAVERICKS_RELEASE=2026.12.14
 ```
 
 To run changes of your own instead, remove both lines and build from
@@ -475,7 +476,11 @@ does, without the Playground's 100 MB limit. As the platform administrator:
    No edition carries a limit here — the Community Edition's 100 MB is the
    Playground's alone, and the gateway takes it off at start-up anywhere
    else. To set limits of your own, edit an edition under **Platform ›
-   Editions**. A tenant created on an earlier release, when any edition
+   Editions**. A storage limit holds at every write only with a database per
+   tenant (`TENANT_DB_MODE=dedicated`); in the default shared database it is
+   checked before imports and by the periodic measurement only, so a tenant
+   can pass it in between, and deleted data's disk is not given back
+   ([EDITIONS_AND_SIGNUP.md](EDITIONS_AND_SIGNUP.md#the-catalog)). A tenant created on an earlier release, when any edition
    could be picked, is moved to your deployment's edition when the gateway
    starts.
 2. **Users › Invite user** — e-mail, name and a role, e.g. `developer`. The
@@ -596,7 +601,7 @@ restore.
 
 ```bash
 docker compose exec backup backup-schedule.sh now   # a restore point
-git fetch --tags && git checkout <new release>       # e.g. 2026.12.13.2
+git fetch --tags && git checkout <new release>       # e.g. 2026.12.14
 # published images: set MAVERICKS_RELEASE=<new release> in .env, then
 docker compose pull && docker compose up -d
 # built from source instead:
@@ -831,7 +836,7 @@ of your own. Then edit it:
    appear several times and must agree everywhere), the storage class, the
    SMTP relay and sender, and the address the backup watchdog alerts.
 2. **`kustomization.yaml`** — its `images:` block pins every image to the
-   release `2026.12.13.2`; set the release you deploy, or, if you built your
+   release `2026.12.14`; set the release you deploy, or, if you built your
    own images, replace the block with the one `build-images.sh` printed.
 3. **Object storage.** By default MinIO runs in the cluster and holds the
    backups and WAL archive. To keep them outside the cluster, as you should in
@@ -1030,7 +1035,7 @@ start again. `pg-restore.sh` drops the database and loads the dump into an
 empty one; `latest` is the newest dump of the database the URL names:
 
 ```bash
-IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2026.12.13.2     # the one your overlay runs
+IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2026.12.14     # the one your overlay runs
 kubectl -n mavericks scale deployment --replicas=0 \
   -l 'app.kubernetes.io/component in (api-gateway,service,identity)'
 for db in mavericks keycloak; do          # and each tenant_… database, if dedicated

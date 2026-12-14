@@ -126,6 +126,15 @@ func slugify(s string) string {
 // one transaction — a failed import leaves nothing behind.
 func (h *handler) adminModelImport(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
+	// A model import writes a whole model: a turn of the tenant's heavy work
+	// (O040).
+	turnCtx, releaseTurn, turnOK := h.heavyWork(ctx, w, r)
+	if !turnOK {
+		return
+	}
+	defer releaseTurn()
+	ctx = turnCtx
+	r = r.WithContext(ctx)
 	act, err := h.resolveActor(ctx, r)
 	if err != nil {
 		jsonErr(w, fmt.Errorf("unauthorized"), http.StatusUnauthorized)
@@ -195,11 +204,14 @@ func (h *handler) adminModelImport(w http.ResponseWriter, r *http.Request) {
 	// hold, a member's parent in an unrelated dimension — is named, so a
 	// package that imports with less than it says is told so.
 	notes = append(notes, req.Package.DroppedReferences()...)
+	var importNotes []string
+	req.Package.Notes = &importNotes
 	modelID, revisionID, err := modeltransfer.Import(ctx, tx, req, act.UserID)
 	if err != nil {
 		jsonErr(w, fmt.Errorf("import failed: %w", err), http.StatusBadRequest)
 		return
 	}
+	notes = append(notes, importNotes...)
 	// The approvals that locked values in the exported workspace lock them
 	// here too: each is made again as an approved run of its workflow.
 	carried, err := carryApprovedLocks(ctx, tx, req.ApplicationID, act.UserID, req.Package.ApprovedLocks)
@@ -208,6 +220,14 @@ func (h *handler) adminModelImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	notes = append(notes, req.Package.LockNotes(carried)...)
+	// The business roles its workflows name that this workspace lacks
+	// (O188): the package carries the steps, not the roles.
+	missingRoles, err := modeltransfer.MissingWorkflowRoles(ctx, tx, req.ApplicationID, revisionID)
+	if err != nil {
+		jsonErr(w, fmt.Errorf("import failed: %w", err), http.StatusInternalServerError)
+		return
+	}
+	notes = append(notes, missingRoles...)
 	if err := tx.Commit(ctx); err != nil {
 		jsonErr(w, err, http.StatusInternalServerError)
 		return

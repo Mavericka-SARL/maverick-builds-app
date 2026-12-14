@@ -240,13 +240,23 @@ func loadMetricTimeInfos(ctx context.Context, q Querier, modelID, revisionID str
 	return infos, byName, nil
 }
 
+// ValidateGridRemoval is what a grid losing a dimension is held to: the
+// dimensional placement checks (ValidateGridDimensional) and the grid's time
+// rules (ValidateGridTime) — a LAG metric whose grid loses its time
+// dimension is refused with TIME_DIMENSION_REQUIRED, not left to compute
+// without its time axis until publication (O182).
+func ValidateGridRemoval(ctx context.Context, q Querier, modelID, revisionID, gridID string) error {
+	if err := ValidateGridDimensional(ctx, q, modelID, revisionID, gridID); err != nil {
+		return err
+	}
+	return ValidateGridTime(ctx, q, modelID, revisionID, gridID)
+}
+
 // ValidateGridDimensional re-runs only the dimensional placement checks
 // (DIMENSION_NOT_ON_SOURCE, CONFLICTING_DIMENSION_ARGUMENTS, TIMESUM period
 // codes) for one grid and every metric, on any grid, reading a source
-// placed on it. Run when a grid LOSES a dimension: the grid's metrics lose
-// that dimension, so a LOOKUP or criteria range along it elsewhere no
-// longer relates to its source. (The time rules are not re-run on removal;
-// publication still checks them.)
+// placed on it. A grid losing a dimension is held to it with the time rules
+// (ValidateGridRemoval).
 func ValidateGridDimensional(ctx context.Context, q Querier, modelID, revisionID, gridID string) error {
 	infos, byName, err := loadMetricTimeInfos(ctx, q, modelID, revisionID)
 	if err != nil {

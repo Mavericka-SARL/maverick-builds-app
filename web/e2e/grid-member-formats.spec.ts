@@ -68,3 +68,28 @@ test("a member's own format formats its row; the others keep the metric's", asyn
   await expect(row("Revenue").locator("td").last()).toHaveText("21,612"); // 1,000 or more: written whole (shownDecimals)
   await expect(row("Headcount").locator("td").last()).toHaveText("66.0");
 });
+
+test("a KPI tile pinned to a member with its own format reads in it (O124)", async ({ page }) => {
+  const json = (body: unknown) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+  const scenarios = {
+    ...gridData,
+    metrics: [{ ...gridData.metrics[0], dimension_ids: ["view"] }],
+    dimensions: [{ id: "view", name: "bva_view", label: "Comparison", format_property: "format", members: [
+      { id: "BUD", code: "BUD", label: "Budget" }, { id: "ACT", code: "ACT", label: "Actual" },
+      { id: "VARPCT", code: "VARPCT", label: "Variance %", formula: "IF({BUD} = 0, 0, ({ACT} - {BUD}) / ABS({BUD}) * 100)", properties: { format: "percentage" } },
+    ] }],
+    cells: {},
+    totals: { "m-bva": 5 },
+  };
+  const dash = { ...dashboard, widgets: [{
+    id: "w-kpi", widget_type: "metric_kpi", ref_id: "m-bva", content: null, sort_order: 0, pos_x: 0, pos_y: 0, size_w: 300, size_h: 140,
+    widget_props: { kpi_context_mode: "pin", kpi_scope: { dimension_id: "view", member_code: "VARPCT" } },
+  }] };
+  await mockApi(page);
+  await page.route("**/api/dashboards", (route) => route.fulfill(json([dash])));
+  await page.route(`**/api/dashboards/${DASH_ID}`, (route) => route.fulfill(json(dash)));
+  await page.route("**/api/grid*", (route) => route.fulfill(json(scenarios)));
+  await loadAs(page, "dept_head");
+  // The metric is a number; the pinned Variance % is a percentage.
+  await expect(page.locator(".mvx-kpi__value")).toHaveText("5.0%", { timeout: 15_000 });
+});

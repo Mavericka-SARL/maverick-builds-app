@@ -632,7 +632,7 @@ func (e *WriteExecutor) removeGridDimension(ctx context.Context, raw json.RawMes
 	} else if msg != "" {
 		return "", "", errors.New(msg)
 	}
-	n, err := e.gridChangeTx(ctx, gridID, metricformula.ValidateGridDimensional,
+	n, err := e.gridChangeTx(ctx, gridID, metricformula.ValidateGridRemoval,
 		crudapp.RemoveGridDimensionSQL, gridID, dimID)
 	if err != nil {
 		return "", "", err

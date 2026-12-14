@@ -278,57 +278,41 @@ var modelScopedResourceSQL = map[string]struct{ lookup, counterpart string }{
 	},
 }
 
-// remapChartProps resolves the UUIDs inside a chart widget's props
-// (chart.dimension_id, chart.metric_ids, chart.x/y_metric_id) into the
-// executor's revision via requireInModel. Unknown keys pass through
-// untouched; a ref with no counterpart in the working revision is refused,
-// same as every other caller-supplied ID.
+// remapChartProps resolves every metric and dimension UUID a widget's props
+// carry — the chart's fields, a KPI's scope and comparison, a grid's saved
+// layout, shown members, row sort and time window
+// (modeltransfer.WidgetPropsIDs, the fields a revision copy remaps) — into
+// the executor's revision via requireInModel; it resolved the chart's alone,
+// and a KPI scoped by another revision's dimension was saved as given
+// (O208). Unknown keys pass through untouched; a ref with no counterpart in
+// the working revision is refused, same as every other caller-supplied ID.
 func (e *WriteExecutor) remapChartProps(ctx context.Context, raw json.RawMessage) (json.RawMessage, error) {
 	var props map[string]any
 	if err := json.Unmarshal(raw, &props); err != nil {
 		return nil, fmt.Errorf("widget_props is not a JSON object: %w", err)
 	}
-	chart, ok := props["chart"].(map[string]any)
-	if !ok {
+	metricIDs, dimIDs := modeltransfer.WidgetPropsIDs(raw)
+	if len(metricIDs)+len(dimIDs) == 0 {
 		return raw, nil
 	}
-	remapOne := func(kind, key string) error {
-		id, _ := chart[key].(string)
-		if id == "" {
-			return nil
-		}
-		mapped, err := e.requireInModel(ctx, kind, id)
-		if err != nil {
-			return fmt.Errorf("chart %s: %w", key, err)
-		}
-		chart[key] = mapped
-		return nil
-	}
-	if err := remapOne("dimension", "dimension_id"); err != nil {
-		return nil, err
-	}
-	for _, key := range []string{"x_metric_id", "y_metric_id"} {
-		if err := remapOne("metric", key); err != nil {
-			return nil, err
-		}
-	}
-	if ids, ok := chart["metric_ids"].([]any); ok {
-		for i, v := range ids {
-			id, _ := v.(string)
-			if id == "" {
+	metricMap, dimMap := map[string]string{}, map[string]string{}
+	for _, ref := range []struct {
+		kind string
+		ids  []string
+		into map[string]string
+	}{{"metric", metricIDs, metricMap}, {"dimension", dimIDs, dimMap}} {
+		for _, id := range ref.ids {
+			if _, done := ref.into[id]; done {
 				continue
 			}
-			mapped, err := e.requireInModel(ctx, "metric", id)
+			mapped, err := e.requireInModel(ctx, ref.kind, id)
 			if err != nil {
-				return nil, fmt.Errorf("chart metric_ids[%d]: %w", i, err)
+				return nil, fmt.Errorf("widget_props %s %s: %w", ref.kind, id, err)
 			}
-			ids[i] = mapped
+			ref.into[id] = mapped
 		}
 	}
-	out, err := json.Marshal(props)
-	if err != nil {
-		return nil, fmt.Errorf("re-encode widget_props: %w", err)
-	}
+	out, _ := modeltransfer.RemapWidgetPropsIDs(raw, metricMap, dimMap)
 	return out, nil
 }
 

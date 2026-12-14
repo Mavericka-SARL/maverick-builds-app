@@ -750,3 +750,41 @@ func TestAIWidgetPropsAreChecked(t *testing.T) {
 		t.Errorf("stored decimals = %q, want 2", got)
 	}
 }
+
+// Every id a widget's settings carry is resolved into the working revision,
+// not the chart's alone (O208): an id the revision does not have, in a KPI's
+// scope or a grid widget's saved layout, is refused rather than saved as
+// given; one it has is stored as itself.
+func TestAIWidgetPropsIDsResolveIntoTheRevision(t *testing.T) {
+	h := newEditHarness(t)
+	_, dim := h.must("create_dimension", map[string]any{"name": "scenario", "members": []map[string]any{{"code": "RF", "label": "RF"}}})
+	_, rev := h.must("create_metric", map[string]any{"name": "revenue", "is_input": true})
+	_, grid := h.must("create_grid", map[string]any{"name": "G", "metric_ids": []string{rev}, "dimension_ids": []string{dim}})
+	_, dash := h.must("create_dashboard", map[string]any{"name": "D"})
+	const stranger = "0f0f0f0f-0f0f-4f0f-8f0f-0f0f0f0f0f0f"
+	_, _, err := h.run("add_dashboard_widget", map[string]any{"dashboard_id": dash, "widget_type": "metric_kpi", "ref_id": rev,
+		"widget_props": map[string]any{"kpi_scope": map[string]any{"dimension_id": stranger, "member_code": "RF"}}})
+	h.refused("a KPI scoped by a dimension the revision does not have", err, stranger)
+	_, _, err = h.run("add_dashboard_widget", map[string]any{"dashboard_id": dash, "widget_type": "grid", "ref_id": grid,
+		"widget_props": map[string]any{"default_view": map[string]any{"rows": []string{stranger}, "cols": []string{"__metrics__"}}}})
+	h.refused("a grid layout naming a dimension the revision does not have", err, stranger)
+	for name, props := range map[string]map[string]any{
+		"a chart's context default": {"chart": map[string]any{"chart_type": "bar", "metric_ids": []string{rev}, "context_defaults": map[string]any{stranger: "RF"}}},
+		"a chart's series name":     {"chart": map[string]any{"chart_type": "bar", "metric_ids": []string{rev}, "series_names": map[string]any{stranger: "Plan"}}},
+	} {
+		_, _, err = h.run("add_dashboard_widget", map[string]any{"dashboard_id": dash, "widget_type": "chart", "ref_id": grid, "widget_props": props})
+		h.refused(name+" naming what the revision does not have", err, stranger)
+	}
+	for name, props := range map[string]map[string]any{
+		"a grid's saved filter": {"default_view": map[string]any{"rows": []string{dim}, "cols": []string{"__metrics__"}, "filter_sel": map[string]any{stranger: "RF"}}},
+		"a grid's row sort":     {"row_sort": map[string]any{"metric_id": stranger}},
+	} {
+		_, _, err = h.run("add_dashboard_widget", map[string]any{"dashboard_id": dash, "widget_type": "grid", "ref_id": grid, "widget_props": props})
+		h.refused(name+" naming what the revision does not have", err, stranger)
+	}
+	_, w := h.must("add_dashboard_widget", map[string]any{"dashboard_id": dash, "widget_type": "grid", "ref_id": grid,
+		"widget_props": map[string]any{"default_view": map[string]any{"rows": []string{dim}, "cols": []string{"__metrics__"}}}})
+	if got := h.scalar(`SELECT widget_props->'default_view'->'rows'->>0 FROM model.dashboard_widget WHERE id=$1::uuid`, w); got != dim {
+		t.Errorf("stored layout row = %q, want the dimension's id %s", got, dim)
+	}
+}

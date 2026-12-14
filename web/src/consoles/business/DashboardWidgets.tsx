@@ -28,6 +28,7 @@ import { ImportWidget } from "./ImportWidget";
 import { downloadBlob, fileToBase64 } from "./blobUtils";
 import { PlanningGrid } from "./PlanningGrid";
 import { WorkflowStatusWidget } from "./WorkflowStatusWidget";
+import { memberFormatAt } from "./memberFormat";
 
 // The one place row-grouped widgets actually get laid out and painted —
 // used both here (the real business-facing page) and by the Developer
@@ -551,7 +552,11 @@ export function MetricKpiWidget({ metricId, ctx, widgetProps, title }: { metricI
   // reads a member they cannot see — GridData.withheld, keyed by the bare
   // metric id) is blank too, never 0, even if a value were ever sent with it.
   const value: number | undefined = g?.withheld?.includes(metricId) ? undefined : g?.totals?.[metricId];
-  const fmt = metric?.format ?? "number";
+  // A pinned member may carry its own number format (a Variance %
+  // scenario, a margin line — format_property): the tile reads in it, as
+  // the grid's cell there does.
+  const memberFmt = memberFormatAt(m?.all_dimensions ?? m?.dimensions ?? [], scope);
+  const fmt = memberFmt || (metric?.format ?? "number");
 
   // The comparison (widget_props.kpi_compare): the same total with one
   // dimension pinned to another member — Budget beside Actual+Forecast,
@@ -577,7 +582,7 @@ export function MetricKpiWidget({ metricId, ctx, widgetProps, title }: { metricI
   // otherwise: €20.1M, not €20,098,192 (IBCS).
   const scaleMode = widgetProps?.number_scale ?? "auto";
   // A model holding fractions stores 0.25 for 25% (migration 208).
-  const pctScale = fmt === "percentage" && metric?.percent_fraction ? 100 : 1;
+  const pctScale = fmt === "percentage" && (memberFmt ? !!m?.percent_fractions : !!metric?.percent_fraction) ? 100 : 1;
   const fmtValue = (v: number, scaleBy = v): string => {
     const sc = scales(fmt) ? scaleFor(scaleMode, scaleBy) : scaleFor("none");
     const n = (v * pctScale) / sc.div;

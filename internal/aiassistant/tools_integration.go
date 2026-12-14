@@ -74,6 +74,11 @@ type FileImportRequest struct {
 // ReadHooks are the gateway operations behind the read tools that look at a
 // file or at data. An executor without one refuses that tool.
 type ReadHooks struct {
+	// HeavyTurn waits for a turn of the tenant's heavy work (the gateway's
+	// fairshare) before a tool that reads a whole sheet or grid —
+	// check_sheet, preview_export — so an AI check holds back no other
+	// tenant (O040). Nil: no turn.
+	HeavyTurn         func(ctx context.Context) (context.Context, func(), error)
 	PreviewFileImport func(ctx context.Context, req FileImportRequest) (string, error)
 	PreviewExport     func(ctx context.Context, revisionID, gridID, name string, spec dataexport.Spec) (string, error)
 	// PrepareConversion saves an attachment's reshaped, column-mapped rows
@@ -499,6 +504,11 @@ func (e *ToolExecutor) previewExport(ctx context.Context, raw json.RawMessage) (
 	if e.hooks.PreviewExport == nil {
 		return "", fmt.Errorf("export preview is not available here")
 	}
+	ctx, release, err := e.heavyTurn(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer release()
 	var p struct {
 		GridID string          `json:"grid_id"`
 		Name   string          `json:"name"`
@@ -1425,4 +1435,13 @@ func (e *ToolExecutor) reconcileWorkbook(ctx context.Context, raw json.RawMessag
 		}
 	}
 	return sb.String(), nil
+}
+
+// heavyTurn takes the tenant's heavy-work turn through the gateway's hook,
+// when it gave one.
+func (e *ToolExecutor) heavyTurn(ctx context.Context) (context.Context, func(), error) {
+	if e.hooks.HeavyTurn == nil {
+		return ctx, func() {}, nil
+	}
+	return e.hooks.HeavyTurn(ctx)
 }

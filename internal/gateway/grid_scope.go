@@ -2,6 +2,8 @@ package gateway
 
 import (
 	"context"
+	"fmt"
+	"net/http"
 	"strings"
 
 	"github.com/mavericks-engine/mavericks/internal/fairshare"
@@ -126,6 +128,26 @@ func keepGridMetrics(on map[string]bool, cells map[string]float64, texts map[str
 // that reads again within itself does not wait for a second one.
 func (h *handler) heavyTurn(ctx context.Context, act *actor) (context.Context, func(), error) {
 	return fairshare.Default().Acquire(ctx, heavyKey(ctx, act))
+}
+
+// heavyWork takes a turn of heavy work for a request that is one — a file
+// import, a table load, an integration or model link run, a model import, a
+// grid export (O040: these took none, so one tenant's large load held the
+// gateway's processors from every other) — and returns the turn's
+// context, the release, and false when the caller went away while
+// waiting (answered 503). The tenant is the routed one, else the caller's.
+// The caller puts the returned context on its request.
+func (h *handler) heavyWork(ctx context.Context, w http.ResponseWriter, r *http.Request) (context.Context, func(), bool) {
+	var act *actor
+	if tenantdb.TenantFrom(ctx) == "" {
+		act, _ = h.resolveActor(ctx, r)
+	}
+	turnCtx, release, err := h.heavyTurn(ctx, act)
+	if err != nil {
+		jsonErr(w, fmt.Errorf("the request was cancelled while waiting its turn"), http.StatusServiceUnavailable)
+		return ctx, release, false
+	}
+	return turnCtx, release, true
 }
 
 func heavyKey(ctx context.Context, act *actor) string {

@@ -256,3 +256,19 @@ test("Business Admin › Roles ticks a whole area, pastes one box onto chosen on
   await expect.poll(() => bodies.length).toBe(3);
   expect(bodies[2]).toEqual(["dash-4"]);
 });
+
+// Integrations › Records lists the working revision's tables and grids
+// (O204): it asked with no revision, so the server answered for its default
+// model, and a mapping built beside another model offered the other's.
+test("Integrations › Records offers the working revision's tables", async ({ page }) => {
+  await mockTwoModels(page);
+  await mockRevisionTargets(page);
+  await page.route("**/api/form-mappings*", (route) => route.fulfill(json([])));
+  await workInOtherDraft(page);
+  await page.getByRole("button", { name: "Integrations", exact: true }).click();
+  await page.getByText("Post the records of a table to input metrics.").click();
+  await page.getByRole("button", { name: "New integration" }).click();
+  const source = page.getByLabel("Source table");
+  await expect(source.locator("option", { hasText: "Deal" })).toHaveCount(1, { timeout: 15_000 });
+  await expect(source.locator("option", { hasText: "Tour request" })).toHaveCount(0);
+});

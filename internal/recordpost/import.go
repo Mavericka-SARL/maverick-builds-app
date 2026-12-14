@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -596,21 +597,87 @@ func (ps *Poster) Import(ctx context.Context, req ImportRequest) (res ImportResu
 	// The rules a record created by hand fires: an automation that starts a
 	// workflow per submitted expense did not start for imported ones. The
 	// records exist now whatever happens to the request.
-	dispatchCtx := context.WithoutCancel(ctx)
-	for _, rec := range created {
-		ps.DispatchRecordCreated(dispatchCtx, req.AppID, req.RevisionID, form.ID, rec.ID, rec.Status, creator, true)
-	}
 	// A record the file moved into submitted or approved fires what a
-	// record moved there by hand fires.
-	for _, rec := range moved {
-		ps.DispatchRecordStatus(dispatchCtx, req.AppID, req.RevisionID, form.ID, rec.ID, rec.Status, creator)
-	}
-	// A record the file changed fires its table's record_updated rules
-	// (the ones not switched off for imports).
-	for _, u := range changed {
-		ps.DispatchRecordUpdated(dispatchCtx, req.AppID, req.RevisionID, form.ID, u.Old.ID, u.Old.Status, u.New.Status, u.Old.Data, u.New.Data, creator, true)
-	}
+	// record moved there by hand fires, and one it changed its table's
+	// record_updated rules (the ones not switched off for imports).
+	ps.dispatchImported(context.WithoutCancel(ctx), req.AppID, req.RevisionID, form.ID, creator, created, moved, changed)
 	return res, nil
+}
+
+// importDispatchWorkers bounds how many of a file's rows fire their rules
+// at once.
+const importDispatchWorkers = 4
+
+// dispatchImported fires, in the background, the automation rules a file's
+// rows raise — as DispatchRecordCreated, DispatchRecordStatus and
+// DispatchRecordUpdated fire them for one record — with the table's rules
+// looked up once: a file whose table has none switched on for imports
+// raises nothing (it used to read each record and the rules once per row,
+// on a goroutine per row, while its batch posted: O120). The rest go
+// through a few workers, each rule started in turn.
+func (ps *Poster) dispatchImported(ctx context.Context, appID, revisionID, formID, userID string, created, moved []*crudapp.FormRecord, changed []UpdatedRecord) {
+	if len(created)+len(moved)+len(changed) == 0 {
+		return
+	}
+	go func() {
+		store := ps.workflowStore(ctx)
+		has, err := store.EventRulesFor(ctx, appID, revisionID, formID, true, "form_submit", "form_approval", "record_updated")
+		if err != nil {
+			ps.Log.Warn().Err(err).Str("form_id", formID).Msg("imported records: their automation rules were not read; none fired")
+			return
+		}
+		type event struct {
+			trigger string
+			payload map[string]string
+		}
+		var events []event
+		add := func(trigger string, payload map[string]string) {
+			if has[trigger] {
+				events = append(events, event{trigger, payload})
+			}
+		}
+		statusEvent := func(rec *crudapp.FormRecord) {
+			payload := map[string]string{"form_id": formID, "record_id": rec.ID, "status": rec.Status, "record_source": "import"}
+			switch rec.Status {
+			case crudapp.StatusSubmitted:
+				add("form_submit", payload)
+			case crudapp.StatusApproved:
+				add("form_approval", payload)
+			}
+		}
+		for _, rec := range created {
+			statusEvent(rec)
+		}
+		for _, rec := range moved {
+			statusEvent(rec)
+		}
+		for _, u := range changed {
+			if fields := ChangedFields(u.Old.Data, u.New.Data, u.Old.Status, u.New.Status); len(fields) > 0 {
+				payload := UpdatedPayload(formID, u.Old.ID, u.Old.Status, u.New.Status, u.Old.Data, u.New.Data, fields)
+				payload["record_source"] = "import"
+				add("record_updated", payload)
+			}
+		}
+		if len(events) == 0 {
+			return
+		}
+		next := make(chan event)
+		var wg sync.WaitGroup
+		for w := 0; w < importDispatchWorkers && w < len(events); w++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for e := range next {
+					store.DispatchEventRulesInTurn(ctx, appID, revisionID, e.trigger, formID, userID, e.payload)
+				}
+			}()
+		}
+		for _, e := range events {
+			next <- e
+		}
+		close(next)
+		wg.Wait()
+	}()
 }
 
 // postBatch posts records created together through their table's live
