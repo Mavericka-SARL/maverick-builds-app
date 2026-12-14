@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -160,4 +161,87 @@ func setCommunityLimit(t *testing.T, f *dedicatedFixture, mb int) {
 		}
 	}
 	f.plans.InvalidateAll()
+}
+
+// Two writes at once cannot together pass the limit, and a row much wider
+// than its table's average counts for its own size (O143). Before, each
+// transaction measured the room left on its own and priced its rows at the
+// table's average: both writes below went through, and so did the wide
+// member, leaving the workspace over its limit until the next sweep.
+func TestStorageGuardMeasuresWritesOneAfterAnother(t *testing.T) {
+	f := newDedicatedFixture(t, Deps{Signup: SignupConfig{Playground: true}})
+	id, workspace, tctx := f.tenantOn(t, "Race Co", "enterprise")
+	pool, err := f.router.Pool(f.ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := func(sql string, args ...any) string {
+		t.Helper()
+		var s string
+		if err := pool.QueryRow(tctx, sql, args...).Scan(&s); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+		return s
+	}
+	app := seedApp(t, tctx, pool, id, workspace)
+	model := seedModel(t, tctx, pool, app, "Base", 3000)
+	if _, err := pool.Exec(tctx, `SELECT runtime.add_revision_parts(id) FROM model.revision`); err != nil {
+		t.Fatal(err)
+	}
+	analyze(t, tctx, pool)
+	base, err := plan.StorageBytes(tctx, pool, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	setCommunityLimit(t, f, int(base>>20)+2)
+	if code, body := do(t, f.srv, f.pa, http.MethodPatch, "/api/admin/tenants/"+id, map[string]string{"plan": "community"}); code != http.StatusOK {
+		t.Fatalf("move to community: %d %s", code, body)
+	}
+	rev := q(`SELECT id::text FROM model.revision WHERE model_id = $1::uuid`, model)
+	metric := q(`SELECT id::text FROM model.metric_def WHERE model_id = $1::uuid`, model)
+	room, _ := strconv.ParseFloat(q(`SELECT (c.storage_limit_bytes - runtime.storage_used())::text FROM core.customer c WHERE c.id = $1::uuid`, id), 64)
+	perRow, _ := strconv.ParseFloat(q(`SELECT runtime.bytes_per_row('runtime.fact_input'::regclass)::text`), 64)
+	rows := int(room * 0.6 / perRow) // each write fits alone; the two together do not
+	t.Logf("room %.0f KB, %.0f bytes a row: two writes of %d rows", room/1024, perRow, rows)
+
+	insert := `INSERT INTO runtime.fact_input (model_id, revision_id, dim_members, metric_id, value)
+		SELECT $1::uuid, $2::uuid, jsonb_build_object('w', $3 || i), $4::uuid, i FROM generate_series(1, $5::int) i`
+	first, err := pool.Begin(tctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first.Rollback(tctx) //nolint:errcheck // a no-op after Commit
+	if _, err := first.Exec(tctx, insert, model, rev, "a", metric, rows); err != nil {
+		t.Fatalf("first write alone: %v", err)
+	}
+	second := make(chan error, 1)
+	go func() {
+		tx, err := pool.Begin(tctx)
+		if err != nil {
+			second <- err
+			return
+		}
+		defer tx.Rollback(tctx) //nolint:errcheck // a no-op after Commit
+		if _, err := tx.Exec(tctx, insert, model, rev, "b", metric, rows); err != nil {
+			second <- err
+			return
+		}
+		second <- tx.Commit(tctx)
+	}()
+	time.Sleep(500 * time.Millisecond) // the second write is under way
+	if err := first.Commit(tctx); err != nil {
+		t.Fatalf("first write: %v", err)
+	}
+	var pgErr *pgconn.PgError
+	if err := <-second; !errors.As(err, &pgErr) || pgErr.Code != plan.StorageGuardCode {
+		t.Fatalf("the second write at the same moment: %v, want the storage guard's refusal", err)
+	}
+
+	// One member whose label alone is wider than the room left.
+	dim := q(`INSERT INTO model.dimension_def (model_id, revision_id, name, agg_rule) VALUES ($1::uuid, $2::uuid, 'Wide', 'sum') RETURNING id::text`, model, rev)
+	_, err = pool.Exec(tctx, `INSERT INTO model.dimension_member (dimension_id, code, label)
+		SELECT $1::uuid, 'WIDE', string_agg(md5(i::text || random()::text), '') FROM generate_series(1, 100000) i`, dim)
+	if !errors.As(err, &pgErr) || pgErr.Code != plan.StorageGuardCode {
+		t.Fatalf("a 3 MB label with %.0f KB left: %v, want the storage guard's refusal", (room*0.4)/1024, err)
+	}
 }

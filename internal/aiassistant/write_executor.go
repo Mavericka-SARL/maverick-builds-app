@@ -149,6 +149,18 @@ type Hooks struct {
 	// RevisionCopied rebuilds a copied revision's record postings, which a
 	// copy does not carry, as the developer console's copy does.
 	RevisionCopied func(ctx context.Context, revisionID string) error
+	// Remeasure re-measures the workspace's storage after a delete, as the
+	// developer's deletes do: the space given back shows at once, and a
+	// workspace read-only for its storage is writable again, rather than at
+	// the next usage sweep (O145).
+	Remeasure func(ctx context.Context)
+}
+
+// remeasure runs the Remeasure hook, when there is one.
+func (e *WriteExecutor) remeasure(ctx context.Context) {
+	if e.hooks.Remeasure != nil {
+		e.hooks.Remeasure(ctx)
+	}
 }
 
 // WithHooks sets the executor's gateway hooks and returns it.
@@ -1221,6 +1233,7 @@ func (e *WriteExecutor) deleteMetric(ctx context.Context, raw json.RawMessage) (
 	if _, err := e.pool.Exec(ctx, `DELETE FROM model.metric_def WHERE id=$1::uuid`, p.MetricID); err != nil {
 		return "", "", fmt.Errorf("delete metric: %w", err)
 	}
+	e.remeasure(ctx)
 	return fmt.Sprintf("Metric '%s' deleted", name), "", nil
 }
 
@@ -1259,6 +1272,7 @@ func (e *WriteExecutor) deleteMetricsTogether(ctx context.Context, refs []string
 	if _, err := e.pool.Exec(ctx, `DELETE FROM model.metric_def WHERE id = ANY($1::uuid[])`, ids); err != nil {
 		return "", "", fmt.Errorf("delete metrics: %w", err)
 	}
+	e.remeasure(ctx)
 	return fmt.Sprintf("Metrics deleted together: %s", strings.Join(names, ", ")), "", nil
 }
 

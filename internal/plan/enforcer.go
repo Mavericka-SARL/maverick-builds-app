@@ -24,6 +24,9 @@ type Enforcer struct {
 
 	mu     sync.Mutex
 	states map[string]cachedState
+	// rebuilt is when each tenant's result index was last rebuilt
+	// (rebuildBloatedIndexes), keyed tenant and index.
+	rebuilt map[string]time.Time
 }
 
 type cachedState struct {
@@ -33,7 +36,7 @@ type cachedState struct {
 
 // NewEnforcer builds an enforcer reading plans from the control plane.
 func NewEnforcer(control DB) *Enforcer {
-	return &Enforcer{control: control, ttl: time.Minute, now: time.Now, states: map[string]cachedState{}}
+	return &Enforcer{control: control, ttl: time.Minute, now: time.Now, states: map[string]cachedState{}, rebuilt: map[string]time.Time{}}
 }
 
 // State returns the tenant's current state. tenantDB is the database holding
@@ -604,6 +607,40 @@ func (e *Enforcer) firstViolation(ctx context.Context, db DB, customerID string,
 	return "", nil
 }
 
+// rebuildBloatedIndexes runs RebuildBloatedIndexes in the tenant's own
+// database, from the sweep's loop (a large index takes minutes, and nothing
+// waits for it there), and re-measures the tenant when it gave space back:
+// its storage figure falls at once rather than at the next pass.
+func rebuildBloatedIndexes(ctx context.Context, db DB, e *Enforcer, customerID string, log zerolog.Logger) {
+	if dedicated, err := dedicatedTo(ctx, db, customerID); err != nil || !dedicated {
+		return
+	}
+	key := func(index string) string { return customerID + "\x1f" + index }
+	done, err := RebuildBloatedIndexes(ctx, db, func(index string) bool {
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		at, ok := e.rebuilt[key(index)]
+		return ok && e.now().Sub(at) < IndexRebuildEvery
+	})
+	e.mu.Lock()
+	for _, r := range done {
+		e.rebuilt[key(r.Index)] = e.now()
+	}
+	e.mu.Unlock()
+	if err != nil && ctx.Err() == nil {
+		log.Warn().Err(err).Str("tenant", customerID).Msg("rebuilding bloated result indexes failed; the next sweep tries again")
+	}
+	if len(done) == 0 {
+		return
+	}
+	for _, r := range done {
+		log.Info().Str("tenant", customerID).Str("index", r.Index).Int64("before_bytes", r.Before).Int64("after_bytes", r.After).Msg("rebuilt a bloated result index")
+	}
+	if _, err := e.Sweep(ctx, db, customerID); err != nil && ctx.Err() == nil {
+		log.Warn().Err(err).Str("tenant", customerID).Msg("re-measure after rebuilding result indexes failed; the next sweep measures")
+	}
+}
+
 func isNoRows(err error) bool {
 	return err != nil && strings.Contains(err.Error(), "no rows in result set")
 }
@@ -642,6 +679,7 @@ func RunSweep(ctx context.Context, db DB, e *Enforcer, interval time.Duration, l
 			if t.LimitState == "over" {
 				log.Info().Str("tenant", id).Str("reason", t.LimitReason).Msg("tenant is over its edition limits and read-only")
 			}
+			rebuildBloatedIndexes(ctx, db, e, id, log)
 		}
 		if err := PruneDataChanges(ctx, db); err != nil && ctx.Err() == nil {
 			log.Warn().Err(err).Msg("data changes could not be pruned")

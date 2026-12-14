@@ -2117,7 +2117,10 @@ func (h *handler) aiDiscardDraft(w http.ResponseWriter, r *http.Request) {
 	// migration 056 for the form_def/workflow_def/automation_rule rows
 	// Batch 0 of this item taught createRevision to also copy) removes
 	// every AI-authored row in the draft in this one statement.
-	if _, err := h.db.Exec(ctx, `DELETE FROM model.revision WHERE id=$1::uuid`, draftRevID); err != nil {
+	// The space it held shows as given back at once, as a developer's
+	// revision delete does (O145). Gone already (a repeated click, the
+	// latest-3 rule) is not an error: the session's link is cleared below.
+	if err := h.deleteAndRemeasure(ctx, h.customerOfModel(ctx, sess.ModelID), `DELETE FROM model.revision WHERE id=$1::uuid`, draftRevID); err != nil && !errors.Is(err, errAlreadyDeleted) {
 		jsonErr(w, fmt.Errorf("delete draft revision: %w", err), http.StatusInternalServerError)
 		return
 	}
@@ -3100,6 +3103,9 @@ func (h *handler) aiSettings(w http.ResponseWriter, r *http.Request) {
 // plan limits on metrics and members, and form-record posting.
 func (h *handler) aiWriteHooks(modelID, userID string) aiassistant.Hooks {
 	return aiassistant.Hooks{
+		Remeasure: func(ctx context.Context) {
+			h.remeasureStorage(ctx, h.customerOfModel(ctx, modelID))
+		},
 		CheckMetrics: func(ctx context.Context, modelID string, adding int) error {
 			cid := h.customerOfModel(ctx, modelID)
 			if cid == "" || h.plans == nil {

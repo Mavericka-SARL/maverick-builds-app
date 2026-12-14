@@ -788,3 +788,26 @@ func TestAIWidgetPropsIDsResolveIntoTheRevision(t *testing.T) {
 		t.Errorf("stored layout row = %q, want the dimension's id %s", got, dim)
 	}
 }
+
+// The AI's metric deletes re-measure the workspace's storage, as the
+// developer's do, so the space given back shows at once rather than at the
+// next usage sweep (O145).
+func TestDeleteMetricRemeasuresStorage(t *testing.T) {
+	h := newEditHarness(t)
+	measured := 0
+	h.exec.WithHooks(aiassistant.Hooks{Remeasure: func(context.Context) { measured++ }})
+	_, a := h.must("create_metric", map[string]any{"name": "a", "is_input": true})
+	_, b := h.must("create_metric", map[string]any{"name": "b", "is_input": true})
+	_, c := h.must("create_metric", map[string]any{"name": "c", "is_input": true})
+	if measured != 0 {
+		t.Fatalf("creating metrics re-measured %d times", measured)
+	}
+	h.must("delete_metric", map[string]any{"metric_id": a})
+	if measured != 1 {
+		t.Fatalf("after delete_metric: re-measured %d times, want 1", measured)
+	}
+	h.must("delete_metric", map[string]any{"metric_ids": []string{b, c}})
+	if measured != 2 {
+		t.Fatalf("after deleting two together: re-measured %d times, want 2", measured)
+	}
+}

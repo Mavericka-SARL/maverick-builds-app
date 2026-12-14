@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/mavericks-engine/mavericks/internal/importpkg"
 	"github.com/mavericks-engine/mavericks/internal/plan"
 	"github.com/mavericks-engine/mavericks/pkg/auditlog"
 	"github.com/mavericks-engine/mavericks/pkg/license"
@@ -50,6 +51,11 @@ type SignupConfig struct {
 	// where workspaces nobody uses are retired. Elsewhere an edition's
 	// dormant_* settings are refused and nothing is retired.
 	Playground bool
+	// DataCapacityMB is the disk the database server may fill with data
+	// (SIGNUP_DATA_CAPACITY_MB). Self-service sign-up pauses once what its
+	// databases hold, plus the room a new workspace's edition lets it fill,
+	// would pass it (O164). 0 checks nothing.
+	DataCapacityMB int
 }
 
 // actorCtxKey caches the actor planGuard resolved, so the handler's own
@@ -427,6 +433,16 @@ func (h *handler) remeasureStorage(ctx context.Context, customerID string) {
 			h.log.Warn().Err(err).Str("tenant", customerID).Msg("compaction after a delete failed; the next sweep compacts")
 		}
 	}(context.WithoutCancel(ctx))
+}
+
+// afterImportCommit re-measures the workspace after a full reload, the one
+// import that erases values: the space it gave back shows at once, as after
+// a delete, rather than at the next usage sweep (O145). Other imports only
+// add, and the storage guard counts what they add.
+func (h *handler) afterImportCommit(ctx context.Context, modelID string, mode importpkg.ImportMode) {
+	if mode == importpkg.ModeFullReload {
+		h.remeasureStorage(ctx, h.customerOfModel(ctx, modelID))
+	}
 }
 
 // errAlreadyDeleted is deleteAndRemeasure finding nothing to delete: a

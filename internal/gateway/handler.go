@@ -9265,6 +9265,7 @@ func (h *handler) importUpload(w http.ResponseWriter, r *http.Request) {
 	if len(metricIDs) > 0 {
 		h.recalcAfterImport(ctx, modelID, revisionID, "import", metricIDs)
 	}
+	h.afterImportCommit(ctx, modelID, mode)
 
 	var appID string
 	_ = h.db.QueryRow(ctx, `SELECT application_id::text FROM core.model WHERE id=$1::uuid`, modelID).Scan(&appID)

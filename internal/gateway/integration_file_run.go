@@ -214,6 +214,7 @@ func (h *handler) commitGridRows(ctx context.Context, act *actor, modelID, revis
 	if len(metricIDs) > 0 {
 		h.recalcAfterImport(ctx, modelID, revisionID, source+" import", metricIDs)
 	}
+	h.afterImportCommit(ctx, modelID, mode)
 	return metricIDs, nil
 }
 

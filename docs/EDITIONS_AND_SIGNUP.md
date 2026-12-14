@@ -147,17 +147,22 @@ one, so a busy workspace held mostly rows nobody would read again — one tenant
 260 MB for 200,000 live rows; migration 134 removed the piled-up rows.
 
 **The disk goes back too.** PostgreSQL keeps a deleted row's space in the
-table's files for later writes; `plan.Compact` rewrites a table without it
-(`VACUUM (FULL, SKIP_LOCKED)`) in a tenant's own database, in every edition:
-straight after a console delete, in the background, for every table that
-changed since it was last rewritten and holds a megabyte more on disk than in
-data; and at each usage sweep for those holding a fifth of their files or more
-that way — any path that deleted, the AI developer and imports included
-(`runtime.table_compaction` remembers what was rewritten). The rewrite locks a
-table while it runs: about a second at a Playground workspace's size. A
-committed import's staged rows are deleted at commit (migration 135 removed the
-ones kept before). A shared database's tables hold every tenant at once and are
-not rewritten.
+table's files for later writes. `plan.Compact` vacuums (`VACUUM (SKIP_LOCKED)`)
+the tables that changed, in a tenant's own database, in every edition:
+straight after a console delete, in the background, and at each usage sweep for
+tables holding a fifth of their files or more as space nothing uses — any path
+that deleted, the AI developer and imports included. VACUUM makes that space
+free for the table's next rows and gives back an empty end of its files;
+rewriting a table to its live data is the weekly pg_repack job's, online
+([`SELF_HOSTING.md`](SELF_HOSTING.md)). The calculated results' indexes are
+rebuilt online (`REINDEX CONCURRENTLY`) by the usage sweep when one holds half
+again what a fresh build of it would, and 16 MB more, at most once a day each
+(`plan.RebuildBloatedIndexes`): recalculation replaces changed results, and the
+index pages the old ones held stay with the index — on a model of 773,000
+calculated cells the main index held 360 MB where a rebuilt one holds 178 MB. A
+committed import's staged rows are deleted at commit. A shared database's
+tables hold every tenant at once and are only cleared of what nothing reads
+again.
 
 That is what "read-only, except for deleting" means for a storage-bounded
 edition. Proven by
@@ -257,6 +262,7 @@ deployment opts in:
 | Variable | Meaning |
 |---|---|
 | `SIGNUP_ENABLED` | `true` opens `/signup` and `POST /api/signup` |
+| `SIGNUP_DATA_CAPACITY_MB` | The disk, in MB, the database server may fill with data. Sign-up pauses (answers 503 "new workspaces are paused for now") once what the server's databases hold, plus the storage limit of the edition sign-up assigns, would pass it, so a new workspace can always grow to its limit. Unset or `0` checks nothing. Set it below the data volume's size, leaving room for the write-ahead log and backups |
 | `PLAN_CONTACT_URL` | Where "change the edition" leads in edition-limit refusals. Leave it unset until there is a page or a mailbox that answers: the console then omits the link rather than showing one that goes nowhere |
 
 A public sign-up funnel also needs the two documents it asks a visitor to

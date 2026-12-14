@@ -101,6 +101,10 @@ type cfg struct {
 	// in every plan-limit refusal.
 	SignupEnabled  bool   `mapstructure:"SIGNUP_ENABLED"`
 	PlanContactURL string `mapstructure:"PLAN_CONTACT_URL"`
+	// SignupDataCapacityMB is the disk the database server may fill with
+	// data; sign-up pauses once a new workspace could not grow to its
+	// edition's storage limit within it. 0 (the default) checks nothing.
+	SignupDataCapacityMB int `mapstructure:"SIGNUP_DATA_CAPACITY_MB"`
 	// Playground marks the deployment as the hosted Playground, the free
 	// Community Edition Mavericka runs for the public. Only there are
 	// workspaces nobody uses retired (internal/dormancy); everywhere else
@@ -418,7 +422,8 @@ func main() {
 			License:       lic,
 			Router:        router,
 			Signup: gateway.SignupConfig{Enabled: c.SignupEnabled, ContactURL: c.PlanContactURL,
-				BackupRetentionDays: c.BackupRetentionDays, Playground: c.Playground},
+				BackupRetentionDays: c.BackupRetentionDays, Playground: c.Playground,
+				DataCapacityMB: c.SignupDataCapacityMB},
 			TemporaryPasswords: c.TemporaryPasswords,
 			ReconcileSoffice:   c.ReconcileSoffice,
 			Legal: gateway.LegalConfig{

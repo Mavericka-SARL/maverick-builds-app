@@ -118,6 +118,25 @@ func (h *handler) selfServicePlan(ctx context.Context) (plan.Plan, bool, error) 
 	return plan.Plan{}, false, nil
 }
 
+// signupCapacityReached reports whether a new self-service workspace on
+// edition p could not grow to its storage limit within the server's data
+// capacity (SignupConfig.DataCapacityMB): what every database the gateway
+// can open holds now, plus that limit. Without a capacity it checks
+// nothing. Sign-up used to create databases with no bound on their sum
+// (O164).
+func (h *handler) signupCapacityReached(ctx context.Context, p plan.Plan) (bool, error) {
+	if h.signupCfg.DataCapacityMB <= 0 {
+		return false, nil
+	}
+	var held int64
+	if err := h.db.Control().QueryRow(ctx, `
+		SELECT COALESCE(sum(pg_database_size(oid)), 0)::bigint FROM pg_database
+		WHERE NOT datistemplate AND datallowconn AND has_database_privilege(oid, 'CONNECT')`).Scan(&held); err != nil {
+		return false, fmt.Errorf("measure the server's data: %w", err)
+	}
+	return held+int64(p.Limits.MaxStorageMB)<<20 > int64(h.signupCfg.DataCapacityMB)<<20, nil
+}
+
 // signup serves POST /api/signup.
 func (h *handler) signup(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
@@ -156,6 +175,14 @@ func (h *handler) signup(w http.ResponseWriter, r *http.Request) {
 	}
 	if !ok {
 		jsonErr(w, fmt.Errorf("no edition is open for self-service sign-up"), http.StatusServiceUnavailable)
+		return
+	}
+	if full, err := h.signupCapacityReached(ctx, p); err != nil {
+		jsonErr(w, err, http.StatusInternalServerError)
+		return
+	} else if full {
+		h.log.Warn().Int("capacity_mb", h.signupCfg.DataCapacityMB).Msg("sign-up paused: the database server is near its data capacity (SIGNUP_DATA_CAPACITY_MB)")
+		jsonErr(w, fmt.Errorf("new workspaces are paused for now: this server is full. Please try again later"), http.StatusServiceUnavailable)
 		return
 	}
 

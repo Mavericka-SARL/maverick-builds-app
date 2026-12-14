@@ -907,3 +907,47 @@ func TestSignupKeepsAnAccountWhoseInvitationTimedOut(t *testing.T) {
 		t.Errorf("signing up again once a password is set: %d %v, want 409", code, out)
 	}
 }
+
+// Sign-up pauses once a new workspace could not grow to its edition's
+// storage limit within the server's data capacity (SIGNUP_DATA_CAPACITY_MB,
+// O164): what the server's databases hold plus that limit. Nothing is
+// created when it does; without a capacity nothing is checked.
+func TestSignupPausesAtTheServersDataCapacity(t *testing.T) {
+	ctx := context.Background()
+	pool := testdb.New(t, migrationfs.FS, ".")
+	t.Setenv("DEV_MODE", "true")
+	var held int64
+	if err := pool.QueryRow(ctx, `SELECT sum(pg_database_size(oid))::bigint FROM pg_database
+		WHERE NOT datistemplate AND datallowconn AND has_database_privilege(oid, 'CONNECT')`).Scan(&held); err != nil {
+		t.Fatal(err)
+	}
+	customers := func() (n int) {
+		_ = pool.QueryRow(ctx, `SELECT count(*) FROM core.customer`).Scan(&n)
+		return n
+	}
+	signup := func(capacityMB int, email string) (int, map[string]any) {
+		t.Helper()
+		srv := httptest.NewServer(NewHandlerWithDeps(logger.New("test"), pool, nil, Deps{Signup: SignupConfig{Enabled: true, DataCapacityMB: capacityMB}}))
+		defer srv.Close()
+		return callJSON(t, srv, "", http.MethodPost, "/api/signup", map[string]any{"company": "Capacity Co", "first_name": "Cay", "last_name": "Pa", "email": email})
+	}
+	// The Community Edition's 100 MB would not fit in what is left (other
+	// tests' databases come and go on this server: the margins are wide).
+	heldMB := int(held >> 20)
+	before := customers()
+	code, out := signup(heldMB, "full@capacity.test")
+	if msg, _ := out["error"].(string); code != http.StatusServiceUnavailable || !strings.Contains(msg, "new workspaces are paused") {
+		t.Fatalf("sign-up at capacity: %d %v", code, out)
+	}
+	if n := customers(); n != before {
+		t.Fatalf("a refused sign-up created %d tenant(s)", n-before)
+	}
+	// With room for the workspace to fill its limit, it goes through.
+	if code, out := signup(heldMB+600, "room@capacity.test"); code != http.StatusOK || out["status"] != "created" {
+		t.Fatalf("sign-up with room: %d %v", code, out)
+	}
+	// No capacity set: nothing is checked.
+	if code, out := signup(0, "nocap@capacity.test"); code != http.StatusOK {
+		t.Fatalf("sign-up without a capacity: %d %v", code, out)
+	}
+}
