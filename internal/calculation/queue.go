@@ -32,6 +32,7 @@ type passQueue struct {
 	removed        map[string][]string                     // the members deleted (dimension ID → codes)
 	removedReaders map[string][]string                     // the readers of each removed dimension
 	removedHeld    map[string]map[string]map[string]string // what the removed members held
+	requests       []int64                                 // the pending recalculations the next pass answers for
 	next           uint64                                  // the pass that takes pending when it starts
 	done           uint64                                  // the last pass finished
 	failed         map[uint64]error
@@ -108,6 +109,7 @@ func (q *passQueue) runRequest(req passRequest, pass func(passRequest) error) er
 		q.removedReaders[dim] = append(q.removedReaders[dim], ids...)
 	}
 	q.readers = append(q.readers, req.readers...)
+	q.requests = append(q.requests, req.requests...)
 	mine := q.next
 	for q.done < mine {
 		if q.running {
@@ -121,8 +123,9 @@ func (q *passQueue) runRequest(req passRequest, pass func(passRequest) error) er
 		}
 		slices.Sort(ids)
 		merged := passRequest{ids: ids, cells: q.cells, forced: q.forced, members: q.members, readers: q.readers, removed: q.removed,
-			removedReaders: q.removedReaders, removedHeld: q.removedHeld}
+			removedReaders: q.removedReaders, removedHeld: q.removedHeld, requests: q.requests}
 		q.pending, q.forced, q.cells, q.members, q.readers, q.removed, q.removedReaders, q.removedHeld = map[string]bool{}, map[string]bool{}, nil, nil, nil, nil, nil, nil
+		q.requests = nil
 		gen := q.next
 		q.next++
 		q.mu.Unlock()

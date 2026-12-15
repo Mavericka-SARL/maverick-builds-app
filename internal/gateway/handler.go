@@ -2501,7 +2501,7 @@ func (h *handler) cells(w http.ResponseWriter, r *http.Request) {
 		status = "cleared"
 	}
 	if background {
-		h.recalcInBackground(ctx, req.RevisionID, "recalculation after a cell write", func(bg context.Context) {
+		h.recalcInBackgroundScoped(ctx, req.RevisionID, "recalculation after a cell write", pendingScopeOf([]preparedCell{cell}), func(bg context.Context) {
 			recalc(bg)
 			dispatch()
 		})
@@ -3746,9 +3746,11 @@ func (h *handler) grid(w http.ResponseWriter, r *http.Request) {
 		jsonErr(w, fmt.Errorf("forbidden: model is outside your access scope"), http.StatusForbidden)
 		return
 	}
-	// A poll of a read whose data, code, reader and request are all as they
-	// were is answered 304 at once: no turn, no work (read_etag.go).
-	if h.answeredUnchanged(w, r, act, modelID) {
+	// A poll of a read whose definitions, code, reader and request are as
+	// they were, and whose values and results changed nowhere it reads, is
+	// answered 304 at once: no turn, no work (grid_change_scope.go).
+	answeredUnchanged, tagHash := h.gridUnchanged(w, r, act, modelID)
+	if answeredUnchanged {
 		return
 	}
 	// Every read but metadata takes a turn of its tenant's (heavyTurn): a
@@ -4421,6 +4423,9 @@ func (h *handler) grid(w http.ResponseWriter, r *http.Request) {
 	var memberSQL string
 	var memberArgs []any
 	var readAmong map[string][]string
+	var narrowed map[string][]string // the members memberSQL reads, by dimension (gridChangeScope)
+	// A pinned read's metrics served as stored, for gridChangeScope.
+	servedPath, servedIDs := false, map[string]bool{}
 	if raw := r.URL.Query().Get("members"); raw != "" && gridDefID != "" && !metaOnly && !totalsOnly && len(hiddenByDim) == 0 {
 		var asked map[string][]string
 		if json.Unmarshal([]byte(raw), &asked) == nil {
@@ -4443,6 +4448,10 @@ func (h *handler) grid(w http.ResponseWriter, r *http.Request) {
 				n := 2 + len(scopeArgs)
 				scopeSQL += fmt.Sprintf(" AND (NOT (dim_members ? $%d) OR dim_members->>$%d = ANY($%d))", n-1, n-1, n)
 				memberArgs = append(memberArgs, d.ID, codes) // the calculated read: $4 on ($3 its metrics)
+				if narrowed == nil {
+					narrowed = map[string][]string{}
+				}
+				narrowed[d.ID] = codes
 				k := 3 + len(memberArgs)
 				memberSQL += fmt.Sprintf(" AND (NOT (dim_members ? $%d) OR dim_members->>$%d = ANY($%d))", k-1, k-1, k)
 			}
@@ -5015,6 +5024,12 @@ func (h *handler) grid(w http.ResponseWriter, r *http.Request) {
 				metricDims, scopePinned, scopeSubtrees, direct, readAmong)
 			if sErr == nil {
 				only = sr.Only
+				servedPath = true
+				for id, m := range sr.Served {
+					if m != nil {
+						servedIDs[id] = true
+					}
+				}
 			}
 		} else {
 			sr, sErr = h.loadScopedReads(ctx, modelID, revisionID, unfilteredDims, dimIDToName, allMetrics, revisionMetrics,
@@ -5122,6 +5137,30 @@ func (h *handler) grid(w http.ResponseWriter, r *http.Request) {
 	}
 	pctFractions := h.percentFractions(ctx, modelID)
 	markPercentFractions(pctFractions, metrics, allMetrics)
+	// What the answer reads among the revision's values and results, for the
+	// polls sending its tag back and for its recalculating flag.
+	var targets []string
+	if gridDefID != "" {
+		targets = gridMetricIDs(metrics)
+	} else {
+		targets = askedMetrics
+	}
+	changeScope := buildGridChangeScope(gridScopeIn{
+		revisionID: revisionID,
+		everything: metaOnly || (gridDefID == "" && len(askedMetrics) == 0),
+		targets:    targets,
+		allMetrics: allMetrics,
+		metricDims: metricDims,
+		pinned:     scopeSubtrees,
+		narrowed:   narrowed,
+		allDims:    allDims,
+		servedPath: servedPath,
+		served:     servedIDs,
+		// fields=cells and fields=totals answers carry no dimension or member.
+		showsMembers: !bareValuesRead(r, metaOnly, totalsOnly, gridDefID),
+	})
+	recalculating := h.gridRecalcPending(ctx, revisionID, changeScope)
+	h.keepGridScope(w, tagHash, changeScope, recalculating)
 	if totalsOnly && r.URL.Query().Get("fields") == "totals" {
 		// fields=totals (opt-in): the totals and what qualifies them, without
 		// the model's metadata. A KPI tile reads its metadata once (meta_only)
@@ -5135,7 +5174,7 @@ func (h *handler) grid(w http.ResponseWriter, r *http.Request) {
 		}
 		jsonOK(w, gridTotalsResponse{RevisionID: revisionID, Metrics: []metricRow{}, Dimensions: []gridDimension{},
 			Departments: []deptRow{}, Cells: map[string]float64{}, Totals: totals, Texts: bareTexts, Withheld: withheld,
-			RecalcPending: h.recalcPending(ctx, revisionID)})
+			RecalcPending: recalculating})
 		return
 	}
 	if !metaOnly && !totalsOnly && gridDefID != "" && r.URL.Query().Get("fields") == "cells" {
@@ -5151,7 +5190,7 @@ func (h *handler) grid(w http.ResponseWriter, r *http.Request) {
 			dims, metrics, metricDims, pre)
 		jsonOK(w, gridCellsResponse{RevisionID: revisionID, Metrics: []metricRow{}, Dimensions: []gridDimension{},
 			Departments: []deptRow{}, Cells: cells, Texts: texts, PostedFrom: postedFrom, Totals: totals,
-			Withheld: withheld, RecalcPending: h.recalcPending(ctx, revisionID), Collapsed: collapsed})
+			Withheld: withheld, RecalcPending: recalculating, Collapsed: collapsed})
 		return
 	}
 	respDims := allDims
@@ -5192,7 +5231,7 @@ func (h *handler) grid(w http.ResponseWriter, r *http.Request) {
 		AccessRules:        gridAccessRules{DimMembers: visibleRules(dimRules), Metrics: visibleRules(metricRules)},
 		WorkflowLocks:      workflowLocks,
 		RollupSourceGridID: rollupSourceGridID,
-		RecalcPending:      h.recalcPending(ctx, revisionID),
+		RecalcPending:      recalculating,
 		DimensionsWithoutMembers: func() []emptyGridDimension {
 			if gridDefID == "" {
 				return nil
@@ -13076,9 +13115,11 @@ func (h *handler) recordAction(w http.ResponseWriter, r *http.Request) {
 			if h.groupedFieldChanged(ctx, scope.form, rec.Data, data) {
 				h.recalcDimensionLater(bgCtx, scope.form.KeepsDimensionID, false, "") //nolint:contextcheck
 			} else {
-				// Only this record's member changed: the pass follows it
-				// (calculation.RecalcMemberProperties).
-				h.recalcDimensionLater(bgCtx, scope.form.KeepsDimensionID, true, scope.form.MemberCode(data)) //nolint:contextcheck
+				// Only this record's member changed: the pass follows it,
+				// from what reads the properties that changed
+				// (calculation.RecalcMemberPropertiesChanged).
+				h.recalcMemberPropertiesLater(bgCtx, scope.form.KeepsDimensionID, true, scope.form.MemberCode(data), //nolint:contextcheck
+					changedFieldKeys(scope.form, rec.Data, data))
 			}
 		}
 		go func() { _ = h.applyFormMappings(bgCtx, recordID, formID, newStatus, data, userID) }()
@@ -19550,7 +19591,7 @@ func (h *handler) membersAddedPass(ctx context.Context, dimID string, codes []st
 // memberPropertiesPass recalculates after the properties of member code of
 // dimID changed (calculation.RecalcMemberProperties); recalcDimensionLater
 // runs it in the background.
-func (h *handler) memberPropertiesPass(ctx context.Context, dimID, code string) {
+func (h *handler) memberPropertiesPass(ctx context.Context, dimID, code string, props []string) {
 	ctx, done := h.backgroundRecalc(ctx, "recalculation after a member's properties changed")
 	defer done()
 	var codes []string
@@ -19558,7 +19599,7 @@ func (h *handler) memberPropertiesPass(ctx context.Context, dimID, code string) 
 		codes = []string{code}
 	}
 	sched := calculation.NewScheduler(h.log, calculation.NewStore(h.db.For(ctx)))
-	if err := sched.RecalcMemberProperties(ctx, dimID, codes); err != nil {
+	if err := sched.RecalcMemberPropertiesChanged(ctx, dimID, codes, props); err != nil {
 		h.log.Warn().Err(err).Str("dimension", dimID).Msg("recalculation after a member's properties changed failed")
 	}
 }
@@ -19576,7 +19617,7 @@ func (h *handler) dimensionPassMarked(ctx context.Context, dimID string, fn func
 			h.recalcDone(context.WithoutCancel(ctx), rev, seq)
 		}
 	}()
-	fn(ctx)
+	fn(withPendingRecalcs(ctx, seqs))
 }
 
 // recalcDimensionLater is recalcDimensionDependents (memberCode "" ) or
@@ -19584,6 +19625,13 @@ func (h *handler) dimensionPassMarked(ctx context.Context, dimID string, fn func
 // marked before it answers, so nothing decided after the answer misses the
 // pass.
 func (h *handler) recalcDimensionLater(ctx context.Context, dimID string, properties bool, memberCode string) {
+	h.recalcMemberPropertiesLater(ctx, dimID, properties, memberCode, nil)
+}
+
+// recalcMemberPropertiesLater is recalcDimensionLater naming, for a member's
+// properties, which changed (props, lower-case keys; nil: any): the pass
+// starts only from what reads them (calculation.RecalcMemberPropertiesChanged).
+func (h *handler) recalcMemberPropertiesLater(ctx context.Context, dimID string, properties bool, memberCode string, props []string) {
 	seqs := h.markDimensionRevisions(ctx, dimID)
 	keep := context.WithoutCancel(ctx)
 	go func() {
@@ -19592,10 +19640,11 @@ func (h *handler) recalcDimensionLater(ctx context.Context, dimID string, proper
 				h.recalcDone(keep, rev, seq)
 			}
 		}()
+		marked := withPendingRecalcs(keep, seqs)
 		if properties {
-			h.memberPropertiesPass(keep, dimID, memberCode)
+			h.memberPropertiesPass(marked, dimID, memberCode, props)
 		} else {
-			h.dimensionDependentsPass(keep, dimID)
+			h.dimensionDependentsPass(marked, dimID)
 		}
 	}()
 }
@@ -22310,4 +22359,18 @@ func markPercentFractions(on bool, lists ...[]metricRow) {
 			}
 		}
 	}
+}
+
+// changedFieldKeys are the property keys (recordpost.IdentKey) of form's
+// fields whose value differs between before and after: the member
+// properties a record edit changed. Never nil, so "nothing changed" is not
+// read as "anything".
+func changedFieldKeys(form *crudapp.FormDef, before, after map[string]any) []string {
+	keys := []string{}
+	for _, f := range form.Fields {
+		if fmt.Sprint(before[f.Name]) != fmt.Sprint(after[f.Name]) {
+			keys = append(keys, recordpost.IdentKey(f.Name))
+		}
+	}
+	return keys
 }

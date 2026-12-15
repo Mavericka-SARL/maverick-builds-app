@@ -144,11 +144,14 @@ func (ps *Poster) recalcCells(ctx context.Context, modelID string, cells map[str
 // that marks them finished. A posting runs after its request answered,
 // then recalculates what it posted into: the P&L of a model kept its old
 // totals for half a minute after a ledger import, with nothing saying they
-// were about to change (2026-10-20).
-func (ps *Poster) pending(ctx context.Context, formID string) func() {
+// were about to change (2026-10-20). The marks ride the returned context:
+// once the posting knows the cells it changed (totals), it names them
+// (narrowPending), so a grid read reports the recalculation only where it
+// can reach what it shows.
+func (ps *Poster) pending(ctx context.Context, formID string) (context.Context, func()) {
 	mappings, err := ps.liveFormMappings(ctx, formID)
 	if err != nil || len(mappings) == 0 {
-		return func() {}
+		return ctx, func() {}
 	}
 	seqs := map[string]int64{}
 	for _, m := range mappings {
@@ -163,7 +166,11 @@ func (ps *Poster) pending(ctx context.Context, formID string) func() {
 		}
 		seqs[rev] = seq
 	}
-	return func() {
+	marked := context.WithValue(ctx, pendingKey{}, seqs)
+	for rev, seq := range seqs {
+		marked = calculation.WithPendingRecalc(marked, rev, seq)
+	}
+	return marked, func() {
 		for rev, seq := range seqs {
 			if err := calculation.RecalcFinished(context.WithoutCancel(ctx), ps.db(ctx), rev, seq); err != nil {
 				ps.Log.Warn().Err(err).Str("revision", rev).Msg("record a finished recalculation")
@@ -171,6 +178,21 @@ func (ps *Poster) pending(ctx context.Context, formID string) func() {
 			if ps.RecalcDone != nil {
 				ps.RecalcDone(context.WithoutCancel(ctx), rev)
 			}
+		}
+	}
+}
+
+// pendingKey carries pending's marks (revision ID -> request) in a context.
+type pendingKey struct{}
+
+// narrowPending names, on ctx's pending marks, what the posting will
+// recalculate: per revision its changed cells and the metrics it
+// recalculates whole; nothing for a revision it changed nothing in.
+func (ps *Poster) narrowPending(ctx context.Context, cells map[string][]calculation.ChangedCell, whole map[string][]string) {
+	seqs, _ := ctx.Value(pendingKey{}).(map[string]int64)
+	for rev, seq := range seqs {
+		if err := calculation.NarrowRecalc(ctx, ps.db(ctx), rev, seq, calculation.CellsScope(cells[rev], whole[rev])); err != nil {
+			ps.Log.Warn().Err(err).Str("revision", rev).Msg("name a pending recalculation's cells")
 		}
 	}
 }
@@ -1679,7 +1701,8 @@ func RetryTransient(ctx context.Context, attempts int, op func() error) error {
 // Apply posts one record through each of its table's live mappings and
 // rebuilds the totals they post into.
 func (ps *Poster) Apply(ctx context.Context, recordID, formID, status string, data map[string]any, userID string) error {
-	defer ps.pending(ctx, formID)()
+	ctx, done := ps.pending(ctx, formID)
+	defer done()
 	// Every caller fires this from its own `go func()` per record
 	// status-transition, so two calls for the SAME record (e.g. its
 	// creation-as-draft call and a subsequent approve call) race with no
@@ -2189,7 +2212,8 @@ func (ps *Poster) repost(ctx context.Context, formID, userID string) (int, map[s
 	if err != nil || len(records) == 0 {
 		return 0, nil, err
 	}
-	defer ps.pending(ctx, formID)()
+	ctx, done := ps.pending(ctx, formID)
+	defer done()
 	ps.totals(ctx, tp, ps.post(ctx, tp, records, userID), userID)
 	return len(records), tp.skipped, nil
 }

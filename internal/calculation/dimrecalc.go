@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"strings"
 
+	"github.com/mavericks-engine/mavericks/internal/formula"
 	"github.com/mavericks-engine/mavericks/internal/metricformula"
 )
 
@@ -30,6 +32,16 @@ func (s *Scheduler) RecalcDimensionDependents(ctx context.Context, dimensionID s
 // phasing and the totals above it, not all 575 cost lines and every metric
 // after them (2026-11-27).
 func (s *Scheduler) RecalcMemberProperties(ctx context.Context, dimensionID string, codes []string) (err error) {
+	return s.RecalcMemberPropertiesChanged(ctx, dimensionID, codes, nil)
+}
+
+// RecalcMemberPropertiesChanged is RecalcMemberProperties knowing which
+// properties changed (lower-case keys; nil: any): a metric reading the
+// dimension only through properties that did not change is no starting
+// point. A cost line's quantity changed: a SUMIFS over its project property
+// is not evaluated at every project, and a grid read of another project is
+// not marked recalculating (owner, 2026-12-15).
+func (s *Scheduler) RecalcMemberPropertiesChanged(ctx context.Context, dimensionID string, codes, props []string) (err error) {
 	defer s.recoverAsError(&err, "recalculation after a member's properties changed")
 	if len(codes) == 0 {
 		return s.recalcDimension(ctx, dimensionID, false)
@@ -61,7 +73,7 @@ func (s *Scheduler) RecalcMemberProperties(ctx context.Context, dimensionID stri
 		}
 		var readers []string
 		for _, id := range found[rev] {
-			if def, ok := defs[id]; ok && !def.IsInput {
+			if def, ok := defs[id]; ok && !def.IsInput && readsChangedProperty(def, name, props) {
 				readers = append(readers, id)
 			}
 		}
@@ -370,4 +382,53 @@ func (s *Scheduler) relatedDimensions(ctx context.Context, modelID, dimensionID 
 		}
 	}
 	return out, nil
+}
+
+// readsChangedProperty reports whether def's formula can read what changed
+// on dimension dimName's members when props changed (nil: anything): a
+// property among props, or the dimension in any way but through a property
+// (its members, PARENT, a range, LOOKUP along it). A formula it cannot
+// analyse can.
+func readsChangedProperty(def *MetricDef, dimName string, props []string) bool {
+	if props == nil {
+		return true
+	}
+	an, err := formula.Analyze(def.Formula)
+	if err != nil {
+		return true
+	}
+	changed := make(map[string]bool, len(props))
+	for _, p := range props {
+		changed[strings.ToLower(p)] = true
+	}
+	for _, ref := range an.PropertyRefs {
+		if strings.EqualFold(ref.Dim, dimName) && changed[strings.ToLower(ref.Property)] {
+			return true
+		}
+	}
+	// LOOKUP along the dimension, a criteria range of its members: read
+	// whatever changed. A dim.property range is a PropertyRef above.
+	for _, call := range an.DimensionalCalls {
+		for _, args := range [][]formula.DimensionalArg{call.Members, call.Criteria} {
+			for _, a := range args {
+				if strings.EqualFold(a.Dim, dimName) && a.Property == "" {
+					return true
+				}
+			}
+		}
+	}
+	for _, r := range an.References {
+		if strings.EqualFold(r.Name, dimName) {
+			return true
+		}
+	}
+	for _, c := range an.CellDims {
+		if strings.EqualFold(c.Dim, dimName) {
+			prop, isProp := strings.CutPrefix(strings.ToLower(c.Text), strings.ToLower(dimName)+".")
+			if !isProp || changed[strings.TrimSpace(prop)] {
+				return true
+			}
+		}
+	}
+	return false
 }

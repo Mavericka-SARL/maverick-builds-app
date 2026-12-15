@@ -666,7 +666,7 @@ func (h *handler) cellsBatch(w http.ResponseWriter, r *http.Request) {
 	}
 	answer := map[string]any{"status": "ok", "revision_id": revisionID, "cells": len(cells), "cleared": cleared}
 	if req.Recalc == "background" {
-		h.recalcInBackground(done, revisionID, "recalculation after a batch of cell writes", func(bg context.Context) {
+		h.recalcInBackgroundScoped(done, revisionID, "recalculation after a batch of cell writes", pendingScopeOf(cells), func(bg context.Context) {
 			recalc(bg)
 			dispatch(bg)
 		})

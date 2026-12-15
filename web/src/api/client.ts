@@ -2983,7 +2983,9 @@ async function apiFetch<T>(
   }
   const res = await fetch(path, { ...init, headers });
   if (res.status === 304 && revalidate?.held) {
-    revalidate.onTag(revalidate.held.tag);
+    // A grid read's 304 names a newer tag (the database's snapshot now):
+    // sent back next, the gateway checks only what was written since.
+    revalidate.onTag(res.headers.get("ETag") || revalidate.held.tag);
     return revalidate.held.data as T;
   }
   if (!res.ok) {

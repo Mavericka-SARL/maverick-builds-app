@@ -705,7 +705,8 @@ func (ps *Poster) postBatch(ctx context.Context, form *crudapp.FormDef, recs []*
 	if len(recs) == 0 && !rebuildAll {
 		return
 	}
-	defer ps.pending(ctx, form.ID)()
+	ctx, done := ps.pending(ctx, form.ID)
+	defer done()
 	tp, err := ps.newTablePosting(ctx, form)
 	if err != nil {
 		ps.Log.Error().Err(err).Str("form_id", form.ID).Msg("import: read mappings to post records")

@@ -494,6 +494,11 @@ func (ps *Poster) totals(ctx context.Context, tp *tablePosting, touched []int, u
 			cells[b.Revision] = append(cells[b.Revision], BucketCell(m.targetMetricID, b))
 		}
 	}
+	whole := map[string][]string{}
+	for _, a := range affected {
+		whole[a.RevisionID] = append(whole[a.RevisionID], a.MetricID)
+	}
+	ps.narrowPending(ctx, cells, whole)
 	ps.recalc(ctx, modelID, affected)
 	ps.recalcCells(ctx, modelID, cells)
 }

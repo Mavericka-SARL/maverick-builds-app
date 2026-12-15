@@ -23,12 +23,26 @@ const recalcStaleAfter = "15 minutes"
 // fn after the request has answered; the mark is lifted when fn ends, failed
 // or not (a failed metric records its own error).
 func (h *handler) recalcInBackground(ctx context.Context, revisionID, what string, fn func(ctx context.Context)) {
-	seq := h.requestRecalc(ctx, revisionID)
+	h.recalcInBackgroundScoped(ctx, revisionID, what, nil, fn)
+}
+
+// recalcInBackgroundScoped is recalcInBackground for a write naming what it
+// wrote (pendingScopeOf): a grid read reports the pass only where those
+// cells can reach what it shows (gridRecalcPending). nil: the revision.
+func (h *handler) recalcInBackgroundScoped(ctx context.Context, revisionID, what string, scope []byte, fn func(ctx context.Context)) {
+	seq, err := calculation.RequestRecalcScoped(ctx, h.db.For(ctx), revisionID, scope)
+	if err != nil {
+		h.log.Warn().Err(err).Str("revision", revisionID).Msg("record a pending recalculation")
+	}
 	keep := context.WithoutCancel(ctx)
 	go func() {
 		bg, done := h.backgroundRecalc(keep, what)
 		defer done()
 		defer h.recalcDone(keep, revisionID, seq)
+		// The pass answering for the request publishes its plan on it.
+		if err == nil {
+			bg = calculation.WithPendingRecalc(bg, revisionID, seq)
+		}
 		fn(bg)
 	}()
 }
@@ -97,4 +111,16 @@ func (h *handler) waitRecalculated(ctx context.Context, revisionID string, limit
 		}
 	}
 	return true
+}
+
+// withPendingRecalcs is ctx naming each revision's pending request (seqs),
+// so the pass answering for it publishes its plan on it
+// (calculation.WithPendingRecalc).
+func withPendingRecalcs(ctx context.Context, seqs map[string]int64) context.Context {
+	for rev, seq := range seqs {
+		if seq > 0 {
+			ctx = calculation.WithPendingRecalc(ctx, rev, seq)
+		}
+	}
+	return ctx
 }

@@ -313,7 +313,7 @@ func (h *handler) recalcRevisionCalculated(ctx context.Context, modelID, revisio
 	defer done()
 	seq := h.requestRecalc(ctx, revisionID)
 	defer h.recalcDone(ctx, revisionID, seq)
-	h.recalcCalculated(ctx, modelID, revisionID)
+	h.recalcCalculated(calculation.WithPendingRecalc(ctx, revisionID, seq), modelID, revisionID)
 }
 
 // recalcRevisionInBackground is recalcRevisionCalculated after the request

@@ -93,3 +93,43 @@ test("an unchanged poll is answered 304 and the tile keeps its value; a change c
   await expect.poll(() => notModified, { timeout: 10_000 }).toBeGreaterThan(before);
   await expect(value).toHaveText("$95,000");
 });
+
+// A grid read's 304 names a newer tag — the database's snapshot when it was
+// answered (grid_change_scope.go) — and the poll after it sends that tag, so
+// the gateway checks only what was written since.
+test("a 304 naming a newer tag: the next poll sends that tag", async ({ page }) => {
+  let issued = 0;
+  const sent: string[] = [];
+  await mockApi(page);
+  await page.route("**/api/dashboards", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([dashboard]) })
+  );
+  await page.route(`**/api/dashboards/${DASH_ID}`, (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(dashboard) })
+  );
+  await page.route("**/api/grid*", (route) => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.get("totals_only") !== "1") {
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(meta) });
+    }
+    const got = route.request().headers()["if-none-match"];
+    issued++;
+    const tag = `W/"h~${issued}:${issued}:"`;
+    if (got) {
+      sent.push(got);
+      return route.fulfill({ status: 304, headers: { ETag: tag } });
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      headers: { ETag: tag, "Cache-Control": "private, no-store" },
+      body: JSON.stringify({ ...meta, metrics: [], totals: { "m-cost": 90000 } }),
+    });
+  });
+  await loadAs(page, "dept_head");
+  await expect(page.locator(".mvx-kpi__value")).toHaveText("$90,000", { timeout: 15_000 });
+  await expect.poll(() => sent.length, { timeout: 10_000 }).toBeGreaterThanOrEqual(3);
+  // Each poll sent the tag the answer before it named: never the first one again.
+  expect(new Set(sent).size).toBe(sent.length);
+  await expect(page.locator(".mvx-kpi__value")).toHaveText("$90,000");
+});

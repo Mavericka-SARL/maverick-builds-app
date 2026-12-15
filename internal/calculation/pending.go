@@ -2,7 +2,13 @@ package calculation
 
 import (
 	"context"
+	"encoding/json"
+	"slices"
+	"strings"
+	"sync"
+	"time"
 
+	"github.com/mavericks-engine/mavericks/internal/metricformula"
 	"github.com/mavericks-engine/mavericks/pkg/dbx"
 )
 
@@ -17,20 +23,249 @@ import (
 // RequestRecalc records that revisionID awaits one more recalculation and
 // returns its number, for RecalcFinished.
 func RequestRecalc(ctx context.Context, db dbx.DB, revisionID string) (int64, error) {
+	return RequestRecalcScoped(ctx, db, revisionID, nil)
+}
+
+// RequestRecalcScoped is RequestRecalc naming what the write asking for it
+// wrote (runtime.recalc_request, migration 211): scope is a JSON list of the
+// cells per metric ([{"m": metric id, "g": [{"k": [dimension ids], "c":
+// {dimension id: [codes]}}]}]), so a grid read reports the recalculation
+// only where it can reach what the read shows; nil is the whole revision.
+func RequestRecalcScoped(ctx context.Context, db dbx.DB, revisionID string, scope []byte) (int64, error) {
+	var arg any
+	if len(scope) > 0 {
+		arg = string(scope)
+	}
 	var seq int64
 	err := db.QueryRow(ctx, `
-		INSERT INTO runtime.revision_recalc_state (revision_id, requested, updated_at) VALUES ($1::uuid, 1, now())
-		ON CONFLICT (revision_id) DO UPDATE SET requested = runtime.revision_recalc_state.requested + 1, updated_at = now()
-		RETURNING requested`, revisionID).Scan(&seq)
+		WITH s AS (
+			INSERT INTO runtime.revision_recalc_state (revision_id, requested, updated_at) VALUES ($1::uuid, 1, now())
+			ON CONFLICT (revision_id) DO UPDATE SET requested = runtime.revision_recalc_state.requested + 1, updated_at = now()
+			RETURNING requested),
+		r AS (INSERT INTO runtime.recalc_request (revision_id, seq, scope) SELECT $1::uuid, requested, $2::jsonb FROM s)
+		SELECT requested FROM s`, revisionID, arg).Scan(&seq)
 	return seq, err
 }
 
-// RecalcFinished records recalculation seq of revisionID finished.
+// RecalcFinished records recalculation seq of revisionID finished, and every
+// request up to it with it: a pass covers what was asked before it.
 func RecalcFinished(ctx context.Context, db dbx.DB, revisionID string, seq int64) error {
 	_, err := db.Exec(ctx, `
-		UPDATE runtime.revision_recalc_state SET done = GREATEST(done, $2), updated_at = now()
-		WHERE revision_id = $1::uuid`, revisionID, seq)
+		WITH u AS (
+			UPDATE runtime.revision_recalc_state SET done = GREATEST(done, $2), updated_at = now()
+			WHERE revision_id = $1::uuid RETURNING done)
+		DELETE FROM runtime.recalc_request r USING u WHERE r.revision_id = $1::uuid AND r.seq <= u.done`, revisionID, seq)
 	return err
+}
+
+// PendingScope is one pending recalculation's scope (nil: the revision),
+// and whether it is its pass's own plan (NarrowRecalcPlanned) rather than
+// the cells its write wrote.
+type PendingScope struct {
+	Scope   []byte
+	Planned bool
+}
+
+// PendingScopes reports whether revisionID has a recalculation still to land
+// (RecalcPending) and the scopes of the requests not yet finished. Pending
+// with no request listed (one asked before migration 211) is the whole
+// revision: scopes holds a nil one.
+func PendingScopes(ctx context.Context, db dbx.DB, revisionID string) (bool, []PendingScope, error) {
+	rows, err := db.Query(ctx, `
+		SELECT s.requested > s.done AND s.updated_at > now() - $2::interval, r.seq, r.scope::text, coalesce(r.planned, false)
+		FROM runtime.revision_recalc_state s
+		LEFT JOIN runtime.recalc_request r ON r.revision_id = s.revision_id AND r.seq > s.done
+		WHERE s.revision_id = $1::uuid`, revisionID, recalcStaleAfter)
+	if err != nil {
+		return false, nil, err
+	}
+	defer rows.Close()
+	pending := false
+	var scopes []PendingScope
+	listed := 0
+	for rows.Next() {
+		var p, planned bool
+		var seq *int64
+		var scope *string
+		if err := rows.Scan(&p, &seq, &scope, &planned); err != nil {
+			return false, nil, err
+		}
+		pending = p
+		if seq == nil {
+			continue
+		}
+		listed++
+		ps := PendingScope{Planned: planned}
+		if scope != nil {
+			ps.Scope = []byte(*scope)
+		}
+		scopes = append(scopes, ps)
+	}
+	if err := rows.Err(); err != nil {
+		return false, nil, err
+	}
+	if !pending {
+		return false, nil, nil
+	}
+	if listed == 0 {
+		scopes = append(scopes, PendingScope{})
+	}
+	return true, scopes, nil
+}
+
+// pendingRecalcKey carries, in a context, the pending recalculation a write
+// asked for per revision (WithPendingRecalc).
+type pendingRecalcKey struct{}
+
+// WithPendingRecalc is ctx naming seq as revisionID's pending recalculation
+// asked for by the write recalculating under ctx: the pass answering for it
+// publishes its plan on it (Scheduler.publishPlan).
+func WithPendingRecalc(ctx context.Context, revisionID string, seq int64) context.Context {
+	prev, _ := ctx.Value(pendingRecalcKey{}).(map[string]int64)
+	next := make(map[string]int64, len(prev)+1)
+	for k, v := range prev {
+		next[k] = v
+	}
+	next[revisionID] = seq
+	return context.WithValue(ctx, pendingRecalcKey{}, next)
+}
+
+func pendingRecalcFrom(ctx context.Context, revisionID string) (int64, bool) {
+	m, _ := ctx.Value(pendingRecalcKey{}).(map[string]int64)
+	seq, ok := m[revisionID]
+	return seq, ok
+}
+
+// NarrowRecalcPlanned publishes a pass's plan on pending request seq of
+// revisionID: scope lists, per metric the pass may write, the members of
+// each dimension it bounds ({"m": id, "b": {dimension id: [codes]}}), or
+// every cell ({"m": id, "all": true}).
+func NarrowRecalcPlanned(ctx context.Context, db dbx.DB, revisionID string, seq int64, scope []byte) error {
+	if len(scope) == 0 {
+		return nil
+	}
+	_, err := db.Exec(ctx, `UPDATE runtime.recalc_request SET scope = $3::jsonb, planned = true WHERE revision_id = $1::uuid AND seq = $2`,
+		revisionID, seq, string(scope))
+	return err
+}
+
+// plannedEntry is one metric of a pass's published plan: the members it
+// may write per dimension it bounds (Box), every cell (All), or not known
+// yet (Unknown: a guess of every cell until it runs).
+type plannedEntry struct {
+	Metric  string              `json:"m"`
+	Box     map[string][]string `json:"b,omitempty"`
+	All     bool                `json:"all,omitempty"`
+	Unknown bool                `json:"unknown,omitempty"`
+}
+
+// planPublisher publishes a pass's plan on the pending requests it answers
+// for (runtime.recalc_request): as its first component finishes, then again
+// as it finishes others, at most every planRepublish, each time narrower — a metric
+// finished changed what it recorded, not what it might have. A grid read
+// then reports the pass only where its plan reaches what the read shows: a
+// cost line's quantity first plans every project's figures (a SUMIFS over
+// the cost lines starts everywhere), then, its SUMIFS done, the one project.
+type planPublisher struct {
+	s          *Scheduler
+	ctx        context.Context
+	revisionID string
+	requests   []int64
+	inc        *incremental
+	components []metricformula.Component
+
+	mu       sync.Mutex
+	finished map[string]bool
+	last     time.Time
+	sent     string
+}
+
+// planRepublish bounds how often a pass publishes its plan again.
+const planRepublish = 300 * time.Millisecond
+
+func (s *Scheduler) newPlanPublisher(ctx context.Context, revisionID string, requests []int64, inc *incremental, components []metricformula.Component) *planPublisher {
+	if len(requests) == 0 || s.store == nil || s.store.db == nil {
+		return nil
+	}
+	return &planPublisher{s: s, ctx: context.WithoutCancel(ctx), revisionID: revisionID, requests: requests, inc: inc,
+		components: components, finished: map[string]bool{}}
+}
+
+// done records comp finished, and publishes the narrower plan when it is due.
+func (p *planPublisher) done(comp metricformula.Component) {
+	if p == nil {
+		return
+	}
+	p.mu.Lock()
+	for _, id := range comp.Members {
+		p.finished[id] = true
+	}
+	due := time.Since(p.last) >= planRepublish
+	p.mu.Unlock()
+	if due {
+		p.publish()
+	}
+}
+
+// publish publishes the plan as it stands.
+func (p *planPublisher) publish() {
+	if p == nil {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	finished := make(map[string]bool, len(p.finished))
+	for id := range p.finished {
+		finished[id] = true
+	}
+	regions, unknown := p.inc.planned(p.components, finished)
+	if regions == nil {
+		return // a pass not following cells: its request stays the whole revision
+	}
+	entries := make([]plannedEntry, 0, len(regions)+len(unknown))
+	ids := make([]string, 0, len(regions)+len(unknown))
+	for id := range regions {
+		ids = append(ids, id)
+	}
+	for id := range unknown {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	for _, id := range ids {
+		if unknown[id] {
+			entries = append(entries, plannedEntry{Metric: id, Unknown: true})
+			continue
+		}
+		r := regions[id]
+		if r == nil {
+			continue
+		}
+		if r.unbounded() {
+			entries = append(entries, plannedEntry{Metric: id, All: true})
+			continue
+		}
+		box := make(map[string][]string, len(r.bound))
+		for d, codes := range r.bound {
+			list := make([]string, 0, len(codes))
+			for c := range codes {
+				list = append(list, c)
+			}
+			slices.Sort(list)
+			box[d] = list
+		}
+		entries = append(entries, plannedEntry{Metric: id, Box: box})
+	}
+	b, err := json.Marshal(entries)
+	p.last = time.Now()
+	if err != nil || string(b) == p.sent {
+		return
+	}
+	p.sent = string(b)
+	for _, seq := range p.requests {
+		if err := NarrowRecalcPlanned(p.ctx, p.s.store.db, p.revisionID, seq, b); err != nil {
+			p.s.log.Warn().Err(err).Str("revision", p.revisionID).Msg("publish a pass's plan")
+		}
+	}
 }
 
 // recalcStaleAfter: a pending mark older than this is a pass that died with
@@ -45,4 +280,94 @@ func RecalcPending(ctx context.Context, db dbx.DB, revisionID string) bool {
 		SELECT requested > done AND updated_at > now() - $2::interval
 		FROM runtime.revision_recalc_state WHERE revision_id = $1::uuid`, revisionID, recalcStaleAfter).Scan(&pending)
 	return pending
+}
+
+// NarrowRecalc names what pending request seq of revisionID will recalculate
+// once the writer knows it (a record posting, after it posted): scope as
+// RequestRecalcScoped's.
+func NarrowRecalc(ctx context.Context, db dbx.DB, revisionID string, seq int64, scope []byte) error {
+	if len(scope) == 0 {
+		return nil
+	}
+	_, err := db.Exec(ctx, `UPDATE runtime.recalc_request SET scope = $3::jsonb WHERE revision_id = $1::uuid AND seq = $2`,
+		revisionID, seq, string(scope))
+	return err
+}
+
+// recalcScopeGroup is one group of a recalculation's scope: cells naming the
+// same dimensions, and the member codes they name.
+type recalcScopeGroup struct {
+	Keys  []string            `json:"k"`
+	Codes map[string][]string `json:"c"`
+}
+
+type recalcScopeEntry struct {
+	Metric string             `json:"m"`
+	Groups []recalcScopeGroup `json:"g"`
+}
+
+// CellsScope is the scope of a recalculation following cells (and of whole
+// metrics, every cell of theirs): per metric, its cells grouped by the
+// dimensions they name. An empty list: nothing to recalculate.
+func CellsScope(cells []ChangedCell, wholeMetrics []string) []byte {
+	type group struct {
+		keys  []string
+		codes map[string]map[string]bool
+	}
+	byMetric := map[string]map[string]*group{}
+	var order []string
+	for _, c := range cells {
+		keys := make([]string, 0, len(c.Combo))
+		for d := range c.Combo {
+			keys = append(keys, d)
+		}
+		slices.Sort(keys)
+		ks := strings.Join(keys, ",")
+		groups := byMetric[c.MetricID]
+		if groups == nil {
+			groups = map[string]*group{}
+			byMetric[c.MetricID] = groups
+			order = append(order, c.MetricID)
+		}
+		g := groups[ks]
+		if g == nil {
+			g = &group{keys: keys, codes: map[string]map[string]bool{}}
+			groups[ks] = g
+		}
+		for d, code := range c.Combo {
+			if g.codes[d] == nil {
+				g.codes[d] = map[string]bool{}
+			}
+			g.codes[d][code] = true
+		}
+	}
+	out := make([]recalcScopeEntry, 0, len(order)+len(wholeMetrics))
+	for _, id := range wholeMetrics {
+		out = append(out, recalcScopeEntry{Metric: id}) // no group: every cell
+	}
+	for _, id := range order {
+		e := recalcScopeEntry{Metric: id}
+		ks := make([]string, 0, len(byMetric[id]))
+		for k := range byMetric[id] {
+			ks = append(ks, k)
+		}
+		slices.Sort(ks)
+		for _, k := range ks {
+			g := byMetric[id][k]
+			cg := recalcScopeGroup{Keys: g.keys, Codes: map[string][]string{}}
+			for d, set := range g.codes {
+				for code := range set {
+					cg.Codes[d] = append(cg.Codes[d], code)
+				}
+				slices.Sort(cg.Codes[d])
+			}
+			e.Groups = append(e.Groups, cg)
+		}
+		out = append(out, e)
+	}
+	b, err := json.Marshal(out)
+	if err != nil {
+		return nil
+	}
+	return b
 }

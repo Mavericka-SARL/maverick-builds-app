@@ -420,6 +420,60 @@ func (inc *incremental) plan(comp metricformula.Component) (map[string]*incremen
 	return incs, true
 }
 
+// planned is the pass's plan run dry: per metric, the cells it may write —
+// for a component the pass finished (finished), what it changed; for the
+// others what plan gives it, its dependencies taken to change wherever they
+// are evaluated — and the written inputs' cells. A metric not yet run whose
+// plan is every cell is unknown instead: a guess (a reader of a member
+// property across members, a criteria range it could not follow) that its
+// run usually narrows. A pass not following cells plans nothing (nil). A pass not following cells writes every metric it reaches whole
+// (nil: every metric of components whole). Criteria ranges are read as the
+// metrics hold them now: a member moving between groups in this pass may be
+// left out, which only leaves a read not marked recalculating.
+func (inc *incremental) planned(components []metricformula.Component, finished map[string]bool) (map[string]*region, map[string]bool) {
+	out := map[string]*region{}
+	unknown := map[string]bool{}
+	if !inc.on {
+		return nil, nil
+	}
+	dry := &incremental{on: true, req: inc.req, requested: inc.requested, status: inc.status, allDims: inc.allDims,
+		metricDimIDs: inc.metricDimIDs, dimIDToName: inc.dimIDToName, defs: inc.defs, seeds: inc.seeds,
+		changed: map[string]*region{}, shapes: map[string]readShape{},
+		textNow: inc.textNow, valueNow: inc.valueNow}
+	inc.mu.Lock()
+	for id, r := range inc.changed {
+		dry.changed[id] = r
+		if r != nil {
+			out[id] = r
+		}
+	}
+	inc.mu.Unlock()
+	for _, comp := range components {
+		// A component the pass finished changed what it recorded (done):
+		// its own result, not a projection.
+		if finished[comp.Members[0]] {
+			continue
+		}
+		incs, run := dry.plan(comp)
+		if !run {
+			continue
+		}
+		for _, id := range comp.Members {
+			r := everywhere()
+			if i := incs[id]; i != nil && i.in != nil {
+				r = i.in
+			}
+			dry.changed[id] = r
+			if r.unbounded() {
+				unknown[id] = true // a guess until it runs
+				continue
+			}
+			out[id] = r
+		}
+	}
+	return out, unknown
+}
+
 // done records what comp's members changed.
 func (inc *incremental) done(comp metricformula.Component, incs map[string]*increment) {
 	if !inc.on {

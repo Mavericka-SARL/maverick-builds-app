@@ -58,7 +58,9 @@ func TestUnchangedReadAnswersNotModified(t *testing.T) {
 	}
 	// settle polls as a console does until a poll is answered 304, and
 	// returns the last full answer: the first poll after a change must be
-	// a full one.
+	// a full one. An answer still recalculating carries no tag, so the poll
+	// after it is worked out too; a 304 names a newer tag (the database's
+	// snapshot), which the console sends next (grid_change_scope.go).
 	settle := func(label, persona, path string, last answer) answer {
 		t.Helper()
 		first := true
@@ -68,14 +70,15 @@ func TestUnchangedReadAnswersNotModified(t *testing.T) {
 				if first {
 					t.Fatalf("%s: the first poll after it was answered 304, from before it", label)
 				}
-				if a.tag != last.tag {
-					t.Fatalf("%s: a 304 named tag %s, the poll sent %s", label, a.tag, last.tag)
+				if a.tag == "" {
+					t.Fatalf("%s: a 304 without a tag", label)
 				}
+				last.tag = a.tag
 				return last
 			}
 			first = false
-			if a.tag == "" || a.tag == last.tag {
-				t.Fatalf("%s: a full answer with tag %q after %q", label, a.tag, last.tag)
+			if a.tag != "" && a.tag == last.tag {
+				t.Fatalf("%s: a full answer with tag %q, the tag it was sent", label, a.tag)
 			}
 			last = a
 			time.Sleep(150 * time.Millisecond)

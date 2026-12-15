@@ -244,6 +244,7 @@ func (h *handler) flushDeleteBatch(ctx context.Context, b *deleteBatch) {
 	go func() {
 		bg, done := h.backgroundRecalc(keep, "recalculation after records were deleted")
 		defer done()
+		bg = withPendingRecalcs(bg, seqs)
 		defer func() {
 			for rev, seq := range seqs {
 				h.recalcDone(keep, rev, seq)

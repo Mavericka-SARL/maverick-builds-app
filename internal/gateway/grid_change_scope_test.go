@@ -1,0 +1,168 @@
+package gateway
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/url"
+	"testing"
+
+	"github.com/mavericks-engine/mavericks/internal/calculation"
+)
+
+// TestGridPollFollowsTheMembersItReads: the owner's fifty product managers
+// (2026-12-15). Three dashboards read the same grid: one pinned to the UK,
+// one to the US, one unpinned. A planner's typed cell in the UK answers the
+// UK and unpinned polls in full and the US poll 304, since nothing it reads
+// changed; a cell in the US then answers the US poll in full. A pending
+// recalculation asked for by a UK cell is reported to the UK and unpinned
+// reads, not the US one; one asked for the whole revision is reported to
+// all three; and none once it lands.
+func TestGridPollFollowsTheMembersItReads(t *testing.T) {
+	d := setupSalesDemo(t)
+	d.seedFacts()
+	d.awaitCalc("margin", map[string]string{}, 760_000)
+
+	path := func(geo string) string {
+		p := "/api/grid?revision_id=" + d.revID + "&grid_def_id=" + d.gridID
+		if geo != "" {
+			scope, _ := json.Marshal(map[string]string{d.geoDim: geo, d.prodDim: "LAPTOP", d.periodDim: "Q1"})
+			p += "&scope=" + url.QueryEscape(string(scope))
+		}
+		return p
+	}
+	type answer struct {
+		status  int
+		tag     string
+		pending bool
+	}
+	get := func(p, tag string) answer {
+		t.Helper()
+		req, err := http.NewRequestWithContext(context.Background(), "GET", d.srv.URL+p, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("X-Dev-User", d.dev)
+		req.Header.Set("X-App-Id", d.appID)
+		if tag != "" {
+			req.Header.Set("If-None-Match", tag)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close() //nolint:errcheck
+		body, _ := io.ReadAll(resp.Body)
+		if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusNotModified {
+			t.Fatalf("GET %s: %d %s", p, resp.StatusCode, body)
+		}
+		var g struct {
+			RecalcPending bool `json:"recalc_pending"`
+		}
+		if resp.StatusCode == http.StatusOK {
+			_ = json.Unmarshal(body, &g)
+		}
+		return answer{resp.StatusCode, resp.Header.Get("ETag"), g.RecalcPending}
+	}
+	uk, us, all := get(path("UK"), ""), get(path("US"), ""), get(path(""), "")
+	for name, a := range map[string]answer{"UK": uk, "US": us, "all": all} {
+		if a.status != http.StatusOK || a.tag == "" {
+			t.Fatalf("%s: first read %d, tag %q", name, a.status, a.tag)
+		}
+		if again := get(path(map[string]string{"UK": "UK", "US": "US", "all": ""}[name]), a.tag); again.status != http.StatusNotModified {
+			t.Fatalf("%s: an unchanged poll answered %d, want 304", name, again.status)
+		}
+	}
+
+	// A typed cell in the UK (recalculated before the write answers).
+	if st, raw := d.writeCell(d.dev, "revenue", "UK", "LAPTOP", "Q1", 950_000); st != http.StatusOK {
+		t.Fatalf("write: %d %s", st, raw)
+	}
+	if a := get(path("US"), us.tag); a.status != http.StatusNotModified {
+		t.Fatalf("the US poll after a UK cell answered %d, want 304: nothing it reads changed", a.status)
+	} else if a.tag == "" || a.tag == us.tag {
+		t.Fatalf("the US poll's 304 named tag %q after %q, want a newer one", a.tag, us.tag)
+	} else {
+		us = a
+	}
+	if a := get(path("UK"), uk.tag); a.status != http.StatusOK {
+		t.Fatalf("the UK poll after a UK cell answered %d, want the answer", a.status)
+	} else {
+		uk = a
+	}
+	if a := get(path(""), all.tag); a.status != http.StatusOK {
+		t.Fatalf("the unpinned poll after a UK cell answered %d, want the answer", a.status)
+	} else {
+		all = a
+	}
+
+	// A typed cell in the US reaches the US poll.
+	if st, raw := d.writeCell(d.dev, "revenue", "US", "LAPTOP", "Q1", 120_000); st != http.StatusOK {
+		t.Fatalf("write: %d %s", st, raw)
+	}
+	if a := get(path("US"), us.tag); a.status != http.StatusOK {
+		t.Fatalf("the US poll after a US cell answered %d, want the answer", a.status)
+	}
+
+	// Pending recalculations.
+	ctx := context.Background()
+	ukCell := pendingScopeOf([]preparedCell{{metricID: d.metric["revenue"],
+		dimMembers: `{"` + d.geoDim + `":"UK","` + d.prodDim + `":"LAPTOP","` + d.periodDim + `":"Q1"}`}})
+	seq, err := calculation.RequestRecalcScoped(ctx, d.pool, d.revID, ukCell)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !get(path("UK"), "").pending || !get(path(""), "").pending {
+		t.Fatal("a pending pass asked for by a UK cell is not reported to the UK and unpinned reads")
+	}
+	if a := get(path("US"), ""); a.pending {
+		t.Fatal("a pending pass asked for by a UK cell is reported to the US read")
+	} else if a.tag == "" {
+		t.Fatal("the US read, not recalculating, took no tag")
+	}
+	if a := get(path("UK"), ""); a.tag != "" {
+		t.Fatalf("a recalculating answer took tag %q: its next poll must be worked out", a.tag)
+	}
+	whole, err := calculation.RequestRecalcScoped(ctx, d.pool, d.revID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !get(path("US"), "").pending {
+		t.Fatal("a pending pass of the whole revision is not reported to the US read")
+	}
+	if err := calculation.RecalcFinished(ctx, d.pool, d.revID, max(seq, whole)); err != nil {
+		t.Fatal(err)
+	}
+	for _, geo := range []string{"UK", "US", ""} {
+		if get(path(geo), "").pending {
+			t.Fatalf("read %q still recalculating after the passes landed", geo)
+		}
+	}
+	var left int
+	if err := d.pool.QueryRow(ctx, `SELECT count(*) FROM runtime.recalc_request WHERE revision_id = $1::uuid`, d.revID).Scan(&left); err != nil || left != 0 {
+		t.Fatalf("pending requests left after they landed: %d (%v)", left, err)
+	}
+
+	// A pass's published plan: the UK margin. A poll of the UK read, its
+	// values unchanged, is answered in full to show it recalculating; the US
+	// one stays 304.
+	uk, us = get(path("UK"), ""), get(path("US"), "")
+	seq, err = calculation.RequestRecalcScoped(ctx, d.pool, d.revID, ukCell)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := `[{"m":"` + d.metric["margin"] + `","b":{"` + d.geoDim + `":["UK"],"` + d.prodDim + `":["LAPTOP"]}}]`
+	if err := calculation.NarrowRecalcPlanned(ctx, d.pool, d.revID, seq, []byte(plan)); err != nil {
+		t.Fatal(err)
+	}
+	if a := get(path("US"), us.tag); a.status != http.StatusNotModified {
+		t.Fatalf("the US poll with a pass planned in the UK answered %d, want 304", a.status)
+	}
+	if a := get(path("UK"), uk.tag); a.status != http.StatusOK || !a.pending {
+		t.Fatalf("the UK poll with a pass planned in the UK answered %d (recalculating %v), want the answer, recalculating", a.status, a.pending)
+	}
+	if err := calculation.RecalcFinished(ctx, d.pool, d.revID, seq); err != nil {
+		t.Fatal(err)
+	}
+}

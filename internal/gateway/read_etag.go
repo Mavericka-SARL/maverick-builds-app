@@ -99,15 +99,11 @@ func (h *handler) readTagWith(ctx context.Context, act *actor, modelID string, r
 	return `W/"` + hex.EncodeToString(sum[:16]) + `"`, true
 }
 
-// answeredUnchanged tags the response with the read's ETag and, when the
-// request already holds it (If-None-Match), answers 304 Not Modified: true,
-// and the caller sends nothing more. It must run before the answer is
-// worked out (see the file comment).
-func (h *handler) answeredUnchanged(w http.ResponseWriter, r *http.Request, act *actor, modelID string) bool {
-	return h.answeredUnchangedWith(w, r, act, modelID, "")
-}
-
-// answeredUnchangedWith is answeredUnchanged over readTagWith's extra.
+// answeredUnchangedWith tags the response with the read's ETag and, when
+// the request already holds it (If-None-Match), answers 304 Not Modified:
+// true, and the caller sends nothing more. It must run before the answer is
+// worked out (see the file comment). A grid read has its own tag
+// (gridUnchanged, grid_change_scope.go).
 func (h *handler) answeredUnchangedWith(w http.ResponseWriter, r *http.Request, act *actor, modelID, extra string) bool {
 	tag, ok := h.readTagWith(r.Context(), act, modelID, r, extra)
 	if !ok {

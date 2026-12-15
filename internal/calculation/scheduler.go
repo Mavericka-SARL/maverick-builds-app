@@ -294,6 +294,10 @@ type passRequest struct {
 	// them is carried through a grouping onto the groups they were in
 	// (groupedCodes).
 	removedHeld map[string]map[string]map[string]string
+	// requests are the pending recalculations the pass answers for
+	// (runtime.recalc_request, WithPendingRecalc): on starting it publishes
+	// its plan on them (publishPlan).
+	requests []int64
 }
 
 // followed reports whether the request names what changed (cells, members
@@ -311,6 +315,9 @@ func (r passRequest) forcedID(id string) bool {
 }
 
 func (s *Scheduler) recalcRequest(ctx context.Context, modelID, revisionID string, defs map[string]*MetricDef, req passRequest) error {
+	if seq, ok := pendingRecalcFrom(ctx, revisionID); ok {
+		req.requests = append(req.requests, seq)
+	}
 	if s.store.pool == nil {
 		return s.recalcPass(ctx, modelID, revisionID, defs, req)
 	}
@@ -438,9 +445,14 @@ func (s *Scheduler) recalcPass(ctx context.Context, modelID, revisionID string, 
 	DescribeMetrics(meta, defs, metricDimIDs)
 
 	inc := s.newIncremental(ctx, modelID, revisionID, timePartition, req, allDims, metricDimIDs, dimIDToName, defs)
+	// The plan is first published once a component finished: before, every
+	// reader of a changed member property may change everywhere, which is
+	// rarely so (planPublisher).
+	plan := s.newPlanPublisher(ctx, revisionID, req.requests, inc, components)
 	defer s.prefetchHeld(ctx, components, inc, modelID, revisionID)()
 
 	s.runComponents(ctx, s.passTurnKey(ctx, modelID), components, defs, largeComponent(defs, allDims, metricDimIDs), func(comp metricformula.Component) {
+		defer plan.done(comp) // after inc.done below: what it changed is recorded
 		incs, run := inc.plan(comp)
 		if !run {
 			return
