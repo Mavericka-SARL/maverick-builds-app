@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"math/rand"
 	"testing"
 	"time"
@@ -132,7 +133,7 @@ func TestCellWritesRecalculateOnlyWhatTheyReach(t *testing.T) {
 		whole := snap()
 		bad := 0
 		for k, w := range whole {
-			if g, ok := incremental[k]; !ok || g.value != w.value || g.text != w.text {
+			if g, ok := incremental[k]; !ok || !sameValue(g.value, w.value) || g.text != w.text {
 				if bad++; bad <= 5 {
 					t.Errorf("%s: %s%s incremental %v (present %v), full %v", label, names[k[:36]], k[36:], g, ok, w)
 				}
@@ -227,4 +228,13 @@ func TestCellWritesRecalculateOnlyWhatTheyReach(t *testing.T) {
 		}
 		same(fmt.Sprintf("round %d", round+1))
 	}
+}
+
+// sameValue reports whether a value a pass following changes stored matches
+// a whole recalculation's: up to the rounding of a total moved by the
+// difference (calculation's writeByDifference), whose last digits can differ
+// from the same total added up anew (1,941,152.0000000002 against
+// 1,941,152).
+func sameValue(got, want float64) bool {
+	return math.Abs(got-want) <= 1e-9*math.Max(1, math.Abs(want))
 }

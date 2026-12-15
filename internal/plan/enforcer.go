@@ -316,8 +316,15 @@ func dedicatedStorageBytes(ctx context.Context, db DB, customerID string) (int64
 // history is the audit trail of input values replaced or deleted, not data
 // the workspace works with; counted, deleting data raised the figure — a
 // model of 810 MB measured 1,562 MB after four programmes were deleted
-// (2026-12-11, migration 206).
-const uncountedTables = `('runtime.fact_input'::regclass::oid, 'runtime.calc_result'::regclass::oid, 'runtime.fact_input_history'::regclass::oid)`
+// (2026-12-11, migration 206). Nor do the logs of what changed, which reads
+// and recalculations follow (migrations 198, 211, 212): bookkeeping kept 30
+// minutes, which a busy workspace's figure rose with (2026-12-15). Those are
+// named by to_regclass, 0 where a database lacks them.
+const uncountedTables = `('runtime.fact_input'::regclass::oid, 'runtime.calc_result'::regclass::oid, 'runtime.fact_input_history'::regclass::oid,
+	COALESCE(to_regclass('runtime.data_change')::oid, 0), COALESCE(to_regclass('runtime.data_generation')::oid, 0),
+	COALESCE(to_regclass('runtime.value_change')::oid, 0), COALESCE(to_regclass('runtime.member_change')::oid, 0),
+	COALESCE(to_regclass('runtime.record_change')::oid, 0), COALESCE(to_regclass('runtime.other_change')::oid, 0),
+	COALESCE(to_regclass('runtime.other_generation')::oid, 0), COALESCE(to_regclass('runtime.recalc_request')::oid, 0))`
 
 // otherTablesBytes is the live data of every table but the uncountedTables.
 func otherTablesBytes(ctx context.Context, db DB) (int64, error) {

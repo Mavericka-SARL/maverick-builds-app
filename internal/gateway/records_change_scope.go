@@ -89,11 +89,11 @@ func (h *handler) recordsUnchanged(w http.ResponseWriter, r *http.Request, act *
 	w.Header().Set("ETag", gridTag(hash, snap))
 	w.Header().Set("Cache-Control", "private, no-store")
 	for _, sent := range gridTagsSent(r.Header.Get("If-None-Match")) {
-		if sent[0] != hash {
+		if sent.hash != hash || sent.recalculating {
 			continue
 		}
 		scope := recordsScopes.get(hash)
-		if scope == nil || h.recordsChangedSince(ctx, modelID, scope, sent[1]) {
+		if scope == nil || h.recordsChangedSince(ctx, modelID, scope, sent.snap) {
 			break
 		}
 		w.WriteHeader(http.StatusNotModified)

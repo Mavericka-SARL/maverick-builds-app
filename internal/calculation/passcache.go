@@ -25,6 +25,8 @@ type passCache struct {
 	// refused holds the metrics this pass did not calculate for their size
 	// (limits.go), ID → name: a metric reading one is refused too.
 	refused map[string]string
+	// modelID and revisionID are the pass's (held_cache.go).
+	modelID, revisionID string
 }
 
 // refuse records metricID as refused for its size.
@@ -51,10 +53,11 @@ func (c *passCache) refusedName(metricID string) (string, bool) {
 type passCacheKey struct{}
 
 // withPassCache gives ctx a fresh pass cache.
-func withPassCache(ctx context.Context) context.Context {
+func withPassCache(ctx context.Context, modelID, revisionID string) context.Context {
 	return context.WithValue(ctx, passCacheKey{}, &passCache{
-		values: map[string]map[string]float64{},
-		texts:  map[string]map[string]string{},
+		values:  map[string]map[string]float64{},
+		texts:   map[string]map[string]string{},
+		modelID: modelID, revisionID: revisionID,
 	})
 }
 
@@ -77,10 +80,21 @@ func (s *Scheduler) valueMap(ctx context.Context, dep *MetricDef, modelID, revis
 	}
 	var m map[string]float64
 	var err error
-	if dep.IsInput {
-		m, err = s.store.LoadInputValueMap(ctx, modelID, revisionID, dep.ID)
+	if kept := s.earlierPassValues(ctx, modelID, revisionID, dep.ID); kept != nil {
+		m = kept // as an earlier pass read or wrote it, unchanged since (held_cache.go)
 	} else {
-		m, err = s.store.LoadCalcValueMap(ctx, modelID, revisionID, dep.ID)
+		snap, gen, snapped := "", int64(0), false
+		if s.keepsAcrossPasses() {
+			snap, gen, snapped = s.heldSnapshot(ctx, modelID) // before the read: a change after it is seen as one
+		}
+		if dep.IsInput {
+			m, err = s.store.LoadInputValueMap(ctx, modelID, revisionID, dep.ID)
+		} else {
+			m, err = s.store.LoadCalcValueMap(ctx, modelID, revisionID, dep.ID)
+		}
+		if err == nil && snapped {
+			s.keepAcrossPasses(revisionID, dep.ID, m, snap, gen)
+		}
 	}
 	// A metric of very many cells is not kept: held for the whole pass,
 	// a model's ten metrics of 2.5 million cells filled the gateway
@@ -161,6 +175,25 @@ func (s *Scheduler) remember(ctx context.Context, metricID string, rows []CalcRe
 	c.mu.Lock()
 	c.values[metricID], c.texts[metricID] = values, texts
 	c.mu.Unlock()
+	s.keepWritten(ctx, metricID, values)
+}
+
+// rememberValues records values as what metricID holds for the rest of the
+// pass (a write by the difference: writeByDifference), as remember does
+// for written rows.
+func (s *Scheduler) rememberValues(ctx context.Context, metricID string, values map[string]float64) {
+	c := passCacheFrom(ctx)
+	if c == nil {
+		return
+	}
+	if int64(len(values)) >= leanCellsAt {
+		s.forget(ctx, metricID)
+		return
+	}
+	c.mu.Lock()
+	c.values[metricID] = values
+	c.mu.Unlock()
+	s.keepWritten(ctx, metricID, values)
 }
 
 // forget drops metricID from the pass cache: its next read goes to the

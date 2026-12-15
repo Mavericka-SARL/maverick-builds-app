@@ -159,7 +159,7 @@ func (ps *Poster) pending(ctx context.Context, formID string) (context.Context, 
 		if _, done := seqs[rev]; rev == "" || done {
 			continue
 		}
-		seq, err := calculation.RequestRecalc(ctx, ps.db(ctx), rev)
+		seq, err := calculation.RequestRecalcAwaitingPlan(ctx, ps.db(ctx), rev)
 		if err != nil {
 			ps.Log.Warn().Err(err).Str("revision", rev).Msg("record a pending recalculation")
 			continue

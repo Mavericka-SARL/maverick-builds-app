@@ -5147,10 +5147,10 @@ func (h *handler) grid(w http.ResponseWriter, r *http.Request) {
 	}
 	// A description's members: the outline carries none, a members read its
 	// dimension's, a grid's own description its dimensions'; nil any.
-	var memberDims map[string]bool
+	var memberDims map[string]map[string]bool
 	switch fields := r.URL.Query().Get("fields"); {
 	case metaOnly && gridDefID == "" && fields == "outline":
-		memberDims = map[string]bool{}
+		memberDims = map[string]map[string]bool{}
 	case metaOnly && gridDefID == "" && fields == "members":
 		memberDims = memberDimsOf(allDims, r.URL.Query().Get("dimension_id"))
 	case metaOnly && gridDefID != "" && fields == "grid":
@@ -19709,7 +19709,12 @@ func (h *handler) markDimensionRevisions(ctx context.Context, dimID string) map[
 	}
 	rows.Close()
 	for _, rev := range revs {
-		seqs[rev] = h.requestRecalc(ctx, rev)
+		// Reaching no read until its pass publishes what it recalculates.
+		seq, err := calculation.RequestRecalcAwaitingPlan(ctx, h.db.For(ctx), rev)
+		if err != nil {
+			h.log.Warn().Err(err).Str("revision", rev).Msg("record a pending recalculation")
+		}
+		seqs[rev] = seq
 	}
 	return seqs
 }

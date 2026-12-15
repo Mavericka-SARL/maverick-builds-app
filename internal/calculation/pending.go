@@ -26,6 +26,17 @@ func RequestRecalc(ctx context.Context, db dbx.DB, revisionID string) (int64, er
 	return RequestRecalcScoped(ctx, db, revisionID, nil)
 }
 
+// RequestRecalcAwaitingPlan is RequestRecalc for a write that cannot name
+// its cells (a member's properties, a record kept as a member): the request
+// reaches no grid read until the pass answering it publishes its plan
+// (planPublisher), or the posting naming what it posted narrows it
+// (NarrowRecalc). As the whole revision, every dashboard of the model showed
+// "recalculating" from each save until its pass started — with 50 people
+// saving, nearly all the time (2026-12-15).
+func RequestRecalcAwaitingPlan(ctx context.Context, db dbx.DB, revisionID string) (int64, error) {
+	return RequestRecalcScoped(ctx, db, revisionID, []byte("[]"))
+}
+
 // RequestRecalcScoped is RequestRecalc naming what the write asking for it
 // wrote (runtime.recalc_request, migration 211): scope is a JSON list of the
 // cells per metric ([{"m": metric id, "g": [{"k": [dimension ids], "c":
@@ -178,10 +189,18 @@ type planPublisher struct {
 	finished map[string]bool
 	last     time.Time
 	sent     string
+	guessed  int // the unknown entries of the plan last published
 }
 
-// planRepublish bounds how often a pass publishes its plan again.
-const planRepublish = 300 * time.Millisecond
+// planRepublish bounds how often a pass publishes its plan again; while the
+// plan last published guesses metrics (unknown: every cell), planNarrow does
+// — each guess marks every read of the metric recalculating, and 50 people
+// saving kept every dashboard recalculating through the first 300 ms of each
+// pass (2026-12-15).
+const (
+	planRepublish = 300 * time.Millisecond
+	planNarrow    = 20 * time.Millisecond
+)
 
 func (s *Scheduler) newPlanPublisher(ctx context.Context, revisionID string, requests []int64, inc *incremental, components []metricformula.Component) *planPublisher {
 	if len(requests) == 0 || s.store == nil || s.store.db == nil {
@@ -200,7 +219,8 @@ func (p *planPublisher) done(comp metricformula.Component) {
 	for _, id := range comp.Members {
 		p.finished[id] = true
 	}
-	due := time.Since(p.last) >= planRepublish
+	since := time.Since(p.last)
+	due := since >= planRepublish || (p.guessed > 0 && since >= planNarrow)
 	p.mu.Unlock()
 	if due {
 		p.publish()
@@ -220,7 +240,18 @@ func (p *planPublisher) publish() {
 	}
 	regions, unknown := p.inc.planned(p.components, finished)
 	if regions == nil {
-		return // a pass not following cells: its request stays the whole revision
+		// A pass not following cells: its requests are the whole revision,
+		// one asked as awaiting its plan too (RequestRecalcAwaitingPlan).
+		if p.sent != "whole" {
+			p.sent = "whole"
+			for _, seq := range p.requests {
+				if _, err := p.s.store.db.Exec(p.ctx, `UPDATE runtime.recalc_request SET scope = NULL, planned = true
+					WHERE revision_id = $1::uuid AND seq = $2`, p.revisionID, seq); err != nil {
+					p.s.log.Warn().Err(err).Str("revision", p.revisionID).Msg("publish a pass's plan")
+				}
+			}
+		}
+		return
 	}
 	entries := make([]plannedEntry, 0, len(regions)+len(unknown))
 	ids := make([]string, 0, len(regions)+len(unknown))
@@ -261,6 +292,7 @@ func (p *planPublisher) publish() {
 		return
 	}
 	p.sent = string(b)
+	p.guessed = len(unknown)
 	for _, seq := range p.requests {
 		if err := NarrowRecalcPlanned(p.ctx, p.s.store.db, p.revisionID, seq, b); err != nil {
 			p.s.log.Warn().Err(err).Str("revision", p.revisionID).Msg("publish a pass's plan")

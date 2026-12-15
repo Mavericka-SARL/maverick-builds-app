@@ -102,8 +102,10 @@ type gridChangeScope struct {
 	showsMembers bool
 	dimsRead     map[string]bool
 	// memberDims, when not nil, are the only dimensions whose member
-	// changes the answer shows: a meta read's own (outline: none).
-	memberDims map[string]bool
+	// changes the answer shows: a meta read's own (outline: none). A
+	// dimension's entry is the member properties whose changes it shows,
+	// nil any change (memberDimsOf).
+	memberDims map[string]map[string]bool
 }
 
 // gridScopeIn is what a grid read knows of its answer when it writes it.
@@ -127,7 +129,7 @@ type gridScopeIn struct {
 	// showsMembers: the answer carries the dimensions and their members;
 	// memberDims, when not nil, which dimensions' (memberDimsOf).
 	showsMembers bool
-	memberDims   map[string]bool
+	memberDims   map[string]map[string]bool
 	// noValues: the answer carries no value (a meta read).
 	noValues bool
 }
@@ -274,9 +276,23 @@ func buildGridChangeScope(in gridScopeIn) *gridChangeScope {
 
 // touchesMembers reports whether a change to dimID's members can change the
 // read's answer.
-func (s *gridChangeScope) touchesMembers(dimID string) bool {
+// props are the member properties a change was limited to (only they
+// changed, on members kept as they were), nil any change.
+func (s *gridChangeScope) touchesMembers(dimID string, props []string) bool {
 	if s.memberDims != nil {
-		return s.memberDims[dimID]
+		want, followed := s.memberDims[dimID]
+		if !followed {
+			return false
+		}
+		if want == nil || props == nil {
+			return true
+		}
+		for _, p := range props {
+			if want[p] {
+				return true
+			}
+		}
+		return false
 	}
 	if s.all || s.showsMembers || s.dimsRead[dimID] {
 		return true
@@ -522,14 +538,34 @@ func gridTag(hash, snap string) string {
 	return `W/"` + hash + "~" + snap + `"`
 }
 
-// gridTagsSent are the (hash, snapshot) pairs an If-None-Match header names.
-func gridTagsSent(header string) [][2]string {
-	var out [][2]string
+// gridTagRecalculating is the tag of an answer still recalculating: a poll
+// sending it back is answered 304 while the read is still recalculating and
+// nothing it shows was written meanwhile — the same answer, flag and all —
+// instead of being worked out again every 250 ms while the console waits
+// (50 people on one model, 2026-12-15).
+func gridTagRecalculating(hash, snap string) string {
+	return `W/"` + hash + "~" + snap + "~p" + `"`
+}
+
+// sentTag is one tag an If-None-Match header names: its hash, the snapshot
+// it was made at, and whether its answer was recalculating.
+type sentTag struct {
+	hash, snap    string
+	recalculating bool
+}
+
+// gridTagsSent are the tags an If-None-Match header names.
+func gridTagsSent(header string) []sentTag {
+	var out []sentTag
 	for _, t := range strings.Split(header, ",") {
 		t = strings.Trim(strings.TrimPrefix(strings.TrimSpace(t), "W/"), `"`)
 		hash, snap, ok := strings.Cut(t, "~")
-		if ok && hash != "" && snap != "" {
-			out = append(out, [2]string{hash, snap})
+		if !ok || hash == "" || snap == "" {
+			continue
+		}
+		snap, p := strings.CutSuffix(snap, "~p")
+		if snap != "" {
+			out = append(out, sentTag{hash: hash, snap: snap, recalculating: p})
 		}
 	}
 	return out
@@ -554,11 +590,20 @@ func (h *handler) gridUnchanged(w http.ResponseWriter, r *http.Request, act *act
 	// (api.getGrid), not in the browser's cache on disk.
 	w.Header().Set("Cache-Control", "private, no-store")
 	for _, sent := range gridTagsSent(r.Header.Get("If-None-Match")) {
-		if sent[0] != hash {
+		if sent.hash != hash {
 			continue
 		}
 		scope := gridScopes.get(hash)
-		if scope == nil || h.valuesChangedSince(ctx, modelID, scope, sent[1]) || h.plannedPassReaches(ctx, scope) {
+		if scope == nil || h.valuesChangedSince(ctx, modelID, scope, sent.snap) {
+			break
+		}
+		if sent.recalculating {
+			// The answer sent was recalculating: the same while it still is.
+			if !h.gridRecalcPending(ctx, scope.revisionID, scope) {
+				break
+			}
+			w.Header().Set("ETag", gridTagRecalculating(hash, snap))
+		} else if h.plannedPassReaches(ctx, scope) {
 			break
 		}
 		w.WriteHeader(http.StatusNotModified)
@@ -618,7 +663,7 @@ func (h *handler) valuesChangedSince(ctx context.Context, modelID string, scope 
 // membersChangedSince reports whether members changed, in a transaction snap
 // does not see, on a dimension scope's read involves.
 func (h *handler) membersChangedSince(ctx context.Context, modelID string, scope *gridChangeScope, snap string) bool {
-	rows, err := h.db.For(ctx).Query(ctx, `SELECT DISTINCT dimension_id::text FROM runtime.member_change
+	rows, err := h.db.For(ctx).Query(ctx, `SELECT dimension_id::text, props FROM runtime.member_change
 		WHERE model_id = $1::uuid AND txid >= pg_snapshot_xmin($2::pg_snapshot)
 		  AND NOT pg_visible_in_snapshot(txid, $2::pg_snapshot)`, modelID, snap)
 	if err != nil {
@@ -627,7 +672,8 @@ func (h *handler) membersChangedSince(ctx context.Context, modelID string, scope
 	defer rows.Close()
 	for rows.Next() {
 		var dimID string
-		if err := rows.Scan(&dimID); err != nil || scope.touchesMembers(dimID) {
+		var props []string
+		if err := rows.Scan(&dimID, &props); err != nil || scope.touchesMembers(dimID, props) {
 			return true
 		}
 	}
@@ -635,18 +681,31 @@ func (h *handler) membersChangedSince(ctx context.Context, modelID string, scope
 }
 
 // keepGridScope finishes a read's tag once its answer is worked out: the
-// scope is kept for the polls that send the tag back, and an answer still
-// recalculating takes no tag at all — its next poll must be worked out, to
-// see the recalculation land.
+// scope is kept for the polls that send the tag back. An answer still
+// recalculating takes the recalculating tag (gridTagRecalculating): its polls
+// are worked out again once something it shows is written or the
+// recalculation ends, to see it land.
 func (h *handler) keepGridScope(w http.ResponseWriter, hash string, scope *gridChangeScope, recalculating bool) {
 	if hash == "" {
 		return
 	}
 	if recalculating {
-		w.Header().Del("ETag")
-		return
+		tag := w.Header().Get("ETag")
+		if _, snap, ok := strings.Cut(strings.Trim(strings.TrimPrefix(tag, "W/"), `"`), "~"); ok && snap != "" {
+			w.Header().Set("ETag", gridTagRecalculating(hash, snap))
+		} else {
+			w.Header().Del("ETag")
+			return
+		}
 	}
 	gridScopes.put(hash, scope)
+}
+
+// showsNoValue reports whether the read answers no value: a description of
+// the model, never recalculating — not even under a pass of the whole
+// revision.
+func (s *gridChangeScope) showsNoValue() bool {
+	return !s.all && len(s.metrics) == 0 && len(s.chain) == 0
 }
 
 // gridRecalcPending is the read's recalculating flag: a pass of its revision
@@ -655,6 +714,9 @@ func (h *handler) keepGridScope(w http.ResponseWriter, hash string, scope *gridC
 func (h *handler) gridRecalcPending(ctx context.Context, revisionID string, scope *gridChangeScope) bool {
 	if scope == nil {
 		return h.recalcPending(ctx, revisionID)
+	}
+	if scope.showsNoValue() {
+		return false
 	}
 	pending, scopes, err := calculation.PendingScopes(ctx, h.db.For(ctx), revisionID)
 	if err != nil {
@@ -677,7 +739,7 @@ func (h *handler) gridRecalcPending(ctx context.Context, revisionID string, scop
 // not started (its write's cells only) does not: the plan follows in
 // moments, and a read the pass cannot reach is never marked.
 func (h *handler) plannedPassReaches(ctx context.Context, scope *gridChangeScope) bool {
-	if scope.revisionID == "" {
+	if scope.revisionID == "" || scope.showsNoValue() {
 		return false
 	}
 	pending, scopes, err := calculation.PendingScopes(ctx, h.db.For(ctx), scope.revisionID)
@@ -755,29 +817,59 @@ func bareValuesRead(r *http.Request, metaOnly, totalsOnly bool, gridDefID string
 }
 
 // memberDimsOf are ids and the dimensions their members derive from or roll
-// up into (a parent dimension, the dimension a grouping groups, at any
-// depth): a change to those members can change theirs, or which of them a
-// reader may see (hidden rules cascade up the member hierarchy).
-func memberDimsOf(allDims []gridDimension, ids ...string) map[string]bool {
+// up through, with the member properties whose changes reach ids' members:
+// ids and their parent dimensions any change; a grouping's source dimension
+// only changes to the property it groups by (source_property) — a cost line's
+// quantity changes no activity, project or region (50 people on one model,
+// 2026-12-15) — or any, for a grouping naming none.
+func memberDimsOf(allDims []gridDimension, ids ...string) map[string]map[string]bool {
 	byID := make(map[string]*gridDimension, len(allDims))
 	for i := range allDims {
 		byID[allDims[i].ID] = &allDims[i]
 	}
-	out := map[string]bool{}
-	queue := slices.Clone(ids)
+	out := map[string]map[string]bool{}
+	type step struct {
+		id   string
+		prop *string // the property followed, nil any
+	}
+	follow := func(id string, prop *string) bool {
+		want, seen := out[id]
+		switch {
+		case seen && want == nil:
+			return false // any change already
+		case prop == nil:
+			out[id] = nil
+		case seen && want[*prop]:
+			return false
+		default:
+			if want == nil {
+				want = map[string]bool{}
+			}
+			want[*prop] = true
+			out[id] = want
+		}
+		return true
+	}
+	queue := make([]step, 0, len(ids))
+	for _, id := range ids {
+		queue = append(queue, step{id: id})
+	}
 	for len(queue) > 0 {
-		id := queue[0]
+		st := queue[0]
 		queue = queue[1:]
-		if id == "" || out[id] {
+		if st.id == "" || !follow(st.id, st.prop) {
 			continue
 		}
-		out[id] = true
-		if d := byID[id]; d != nil {
+		if d := byID[st.id]; d != nil {
 			if d.ParentDimensionID != nil {
-				queue = append(queue, *d.ParentDimensionID)
+				queue = append(queue, step{id: *d.ParentDimensionID, prop: st.prop})
 			}
 			if d.SourceDimensionID != nil {
-				queue = append(queue, *d.SourceDimensionID)
+				var prop *string
+				if d.SourceProperty != nil && *d.SourceProperty != "" {
+					prop = d.SourceProperty
+				}
+				queue = append(queue, step{id: *d.SourceDimensionID, prop: prop})
 			}
 		}
 	}

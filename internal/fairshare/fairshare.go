@@ -15,6 +15,12 @@
 // work, never behind another tenant's. When a turn frees, it goes to the
 // waiting tenant holding the fewest, the longest waiting among equals. Light
 // requests take no turn at all.
+//
+// Within one tenant, work marked First (its recalculation) goes ahead of the
+// tenant's other waiting work (its dashboard reads): a figure a person saved
+// lands before dashboards re-read values the recalculation is about to
+// replace (50 people on one model, 2026-12-15). Between tenants nothing
+// changes.
 package fairshare
 
 import (
@@ -41,7 +47,16 @@ type waiter struct {
 	ready   chan struct{}
 	seq     uint64
 	granted bool
+	first   bool
 }
+
+type firstKey struct{}
+
+// First marks ctx's heavy work as going ahead of its tenant's other waiting
+// work for a turn (a recalculation ahead of dashboard reads).
+func First(ctx context.Context) context.Context { return context.WithValue(ctx, firstKey{}, true) }
+
+func isFirst(ctx context.Context) bool { v, _ := ctx.Value(firstKey{}).(bool); return v }
 
 // New is a Limiter running at most total turns at once, at most perKey of
 // them for one key (both at least 1; perKey at most total).
@@ -90,8 +105,16 @@ func (l *Limiter) Acquire(ctx context.Context, key string) (context.Context, fun
 		return l.holding(ctx, key)
 	}
 	l.seq++
-	w := &waiter{ready: make(chan struct{}), seq: l.seq}
-	l.waiting[key] = append(l.waiting[key], w)
+	w := &waiter{ready: make(chan struct{}), seq: l.seq, first: isFirst(ctx)}
+	q := l.waiting[key]
+	at := len(q)
+	if w.first { // behind the tenant's other First waiters, ahead of the rest
+		at = 0
+		for at < len(q) && q[at].first {
+			at++
+		}
+	}
+	l.waiting[key] = append(q[:at:at], append([]*waiter{w}, q[at:]...)...)
 	l.mu.Unlock()
 
 	select {

@@ -1085,6 +1085,33 @@ func (s *Scheduler) executeTimeSeries(
 	if err != nil {
 		return err
 	}
+	// A change that only moves values, of a metric whose totals are sums of
+	// its leaves: its region's cells, and the totals above them by the
+	// difference (by_difference.go).
+	timeID := axis.dim.ID
+	if done, err := s.writeByDifference(ctx, def, modelID, revisionID, metricDimIDs[def.ID], allDims, dimIDToName, axis, inc,
+		func(combo map[string]string) (float64, bool, error) {
+			pos, ok := axis.index[combo[timeID]]
+			if !ok {
+				return 0, false, fmt.Errorf("%s: period %q is not on the time axis", formula.CodeInvalidTimeMember, combo[timeID])
+			}
+			g := make(map[string]string, len(combo))
+			for k, v := range combo {
+				if k != timeID {
+					g[k] = v
+				}
+			}
+			v, noData, err := e.evalAt(g, pos)
+			if err != nil {
+				if noData {
+					return 0, false, nil
+				}
+				return 0, false, err
+			}
+			return v, true, nil
+		}); done {
+		return err
+	}
 	var res tsResults
 	e.held = inc // a pass following cells or members: only its region's cells are evaluated
 	e.evalLeaves(axis.order(metricformula.DirectionForward), nil, &res)

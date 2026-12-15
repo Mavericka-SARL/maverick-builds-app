@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/mavericks-engine/mavericks/internal/calculation"
@@ -121,8 +122,14 @@ func TestGridPollFollowsTheMembersItReads(t *testing.T) {
 	} else if a.tag == "" {
 		t.Fatal("the US read, not recalculating, took no tag")
 	}
-	if a := get(path("UK"), ""); a.tag != "" {
-		t.Fatalf("a recalculating answer took tag %q: its next poll must be worked out", a.tag)
+	// A recalculating answer takes the recalculating tag: a poll sending it
+	// back is answered 304 while still recalculating and unchanged.
+	recalculating := get(path("UK"), "")
+	if !strings.HasSuffix(recalculating.tag, `~p"`) {
+		t.Fatalf("a recalculating answer took tag %q, want the recalculating tag", recalculating.tag)
+	}
+	if a := get(path("UK"), recalculating.tag); a.status != http.StatusNotModified || !strings.HasSuffix(a.tag, `~p"`) {
+		t.Fatalf("a poll still recalculating, nothing written, answered %d with tag %q, want 304 with the recalculating tag", a.status, a.tag)
 	}
 	whole, err := calculation.RequestRecalcScoped(ctx, d.pool, d.revID, nil)
 	if err != nil {
@@ -133,6 +140,9 @@ func TestGridPollFollowsTheMembersItReads(t *testing.T) {
 	}
 	if err := calculation.RecalcFinished(ctx, d.pool, d.revID, max(seq, whole)); err != nil {
 		t.Fatal(err)
+	}
+	if a := get(path("UK"), recalculating.tag); a.status != http.StatusOK || a.pending {
+		t.Fatalf("the recalculating poll after the pass landed answered %d (recalculating %v), want the answer, landed", a.status, a.pending)
 	}
 	for _, geo := range []string{"UK", "US", ""} {
 		if get(path(geo), "").pending {
@@ -159,8 +169,20 @@ func TestGridPollFollowsTheMembersItReads(t *testing.T) {
 	if a := get(path("US"), us.tag); a.status != http.StatusNotModified {
 		t.Fatalf("the US poll with a pass planned in the UK answered %d, want 304", a.status)
 	}
-	if a := get(path("UK"), uk.tag); a.status != http.StatusOK || !a.pending {
-		t.Fatalf("the UK poll with a pass planned in the UK answered %d (recalculating %v), want the answer, recalculating", a.status, a.pending)
+	planned := get(path("UK"), uk.tag)
+	if planned.status != http.StatusOK || !planned.pending {
+		t.Fatalf("the UK poll with a pass planned in the UK answered %d (recalculating %v), want the answer, recalculating", planned.status, planned.pending)
+	}
+	// While the pass writes nothing the UK read shows, its polls are 304.
+	if a := get(path("UK"), planned.tag); a.status != http.StatusNotModified {
+		t.Fatalf("the UK poll recalculating, nothing written, answered %d, want 304", a.status)
+	}
+	// A value the UK read shows, written meanwhile: answered in full.
+	if st, raw := d.writeCell(d.dev, "revenue", "UK", "LAPTOP", "Q1", 77_000); st != http.StatusOK {
+		t.Fatalf("write: %d %s", st, raw)
+	}
+	if a := get(path("UK"), planned.tag); a.status != http.StatusOK {
+		t.Fatalf("the UK poll recalculating after a UK cell was written answered %d, want the answer", a.status)
 	}
 	if err := calculation.RecalcFinished(ctx, d.pool, d.revID, seq); err != nil {
 		t.Fatal(err)

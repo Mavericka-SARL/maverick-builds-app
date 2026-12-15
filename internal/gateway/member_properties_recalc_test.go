@@ -125,7 +125,7 @@ func TestMemberPropertyChangesRecalculateOnlyWhatTheyReach(t *testing.T) {
 		whole := snap()
 		bad := 0
 		for k, w := range whole {
-			if g, ok := incremental[k]; !ok || g.value != w.value {
+			if g, ok := incremental[k]; !ok || !sameValue(g.value, w.value) {
 				if bad++; bad <= 5 {
 					t.Errorf("%s: %s%s incremental %v (present %v), full %v", label, names[k[:36]], k[36:], g.value, ok, w.value)
 				}

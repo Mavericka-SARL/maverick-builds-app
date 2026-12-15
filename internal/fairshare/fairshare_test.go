@@ -209,3 +209,39 @@ func TestReleasedTurnNoLongerCounts(t *testing.T) {
 		rel()
 	}
 }
+
+// A tenant's recalculation (First) takes its next turn ahead of the tenant's
+// dashboard reads already waiting, in its own arrival order among First work;
+// another tenant's turns are untouched.
+func TestFirstWorkGoesAheadOfTheTenantsOtherWaiters(t *testing.T) {
+	l := New(4, 1)
+	held := turn(t, l, "a")
+	other := turn(t, l, "b") // b holds its own share: never served from a's
+	order := make(chan string, 4)
+	start := func(ctx context.Context, name string) {
+		go func() {
+			_, release, err := l.Acquire(ctx, "a")
+			if err == nil {
+				order <- name
+				release()
+			}
+		}()
+		time.Sleep(15 * time.Millisecond)
+	}
+	start(context.Background(), "read 1")
+	start(context.Background(), "read 2")
+	start(First(context.Background()), "recalc 1")
+	start(First(context.Background()), "recalc 2")
+	held()
+	var got []string
+	for range 4 {
+		got = append(got, <-order)
+	}
+	want := []string{"recalc 1", "recalc 2", "read 1", "read 2"}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("turns went %v, want %v", got, want)
+		}
+	}
+	other()
+}

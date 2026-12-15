@@ -299,6 +299,19 @@ func TestCatalogChecksAndSweep(t *testing.T) {
 	if b, err := dedicatedStorageBytes(ctx, pool, cust); err != nil || b <= 0 || b >= 1<<20 {
 		t.Fatalf("dedicated storage of the test database = %d err=%v", b, err)
 	}
+	// The logs of what changed (migrations 198, 211, 212) are bookkeeping,
+	// not the workspace's data: 5,000 rows of them leave the figure as it is.
+	before, err := dedicatedStorageBytes(ctx, pool, cust)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO runtime.value_change (model_id, metric_id, scope)
+		SELECT gen_random_uuid(), gen_random_uuid(), '[{"k": ["d"], "c": {"d": ["A", "B", "C"]}}]'::jsonb FROM generate_series(1, 5000)`); err != nil {
+		t.Fatal(err)
+	}
+	if after, err := dedicatedStorageBytes(ctx, pool, cust); err != nil || after != before {
+		t.Fatalf("5,000 logged value changes moved the storage figure %d -> %d (err %v)", before, after, err)
+	}
 	if megabytes(0) != 0 || megabytes(1) != 1 || megabytes(1<<20) != 1 || megabytes(1<<20+1) != 2 {
 		t.Fatal("megabytes rounds up")
 	}

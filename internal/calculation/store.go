@@ -1428,7 +1428,75 @@ func replaceResultsByCopy(ctx context.Context, tx pgx.Tx, modelID, revisionID, m
 // the metric then holds want rows — the size of the set the difference
 // was taken against; when it does not, the caller replaces the whole set.
 // Planned for its arrays each time, as ReplaceResultsTx is.
+// ReplaceResultRowsTx replaces metricID's stored rows at rows' keys, one
+// for one, inside tx: false — and tx to be rolled back — when a key did not
+// hold exactly one row (the table held other rows than the pass read). It
+// is ApplyResultsDiffTx for a write that rewrites the rows it deletes
+// (writeByDifference), checked by what it deleted instead of by counting
+// every row of the metric: the count was 91 ms of a 100,000-row metric's
+// write, on every driver change (2026-12-15).
+func (s *Store) ReplaceResultRowsTx(ctx context.Context, tx pgx.Tx, modelID, revisionID, metricID string, rows []CalcResultRow) (bool, error) {
+	if len(rows) == 0 {
+		return true, nil
+	}
+	return s.updateResultRowsTx(ctx, tx, modelID, revisionID, metricID, rows)
+}
+
+// updateResultRowsTx sets metricID's stored rows at rows' keys to rows'
+// values, in place: one UPDATE, false (nothing to rely on) unless it changed
+// exactly one row per key. An update in place leaves the indexes alone where
+// the row's page has room (a HOT update; the result tables keep room,
+// resultFillFactor), where deleting and inserting the row wrote all four of
+// its indexes (50 people on one model, 2026-12-15).
+func (s *Store) updateResultRowsTx(ctx context.Context, tx pgx.Tx, modelID, revisionID, metricID string, rows []CalcResultRow) (bool, error) {
+	keys := make([]string, len(rows))
+	values := make([]float64, len(rows))
+	texts := make([]*string, len(rows))
+	for i, r := range rows {
+		keys[i], values[i], texts[i] = dimKey(r.DimMembers), r.Value, r.Text
+	}
+	tag, err := tx.Exec(ctx, `
+		UPDATE runtime.calc_result c SET value = n.v, text_value = n.t
+		FROM unnest($4::text[], $5::numeric[], $6::text[]) AS n(d, v, t)
+		WHERE c.model_id = $1::uuid AND c.revision_id = $2::uuid AND c.metric_id = $3::uuid
+		  AND c.dim_members = n.d::jsonb
+	`, pgx.QueryExecModeCacheDescribe, modelID, revisionID, metricID, keys, values, texts)
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() == int64(len(rows)), nil
+}
+
 func (s *Store) ApplyResultsDiffTx(ctx context.Context, tx pgx.Tx, modelID, revisionID, metricID string, del []string, ins []CalcResultRow, want int) (bool, error) {
+	// A key both deleted and inserted is a changed value: updated in place.
+	if len(del) > 0 && len(ins) > 0 {
+		gone := make(map[string]bool, len(del))
+		for _, k := range del {
+			gone[k] = true
+		}
+		var upd, add []CalcResultRow
+		for _, r := range ins {
+			if k := dimKey(r.DimMembers); gone[k] {
+				upd = append(upd, r)
+				delete(gone, k)
+			} else {
+				add = append(add, r)
+			}
+		}
+		if len(upd) > 0 {
+			ok, err := s.updateResultRowsTx(ctx, tx, modelID, revisionID, metricID, upd)
+			if err != nil || !ok {
+				return false, err
+			}
+			rest := make([]string, 0, len(gone))
+			for _, k := range del {
+				if gone[k] {
+					rest = append(rest, k)
+				}
+			}
+			del, ins = rest, add
+		}
+	}
 	if len(del) > 0 {
 		if _, err := tx.Exec(ctx, `
 			DELETE FROM runtime.calc_result

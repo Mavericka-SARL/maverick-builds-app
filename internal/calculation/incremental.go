@@ -26,6 +26,10 @@ type increment struct {
 	oldText map[string]string
 	// kept are the keys of the rows the pass copied from old (CalcResultRow.kept).
 	kept map[string]bool
+	// removals: the pass removes members (passRequest.removed). Their cells
+	// are no longer the dimension's, so a write by the difference cannot see
+	// them go (writeByDifference).
+	removals bool
 }
 
 // keep records that the row at key k was copied from what the metric held.
@@ -415,7 +419,7 @@ func (inc *incremental) plan(comp metricformula.Component) (map[string]*incremen
 	}
 	incs := make(map[string]*increment, len(comp.Members))
 	for _, id := range comp.Members {
-		incs[id] = &increment{in: in}
+		incs[id] = &increment{in: in, removals: len(inc.req.removed) > 0}
 	}
 	return incs, true
 }

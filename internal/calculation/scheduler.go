@@ -377,7 +377,7 @@ func (s *Scheduler) underPassLock(ctx context.Context, revisionID string, pass f
 func (s *Scheduler) recalcPass(ctx context.Context, modelID, revisionID string, defs map[string]*MetricDef, req passRequest) error {
 	defer lockRevision(modelID, revisionID)()
 	s.store.EnsureRevisionParts(ctx, revisionID)
-	ctx = withPassCache(ctx)
+	ctx = withPassCache(ctx, modelID, revisionID)
 	// One index of each dependency's stored facts for the whole pass
 	// (rollup.WithFactIndexes): every cell reading a total of a large metric
 	// visits its candidates, not every fact (86 s → see the 2026-11-27 entry).
@@ -507,23 +507,32 @@ func (s *Scheduler) recalcPass(ctx context.Context, modelID, revisionID string, 
 // Each component takes a turn of turnKey's — the pass's tenant — while it
 // runs (fairshare), as a grid or chart read does: a tenant's recalculation
 // and its dashboards share its turns, and never take another tenant's
-// (2026-11-18). The turn comes before the large-component lock: a worker
+// (2026-11-18). Its turns go ahead of the tenant's waiting reads
+// (fairshare.First), and a worker that finishes a component with another
+// ready keeps its turn for it instead of queueing again behind the reads
+// (50 people on one model, 2026-12-15). The turn comes before the large-component lock: a worker
 // holding that lock while waiting for a turn could wait for ever on workers
 // holding turns and waiting for the lock.
 func (s *Scheduler) runComponents(ctx context.Context, turnKey string, components []metricformula.Component, defs map[string]*MetricDef, large func(metricformula.Component) bool, fn func(metricformula.Component)) {
+	turnCtx := fairshare.First(ctx)
 	turn := func() func() {
-		_, release, err := fairshare.Default().Acquire(ctx, turnKey)
+		_, release, err := fairshare.Default().Acquire(turnCtx, turnKey)
 		if err != nil {
 			return func() {} // the pass is ending: the component fails on its own
 		}
 		return release
 	}
 	workers := passWorkers(s.store.pool)
+	// A pass holds at most half its tenant's turns, so the tenant's dashboards
+	// always find the other half while it runs.
+	if _, share := fairshare.Default().Limits(); workers > max(1, share/2) {
+		workers = max(1, share/2)
+	}
 	if workers <= 1 || len(components) < 2 {
+		release := turn() // one turn for the whole pass, not one queue per component
+		defer release()
 		for _, comp := range components {
-			release := turn()
 			fn(comp)
-			release()
 		}
 		return
 	}
@@ -568,8 +577,30 @@ func (s *Scheduler) runComponents(ctx context.Context, turnKey string, component
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			for i := range ready {
-				release := turn()
+			var release func()
+			defer func() {
+				if release != nil {
+					release()
+				}
+			}()
+			for {
+				var i int
+				var ok bool
+				select {
+				case i, ok = <-ready: // another component ready: keep the turn
+				default:
+					if release != nil {
+						release()
+						release = nil
+					}
+					i, ok = <-ready
+				}
+				if !ok {
+					return
+				}
+				if release == nil {
+					release = turn()
+				}
 				if large != nil && large(components[i]) {
 					alone.Lock()
 					fn(components[i])
@@ -579,7 +610,6 @@ func (s *Scheduler) runComponents(ctx context.Context, turnKey string, component
 					fn(components[i])
 					alone.RUnlock()
 				}
-				release()
 				mu.Lock()
 				for _, d := range dependents[i] {
 					if waiting[d]--; waiting[d] == 0 {
@@ -752,6 +782,25 @@ func (s *Scheduler) executePartition(
 	aggEval, err := env.aggregateEvaluator(ctx, def, evalOne)
 	if err != nil {
 		return err
+	}
+	// A change that only moves values, of a metric whose totals are sums of
+	// its leaves: its region's cells, and the totals above them by the
+	// difference (by_difference.go).
+	if !leanPartial {
+		done, err := s.writeByDifference(ctx, def, modelID, revisionID, metricDimIDs[def.ID], allDims, dimIDToName, axis, inc,
+			func(combo map[string]string) (float64, bool, error) {
+				v, noData, err := evalOne(combo)
+				if err != nil {
+					if noData {
+						return 0, false, nil
+					}
+					return 0, false, err
+				}
+				return v, true, nil
+			})
+		if done {
+			return err
+		}
 	}
 	if leanPartial {
 		return s.executeLeanPartial(ctx, def, modelID, revisionID, allDims, metricDimIDs, dimIDToName, allDefs, axis, evalOne, aggEval, inc)
