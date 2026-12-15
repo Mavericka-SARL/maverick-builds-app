@@ -46,3 +46,11 @@ func SetPassLockPing(d time.Duration) (restore func()) {
 func RunUnderPassLock(s *Scheduler, revisionID string, pass func(context.Context) error) error {
 	return s.underPassLock(context.Background(), revisionID, pass)
 }
+
+// SetHeldMinCells keeps metrics of n cells or more across passes, until the
+// returned func restores the default.
+func SetHeldMinCells(n int64) (restore func()) {
+	old := heldMinCells
+	heldMinCells = n
+	return func() { heldMinCells = old }
+}

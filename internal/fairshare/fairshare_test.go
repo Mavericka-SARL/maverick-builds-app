@@ -245,3 +245,32 @@ func TestFirstWorkGoesAheadOfTheTenantsOtherWaiters(t *testing.T) {
 	}
 	other()
 }
+
+// TryAcquire takes a free turn, never one the tenant's own work waits for,
+// and never waits.
+func TestTryAcquireTakesOnlyAnIdleTurn(t *testing.T) {
+	l := New(4, 2)
+	_, r1, ok := l.TryAcquire(context.Background(), "a")
+	if !ok {
+		t.Fatal("no turn taken with every turn free")
+	}
+	held := turn(t, l, "a") // a now holds its share of 2
+	if _, _, ok := l.TryAcquire(context.Background(), "a"); ok {
+		t.Fatal("a turn taken beyond the tenant's share")
+	}
+	r1()
+	waiting := make(chan struct{})
+	go func() {
+		_, release, err := l.Acquire(context.Background(), "a")
+		if err == nil {
+			close(waiting)
+			time.Sleep(20 * time.Millisecond)
+			release()
+		}
+	}()
+	<-waiting // the waiter took the freed turn
+	if _, _, ok := l.TryAcquire(context.Background(), "a"); ok {
+		t.Fatal("a turn taken while the tenant's share is in use")
+	}
+	held()
+}

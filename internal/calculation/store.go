@@ -951,6 +951,18 @@ func (s *Store) loadCalcValueMap(ctx context.Context, modelID, revisionID, metri
 	return scanDimValueMap(rows, err)
 }
 
+// LoadCalcValuesAt is metricID's stored results at keys (dimKey), the ones
+// there are; dup when a key holds more than one row (the caller reads the
+// whole metric instead).
+func (s *Store) LoadCalcValuesAt(ctx context.Context, modelID, revisionID, metricID string, keys []string) (map[string]float64, bool, error) {
+	return scanFirstDimValueMap(s.db.Query(ctx, `
+		SELECT dim_members::text, value
+		FROM runtime.calc_result
+		WHERE model_id=$1::uuid AND revision_id=$2::uuid AND metric_id=$3::uuid
+		  AND dim_members IN (SELECT k::jsonb FROM unnest($4::text[]) AS u(k))
+	`, modelID, revisionID, metricID, keys))
+}
+
 // LoadCalcValueMapPinned is LoadCalcValueMap narrowed to the rows naming each
 // pinned member (dimension id → member code): a read scoped to one project
 // and one scenario loaded every stored row of each of its grid's metrics —

@@ -142,6 +142,25 @@ func (l *Limiter) Acquire(ctx context.Context, key string) (context.Context, fun
 	}
 }
 
+// TryAcquire is Acquire without waiting: a turn for key when one is free and
+// none of key's work waits for it, else false (taking nothing). A
+// recalculation's extra worker runs on it, so it uses a tenant's idle turn
+// and never one its dashboards wait for.
+func (l *Limiter) TryAcquire(ctx context.Context, key string) (context.Context, func(), bool) {
+	if held, _ := ctx.Value(heldKey{}).(*heldTurn); held != nil && held.l == l && !held.released.Load() {
+		return ctx, func() {}, true
+	}
+	l.mu.Lock()
+	if l.inUse < l.total && l.running[key] < l.perKey && len(l.waiting[key]) == 0 {
+		l.take(key)
+		l.mu.Unlock()
+		c, release, _ := l.holding(ctx, key)
+		return c, release, true
+	}
+	l.mu.Unlock()
+	return ctx, func() {}, false
+}
+
 // holding marks ctx as holding a turn of l for key, and is the turn's
 // release.
 func (l *Limiter) holding(ctx context.Context, key string) (context.Context, func(), error) {

@@ -524,11 +524,20 @@ func (s *Scheduler) runComponents(ctx context.Context, turnKey string, component
 	}
 	workers := passWorkers(s.store.pool)
 	// A pass holds at most half its tenant's turns, so the tenant's dashboards
-	// always find the other half while it runs.
-	if _, share := fairshare.Default().Limits(); workers > max(1, share/2) {
-		workers = max(1, share/2)
+	// always find the other half while it runs. Where that is one worker (a
+	// gateway of 2 processors: 2 turns a tenant), a second runs on a turn
+	// only while it is idle (fairshare.TryAcquire): one worker made a
+	// driver change's pass 40% slower there (2026-12-15).
+	_, share := fairshare.Default().Limits()
+	held := max(1, share/2)
+	extra := 0
+	if held == 1 && share >= 2 && workers >= 2 && len(components) >= 2 {
+		extra = 1
 	}
-	if workers <= 1 || len(components) < 2 {
+	if workers > held {
+		workers = held
+	}
+	if workers+extra <= 1 || len(components) < 2 {
 		release := turn() // one turn for the whole pass, not one queue per component
 		defer release()
 		for _, comp := range components {
@@ -573,6 +582,65 @@ func (s *Scheduler) runComponents(ctx context.Context, turnKey string, component
 	var wg sync.WaitGroup
 	var alone sync.RWMutex // a large component holds it to itself
 	left := len(components)
+	run := func(i int) {
+		if large != nil && large(components[i]) {
+			alone.Lock()
+			fn(components[i])
+			alone.Unlock()
+		} else {
+			alone.RLock()
+			fn(components[i])
+			alone.RUnlock()
+		}
+	}
+	finish := func(i int) {
+		mu.Lock()
+		for _, d := range dependents[i] {
+			if waiting[d]--; waiting[d] == 0 {
+				ready <- d
+			}
+		}
+		if left--; left == 0 {
+			close(ready)
+		}
+		mu.Unlock()
+	}
+	// The extra worker: a component at a time, on an idle turn only.
+	for w := 0; w < extra; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for {
+				_, release, ok := fairshare.Default().TryAcquire(turnCtx, turnKey)
+				if !ok {
+					select {
+					case <-ctx.Done():
+						return
+					case <-time.After(10 * time.Millisecond):
+					}
+					mu.Lock()
+					done := left == 0
+					mu.Unlock()
+					if done {
+						return
+					}
+					continue
+				}
+				select {
+				case i, open := <-ready:
+					if !open {
+						release()
+						return
+					}
+					run(i)
+					release()
+					finish(i)
+				case <-time.After(10 * time.Millisecond):
+					release() // nothing ready yet: the turn back meanwhile
+				}
+			}
+		}()
+	}
 	for w := 0; w < workers; w++ {
 		wg.Add(1)
 		go func() {
@@ -601,25 +669,8 @@ func (s *Scheduler) runComponents(ctx context.Context, turnKey string, component
 				if release == nil {
 					release = turn()
 				}
-				if large != nil && large(components[i]) {
-					alone.Lock()
-					fn(components[i])
-					alone.Unlock()
-				} else {
-					alone.RLock()
-					fn(components[i])
-					alone.RUnlock()
-				}
-				mu.Lock()
-				for _, d := range dependents[i] {
-					if waiting[d]--; waiting[d] == 0 {
-						ready <- d
-					}
-				}
-				if left--; left == 0 {
-					close(ready)
-				}
-				mu.Unlock()
+				run(i)
+				finish(i)
 			}
 		}()
 	}

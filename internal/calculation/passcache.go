@@ -80,7 +80,7 @@ func (s *Scheduler) valueMap(ctx context.Context, dep *MetricDef, modelID, revis
 	}
 	var m map[string]float64
 	var err error
-	if kept := s.earlierPassValues(ctx, modelID, revisionID, dep.ID); kept != nil {
+	if kept := s.earlierPassValues(ctx, modelID, revisionID, dep.ID, !dep.IsInput); kept != nil {
 		m = kept // as an earlier pass read or wrote it, unchanged since (held_cache.go)
 	} else {
 		snap, gen, snapped := "", int64(0), false

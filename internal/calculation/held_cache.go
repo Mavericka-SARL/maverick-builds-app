@@ -2,6 +2,7 @@ package calculation
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"strconv"
@@ -23,7 +24,7 @@ import (
 // check, rolled back) neither keeps nor reads them.
 
 // heldMinCells: smaller metrics are read again (their read is cheap).
-const heldMinCells = 5000
+var heldMinCells int64 = 5000
 
 // heldMaxAge bounds how long a kept copy is served.
 const heldMaxAge = 20 * time.Minute
@@ -115,8 +116,13 @@ func (s *Scheduler) heldSnapshot(ctx context.Context, modelID string) (string, i
 }
 
 // earlierPassValues is metricID's values as an earlier pass read or wrote
-// them, when nothing changed them since; nil otherwise.
-func (s *Scheduler) earlierPassValues(ctx context.Context, modelID, revisionID, metricID string) map[string]float64 {
+// them, brought up to date; nil when they cannot be. Unchanged since, they are
+// served as kept. Changed by writes the change log bounds — another gateway's
+// pass, which a kept copy here never sees written (the Playground runs two;
+// 2026-12-15) — only the cells those writes name are read again
+// (refreshHeld); a definition change, an unbounded write or one naming more
+// than heldRefreshCells cells drops the copy.
+func (s *Scheduler) earlierPassValues(ctx context.Context, modelID, revisionID, metricID string, calculated bool) map[string]float64 {
 	if !s.keepsAcrossPasses() {
 		return nil
 	}
@@ -129,17 +135,117 @@ func (s *Scheduler) earlierPassValues(ctx context.Context, modelID, revisionID, 
 		acrossPasses.drop(key)
 		return nil
 	}
-	var fresh bool
-	if err := s.store.pool.QueryRow(ctx, `
-		SELECT runtime.other_generation($1::uuid) = $5 AND NOT EXISTS (
-			SELECT 1 FROM runtime.value_change
-			WHERE model_id = $1::uuid AND metric_id = $3::uuid AND (revision_id = $2::uuid OR revision_id IS NULL)
-			  AND txid >= pg_snapshot_xmin($4::pg_snapshot) AND NOT pg_visible_in_snapshot(txid, $4::pg_snapshot))`,
-		modelID, revisionID, metricID, e.snap, e.gen).Scan(&fresh); err != nil || !fresh {
+	// The snapshot the refreshed copy holds at, taken before the changes are
+	// read: one committed after it is seen as a change next time.
+	snap, gen, ok := s.heldSnapshot(ctx, modelID)
+	if !ok || gen != e.gen {
 		acrossPasses.drop(key)
 		return nil
 	}
-	return e.values
+	rows, err := s.store.pool.Query(ctx, `
+		SELECT scope::text FROM runtime.value_change
+		WHERE model_id = $1::uuid AND metric_id = $3::uuid AND (revision_id = $2::uuid OR revision_id IS NULL)
+		  AND txid >= pg_snapshot_xmin($4::pg_snapshot) AND NOT pg_visible_in_snapshot(txid, $4::pg_snapshot)`,
+		modelID, revisionID, metricID, e.snap)
+	if err != nil {
+		acrossPasses.drop(key)
+		return nil
+	}
+	var scopes []*string
+	for rows.Next() {
+		var sc *string
+		if err := rows.Scan(&sc); err != nil {
+			rows.Close()
+			acrossPasses.drop(key)
+			return nil
+		}
+		scopes = append(scopes, sc)
+	}
+	rows.Close()
+	if rows.Err() != nil {
+		acrossPasses.drop(key)
+		return nil
+	}
+	if len(scopes) == 0 {
+		return e.values
+	}
+	values := (map[string]float64)(nil)
+	if calculated {
+		values = s.refreshHeld(ctx, modelID, revisionID, metricID, e.values, scopes)
+	}
+	if values == nil {
+		acrossPasses.drop(key)
+		return nil
+	}
+	acrossPasses.put(key, &heldEntry{values: values, snap: snap, gen: gen, at: time.Now()})
+	return values
+}
+
+// heldRefreshCells bounds the cells a kept copy reads again; beyond, it is
+// dropped and the metric read whole.
+const heldRefreshCells = 50_000
+
+// refreshHeld is held with the cells scopes name read again: every key a
+// scope's group spans (runtime.value_change, migration 211: per set of
+// dimensions, the codes of each) is cleared from a copy of held and set to
+// what the table holds there now. nil when a scope is unbounded or names too
+// many cells, or a key holds more than one row.
+func (s *Scheduler) refreshHeld(ctx context.Context, modelID, revisionID, metricID string, held map[string]float64, scopes []*string) map[string]float64 {
+	keys := map[string]bool{}
+	for _, raw := range scopes {
+		if raw == nil {
+			return nil // more rows than the log names
+		}
+		var groups []struct {
+			Keys  []string            `json:"k"`
+			Codes map[string][]string `json:"c"`
+		}
+		if json.Unmarshal([]byte(*raw), &groups) != nil {
+			return nil
+		}
+		for _, g := range groups {
+			n := 1
+			for _, d := range g.Keys {
+				n *= len(g.Codes[d])
+				if n == 0 || len(keys)+n > heldRefreshCells {
+					return nil
+				}
+			}
+			combo := make(map[string]string, len(g.Keys))
+			var walk func(i int)
+			walk = func(i int) {
+				if i == len(g.Keys) {
+					keys[dimKey(combo)] = true
+					return
+				}
+				d := g.Keys[i]
+				for _, c := range g.Codes[d] {
+					combo[d] = c
+					walk(i + 1)
+				}
+				delete(combo, d)
+			}
+			walk(0)
+		}
+	}
+	list := make([]string, 0, len(keys))
+	for k := range keys {
+		list = append(list, k)
+	}
+	now, dup, err := s.store.LoadCalcValuesAt(ctx, modelID, revisionID, metricID, list)
+	if err != nil || dup {
+		return nil
+	}
+	out := make(map[string]float64, len(held)+len(now))
+	for k, v := range held {
+		if !keys[k] {
+			out[k] = v
+		}
+	}
+	for k, v := range now {
+		out[k] = v
+	}
+	return out
 }
 
 // keepAcrossPasses keeps values as metricID's, read or written at snap.
