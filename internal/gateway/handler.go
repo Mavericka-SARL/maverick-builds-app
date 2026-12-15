@@ -5145,9 +5145,26 @@ func (h *handler) grid(w http.ResponseWriter, r *http.Request) {
 	} else {
 		targets = askedMetrics
 	}
+	// A description's members: the outline carries none, a members read its
+	// dimension's, a grid's own description its dimensions'; nil any.
+	var memberDims map[string]bool
+	switch fields := r.URL.Query().Get("fields"); {
+	case metaOnly && gridDefID == "" && fields == "outline":
+		memberDims = map[string]bool{}
+	case metaOnly && gridDefID == "" && fields == "members":
+		memberDims = memberDimsOf(allDims, r.URL.Query().Get("dimension_id"))
+	case metaOnly && gridDefID != "" && fields == "grid":
+		ids := make([]string, 0, len(dims))
+		for _, d := range dims {
+			ids = append(ids, d.ID)
+		}
+		memberDims = memberDimsOf(allDims, ids...)
+	}
 	changeScope := buildGridChangeScope(gridScopeIn{
 		revisionID: revisionID,
-		everything: metaOnly || (gridDefID == "" && len(askedMetrics) == 0),
+		noValues:   metaOnly,
+		memberDims: memberDims,
+		everything: gridDefID == "" && len(askedMetrics) == 0,
 		targets:    targets,
 		allMetrics: allMetrics,
 		metricDims: metricDims,
@@ -5214,6 +5231,27 @@ func (h *handler) grid(w http.ResponseWriter, r *http.Request) {
 		// Without a grid, dimensions and metrics repeat them: 48% of the
 		// answer.
 		respGridDims, respMetrics = []gridDimension{}, []metricRow{}
+	}
+	switch fields := r.URL.Query().Get("fields"); {
+	case metaOnly && gridDefID == "" && fields == "outline":
+		// fields=outline: fields=model without the members, which a reader
+		// takes per dimension (fields=members). A record kept as a member
+		// changes its member: the whole model's description, 1.25 MB on the
+		// development-programme model, was read again by every open
+		// dashboard every 30 s; now only the members of the dimension that
+		// changed are (gridChangeScope.memberDims).
+		respGridDims, respMetrics = []gridDimension{}, []metricRow{}
+		respDims = outlineDimensions(allDims)
+	case metaOnly && gridDefID == "" && fields == "members":
+		// fields=members&dimension_id=: one dimension, with the members
+		// this reader may see.
+		respGridDims, respMetrics, respAllMetrics = []gridDimension{}, []metricRow{}, []metricRow{}
+		respDims = []gridDimension{}
+		for _, d := range allDims {
+			if d.ID == r.URL.Query().Get("dimension_id") {
+				respDims = append(respDims, d)
+			}
+		}
 	}
 	jsonOK(w, gridResponse{
 		RevisionID:         revisionID,
@@ -22264,6 +22302,17 @@ const leanMembersAbove = 200
 // model: 1.79 MB of a 1.9 MB answer for a 312-cell grid of a model holding
 // 5,000 records, and 10–15 MB to open a dashboard (2026-11-20). The
 // dashboard's model-wide read (meta_only) still carries them all.
+// outlineDimensions are allDims without their members (fields=outline).
+func outlineDimensions(allDims []gridDimension) []gridDimension {
+	out := make([]gridDimension, len(allDims))
+	for i, d := range allDims {
+		out[i] = d
+		out[i].Members = []gridDimMember{}
+		out[i].MembersOmitted, out[i].MemberCount = false, 0
+	}
+	return out
+}
+
 func leanAllDimensions(allDims, gridDims []gridDimension, metrics []metricRow) []gridDimension {
 	need := map[string]bool{}
 	for _, d := range gridDims {

@@ -2934,7 +2934,9 @@ function noAnswer(res: Response): string {
 // same object, without the server working it out again. In memory only (the
 // gateway marks the answers no-store), newest last, at most 64.
 const revalidated = new Map<string, { tag: string; data: unknown }>();
-const REVALIDATED_MAX = 64;
+// The model's description is read per dimension (modelMetaQuery): a page
+// holds one tag per dimension besides its grids' and tiles'.
+const REVALIDATED_MAX = 512;
 
 async function apiFetchRevalidated<T>(path: string, signal?: AbortSignal, body?: string): Promise<T> {
   // A POST read (a chart's data) is kept per body: the context it asks for.
@@ -3187,12 +3189,20 @@ export const api = {
   // — a dashboard widget, which takes those from modelMetaQuery's answer.
   // fields "model" (metaOnly, no grid): the model's dimensions and metrics in
   // all_dimensions and all_metrics only (dimensions and metrics are empty).
-  getGrid: (revisionId: string, gridDefId?: string, opts?: { metaOnly?: boolean; totalsOnly?: boolean; fields?: "totals" | "cells" | "grid" | "model"; metricIds?: string[]; scope?: Record<string, string>; members?: Record<string, string[]>; collapse?: string[]; signal?: AbortSignal }) => {
+  getGrid: (revisionId: string, gridDefId?: string, opts?: { metaOnly?: boolean; totalsOnly?: boolean; fields?: "totals" | "cells" | "grid" | "model" | "outline" | "members"; dimensionId?: string; metricIds?: string[]; scope?: Record<string, string>; members?: Record<string, string[]>; collapse?: string[]; signal?: AbortSignal }) => {
     const params = new URLSearchParams({ revision_id: revisionId });
     if (gridDefId) params.set("grid_def_id", gridDefId);
     if (opts?.metaOnly) params.set("meta_only", "1");
     if (opts?.metaOnly && gridDefId && opts?.fields === "grid") params.set("fields", "grid");
     if (opts?.metaOnly && !gridDefId && opts?.fields === "model") params.set("fields", "model");
+    // fields "outline": "model" without members; "members": one dimension's
+    // members (dimensionId) — read apart, each with its own tag, so a member
+    // change reads only its dimension again (modelMetaQuery).
+    if (opts?.metaOnly && !gridDefId && opts?.fields === "outline") params.set("fields", "outline");
+    if (opts?.metaOnly && !gridDefId && opts?.fields === "members" && opts.dimensionId) {
+      params.set("fields", "members");
+      params.set("dimension_id", opts.dimensionId);
+    }
     if (opts?.totalsOnly) params.set("totals_only", "1");
     if (opts?.totalsOnly && opts?.fields === "totals") params.set("fields", "totals");
     if (!opts?.totalsOnly && !opts?.metaOnly && gridDefId && opts?.fields === "cells") {
@@ -3570,8 +3580,11 @@ export const api = {
     apiFetch<{ status: string }>(`/api/forms/${id}`, { method: "DELETE" }),
   listRecords: (formId: string) => apiFetch<FormRecord[]>(`/api/forms/${formId}/records`),
   /** The records query: a filtered, searched, sorted page of records, or totals. */
+  // Polled every two seconds by the records widgets: an unchanged answer comes
+  // back as a 304 and is not worked out again (apiFetchRevalidated,
+  // records_change_scope.go).
   queryRecords: (formId: string, query: RecordsQuery) =>
-    apiFetch<RecordsQueryResult>(`/api/forms/${formId}/records/query`, { method: "POST", body: JSON.stringify(query) }),
+    apiFetchRevalidated<RecordsQueryResult>(`/api/forms/${formId}/records/query`, undefined, JSON.stringify(query)),
   // Without a status the server creates a draft — or, in a table without a
   // status field, a record without one.
   createRecord: (formId: string, data: Record<string, unknown>, revisionId?: string, status?: string) =>

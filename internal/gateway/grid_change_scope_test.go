@@ -166,3 +166,83 @@ func TestGridPollFollowsTheMembersItReads(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestModelDescriptionPollFollowsItsDimension: the model's description read
+// in parts (fields=outline and fields=members). A member added to product
+// answers the product members' poll in full, and the outline's and the
+// region members' 304; a typed cell answers every part 304 — a description
+// carries no value.
+func TestModelDescriptionPollFollowsItsDimension(t *testing.T) {
+	d := setupSalesDemo(t)
+	d.seedFacts()
+	d.awaitCalc("margin", map[string]string{}, 760_000)
+	get := func(path, tag string) (int, string, []byte) {
+		t.Helper()
+		req, err := http.NewRequestWithContext(context.Background(), "GET", d.srv.URL+path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("X-Dev-User", d.dev)
+		req.Header.Set("X-App-Id", d.appID)
+		if tag != "" {
+			req.Header.Set("If-None-Match", tag)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close() //nolint:errcheck
+		body, _ := io.ReadAll(resp.Body)
+		if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusNotModified {
+			t.Fatalf("GET %s: %d %s", path, resp.StatusCode, body)
+		}
+		return resp.StatusCode, resp.Header.Get("ETag"), body
+	}
+	base := "/api/grid?revision_id=" + d.revID + "&meta_only=1"
+	outline, geo, prod := base+"&fields=outline", base+"&fields=members&dimension_id="+d.geoDim, base+"&fields=members&dimension_id="+d.prodDim
+	tags := map[string]string{}
+	for _, p := range []string{outline, geo, prod} {
+		st, tag, body := get(p, "")
+		if st != http.StatusOK || tag == "" {
+			t.Fatalf("%s: %d, tag %q", p, st, tag)
+		}
+		var g struct {
+			AllDimensions []struct {
+				ID      string            `json:"id"`
+				Members []json.RawMessage `json:"members"`
+			} `json:"all_dimensions"`
+		}
+		if err := json.Unmarshal(body, &g); err != nil {
+			t.Fatal(err)
+		}
+		switch p {
+		case outline:
+			for _, dim := range g.AllDimensions {
+				if len(dim.Members) != 0 {
+					t.Fatalf("the outline carries members of %s", dim.ID)
+				}
+			}
+		default:
+			if len(g.AllDimensions) != 1 || len(g.AllDimensions[0].Members) == 0 {
+				t.Fatalf("%s: %d dimensions, want one with its members", p, len(g.AllDimensions))
+			}
+		}
+		tags[p] = tag
+	}
+	poll := func(label string, want map[string]int) {
+		t.Helper()
+		for p, code := range want {
+			st, tag, _ := get(p, tags[p])
+			if st != code {
+				t.Fatalf("%s: %s answered %d, want %d", label, p, st, code)
+			}
+			tags[p] = tag
+		}
+	}
+	if st, raw := d.writeCell(d.dev, "revenue", "UK", "LAPTOP", "Q1", 950_000); st != http.StatusOK {
+		t.Fatalf("write: %d %s", st, raw)
+	}
+	poll("a typed cell", map[string]int{outline: http.StatusNotModified, geo: http.StatusNotModified, prod: http.StatusNotModified})
+	d.call("POST", "/api/developer/dimensions/"+d.prodDim+"/members", d.dev, map[string]any{"code": "TABLET", "label": "Tablet"})
+	poll("a product added", map[string]int{outline: http.StatusNotModified, geo: http.StatusNotModified, prod: http.StatusOK})
+}

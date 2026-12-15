@@ -8,6 +8,7 @@ package gateway
 // shows them (recordVisibility), and changes nothing.
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -66,8 +67,19 @@ func (h *handler) recordsQuery(w http.ResponseWriter, r *http.Request, formID st
 		jsonRecordErr(w, errRecordNotReached, "table")
 		return
 	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
+	if err != nil {
+		jsonErr(w, fmt.Errorf("invalid query: %v", err), http.StatusBadRequest)
+		return
+	}
+	// A poll of a read whose table, the tables its records belong to and
+	// its dimensions are as they were is answered 304 (records_change_scope.go).
+	answered, tagHash := h.recordsUnchanged(w, r, act, scope.form.ModelID, scope.form.ID, body)
+	if answered {
+		return
+	}
 	var q crudapp.Query
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
+	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&q); err != nil && !errors.Is(err, io.EOF) {
 		jsonErr(w, fmt.Errorf("invalid query: %v (it takes filters, search, sort, group_by, aggregates, limit and offset)", err), http.StatusBadRequest)
@@ -97,6 +109,7 @@ func (h *handler) recordsQuery(w http.ResponseWriter, r *http.Request, formID st
 			return
 		}
 		resp.Kind, resp.Columns, resp.Rows, resp.TotalGroups = "totals", res.Columns, res.Rows, &res.TotalGroups
+		h.keepRecordsTag(ctx, tagHash, &scope)
 		jsonOK(w, resp)
 		return
 	}
@@ -116,7 +129,21 @@ func (h *handler) recordsQuery(w http.ResponseWriter, r *http.Request, formID st
 		scope.permit(rec)
 	}
 	resp.Kind, resp.Columns, resp.Records, resp.Total = "records", scope.form.Columns(), res.Records, &res.Total
+	h.keepRecordsTag(ctx, tagHash, &scope)
 	jsonOK(w, resp)
+}
+
+// keepRecordsTag keeps the read's scope by its tag (keepRecordsScope), the
+// tables its records belong to read first; a read whose parents cannot be
+// read takes no tag.
+func (h *handler) keepRecordsTag(ctx context.Context, hash string, scope *formRecordScope) {
+	if hash == "" {
+		return
+	}
+	if err := h.withParents(ctx, scope); err != nil {
+		return
+	}
+	keepRecordsScope(hash, recordsScopeOf(*scope))
 }
 
 // checkRecordSave checks a save, by the scope's caller, of record rec of

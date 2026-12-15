@@ -197,7 +197,9 @@ export function GanttPanel({ form, revisionId, settings, fixedFilters, followFil
     queryKey,
     queryFn: () => api.queryRecords(form.id, { filters, sort: [{ field: settings.start_field }], limit: 1000 }),
     placeholderData: keepPreviousData,
-    refetchInterval: 20_000,
+    // Every two seconds, an unchanged poll a 304 (records_change_scope.go):
+    // it read its 1,000 records every 20 s whether or not one changed.
+    refetchInterval: 2000,
   });
   const { data: dimsRaw = [] } = useQuery({ queryKey: ["dimensions"], queryFn: api.getDimensions });
   const dims = dimsRaw as DevDimension[];

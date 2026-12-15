@@ -101,6 +101,9 @@ type gridChangeScope struct {
 	// dimensions its metrics are on or its formulas name.
 	showsMembers bool
 	dimsRead     map[string]bool
+	// memberDims, when not nil, are the only dimensions whose member
+	// changes the answer shows: a meta read's own (outline: none).
+	memberDims map[string]bool
 }
 
 // gridScopeIn is what a grid read knows of its answer when it writes it.
@@ -121,11 +124,21 @@ type gridScopeIn struct {
 	// hidden members, works everything out (loadScopedReads).
 	servedPath bool
 	served     map[string]bool
-	// showsMembers: the answer carries the dimensions and their members.
+	// showsMembers: the answer carries the dimensions and their members;
+	// memberDims, when not nil, which dimensions' (memberDimsOf).
 	showsMembers bool
+	memberDims   map[string]bool
+	// noValues: the answer carries no value (a meta read).
+	noValues bool
 }
 
 func buildGridChangeScope(in gridScopeIn) *gridChangeScope {
+	if in.noValues {
+		// A description of the model: definitions and members, no value.
+		return &gridChangeScope{revisionID: in.revisionID, metrics: map[string][]string{}, chain: map[string][]string{},
+			covered: map[string]map[string]bool{}, whole: map[string]bool{}, along: map[string]map[string]bool{},
+			crossDims: map[string]bool{}, dimsRead: map[string]bool{}, showsMembers: true, memberDims: in.memberDims}
+	}
 	s := &gridChangeScope{revisionID: in.revisionID, all: in.everything, dimsOf: in.metricDims,
 		metrics: map[string][]string{}, covered: map[string]map[string]bool{}, whole: map[string]bool{},
 		along: map[string]map[string]bool{}, crossDims: map[string]bool{}}
@@ -262,6 +275,9 @@ func buildGridChangeScope(in gridScopeIn) *gridChangeScope {
 // touchesMembers reports whether a change to dimID's members can change the
 // read's answer.
 func (s *gridChangeScope) touchesMembers(dimID string) bool {
+	if s.memberDims != nil {
+		return s.memberDims[dimID]
+	}
 	if s.all || s.showsMembers || s.dimsRead[dimID] {
 		return true
 	}
@@ -555,6 +571,9 @@ func (h *handler) gridUnchanged(w http.ResponseWriter, r *http.Request, act *act
 // transaction snap does not see is one scope's read answers for. Any doubt
 // (an error, a snapshot it cannot read) is a change.
 func (h *handler) valuesChangedSince(ctx context.Context, modelID string, scope *gridChangeScope, snap string) bool {
+	if h.membersChangedSince(ctx, modelID, scope, snap) {
+		return true
+	}
 	q := `SELECT metric_id::text, scope::text FROM runtime.value_change
 		WHERE model_id = $1::uuid AND txid >= pg_snapshot_xmin($2::pg_snapshot)
 		  AND NOT pg_visible_in_snapshot(txid, $2::pg_snapshot)`
@@ -573,9 +592,6 @@ func (h *handler) valuesChangedSince(ctx context.Context, modelID string, scope 
 		}
 		args = append(args, ids)
 		q += ` AND metric_id = ANY($` + strconv.Itoa(len(args)) + `::uuid[])`
-	}
-	if h.membersChangedSince(ctx, modelID, scope, snap) {
-		return true
 	}
 	rows, err := h.db.For(ctx).Query(ctx, q, args...)
 	if err != nil {
@@ -736,4 +752,34 @@ func bareValuesRead(r *http.Request, metaOnly, totalsOnly bool, gridDefID string
 		return fields == "totals"
 	}
 	return !metaOnly && gridDefID != "" && fields == "cells"
+}
+
+// memberDimsOf are ids and the dimensions their members derive from or roll
+// up into (a parent dimension, the dimension a grouping groups, at any
+// depth): a change to those members can change theirs, or which of them a
+// reader may see (hidden rules cascade up the member hierarchy).
+func memberDimsOf(allDims []gridDimension, ids ...string) map[string]bool {
+	byID := make(map[string]*gridDimension, len(allDims))
+	for i := range allDims {
+		byID[allDims[i].ID] = &allDims[i]
+	}
+	out := map[string]bool{}
+	queue := slices.Clone(ids)
+	for len(queue) > 0 {
+		id := queue[0]
+		queue = queue[1:]
+		if id == "" || out[id] {
+			continue
+		}
+		out[id] = true
+		if d := byID[id]; d != nil {
+			if d.ParentDimensionID != nil {
+				queue = append(queue, *d.ParentDimensionID)
+			}
+			if d.SourceDimensionID != nil {
+				queue = append(queue, *d.SourceDimensionID)
+			}
+		}
+	}
+	return out
 }

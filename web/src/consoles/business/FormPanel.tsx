@@ -214,6 +214,9 @@ export function FormPanel({ form, revisionId, title, newRecordButton = false, fi
     queryKey: ["records", formId, query],
     queryFn: () => api.queryRecords(formId, query),
     placeholderData: keepPreviousData,
+    // Another person's record shows within two seconds; an unchanged poll is
+    // a 304 (records_change_scope.go).
+    refetchInterval: 2000,
   });
   const records: FormRecord[] = page?.records ?? [];
   // The text columns whose values on this page are all single words (codes): cellClass.

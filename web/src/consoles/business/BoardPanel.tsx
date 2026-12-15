@@ -85,6 +85,9 @@ export function BoardPanel({ form, revisionId, settings, fixedFilters, newRecord
     queryKey: ["records", form.id, "board", query],
     queryFn: () => api.queryRecords(form.id, query),
     placeholderData: keepPreviousData,
+    // Another person's card shows within two seconds; an unchanged poll is a
+    // 304 (records_change_scope.go).
+    refetchInterval: 2000,
   });
   const totalsQuery: RecordsQuery = {
     filters: query.filters, search: query.search, today: query.today,
@@ -96,6 +99,7 @@ export function BoardPanel({ form, revisionId, settings, fixedFilters, newRecord
     queryKey: ["records", form.id, "board-totals", totalsQuery],
     queryFn: () => api.queryRecords(form.id, totalsQuery),
     placeholderData: keepPreviousData,
+    refetchInterval: 2000,
   });
 
   const columns: BoardColumn[] = useMemo(() => colData?.columns ?? [], [colData]);
