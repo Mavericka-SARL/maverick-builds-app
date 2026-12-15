@@ -2,61 +2,22 @@ package workflow_test
 
 import (
 	"context"
-	"embed"
 	"encoding/json"
 	"testing"
 
-	"github.com/testcontainers/testcontainers-go"
-	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
-	"github.com/testcontainers/testcontainers-go/wait"
-
 	workflowv1 "github.com/mavericks-engine/mavericks/gen/go/workflow/v1"
+	"github.com/mavericks-engine/mavericks/internal/testdb"
 	"github.com/mavericks-engine/mavericks/internal/workflow"
-	"github.com/mavericks-engine/mavericks/pkg/db"
-	"github.com/mavericks-engine/mavericks/pkg/migrate"
+	migrationfs "github.com/mavericks-engine/mavericks/migrations"
 )
 
-//go:embed testdata/*.sql
-var testMigrations embed.FS
-
+// setupDB is a private database on the shared test server, with the real
+// migrations (internal/testdb). It used to start a Postgres container per
+// test on a hand-kept schema under testdata/, which drifted from the real
+// one (O231).
 func setupDB(t *testing.T) (*workflow.Store, func()) {
 	t.Helper()
-	ctx := context.Background()
-
-	pgc, err := tcpostgres.Run(ctx, "postgres:16-alpine",
-		tcpostgres.WithDatabase("mavericks"),
-		tcpostgres.WithUsername("mavericks"),
-		tcpostgres.WithPassword("mavericks"),
-		testcontainers.WithWaitStrategy(
-			wait.ForLog("database system is ready to accept connections").WithOccurrence(2),
-		),
-	)
-	if err != nil {
-		t.Fatalf("start postgres: %v", err)
-	}
-
-	dsn, err := pgc.ConnectionString(ctx, "sslmode=disable")
-	if err != nil {
-		_ = pgc.Terminate(ctx)
-		t.Fatalf("connection string: %v", err)
-	}
-
-	pool, err := db.Connect(ctx, dsn)
-	if err != nil {
-		_ = pgc.Terminate(ctx)
-		t.Fatalf("connect: %v", err)
-	}
-
-	if err := migrate.Run(ctx, pool, testMigrations, "testdata"); err != nil {
-		pool.Close()
-		_ = pgc.Terminate(ctx)
-		t.Fatalf("migrate: %v", err)
-	}
-
-	return workflow.NewStore(pool), func() {
-		pool.Close()
-		_ = pgc.Terminate(ctx)
-	}
+	return workflow.NewStore(testdb.New(t, migrationfs.FS, ".")), func() {}
 }
 
 func insertFixtures(t *testing.T, store *workflow.Store) (userID, appID string) {
@@ -64,7 +25,7 @@ func insertFixtures(t *testing.T, store *workflow.Store) (userID, appID string) 
 	ctx := context.Background()
 
 	err := store.Pool().QueryRow(ctx, `
-		INSERT INTO identity.user (email) VALUES ('test@example.com') RETURNING id::text
+		INSERT INTO identity.user (keycloak_sub, email, display_name) VALUES ('tester', 'test@example.com', 'Tester') RETURNING id::text
 	`).Scan(&userID)
 	if err != nil {
 		t.Fatalf("insert user: %v", err)
@@ -87,8 +48,8 @@ func insertFixtures(t *testing.T, store *workflow.Store) (userID, appID string) 
 	}
 
 	err = store.Pool().QueryRow(ctx, `
-		INSERT INTO core.application (workspace_id, name) VALUES ($1::uuid, 'app1') RETURNING id::text
-	`, wsID).Scan(&appID)
+		INSERT INTO core.application (workspace_id, customer_id, name, mode) VALUES ($1::uuid, $2::uuid, 'app1', 'planning') RETURNING id::text
+	`, wsID, custID).Scan(&appID)
 	if err != nil {
 		t.Fatalf("insert application: %v", err)
 	}

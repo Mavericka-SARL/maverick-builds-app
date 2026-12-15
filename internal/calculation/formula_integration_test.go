@@ -133,6 +133,7 @@ func TestDimensionConditionalFormula(t *testing.T) {
 		model = "00000000-0000-0000-0000-000000000010"
 		rev   = "00000000-0000-0000-0010-000000000010"
 	)
+	seedModel(t, store, model, rev)
 
 	dimID := insertDim(t, store, ctx, model, "department")
 	insertMember(t, store, ctx, dimID, "SALES", "Sales")
@@ -168,6 +169,7 @@ func TestNestedIF(t *testing.T) {
 		model = "00000000-0000-0000-0000-000000000011"
 		rev   = "00000000-0000-0000-0011-000000000011"
 	)
+	seedModel(t, store, model, rev)
 
 	dimID := insertDim(t, store, ctx, model, "department")
 	insertMember(t, store, ctx, dimID, "SALES", "Sales")
@@ -205,6 +207,7 @@ func TestNumericThresholdPerDim(t *testing.T) {
 		model = "00000000-0000-0000-0000-000000000012"
 		rev   = "00000000-0000-0000-0012-000000000012"
 	)
+	seedModel(t, store, model, rev)
 
 	dimID := insertDim(t, store, ctx, model, "department")
 	insertMember(t, store, ctx, dimID, "A", "A")
@@ -231,6 +234,7 @@ func TestMathFunctionsInFormula(t *testing.T) {
 		model = "00000000-0000-0000-0000-000000000013"
 		rev   = "00000000-0000-0000-0013-000000000013"
 	)
+	seedModel(t, store, model, rev)
 
 	aID := insertMetric(t, store, ctx, model, rev, "a", "", true)
 	bID := insertMetric(t, store, ctx, model, rev, "b", "", true)
@@ -267,6 +271,7 @@ func TestCalcMetricDependsOnCalcMetricPerIntersection(t *testing.T) {
 		model = "00000000-0000-0000-0000-000000000014"
 		rev   = "00000000-0000-0000-0014-000000000014"
 	)
+	seedModel(t, store, model, rev)
 
 	dimID := insertDim(t, store, ctx, model, "department")
 	insertMember(t, store, ctx, dimID, "SALES", "Sales")
@@ -408,6 +413,7 @@ func TestFormulaAggRuleTotalsFromAggregatedInputs(t *testing.T) {
 		model = "00000000-0000-0000-0000-000000000031"
 		rev   = "00000000-0000-0000-0031-000000000031"
 	)
+	seedModel(t, store, model, rev)
 
 	dimID := insertDim(t, store, ctx, model, "department")
 	insertMember(t, store, ctx, dimID, "SALES", "Sales")
@@ -463,6 +469,7 @@ func TestFormulaAggRuleTotalWithBareDimension(t *testing.T) {
 		model = "00000000-0000-0000-0000-0000000000f1"
 		rev   = "00000000-0000-0000-00f1-0000000000f1"
 	)
+	seedModel(t, store, model, rev)
 
 	dimID := insertDim(t, store, ctx, model, "region")
 	insertMember(t, store, ctx, dimID, "EMEA", "EMEA")
@@ -534,6 +541,7 @@ func TestRateAggRuleDividesTwoMetricTotals(t *testing.T) {
 		model = "00000000-0000-0000-0000-000000000032"
 		rev   = "00000000-0000-0000-0032-000000000032"
 	)
+	seedModel(t, store, model, rev)
 
 	dimID := insertDim(t, store, ctx, model, "product")
 	insertMember(t, store, ctx, dimID, "WIDGET", "Widget")
@@ -583,6 +591,7 @@ func TestDimensionOnlyFormulaStillComputes(t *testing.T) {
 		model = "00000000-0000-0000-0000-000000000033"
 		rev   = "00000000-0000-0000-0033-000000000033"
 	)
+	seedModel(t, store, model, rev)
 
 	dimID := insertDim(t, store, ctx, model, "period")
 	insertMember(t, store, ctx, dimID, "Q1", "Q1")
@@ -624,6 +633,7 @@ func TestDivisionSkipsEmptyIntersections(t *testing.T) {
 		model = "00000000-0000-0000-0000-000000000077"
 		rev   = "00000000-0000-0000-0077-000000000077"
 	)
+	seedModel(t, store, model, rev)
 
 	dimID := insertDim(t, store, ctx, model, "region")
 	for _, code := range []string{"A", "B", "C", "D"} {
@@ -710,6 +720,7 @@ func TestRecalcClearsStaleIntersectionsAfterDataRemoval(t *testing.T) {
 		model = "00000000-0000-0000-0000-000000000078"
 		rev   = "00000000-0000-0000-0078-000000000078"
 	)
+	seedModel(t, store, model, rev)
 
 	dimID := insertDim(t, store, ctx, model, "region")
 	insertMember(t, store, ctx, dimID, "A", "A")
@@ -763,6 +774,7 @@ func TestRollupRowsPersistFormulaOverAggregates(t *testing.T) {
 		model = "00000000-0000-0000-0000-000000000079"
 		rev   = "00000000-0000-0000-0079-000000000079"
 	)
+	seedModel(t, store, model, rev)
 
 	dimID := insertDim(t, store, ctx, model, "region")
 	insertMember(t, store, ctx, dimID, "ALL", "All")
@@ -816,6 +828,7 @@ func TestFormulaReadsAnInputRateAsItsRatioAboveTheLeaves(t *testing.T) {
 		model = "00000000-0000-0000-0000-000000000033"
 		rev   = "00000000-0000-0000-0033-000000000033"
 	)
+	seedModel(t, store, model, rev)
 	dimID := insertDim(t, store, ctx, model, "product")
 	insertMember(t, store, ctx, dimID, "WIDGET", "Widget")
 	insertMember(t, store, ctx, dimID, "GIZMO", "Gizmo")

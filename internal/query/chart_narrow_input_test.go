@@ -21,6 +21,7 @@ func TestResolveFormulaOverNarrowerInputIgnoresUnrelatedPins(t *testing.T) {
 	modelID := "00000000-0000-0000-0000-000000000031"
 	revisionID := "00000000-0000-0000-0031-000000000031"
 	userID := "00000000-0000-0000-0000-000000000331"
+	seedModel(t, pool, modelID, revisionID, userID)
 
 	exec := func(sql string, args ...any) {
 		t.Helper()
@@ -48,7 +49,7 @@ func TestResolveFormulaOverNarrowerInputIgnoresUnrelatedPins(t *testing.T) {
 	for i, code := range []string{"D1", "D2", "D3"} {
 		exec(`INSERT INTO model.dimension_member (dimension_id, code, label, sort_order, parent_member_id) VALUES ($1::uuid, $2, $2, $3, $4::uuid)`, deptDim, code, i+1, allID)
 	}
-	fyID := id(`INSERT INTO model.dimension_member (dimension_id, code, label, period_start, period_end) VALUES ($1::uuid, 'FY2027', 'FY2027', '2027-01-01', '2027-12-31') RETURNING id::text`, monthDim)
+	fyID := id(`INSERT INTO model.dimension_member (dimension_id, code, label) VALUES ($1::uuid, 'FY2027', 'FY2027') RETURNING id::text`, monthDim) // a parent period has no dates (088)
 	for i, m := range []struct{ code, s, e string }{
 		{"JAN", "2027-01-01", "2027-01-31"}, {"FEB", "2027-02-01", "2027-02-28"}, {"MAR", "2027-03-01", "2027-03-31"},
 	} {

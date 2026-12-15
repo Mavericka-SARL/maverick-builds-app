@@ -2,59 +2,20 @@ package crudapp_test
 
 import (
 	"context"
-	"embed"
 	"testing"
 
-	"github.com/testcontainers/testcontainers-go"
-	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
-	"github.com/testcontainers/testcontainers-go/wait"
-
 	"github.com/mavericks-engine/mavericks/internal/crudapp"
-	"github.com/mavericks-engine/mavericks/pkg/db"
-	"github.com/mavericks-engine/mavericks/pkg/migrate"
+	"github.com/mavericks-engine/mavericks/internal/testdb"
+	migrationfs "github.com/mavericks-engine/mavericks/migrations"
 )
 
-//go:embed testdata/*.sql
-var testMigrations embed.FS
-
+// setupDB is a private database on the shared test server, with the real
+// migrations (internal/testdb). It used to start a Postgres container per
+// test on a hand-kept schema under testdata/, which drifted from the real
+// one (O231).
 func setupDB(t *testing.T) (*crudapp.Store, func()) {
 	t.Helper()
-	ctx := context.Background()
-
-	pgc, err := tcpostgres.Run(ctx, "postgres:16-alpine",
-		tcpostgres.WithDatabase("mavericks"),
-		tcpostgres.WithUsername("mavericks"),
-		tcpostgres.WithPassword("mavericks"),
-		testcontainers.WithWaitStrategy(
-			wait.ForLog("database system is ready to accept connections").WithOccurrence(2),
-		),
-	)
-	if err != nil {
-		t.Fatalf("start postgres: %v", err)
-	}
-
-	dsn, err := pgc.ConnectionString(ctx, "sslmode=disable")
-	if err != nil {
-		_ = pgc.Terminate(ctx)
-		t.Fatalf("connection string: %v", err)
-	}
-
-	pool, err := db.Connect(ctx, dsn)
-	if err != nil {
-		_ = pgc.Terminate(ctx)
-		t.Fatalf("connect: %v", err)
-	}
-
-	if err := migrate.Run(ctx, pool, testMigrations, "testdata"); err != nil {
-		pool.Close()
-		_ = pgc.Terminate(ctx)
-		t.Fatalf("migrate: %v", err)
-	}
-
-	return crudapp.NewStore(pool), func() {
-		pool.Close()
-		_ = pgc.Terminate(ctx)
-	}
+	return crudapp.NewStore(testdb.New(t, migrationfs.FS, ".")), func() {}
 }
 
 func insertModel(t *testing.T, store *crudapp.Store) string {
@@ -63,8 +24,8 @@ func insertModel(t *testing.T, store *crudapp.Store) string {
 	err := store.Pool().QueryRow(context.Background(), `
 		WITH
 		  c AS (INSERT INTO core.customer (name) VALUES ('test') RETURNING id),
-		  w AS (INSERT INTO core.workspace (customer_id, name) SELECT id, 'ws' FROM c RETURNING id),
-		  a AS (INSERT INTO core.application (workspace_id, name) SELECT id, 'app' FROM w RETURNING id)
+		  w AS (INSERT INTO core.workspace (customer_id, name) SELECT id, 'ws' FROM c RETURNING id, customer_id),
+		  a AS (INSERT INTO core.application (workspace_id, customer_id, name, mode) SELECT id, customer_id, 'app', 'planning' FROM w RETURNING id)
 		INSERT INTO core.model (application_id, name) SELECT id, 'model' FROM a RETURNING id::text
 	`).Scan(&modelID)
 	if err != nil {
@@ -77,7 +38,7 @@ func insertUser(t *testing.T, store *crudapp.Store) string {
 	t.Helper()
 	var userID string
 	err := store.Pool().QueryRow(context.Background(),
-		`INSERT INTO identity.user (email) VALUES (gen_random_uuid()::text||'@x.test') RETURNING id::text`,
+		`INSERT INTO identity.user (keycloak_sub, email, display_name) VALUES (gen_random_uuid()::text, gen_random_uuid()::text||'@x.test', 'Tester') RETURNING id::text`,
 	).Scan(&userID)
 	if err != nil {
 		t.Fatalf("insert user: %v", err)

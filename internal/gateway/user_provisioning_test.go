@@ -28,17 +28,12 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/testcontainers/testcontainers-go"
-	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
-	"github.com/testcontainers/testcontainers-go/wait"
 
 	"github.com/mavericks-engine/mavericks/internal/identity"
 	"github.com/mavericks-engine/mavericks/internal/testdb"
 	migrationfs "github.com/mavericks-engine/mavericks/migrations"
-	"github.com/mavericks-engine/mavericks/pkg/db"
 	"github.com/mavericks-engine/mavericks/pkg/keycloak"
 	"github.com/mavericks-engine/mavericks/pkg/logger"
-	"github.com/mavericks-engine/mavericks/pkg/migrate"
 )
 
 // ── fake identity provider ────────────────────────────────────────────────
@@ -481,28 +476,7 @@ func TestCreateUserRequiresEmail(t *testing.T) {
 func TestProductionModeRefusesUserCreationWithoutIdentityProvider(t *testing.T) {
 	ctx := context.Background()
 
-	pgc, err := tcpostgres.Run(ctx, "postgres:16-alpine",
-		tcpostgres.WithDatabase("mavericks"),
-		tcpostgres.WithUsername("mavericks"),
-		tcpostgres.WithPassword("mavericks"),
-		testcontainers.WithWaitStrategy(
-			wait.ForLog("database system is ready to accept connections").WithOccurrence(2),
-		),
-	)
-	if err != nil {
-		t.Fatalf("start postgres: %v", err)
-	}
-	t.Cleanup(func() { _ = pgc.Terminate(ctx) })
-
-	dsn, _ := pgc.ConnectionString(ctx, "sslmode=disable")
-	pool, err := db.Connect(ctx, dsn)
-	if err != nil {
-		t.Fatalf("connect: %v", err)
-	}
-	t.Cleanup(pool.Close)
-	if err := migrate.Run(ctx, pool, migrationfs.FS, "."); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
+	pool := testdb.New(t, migrationfs.FS, ".")
 
 	jwksSrv, key, kid := newTestJWKS(t)
 	validator, err := newValidatorFor(ctx, jwksSrv.URL)

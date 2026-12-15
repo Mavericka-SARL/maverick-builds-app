@@ -27,6 +27,7 @@ func TestChartOverAPipelineSizedGridReadsItsDeals(t *testing.T) {
 	modelID := "00000000-0000-0000-0000-000000000117"
 	revisionID := "00000000-0000-0000-0117-000000000117"
 	userID := "00000000-0000-0000-0000-000000001117"
+	seedModel(t, pool, modelID, revisionID, userID)
 
 	exec := func(sql string, args ...any) {
 		t.Helper()
@@ -89,8 +90,8 @@ func TestChartOverAPipelineSizedGridReadsItsDeals(t *testing.T) {
 	under[month] = map[string][]string{}
 	for y, year := range []int{2025, 2026, 2027} {
 		code := fmt.Sprint(year)
-		yid := id(`INSERT INTO model.dimension_member (dimension_id, code, label, period_start, period_end) VALUES ($1::uuid, $2, $2, $3::date, $4::date) RETURNING id::text`,
-			month, code, fmt.Sprintf("%d-01-01", year), fmt.Sprintf("%d-12-31", year))
+		// A parent period has no dates; its months carry them (088).
+		yid := id(`INSERT INTO model.dimension_member (dimension_id, code, label) VALUES ($1::uuid, $2, $2) RETURNING id::text`, month, code)
 		for m := 1; m <= 12; m++ {
 			mc := fmt.Sprintf("%d-%02d", year, m)
 			start := time.Date(year, time.Month(m), 1, 0, 0, 0, 0, time.UTC)
@@ -188,12 +189,12 @@ func TestChartOverAPipelineSizedGridReadsItsDeals(t *testing.T) {
 		{"connector: by manager, nothing else fixed", manager, map[string]string{}, allThree},
 		// The dashboard's selector bar pins every selector, "All accounts"
 		// and "All service categories" included: a parent member the read
-		// expands child by child. A metric worked out at each leaf still
-		// walks every child there (OBSERVATIONS: "A per-leaf formula under
-		// a pinned parent still walks every child") — half_deal took 90 s
-		// on a CI runner — so it is not read here.
+		// expands child by child. A metric worked out at each leaf counts a
+		// child no deal reaches without walking it, as an input does
+		// (rollup.factlessChildren): half_deal took 4.9 s here, 90 s on a
+		// CI runner (O046).
 		{"Sales dashboard as it loads: All accounts, All categories pinned", stage, map[string]string{
-			manager: "M1", currency: "USD", month: "2026", account: "ALL", category: "ALLCAT"}, []string{dealValue, avgDeal}},
+			manager: "M1", currency: "USD", month: "2026", account: "ALL", category: "ALLCAT"}, allThree},
 	} {
 		started := time.Now()
 		cfg := &query.ChartConfig{ChartType: query.ChartBar, DimensionID: read.along, MetricIDs: read.metrics}

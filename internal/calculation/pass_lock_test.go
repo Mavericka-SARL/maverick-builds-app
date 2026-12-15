@@ -21,6 +21,7 @@ func TestPassWaitsForAnotherGatewaysPass(t *testing.T) {
 	defer cleanup()
 	ctx := context.Background()
 	const modelID, revisionID = "00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0001-000000000001"
+	seedModel(t, store, modelID, revisionID)
 	id := func(sql string, args ...any) string {
 		t.Helper()
 		var s string

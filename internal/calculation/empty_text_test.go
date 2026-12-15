@@ -16,6 +16,7 @@ func TestEmptyTextLeavesANumberCellEmpty(t *testing.T) {
 	ctx := context.Background()
 	modelID := "00000000-0000-0000-0000-0000000000f2"
 	revID := "00000000-0000-0000-0001-0000000000f2"
+	seedModel(t, store, modelID, revID)
 	monthID := insertTimeDim(t, store, ctx, modelID, revID, "month")
 	months := insertMonths(t, store, ctx, monthID, 3)
 	flagID := insertMetric(t, store, ctx, modelID, revID, "closed", "", true)

@@ -95,7 +95,50 @@ func (s *Scheduler) RecalcMemberProperties(ctx context.Context, dimensionID stri
 // of every metric reading each dimension it touched, overlapping, for over
 // a minute (2026-12-11).
 func (s *Scheduler) RecalcMembersRemoved(ctx context.Context, modelID, revisionID string, removed map[string][]string, cells []ChangedCell) (err error) {
+	return s.RecalcMembersRemovedHeld(ctx, modelID, revisionID, removed, nil, cells)
+}
+
+// RecalcMembersRemovedHeld is RecalcMembersRemoved knowing what the removed
+// members' properties held (dimension ID → code → property → value): a
+// change at them is carried through a grouping onto the groups they were in
+// — a deleted activity's onto its project — instead of onto every group.
+func (s *Scheduler) RecalcMembersRemovedHeld(ctx context.Context, modelID, revisionID string, removed map[string][]string,
+	held map[string]map[string]map[string]string, cells []ChangedCell) (err error) {
 	defer s.recoverAsError(&err, "recalculation after members were deleted")
+	return s.recalcMembersChanged(ctx, modelID, revisionID, removed, held, cells, false)
+}
+
+// RecalcMembersAdded recalculates after the members codes of dimensionID
+// were created — a load of a table keeping it that changed nothing else
+// (the records it created post their own cells) — as RecalcMembersRemoved
+// does after members went: one pass, each metric placed on the dimension
+// starting at their cells (everywhere where it reads across them), each
+// formula reading the dimension or a dimension related to it starting there
+// or everywhere, and what that changes followed through its readers. A load
+// of three cost lines into the development-programme model recalculated
+// every metric on the cost-line dimension and its groupings, 20 s, before
+// the load answered (O014, O185, 2026-12-14). A dimension of no revision,
+// or no codes, recalculates the dimension's dependents whole.
+func (s *Scheduler) RecalcMembersAdded(ctx context.Context, dimensionID string, codes []string) (err error) {
+	defer s.recoverAsError(&err, "recalculation after members were added")
+	var modelID, revisionID string
+	if err := s.store.pool.QueryRow(ctx, `
+		SELECT model_id::text, COALESCE(revision_id::text,'') FROM model.dimension_def WHERE id=$1::uuid
+	`, dimensionID).Scan(&modelID, &revisionID); err != nil {
+		return fmt.Errorf("load dimension: %w", err)
+	}
+	if revisionID == "" || len(codes) == 0 {
+		return s.recalcDimension(ctx, dimensionID, true)
+	}
+	return s.recalcMembersChanged(ctx, modelID, revisionID, map[string][]string{dimensionID: codes}, nil, nil, true)
+}
+
+// recalcMembersChanged is the pass after the members changed (dimension ID
+// → codes) were removed or added: changed holds them (passRequest.removed).
+// related also starts the formulas naming a dimension related to theirs (a
+// grouping of it, a parent or child dimension), everywhere.
+func (s *Scheduler) recalcMembersChanged(ctx context.Context, modelID, revisionID string, removed map[string][]string,
+	held map[string]map[string]map[string]string, cells []ChangedCell, related bool) error {
 	if revisionID == "" {
 		return fmt.Errorf("revisionID is required")
 	}
@@ -132,6 +175,7 @@ func (s *Scheduler) RecalcMembersRemoved(ctx context.Context, modelID, revisionI
 	}
 	sort.Strings(dimIDs)
 	var readers []string
+	removedReaders := map[string][]string{}
 	for _, dimID := range dimIDs {
 		var name string
 		if err := s.store.pool.QueryRow(ctx, `SELECT name FROM model.dimension_def WHERE id=$1::uuid`, dimID).Scan(&name); err != nil {
@@ -144,7 +188,28 @@ func (s *Scheduler) RecalcMembersRemoved(ctx context.Context, modelID, revisionI
 		for _, id := range found[revisionID] {
 			if def := defs[id]; def != nil && !def.IsInput {
 				readers = append(readers, id)
+				removedReaders[dimID] = append(removedReaders[dimID], id)
 				add(id)
+			}
+		}
+		if !related {
+			continue
+		}
+		rel, err := s.relatedDimensions(ctx, modelID, dimID)
+		if err != nil {
+			return fmt.Errorf("find dimensions related to %s: %w", name, err)
+		}
+		for _, d := range rel {
+			found, err := metricformula.MetricsReferencingDimension(ctx, s.store.pool, modelID, d.revisionID, d.name)
+			if err != nil {
+				return fmt.Errorf("find metrics reading dimension %s: %w", d.name, err)
+			}
+			for _, id := range found[revisionID] {
+				if def := defs[id]; def != nil && !def.IsInput {
+					readers = append(readers, id)
+					removedReaders[dimID] = append(removedReaders[dimID], id)
+					add(id)
+				}
 			}
 		}
 	}
@@ -162,7 +227,7 @@ func (s *Scheduler) RecalcMembersRemoved(ctx context.Context, modelID, revisionI
 	if len(ids) == 0 {
 		return nil
 	}
-	return s.recalcRequest(ctx, modelID, revisionID, defs, passRequest{ids: ids, cells: cells, removed: removed, readers: readers})
+	return s.recalcRequest(ctx, modelID, revisionID, defs, passRequest{ids: ids, cells: cells, removed: removed, readers: readers, removedReaders: removedReaders, removedHeld: held})
 }
 
 func (s *Scheduler) recalcDimension(ctx context.Context, dimensionID string, wide bool) (err error) {

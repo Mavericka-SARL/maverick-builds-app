@@ -17,6 +17,7 @@ func TestPlainReferenceIgnoresAnUnrelatedParentPin(t *testing.T) {
 		model = "00000000-0000-0000-0000-0000000000e8"
 		rev   = "00000000-0000-0000-0001-0000000000e8"
 	)
+	seedModel(t, store, model, rev)
 	deptID := insertDim(t, store, ctx, model, "department")
 	all := addMember(t, store, ctx, deptID, "ALL", "", nil)
 	addMember(t, store, ctx, deptID, "X", all, nil)

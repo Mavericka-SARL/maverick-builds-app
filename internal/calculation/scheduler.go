@@ -278,10 +278,22 @@ type passRequest struct {
 	// cells where it reads their properties there (incremental.go).
 	members map[string][]string
 	readers []string
-	// removed are the members deleted (dimension ID → codes): the metrics
-	// placed on their dimensions drop their cells there, and what that
-	// changes is followed as written cells are (RecalcMembersRemoved).
+	// removed are the members deleted or created (dimension ID → codes): the
+	// metrics placed on their dimensions drop or gain their cells there, and
+	// what that changes is followed as written cells are
+	// (RecalcMembersRemoved, RecalcMembersAdded).
 	removed map[string][]string
+	// removedReaders are the readers of each of those dimensions: a metric
+	// reading one is no reader of the others. readers held them all, so a
+	// project's delete — its activities, cost lines and milestones removed
+	// with it — started every metric reading activities everywhere for the
+	// cost lines, and the phased cost lines after them (O002, 2026-12-14).
+	removedReaders map[string][]string
+	// removedHeld is what the removed members' properties held (dimension
+	// ID → code → property → value), read before they went: a change at
+	// them is carried through a grouping onto the groups they were in
+	// (groupedCodes).
+	removedHeld map[string]map[string]map[string]string
 }
 
 // followed reports whether the request names what changed (cells, members
@@ -687,11 +699,14 @@ func (s *Scheduler) executePartition(
 	// one cost line's change took 7.5 s (2026-11-27).
 	tsAxis, _ := timeAxisFor(allDims, metricDimIDs[def.ID])
 	partialTS := !def.Text && tsAxis != nil && usesTimeSeries(def.Formula) && inc.partial()
-	if lean && inc != nil && !partialTS {
+	// A lean metric in a pass following a few cells evaluates them alone,
+	// keeping the rest it holds without a map per cell (executeLeanPartial).
+	leanPartial := lean && !partialTS && inc.partial()
+	if lean && inc != nil && !partialTS && !leanPartial {
 		inc.out = everywhere()
 		inc = nil
 	}
-	if inc != nil {
+	if inc != nil && !leanPartial {
 		if err := s.loadHeld(ctx, def, modelID, revisionID, inc); err != nil {
 			return err
 		}
@@ -726,6 +741,9 @@ func (s *Scheduler) executePartition(
 	if err != nil {
 		return err
 	}
+	if leanPartial {
+		return s.executeLeanPartial(ctx, def, modelID, revisionID, allDims, metricDimIDs, dimIDToName, allDefs, axis, evalOne, aggEval, inc)
+	}
 	if lean {
 		return s.executeLean(ctx, def, modelID, revisionID, allDims, metricDimIDs, dimIDToName, allDefs, axis, evalOne, aggEval)
 	}
@@ -752,8 +770,13 @@ func (s *Scheduler) executePartition(
 	partial := inc.partial()
 	for _, combo := range leafCombos {
 		if partial && !inc.in.contains(combo) {
-			if v, ok := inc.old[dimKey(combo)]; ok {
-				results = append(results, CalcResultRow{DimMembers: combo, Value: v})
+			k := dimKey(combo)
+			if v, ok := inc.old[k]; ok {
+				// Unchanged by construction: the difference written passes it
+				// by (diffResults), without building its key again — a
+				// project's delete built 220,000 such keys twice (O002).
+				results = append(results, CalcResultRow{DimMembers: combo, Value: v, kept: true})
+				inc.keep(k)
 			}
 			continue
 		}

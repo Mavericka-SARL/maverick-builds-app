@@ -2,31 +2,22 @@ package gateway
 
 import (
 	"context"
-	"embed"
 	"testing"
 
-	"github.com/testcontainers/testcontainers-go"
-	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
-	"github.com/testcontainers/testcontainers-go/wait"
-
 	"github.com/mavericks-engine/mavericks/internal/testdb"
-	"github.com/mavericks-engine/mavericks/pkg/db"
-	"github.com/mavericks-engine/mavericks/pkg/migrate"
+	migrationfs "github.com/mavericks-engine/mavericks/migrations"
 )
-
-//go:embed testdata/*.sql
-var catalogTestMigrations embed.FS
 
 func TestBuildCatalogSystemEventsAlwaysPresent(t *testing.T) {
 	ctx := context.Background()
 
-	pool := testdb.New(t, catalogTestMigrations, "testdata")
+	pool := testdb.New(t, migrationfs.FS, ".")
 
 	// Insert app with NO model → system events only
 	var custID, wsID, appID string
 	_ = pool.QueryRow(ctx, `INSERT INTO core.customer (name) VALUES ('X') RETURNING id::text`).Scan(&custID)
 	_ = pool.QueryRow(ctx, `INSERT INTO core.workspace (customer_id, name) VALUES ($1::uuid, 'w') RETURNING id::text`, custID).Scan(&wsID)
-	_ = pool.QueryRow(ctx, `INSERT INTO core.application (workspace_id, name) VALUES ($1::uuid, 'A') RETURNING id::text`, wsID).Scan(&appID)
+	_ = pool.QueryRow(ctx, `INSERT INTO core.application (workspace_id, customer_id, name, mode) VALUES ($1::uuid, $2::uuid, 'A', 'planning') RETURNING id::text`, wsID, custID).Scan(&appID)
 
 	catalog, err := buildWorkflowTriggerEventCatalog(ctx, pool, appID, "")
 	if err != nil {
@@ -54,29 +45,9 @@ func TestBuildCatalogSystemEventsAlwaysPresent(t *testing.T) {
 func TestBuildCatalogFormAndIntegrationEvents(t *testing.T) {
 	ctx := context.Background()
 
-	pgc, err := tcpostgres.Run(ctx, "postgres:16-alpine",
-		tcpostgres.WithDatabase("mavericks"),
-		tcpostgres.WithUsername("mavericks"),
-		tcpostgres.WithPassword("mavericks"),
-		testcontainers.WithWaitStrategy(
-			wait.ForLog("database system is ready to accept connections").WithOccurrence(2),
-		),
-	)
-	if err != nil {
-		t.Fatalf("start postgres: %v", err)
-	}
-	defer func() { _ = pgc.Terminate(ctx) }()
-
-	dsn, _ := pgc.ConnectionString(ctx, "sslmode=disable")
-	pool, err := db.Connect(ctx, dsn)
-	if err != nil {
-		t.Fatalf("connect: %v", err)
-	}
-	defer pool.Close()
-
-	if err := migrate.Run(ctx, pool, catalogTestMigrations, "testdata"); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
+	// The real migrations on the shared test server (O231): the reduced
+	// schema under testdata/ drifted from them.
+	pool := testdb.New(t, migrationfs.FS, ".")
 
 	mustScan := func(err error, label string) {
 		t.Helper()
@@ -88,7 +59,7 @@ func TestBuildCatalogFormAndIntegrationEvents(t *testing.T) {
 	var custID, wsID, appID, modelID string
 	mustScan(pool.QueryRow(ctx, `INSERT INTO core.customer (name) VALUES ('ACME') RETURNING id::text`).Scan(&custID), "customer")
 	mustScan(pool.QueryRow(ctx, `INSERT INTO core.workspace (customer_id, name) VALUES ($1::uuid, 'ws') RETURNING id::text`, custID).Scan(&wsID), "workspace")
-	mustScan(pool.QueryRow(ctx, `INSERT INTO core.application (workspace_id, name) VALUES ($1::uuid, 'App') RETURNING id::text`, wsID).Scan(&appID), "application")
+	mustScan(pool.QueryRow(ctx, `INSERT INTO core.application (workspace_id, customer_id, name, mode) VALUES ($1::uuid, $2::uuid, 'App', 'planning') RETURNING id::text`, wsID, custID).Scan(&appID), "application")
 	mustScan(pool.QueryRow(ctx, `INSERT INTO core.model (application_id, name) VALUES ($1::uuid, 'M') RETURNING id::text`, appID).Scan(&modelID), "model")
 
 	// Form with typed fields

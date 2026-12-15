@@ -22,10 +22,13 @@ import (
 // programme's projects one by one had queued one withdrawal and one
 // recalculation per project, overlapping (2026-12-11).
 type deleteBatch struct {
-	userID    string
-	postings  []recordPosting
-	removed   map[string]map[string][]string // model ID → dimension ID → codes
-	revisions map[string]bool                // the revisions shown as pending meanwhile
+	userID   string
+	postings []recordPosting
+	removed  map[string]map[string][]string // model ID → dimension ID → codes
+	// gone: what those members' properties held (model ID → dimension ID →
+	// code → property → value; recordpost.DeletePlan.DroppedProperties).
+	gone      map[string]map[string]map[string]map[string]string
+	revisions map[string]bool // the revisions shown as pending meanwhile
 
 	// among, in a check, is what the request deletes together
 	// (checkTogether); checks, when set, checks what the records posted
@@ -183,9 +186,24 @@ func orderDeletes(items []deleteItem, named, cleared map[string][]string) (order
 // add records what deleting a record of scope, by userID, leaves: the
 // postings it and the records deleted with it held, and the members that
 // went (dimension ID → codes).
-func (b *deleteBatch) add(userID string, scope formRecordScope, postings []recordPosting, removed map[string][]string) {
+func (b *deleteBatch) add(userID string, scope formRecordScope, postings []recordPosting, removed map[string][]string,
+	gone map[string]map[string]map[string]string) {
 	if len(postings) == 0 && len(removed) == 0 {
 		return
+	}
+	for d, byCode := range gone {
+		if b.gone == nil {
+			b.gone = map[string]map[string]map[string]map[string]string{}
+		}
+		if b.gone[scope.modelID] == nil {
+			b.gone[scope.modelID] = map[string]map[string]map[string]string{}
+		}
+		if b.gone[scope.modelID][d] == nil {
+			b.gone[scope.modelID][d] = map[string]map[string]string{}
+		}
+		for code, props := range byCode {
+			b.gone[scope.modelID][d][code] = props
+		}
 	}
 	b.userID = userID
 	b.postings = append(b.postings, postings...)
@@ -222,7 +240,7 @@ func (h *handler) flushDeleteBatch(ctx context.Context, b *deleteBatch) {
 		seqs[rev] = h.requestRecalc(ctx, rev)
 	}
 	keep := context.WithoutCancel(ctx)
-	postings, removed, userID := b.postings, b.removed, b.userID
+	postings, removed, gone, userID := b.postings, b.removed, b.gone, b.userID
 	go func() {
 		bg, done := h.backgroundRecalc(keep, "recalculation after records were deleted")
 		defer done()
@@ -233,7 +251,7 @@ func (h *handler) flushDeleteBatch(ctx context.Context, b *deleteBatch) {
 		}()
 		w := h.withdrawPostings(bg, postings, userID)
 		for modelID, dims := range removed {
-			h.recalcMembersRemoved(bg, modelID, dims, w)
+			h.recalcMembersRemoved(bg, modelID, dims, gone[modelID], w)
 		}
 		h.recalcWithdrawn(bg, w)
 	}()
@@ -354,7 +372,11 @@ func (h *handler) deleteChecked(ctx context.Context, act *actor, checked deletes
 		} else if r.it.access.ParentDecided {
 			h.reopenParents(ctx, &r.it.scope, act, r.it.rec.Data)
 		}
-		batch.add(act.UserID, r.it.scope, postings, removed)
+		var gone map[string]map[string]map[string]string
+		if r.plan != nil {
+			gone = r.plan.DroppedProperties()
+		}
+		batch.add(act.UserID, r.it.scope, postings, removed, gone)
 		for i, id := range r.deleted {
 			meta := map[string]string{"form_id": r.it.rec.FormID, "status": r.it.rec.Status}
 			if r.plan != nil {

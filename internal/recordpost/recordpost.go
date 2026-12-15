@@ -56,9 +56,11 @@ type Poster struct {
 	Pool func(context.Context) *pgxpool.Pool
 	Log  zerolog.Logger
 	// MembersChanged, when set, is told a table keeping a dimension added
-	// members to it (an import of its records), after they are saved: what
-	// reads the dimension's members is recalculated.
-	MembersChanged func(ctx context.Context, form *crudapp.FormDef)
+	// or changed members (a load that created or updated records that are
+	// members): added names the members the load created when that is all
+	// it changed, nil when it changed others too (an update can regroup a
+	// member: everything reading the dimension is recalculated).
+	MembersChanged func(ctx context.Context, form *crudapp.FormDef, added []string)
 	// RecalcDone, when set, is told a revision's posting recalculation
 	// finished: workflow conditions held for it are decided then.
 	RecalcDone func(ctx context.Context, revisionID string)

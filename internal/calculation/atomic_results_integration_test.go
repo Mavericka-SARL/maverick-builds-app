@@ -20,6 +20,7 @@ func TestRecalcNeverExposesAnEmptyResultSet(t *testing.T) {
 	ctx := context.Background()
 	modelID := "00000000-0000-0000-0000-0000000000a7"
 	revID := "00000000-0000-0000-0001-0000000000a7"
+	seedModel(t, store, modelID, revID)
 
 	regionID := regionFixture(t, store, ctx, modelID, revID)
 	monthID, months := monthHierarchy(t, store, ctx, modelID, revID, 1)

@@ -25,6 +25,7 @@ func TestResolveCascadesHiddenMemberFromAncestorDimension(t *testing.T) {
 	modelID := "00000000-0000-0000-0000-000000000010"
 	revisionID := "00000000-0000-0000-0010-000000000010"
 	userID := "00000000-0000-0000-0000-000000000199"
+	seedModel(t, pool, modelID, revisionID, userID)
 
 	var deptDimID string
 	if err := pool.QueryRow(ctx,
@@ -151,6 +152,7 @@ func TestResolveCalcMetricRollsUpThroughRollupPackage(t *testing.T) {
 	modelID := "00000000-0000-0000-0000-000000000020"
 	revisionID := "00000000-0000-0000-0020-000000000020"
 	userID := "00000000-0000-0000-0000-000000000299"
+	seedModel(t, pool, modelID, revisionID, userID)
 
 	var staffDimID string
 	if err := pool.QueryRow(ctx,
@@ -275,6 +277,7 @@ func TestResolveSubstitutesHiddenContextMember(t *testing.T) {
 	modelID := "00000000-0000-0000-0000-000000000011"
 	revisionID := "00000000-0000-0000-0011-000000000011"
 	userID := "00000000-0000-0000-0000-000000000399"
+	seedModel(t, pool, modelID, revisionID, userID)
 	otherUserID := "00000000-0000-0000-0000-000000000499"
 
 	var regionDimID, productDimID string

@@ -15,6 +15,7 @@ func TestDimensionlessRuleNoneCalcKeepsItsValue(t *testing.T) {
 	ctx := context.Background()
 	modelID := "00000000-0000-0000-0000-0000000000e7"
 	revID := "00000000-0000-0000-0001-0000000000e7"
+	seedModel(t, store, modelID, revID)
 
 	hcID := insertMetricAgg(t, store, ctx, modelID, revID, "current_employees", "", true, "none")
 	netID := insertMetricAgg(t, store, ctx, modelID, revID, "net_change", "104 - current_employees", false, "none")

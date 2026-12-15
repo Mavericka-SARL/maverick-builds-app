@@ -33,7 +33,7 @@ func addMember(t *testing.T, store *calculation.Store, ctx context.Context, dimI
 	var id string
 	if err := store.Pool().QueryRow(ctx, `
 		INSERT INTO model.dimension_member (dimension_id, code, label, parent_member_id, properties)
-		VALUES ($1::uuid, $2, $2, $3::uuid, $4::jsonb) RETURNING id::text
+		VALUES ($1::uuid, $2, $2, $3::uuid, COALESCE($4::jsonb, '{}'::jsonb)) RETURNING id::text
 	`, dimID, code, pid, propJSON).Scan(&id); err != nil {
 		t.Fatalf("insert member %s: %v", code, err)
 	}
@@ -127,6 +127,7 @@ func TestDimensionalPropertyParentAndLookup(t *testing.T) {
 	ctx := context.Background()
 	modelID := "00000000-0000-0000-0000-0000000000d1"
 	revID := "00000000-0000-0000-0001-0000000000d1"
+	seedModel(t, store, modelID, revID)
 
 	regionID := regionFixture(t, store, ctx, modelID, revID)
 	productID := insertDimRev(t, store, ctx, modelID, revID, "product")
@@ -252,6 +253,7 @@ func TestConditionalAggregation(t *testing.T) {
 	ctx := context.Background()
 	modelID := "00000000-0000-0000-0000-0000000000d2"
 	revID := "00000000-0000-0000-0001-0000000000d2"
+	seedModel(t, store, modelID, revID)
 
 	regionID := regionFixture(t, store, ctx, modelID, revID)
 	channelID := insertDimRev(t, store, ctx, modelID, revID, "channel")
@@ -337,9 +339,13 @@ func TestConditionalAggregation(t *testing.T) {
 // monthly time dimension with the given fiscal start month.
 func monthHierarchy(t *testing.T, store *calculation.Store, ctx context.Context, modelID, revID string, fiscalStart int) (string, []string) {
 	t.Helper()
-	monthID := insertTimeDim(t, store, ctx, modelID, revID, "month")
-	if _, err := store.Pool().Exec(ctx, `UPDATE model.dimension_def SET fiscal_year_start_month=$2 WHERE id=$1::uuid`, monthID, fiscalStart); err != nil {
-		t.Fatal(err)
+	// The fiscal start is set at creation: the real schema refuses to change
+	// it afterwards.
+	var monthID string
+	if err := store.Pool().QueryRow(ctx, `
+		INSERT INTO model.dimension_def (model_id, revision_id, name, dimension_type, time_granularity, fiscal_year_start_month)
+		VALUES ($1::uuid, $2::uuid, 'month', 'time', 'month', $3) RETURNING id::text`, modelID, revID, fiscalStart).Scan(&monthID); err != nil {
+		t.Fatalf("insert time dim: %v", err)
 	}
 	tx, err := store.Pool().Begin(ctx)
 	if err != nil {
@@ -395,6 +401,7 @@ func TestTimeAdditionsThroughScheduler(t *testing.T) {
 	ctx := context.Background()
 	modelID := "00000000-0000-0000-0000-0000000000d3"
 	revID := "00000000-0000-0000-0001-0000000000d3"
+	seedModel(t, store, modelID, revID)
 
 	monthID, months := monthHierarchy(t, store, ctx, modelID, revID, 4)
 	salesID := insertMetric(t, store, ctx, modelID, revID, "sales", "", true)
@@ -485,6 +492,7 @@ func TestRecurrenceRefusesDimensionalFunctions(t *testing.T) {
 	ctx := context.Background()
 	modelID := "00000000-0000-0000-0000-0000000000d4"
 	revID := "00000000-0000-0000-0001-0000000000d4"
+	seedModel(t, store, modelID, revID)
 
 	monthID := insertTimeDim(t, store, ctx, modelID, revID, "month")
 	months := insertMonths(t, store, ctx, monthID, 3)
@@ -530,6 +538,7 @@ func TestConditionalAggregationPerformance(t *testing.T) {
 	ctx := context.Background()
 	modelID := "00000000-0000-0000-0000-0000000000d5"
 	revID := "00000000-0000-0000-0001-0000000000d5"
+	seedModel(t, store, modelID, revID)
 
 	regionID := insertDimRev(t, store, ctx, modelID, revID, "region")
 	declareProperty(t, store, ctx, regionID, "segment", "text")

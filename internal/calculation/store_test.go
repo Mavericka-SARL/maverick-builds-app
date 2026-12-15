@@ -23,6 +23,7 @@ func TestLoadModelMetricsIsRevisionIsolated(t *testing.T) {
 	const model = "00000000-0000-0000-0000-000000000020"
 	const revA = "00000000-0000-0000-0020-0000000000a0"
 	const revB = "00000000-0000-0000-0020-0000000000b0"
+	seedModel(t, store, model, revA, revB)
 
 	revenueA := insertMetric(t, store, ctx, model, revA, "revenue", "", true)
 	revenueB := insertMetric(t, store, ctx, model, revB, "revenue", "", true)
@@ -62,6 +63,7 @@ func TestRecalcAffectedIsolatesRevisions(t *testing.T) {
 	const model = "00000000-0000-0000-0000-000000000021"
 	const revA = "00000000-0000-0000-0021-0000000000a1"
 	const revB = "00000000-0000-0000-0021-0000000000b1"
+	seedModel(t, store, model, revA, revB)
 
 	baseA := insertMetric(t, store, ctx, model, revA, "base", "", true)
 	doubleA := insertMetric(t, store, ctx, model, revA, "double", `=base * 2`, false)
@@ -101,6 +103,7 @@ func TestPartitionMarkedErrorOnPerComboFailure(t *testing.T) {
 
 	const model = "00000000-0000-0000-0000-000000000022"
 	const rev = "00000000-0000-0000-0022-000000000022"
+	seedModel(t, store, model, rev)
 
 	dimID := insertDim(t, store, ctx, model, "department")
 	insertMember(t, store, ctx, dimID, "OK", "OK")
@@ -149,6 +152,7 @@ func TestLoadAllCalcValueMaps(t *testing.T) {
 
 	const model = "00000000-0000-0000-0000-000000000023"
 	const rev = "00000000-0000-0000-0023-000000000023"
+	seedModel(t, store, model, rev)
 
 	dimID := insertDim(t, store, ctx, model, "department")
 	insertMember(t, store, ctx, dimID, "OK", "OK")
@@ -223,6 +227,7 @@ func TestCalcReadsKeepEachCellsLatestRow(t *testing.T) {
 
 	const model = "00000000-0000-0000-0000-000000000031"
 	const rev = "00000000-0000-0000-0031-000000000031"
+	seedModel(t, store, model, rev)
 
 	dimID := insertDim(t, store, ctx, model, "department")
 	insertMember(t, store, ctx, dimID, "OK", "OK")

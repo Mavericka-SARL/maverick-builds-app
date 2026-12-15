@@ -21,18 +21,20 @@ import (
 // promise a pass of its own gave — so a caller that waits for its
 // recalculation still sees it done.
 type passQueue struct {
-	mu      sync.Mutex
-	cond    *sync.Cond
-	running bool
-	pending map[string]bool     // metric ids the next pass calculates
-	forced  map[string]bool     // of those, the ones a request asked for without cells
-	cells   []ChangedCell       // the cells the next pass's requests wrote
-	members map[string][]string // the members whose properties they changed (dimension ID → codes)
-	readers []string            // the metrics reading those members' properties
-	removed map[string][]string // the members deleted (dimension ID → codes)
-	next    uint64              // the pass that takes pending when it starts
-	done    uint64              // the last pass finished
-	failed  map[uint64]error
+	mu             sync.Mutex
+	cond           *sync.Cond
+	running        bool
+	pending        map[string]bool                         // metric ids the next pass calculates
+	forced         map[string]bool                         // of those, the ones a request asked for without cells
+	cells          []ChangedCell                           // the cells the next pass's requests wrote
+	members        map[string][]string                     // the members whose properties they changed (dimension ID → codes)
+	readers        []string                                // the metrics reading those members' properties
+	removed        map[string][]string                     // the members deleted (dimension ID → codes)
+	removedReaders map[string][]string                     // the readers of each removed dimension
+	removedHeld    map[string]map[string]map[string]string // what the removed members held
+	next           uint64                                  // the pass that takes pending when it starts
+	done           uint64                                  // the last pass finished
+	failed         map[uint64]error
 }
 
 type passQueueKey struct {
@@ -88,6 +90,23 @@ func (q *passQueue) runRequest(req passRequest, pass func(passRequest) error) er
 		}
 		q.removed[dim] = append(q.removed[dim], codes...)
 	}
+	for dim, byCode := range req.removedHeld {
+		if q.removedHeld == nil {
+			q.removedHeld = map[string]map[string]map[string]string{}
+		}
+		if q.removedHeld[dim] == nil {
+			q.removedHeld[dim] = map[string]map[string]string{}
+		}
+		for code, props := range byCode {
+			q.removedHeld[dim][code] = props
+		}
+	}
+	for dim, ids := range req.removedReaders {
+		if q.removedReaders == nil {
+			q.removedReaders = map[string][]string{}
+		}
+		q.removedReaders[dim] = append(q.removedReaders[dim], ids...)
+	}
 	q.readers = append(q.readers, req.readers...)
 	mine := q.next
 	for q.done < mine {
@@ -101,8 +120,9 @@ func (q *passQueue) runRequest(req passRequest, pass func(passRequest) error) er
 			ids = append(ids, id)
 		}
 		slices.Sort(ids)
-		merged := passRequest{ids: ids, cells: q.cells, forced: q.forced, members: q.members, readers: q.readers, removed: q.removed}
-		q.pending, q.forced, q.cells, q.members, q.readers, q.removed = map[string]bool{}, map[string]bool{}, nil, nil, nil, nil
+		merged := passRequest{ids: ids, cells: q.cells, forced: q.forced, members: q.members, readers: q.readers, removed: q.removed,
+			removedReaders: q.removedReaders, removedHeld: q.removedHeld}
+		q.pending, q.forced, q.cells, q.members, q.readers, q.removed, q.removedReaders, q.removedHeld = map[string]bool{}, map[string]bool{}, nil, nil, nil, nil, nil, nil
 		gen := q.next
 		q.next++
 		q.mu.Unlock()

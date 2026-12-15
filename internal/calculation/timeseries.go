@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"sort"
 	"strings"
 
@@ -745,6 +744,7 @@ func (e *tsEvaluator) finish(res *tsResults) {
 		}
 		return sub
 	}
+	var periodBuf []float64
 	periodValue := func(pins map[string]string, pos int) (float64, bool) {
 		if useEval {
 			v, _, err := e.evalAt(pins, pos)
@@ -753,10 +753,13 @@ func (e *tsEvaluator) finish(res *tsResults) {
 		if idx == nil {
 			idx = newLeafIndex(res.leaf, e.axis, dimIDs)
 		}
-		var vals []float64
+		// One buffer for every period's values: CombineAgg keeps none of
+		// them, and a slice made per call was most of this path's garbage.
+		vals := periodBuf[:0]
 		for _, i := range idx.rows(pins, pos, subOf) {
 			vals = append(vals, res.leaf[i].Value)
 		}
+		periodBuf = vals
 		if len(vals) == 0 {
 			return 0, false
 		}
@@ -933,15 +936,21 @@ func (e *tsEvaluator) finishRate(res *tsResults) {
 type leafIndex struct {
 	byPos    [][]int
 	byMember map[string]map[string][][]int // dimension → member code → period → rows
+	// codes: each leaf row's member of each non-time dimension, so a pin
+	// tests a row with one lookup (under) instead of searching the list of
+	// every member beneath it — a driver change spent a quarter of its
+	// recalculation there (O015, 2026-12-14).
+	codes map[string][]string
 }
 
 func newLeafIndex(leaf []CalcResultRow, axis *timeAxis, dimIDs []string) *leafIndex {
-	idx := &leafIndex{byPos: make([][]int, len(axis.periods)), byMember: map[string]map[string][][]int{}}
+	idx := &leafIndex{byPos: make([][]int, len(axis.periods)), byMember: map[string]map[string][][]int{}, codes: map[string][]string{}}
 	var nonTime []string
 	for _, id := range dimIDs {
 		if id != axis.dim.ID {
 			nonTime = append(nonTime, id)
 			idx.byMember[id] = map[string][][]int{}
+			idx.codes[id] = make([]string, len(leaf))
 		}
 	}
 	for i, r := range leaf {
@@ -952,6 +961,7 @@ func newLeafIndex(leaf []CalcResultRow, axis *timeAxis, dimIDs []string) *leafIn
 		idx.byPos[pos] = append(idx.byPos[pos], i)
 		for _, id := range nonTime {
 			code := r.DimMembers[id]
+			idx.codes[id][i] = code
 			byPos := idx.byMember[id][code]
 			if byPos == nil {
 				byPos = make([][]int, len(axis.periods))
@@ -1008,16 +1018,15 @@ func (idx *leafIndex) rows(pins map[string]string, pos int, sub func(dimID, code
 }
 
 // under reports whether leaf row i at period pos is at member code of
-// dimension dimID or beneath it.
+// dimension dimID or beneath it. Row i is listed at pos (rows took it from
+// there), under its own member only, so its member is the whole answer.
 func (idx *leafIndex) under(dimID, code string, pos, i int, sub func(dimID, code string) map[string]bool) bool {
-	for c := range sub(dimID, code) {
-		if byPos := idx.byMember[dimID][c]; byPos != nil {
-			if _, found := slices.BinarySearch(byPos[pos], i); found {
-				return true
-			}
-		}
+	_ = pos
+	codes, ok := idx.codes[dimID]
+	if !ok || i >= len(codes) {
+		return false
 	}
-	return false
+	return sub(dimID, code)[codes[i]]
 }
 
 // subtreeCodes returns code and every descendant code within dim.

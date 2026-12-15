@@ -4800,6 +4800,8 @@ func (h *handler) grid(w http.ResponseWriter, r *http.Request) {
 	// calc_result's own rows for a scoped caller would leak a hidden,
 	// finer-grained dependency's contribution into a coarser calc metric's
 	// value (see scopeCalcCells's doc comment).
+	// The metrics a collapsed cells read loaded added up already (O010).
+	var pre preCollapsed
 	if fastTotals {
 		// totals-only, unscoped, no hidden: each calc metric's total is its
 		// '{}' aggregate row — read those rows alone, not the whole lattice.
@@ -4838,8 +4840,35 @@ func (h *handler) grid(w http.ResponseWriter, r *http.Request) {
 			// A grid's read needs its own metrics' results alone (see
 			// keepGridMetrics): the whole model's were the bulk of a read's
 			// memory.
+			ids := gridMetricIDs(metrics)
+			// A cells read collapsing a context adds its calculated sums up in
+			// SQL, at the selected member (collapseInSQL): reading every leaf
+			// to add them up here was most of the read (O010).
+			var grouped map[string]map[string]float64
+			if r.URL.Query().Get("fields") == "cells" && memberSQL == "" {
+				if dimID, top, leaves, sums, ok := collapseInSQL(r.URL.Query().Get("collapse"), r.URL.Query().Get("scope"), dims, metrics, metricDims); ok {
+					grouped, ccErr = calcStore.LoadCalcSumsAt(ctx, modelID, revisionID, sums, dimID, top, leaves)
+					if ccErr != nil {
+						jsonErr(w, ccErr, http.StatusInternalServerError)
+						return
+					}
+					pre = preCollapsed{dimID: map[string]bool{}}
+					for _, id := range sums {
+						pre[dimID][id] = true
+					}
+					ids = slices.DeleteFunc(ids, func(id string) bool { return pre[dimID][id] })
+				}
+			}
 			allCalc, ccErr = calcStore.LoadAllCalcValueMapsScoped(ctx, modelID, revisionID,
-				` AND metric_id = ANY($3::text[]::uuid[])`+memberSQL, append([]any{gridMetricIDs(metrics)}, memberArgs...))
+				` AND metric_id = ANY($3::text[]::uuid[])`+memberSQL, append([]any{ids}, memberArgs...))
+			if ccErr == nil && len(grouped) > 0 {
+				if allCalc == nil {
+					allCalc = map[string]map[string]float64{}
+				}
+				for id, byCombo := range grouped {
+					allCalc[id] = byCombo
+				}
+			}
 		} else {
 			allCalc, ccErr = calcStore.LoadAllCalcValueMaps(ctx, modelID, revisionID)
 		}
@@ -5119,7 +5148,7 @@ func (h *handler) grid(w http.ResponseWriter, r *http.Request) {
 		// collapse= (opt-in): context dimensions added up at their selected
 		// member, as the console would (collapseContext).
 		collapsed := collapseContext(r.URL.Query().Get("collapse"), r.URL.Query().Get("scope"), cells, postedFrom, withheld,
-			dims, metrics, metricDims)
+			dims, metrics, metricDims, pre)
 		jsonOK(w, gridCellsResponse{RevisionID: revisionID, Metrics: []metricRow{}, Dimensions: []gridDimension{},
 			Departments: []deptRow{}, Cells: cells, Texts: texts, PostedFrom: postedFrom, Totals: totals,
 			Withheld: withheld, RecalcPending: h.recalcPending(ctx, revisionID), Collapsed: collapsed})
@@ -19504,6 +19533,17 @@ func (h *handler) dimensionDependentsPass(ctx context.Context, dimID string) {
 	sched := calculation.NewScheduler(h.log, calculation.NewStore(h.db.For(ctx)))
 	if err := sched.RecalcDimensionDependents(ctx, dimID); err != nil {
 		h.log.Warn().Err(err).Str("dimension", dimID).Msg("recalc after dimension change failed")
+	}
+}
+
+// membersAddedPass recalculates after a load created the members codes of
+// dimID and changed nothing else (calculation.RecalcMembersAdded).
+func (h *handler) membersAddedPass(ctx context.Context, dimID string, codes []string) {
+	ctx, done := h.backgroundRecalc(ctx, "recalculation after members were added")
+	defer done()
+	sched := calculation.NewScheduler(h.log, calculation.NewStore(h.db.For(ctx)))
+	if err := sched.RecalcMembersAdded(ctx, dimID, codes); err != nil {
+		h.log.Warn().Err(err).Str("dimension", dimID).Msg("recalculation after members were added failed")
 	}
 }
 

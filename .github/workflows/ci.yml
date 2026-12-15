@@ -291,7 +291,7 @@ jobs:
         # Packages run three at a time (P, default 3) rather than GOMAXPROCS
         # because self-hosted runners share a capped CPU budget, and -race on
         # top of 8 concurrent packages just thrashes. internal/gateway, the
-        # long pole, runs as two halves beside them (scripts/go-test-split.sh).
+        # long pole, runs as three parts beside them (scripts/go-test-split.sh).
         #
         # It is NOT what fixes the "bind: address already in use" failures this
         # suite hit on rootless Docker — capping parallelism only made them

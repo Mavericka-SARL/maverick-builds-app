@@ -19,6 +19,7 @@ func TestEngineUpgradeRecalculatesStoredResultsOnce(t *testing.T) {
 		model = "00000000-0000-0000-0000-0000000000e9"
 		rev   = "00000000-0000-0000-0001-0000000000e9"
 	)
+	seedModel(t, store, model, rev)
 	aID := insertMetric(t, store, ctx, model, rev, "a", "", true)
 	dblID := insertMetric(t, store, ctx, model, rev, "dbl", "a * 2", false)
 	insertDep(t, store, ctx, dblID, aID)

@@ -31,7 +31,12 @@ func newMemberCache() *recordpost.MemberCache { return recordpost.NewMemberCache
 
 // records is the record poster on the caller's tenant database.
 func (h *handler) records() *recordpost.Poster {
-	return &recordpost.Poster{Pool: h.db.For, Log: h.log, MembersChanged: func(ctx context.Context, form *crudapp.FormDef) {
+	return &recordpost.Poster{Pool: h.db.For, Log: h.log, MembersChanged: func(ctx context.Context, form *crudapp.FormDef, added []string) {
+		if len(added) > 0 {
+			dimID := form.KeepsDimensionID
+			h.dimensionPassMarked(ctx, dimID, func(ctx context.Context) { h.membersAddedPass(ctx, dimID, added) })
+			return
+		}
 		h.recalcDimensionDependents(ctx, form.KeepsDimensionID)
 	}, RecalcDone: func(ctx context.Context, _ string) {
 		h.resumeHeldConditions(ctx)

@@ -18,6 +18,7 @@ func TestReadAcrossADimensionWithNothingRecordedIsBlank(t *testing.T) {
 	ctx := context.Background()
 	modelID := "00000000-0000-0000-0000-0000000000f5"
 	revID := "00000000-0000-0000-0001-0000000000f5"
+	seedModel(t, store, modelID, revID)
 
 	glID := insertDimRev(t, store, ctx, modelID, revID, "gl")
 	all := addMember(t, store, ctx, glID, "ALLGL", "", nil)

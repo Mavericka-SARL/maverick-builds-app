@@ -2,6 +2,7 @@ package calculation
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -196,6 +197,35 @@ func (s *Scheduler) executeLean(ctx context.Context, def *MetricDef, modelID, re
 		return fmt.Errorf("%d/%d combos failed to evaluate for metric %s (first error: %w)", failures, cells, def.Name, firstErr)
 	}
 
+	tail, err := s.leanTail(ctx, def, modelID, revisionID, allDims, metricDimIDs, dimIDToName, allDefs, axis, rule, leaves, extra, evalOne, aggEval)
+	if err != nil {
+		return err
+	}
+	if err := s.store.InTx(ctx, func(tx pgx.Tx) error {
+		return s.store.ReplaceResultSourceTx(ctx, tx, modelID, revisionID, def.ID, sources{leaves, rowsSource(tail)})
+	}); err != nil {
+		s.forget(ctx, def.ID)
+		return fmt.Errorf("write results: %w", err)
+	}
+	// Not kept for the pass: a metric reading it loads it from the
+	// database, once.
+	s.forget(ctx, def.ID)
+
+	if failures > 0 {
+		return fmt.Errorf("%d/%d combos failed to evaluate for metric %s (first error: %w)", failures, cells-int64(skipped), def.Name, firstErr)
+	}
+	return nil
+}
+
+// leanTail is every row of a lean metric above its leaves — extra (the
+// rollup rows of a formula or rate rule), the one-dimension slices, the
+// aggregate periods and the total — reduced from leaves as executeLean
+// reduces them (the ordinary path's numbers).
+func (s *Scheduler) leanTail(ctx context.Context, def *MetricDef, modelID, revisionID string,
+	allDims map[string]*rollup.Dimension, metricDimIDs map[string][]string, dimIDToName map[string]string, allDefs map[string]*MetricDef,
+	axis *timeAxis, rule string, leaves *compactRows, extra []CalcResultRow, evalOne, aggEval cellEval,
+) ([]CalcResultRow, error) {
+	dimIDs := metricDimIDs[def.ID]
 	vals := make([]float64, 0, leaves.Len()+len(extra))
 	vals = append(vals, leaves.vals...)
 	for _, r := range extra {
@@ -219,7 +249,7 @@ func (s *Scheduler) executeLean(ctx context.Context, def *MetricDef, modelID, re
 		case errors.Is(totalErr, errBlankResult):
 			writeAggregate = false
 		case totalErr != nil:
-			return fmt.Errorf("total-level evaluation failed for metric %s (agg_rule=formula): %w", def.Name, totalErr)
+			return nil, fmt.Errorf("total-level evaluation failed for metric %s (agg_rule=formula): %w", def.Name, totalErr)
 		default:
 			aggregate = total
 		}
@@ -227,7 +257,7 @@ func (s *Scheduler) executeLean(ctx context.Context, def *MetricDef, modelID, re
 	if def.AggRule == string(rollup.AggRate) && totalOK {
 		total, rateErr := s.rateTotal(ctx, def, modelID, revisionID, allDims, metricDimIDs, allDefs)
 		if rateErr != nil {
-			return fmt.Errorf("ratio total failed for metric %s (agg_rule=rate): %w", def.Name, rateErr)
+			return nil, fmt.Errorf("ratio total failed for metric %s (agg_rule=rate): %w", def.Name, rateErr)
 		}
 		aggregate = total
 	}
@@ -242,18 +272,228 @@ func (s *Scheduler) executeLean(ctx context.Context, def *MetricDef, modelID, re
 	if writeAggregate {
 		tail = append(tail, CalcResultRow{DimMembers: map[string]string{}, Value: aggregate})
 	}
-	if err := s.store.InTx(ctx, func(tx pgx.Tx) error {
-		return s.store.ReplaceResultSourceTx(ctx, tx, modelID, revisionID, def.ID, sources{leaves, rowsSource(tail)})
+	return tail, nil
+}
+
+// executeLeanPartial is executeLean in a pass following changed cells
+// (inc.partial): only the cells inc.in holds are evaluated; every other leaf
+// keeps the value it holds, read into the compact rows (loadLeanHeld), not a
+// map per cell, and added in the same order a whole evaluation adds them, so
+// the totals and slices leanTail reduces from them come out the same to the
+// bit; and only what differs is written, inc.out naming it, so the metrics
+// reading this one follow the change instead of recalculating whole. A
+// project's delete evaluated all 237,300 phased cost-line cells again: 5.2 s
+// of its 12.7 s pass (O002, 2026-12-14). A cell held twice, or a set the
+// difference cannot be applied to, is calculated whole as before.
+func (s *Scheduler) executeLeanPartial(ctx context.Context, def *MetricDef, modelID, revisionID string,
+	allDims map[string]*rollup.Dimension, metricDimIDs map[string][]string, dimIDToName map[string]string, allDefs map[string]*MetricDef,
+	axis *timeAxis, evalOne, aggEval cellEval, inc *increment,
+) error {
+	dimIDs := metricDimIDs[def.ID]
+	rule := EffectiveAggRule(def.AggRule, def.Formula, dimIDToName)
+	leaves := newCompactRows(allDims, dimIDs)
+	held, other, ok, err := s.loadLeanHeld(ctx, modelID, revisionID, def.ID, leaves)
+	if err != nil {
+		return fmt.Errorf("load the values %s holds: %w", def.Name, err)
+	}
+	if !ok {
+		inc.out = everywhere()
+		return s.executeLean(ctx, def, modelID, revisionID, allDims, metricDimIDs, dimIDToName, allDefs, axis, evalOne, aggEval)
+	}
+	strides := leaves.strides()
+	// old: what the rows written below held — every row above the leaves,
+	// or of a member gone (other), and the region's leaves.
+	old := make(map[string]float64, len(other))
+	for k, v := range other {
+		old[k] = v
+	}
+	var fresh []CalcResultRow
+	var failures, skipped, memberNA, evaluated int
+	var firstErr error
+	leaves.each(func(combo map[string]string, at []int) {
+		flat := flatIndex(at, strides)
+		v, had := held[flat]
+		if !inc.in.contains(combo) {
+			if had {
+				leaves.add(at, v)
+			}
+			return
+		}
+		if had {
+			old[dimKey(combo)] = v
+		}
+		evaluated++
+		v, noData, err := evalOne(combo)
+		if err != nil {
+			if noData {
+				skipped++
+				return
+			}
+			failures++
+			if formula.IsMemberNotAvailable(err) {
+				memberNA++
+			}
+			if firstErr == nil {
+				firstErr = err
+			}
+			s.log.Debug().Err(err).Str("metric", def.Name).Msg("per-combo eval failed") // the pass logs one summary
+			return
+		}
+		leaves.add(at, v)
+		fresh = append(fresh, CalcResultRow{DimMembers: combo, Value: v})
+	})
+
+	// The rollup rows of a formula or rate rule: those the change reaches
+	// evaluated, the others kept as held (executePartition's coverTest).
+	var extra []CalcResultRow
+	if rule == string(rollup.AggFormula) || rule == string(rollup.AggRate) {
+		const rollupComboCap = 20000
+		covers := coverTest(inc, allDims)
+		for _, combo := range rollup.RollupCombos(allDims, dimIDs, rollupComboCap) {
+			if !covers(combo) {
+				if v, ok := other[dimKey(combo)]; ok {
+					extra = append(extra, CalcResultRow{DimMembers: combo, Value: v})
+				}
+				continue
+			}
+			at, _, ok := ruledAt(allDims, def.ID, dimIDs, combo)
+			if !ok {
+				continue
+			}
+			if v, _, err := aggEval(at); err == nil {
+				extra = append(extra, CalcResultRow{DimMembers: combo, Value: v})
+			}
+		}
+	}
+	if leaves.Len() == 0 && len(extra) == 0 {
+		// Nothing left at all: as a whole evaluation finds it.
+		inc.out = everywhere()
+		return s.executeLean(ctx, def, modelID, revisionID, allDims, metricDimIDs, dimIDToName, allDefs, axis, evalOne, aggEval)
+	}
+	tail, err := s.leanTail(ctx, def, modelID, revisionID, allDims, metricDimIDs, dimIDToName, allDefs, axis, rule, leaves, extra, evalOne, aggEval)
+	if err != nil {
+		return err
+	}
+	rows := append(fresh, tail...)
+	diff := diffResults(rows, old, nil, dimIDs, allDims, nil)
+	s.forget(ctx, def.ID)
+	if len(diff.del) == 0 && len(diff.ins) == 0 {
+		inc.out = nil
+	} else if err := s.store.InTx(ctx, func(tx pgx.Tx) error {
+		inc.out = diff.changed
+		applied, err := s.store.ApplyResultsDiffTx(ctx, tx, modelID, revisionID, def.ID, diff.del, diff.ins, leaves.Len()+len(tail))
+		if err != nil {
+			return err
+		}
+		if !applied {
+			s.log.Warn().Str("metric", def.Name).Msg("results differed from what the pass read: replacing them whole")
+			inc.out = everywhere()
+			return s.store.ReplaceResultSourceTx(ctx, tx, modelID, revisionID, def.ID, sources{leaves, rowsSource(tail)})
+		}
+		return nil
 	}); err != nil {
-		s.forget(ctx, def.ID)
 		return fmt.Errorf("write results: %w", err)
 	}
-	// Not kept for the pass: a metric reading it loads it from the
-	// database, once.
-	s.forget(ctx, def.ID)
-
 	if failures > 0 {
-		return fmt.Errorf("%d/%d combos failed to evaluate for metric %s (first error: %w)", failures, cells-int64(skipped), def.Name, firstErr)
+		return fmt.Errorf("%d/%d combos failed to evaluate for metric %s (first error: %w)", failures, evaluated-skipped, def.Name, firstErr)
 	}
 	return nil
+}
+
+// strides are the place values of a leaf's member indices in flatIndex:
+// the last dimension fastest, as each enumerates them.
+func (c *compactRows) strides() []int64 {
+	out := make([]int64, len(c.codes))
+	n := int64(1)
+	for p := len(c.codes) - 1; p >= 0; p-- {
+		out[p] = n
+		n *= int64(len(c.codes[p]))
+	}
+	return out
+}
+
+func flatIndex(at []int, strides []int64) int64 {
+	var i int64
+	for p, a := range at {
+		i += int64(a) * strides[p]
+	}
+	return i
+}
+
+// loadLeanHeld reads what metricID holds: each leaf of c's dimensions by
+// its flat index (held), every other row — above the leaves, or naming a
+// member no longer there — by its key (other). ok false when a cell is held
+// twice (see scanFirstDimValueMap): the caller calculates the metric whole.
+func (s *Scheduler) loadLeanHeld(ctx context.Context, modelID, revisionID, metricID string, c *compactRows) (held map[int64]float64, other map[string]float64, ok bool, err error) {
+	rows, err := s.store.db.Query(ctx, `
+		SELECT dim_members::text, value FROM runtime.calc_result
+		WHERE model_id=$1::uuid AND revision_id=$2::uuid AND metric_id=$3::uuid`, modelID, revisionID, metricID)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	defer rows.Close()
+	nd := len(c.dimIDs)
+	index := make([]map[string]int, nd)
+	for p, codes := range c.codes {
+		index[p] = make(map[string]int, len(codes))
+		for i, code := range codes {
+			index[p][code] = i
+		}
+	}
+	strides := c.strides()
+	held, other = map[int64]float64{}, map[string]float64{}
+	var ks, vs [8]string
+	at := make([]int, nd)
+	for rows.Next() {
+		var raw string
+		var v float64
+		if err := rows.Scan(&raw, &v); err != nil {
+			return nil, nil, false, err
+		}
+		n, fast := KeyMembers(raw, &ks, &vs)
+		var keys, codes []string
+		if fast {
+			keys, codes = ks[:n], vs[:n]
+		} else {
+			// More members than KeyMembers reads in place: decoded.
+			var dm map[string]string
+			if json.Unmarshal([]byte(raw), &dm) != nil {
+				continue
+			}
+			for k, code := range dm {
+				keys, codes = append(keys, k), append(codes, code)
+			}
+		}
+		leaf := len(keys) == nd
+		for j := 0; j < len(keys) && leaf; j++ {
+			p, known := c.pos[keys[j]]
+			if !known {
+				leaf = false
+				break
+			}
+			i, isLeaf := index[p][codes[j]]
+			if !isLeaf {
+				leaf = false
+				break
+			}
+			at[p] = i
+		}
+		if leaf {
+			f := flatIndex(at, strides)
+			if _, dup := held[f]; dup {
+				return nil, nil, false, nil
+			}
+			held[f] = v
+			continue
+		}
+		k, valid := keyOf(raw)
+		if !valid {
+			continue
+		}
+		if _, dup := other[k]; dup {
+			return nil, nil, false, nil
+		}
+		other[k] = v
+	}
+	return held, other, true, rows.Err()
 }

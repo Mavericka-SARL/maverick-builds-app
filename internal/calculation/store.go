@@ -1121,6 +1121,28 @@ func (s *Store) loadAllCalcValueMapsScoped(ctx context.Context, modelID, revisio
 	return out, err
 }
 
+// LoadCalcSumsAt is each of metricIDs' calculated cells added up over dimID's
+// leaves (given), keyed as rows at member top: one per combination of the
+// other dimensions — the console's flat sum of a collapsed context, done in
+// SQL instead of reading every leaf (O010). Each metric's '{}' total comes as
+// it is. It counts on a pass leaving one row per cell (ReplaceResultsTx,
+// replaceResultsByCopy; ApplyResultsDiffTx counts them after and falls back
+// to a replace — see scanFirstDimValueMap): keeping each cell's newest row
+// first, as the plain reads do when they meet a second one, took the
+// database 981 ms for a portfolio grid's 366,849 leaves, against 215 ms.
+func (s *Store) LoadCalcSumsAt(ctx context.Context, modelID, revisionID string, metricIDs []string, dimID, top string, leaves []string) (map[string]map[string]float64, error) {
+	out, _, err := scanMetricDimValueMaps(s.db.Query(ctx, `
+		SELECT metric_id::text,
+		       CASE WHEN dim_members = '{}'::jsonb THEN '{}'
+		            ELSE ((dim_members - $4::text) || jsonb_build_object($4::text, $6::text))::text END,
+		       SUM(value)::float8
+		FROM runtime.calc_result
+		WHERE model_id=$1::uuid AND revision_id=$2::uuid AND metric_id = ANY($3::text[]::uuid[])
+		  AND (dim_members->>$4 = ANY($5::text[]) OR dim_members = '{}'::jsonb)
+		GROUP BY 1, 2`, modelID, revisionID, metricIDs, dimID, leaves, top))
+	return out, err
+}
+
 // scanMetricDimValueMaps reads (metric id, members, value) rows into one map
 // per metric keyed by dimKey; dup reports a metric's cell read twice (see
 // scanFirstDimValueMap), the scan then stopping there.
@@ -1221,6 +1243,9 @@ type CalcResultRow struct {
 	DimMembers map[string]string
 	Value      float64
 	Text       *string // a text calculation's result, beside a 0 Value
+	// kept: a partial pass copied the row from what the metric held, so it
+	// is unchanged by construction (diffResults passes it by).
+	kept bool
 }
 
 // ReplaceResultsTx makes a metric's calc_result rows — its '{}' total and

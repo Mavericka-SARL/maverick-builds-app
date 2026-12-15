@@ -103,6 +103,7 @@ func TestTimeSeriesSpecFixture(t *testing.T) {
 	ctx := context.Background()
 	modelID := "00000000-0000-0000-0000-0000000000a1"
 	revID := "00000000-0000-0000-0001-0000000000a1"
+	seedModel(t, store, modelID, revID)
 
 	monthID := insertTimeDim(t, store, ctx, modelID, revID, "month")
 	months := insertMonths(t, store, ctx, monthID, 4)
@@ -189,6 +190,7 @@ func TestTimeSeriesSlicesDoNotBleed(t *testing.T) {
 	ctx := context.Background()
 	modelID := "00000000-0000-0000-0000-0000000000a2"
 	revID := "00000000-0000-0000-0001-0000000000a2"
+	seedModel(t, store, modelID, revID)
 
 	monthID := insertTimeDim(t, store, ctx, modelID, revID, "month")
 	months := insertMonths(t, store, ctx, monthID, 4)
@@ -237,6 +239,7 @@ func TestTimeSeriesRecurrence(t *testing.T) {
 	ctx := context.Background()
 	modelID := "00000000-0000-0000-0000-0000000000a3"
 	revID := "00000000-0000-0000-0001-0000000000a3"
+	seedModel(t, store, modelID, revID)
 
 	monthID := insertTimeDim(t, store, ctx, modelID, revID, "month")
 	months := insertMonths(t, store, ctx, monthID, 3)
@@ -304,6 +307,7 @@ func TestTimeFunctionWithoutTimeDimensionFails(t *testing.T) {
 	ctx := context.Background()
 	modelID := "00000000-0000-0000-0000-0000000000a4"
 	revID := "00000000-0000-0000-0001-0000000000a4"
+	seedModel(t, store, modelID, revID)
 
 	monthID := insertDimRev(t, store, ctx, modelID, revID, "month")
 	insertMember(t, store, ctx, monthID, "2026-01", "Jan")
@@ -350,6 +354,7 @@ func TestTimeSummaryOnOrdinaryMetrics(t *testing.T) {
 	ctx := context.Background()
 	modelID := "00000000-0000-0000-0000-0000000000a5"
 	revID := "00000000-0000-0000-0001-0000000000a5"
+	seedModel(t, store, modelID, revID)
 
 	monthID := insertTimeDim(t, store, ctx, modelID, revID, "month")
 	months := insertMonths(t, store, ctx, monthID, 4)
@@ -407,6 +412,7 @@ func TestTimeHierarchyAggregatePeriods(t *testing.T) {
 	ctx := context.Background()
 	modelID := "00000000-0000-0000-0000-0000000000a6"
 	revID := "00000000-0000-0000-0001-0000000000a6"
+	seedModel(t, store, modelID, revID)
 
 	var periodID string
 	if err := store.Pool().QueryRow(ctx, `
@@ -509,6 +515,7 @@ func TestTimeSeriesTotalsFollowTheMemberRule(t *testing.T) {
 	ctx := context.Background()
 	modelID := "00000000-0000-0000-0000-0000000000a7"
 	revID := "00000000-0000-0000-0001-0000000000a7"
+	seedModel(t, store, modelID, revID)
 
 	monthID := insertTimeDim(t, store, ctx, modelID, revID, "month")
 	months := insertMonths(t, store, ctx, monthID, 3)
@@ -573,6 +580,7 @@ func TestRecurrenceWithVariableStrictLag(t *testing.T) {
 	ctx := context.Background()
 	modelID := "00000000-0000-0000-0000-0000000000a9"
 	revID := "00000000-0000-0000-0001-0000000000a9"
+	seedModel(t, store, modelID, revID)
 
 	monthID := insertTimeDim(t, store, ctx, modelID, revID, "month")
 	months := insertMonths(t, store, ctx, monthID, 4)

@@ -46,8 +46,8 @@ func TestAutomationRuleWorkflowBinding(t *testing.T) {
 	// A second application with its own published workflow.
 	var foreignAppID string
 	if err := store.Pool().QueryRow(ctx, `
-		INSERT INTO core.application (workspace_id, name)
-		VALUES ((SELECT workspace_id FROM core.application WHERE id=$1::uuid), 'Other App')
+		INSERT INTO core.application (workspace_id, customer_id, name, mode)
+		SELECT workspace_id, customer_id, 'Other App', 'planning' FROM core.application WHERE id=$1::uuid
 		RETURNING id::text`, appID).Scan(&foreignAppID); err != nil {
 		t.Fatalf("seed foreign app: %v", err)
 	}

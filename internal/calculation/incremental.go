@@ -4,10 +4,12 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/mavericks-engine/mavericks/internal/formula"
 	"github.com/mavericks-engine/mavericks/internal/metricformula"
 	"github.com/mavericks-engine/mavericks/internal/rollup"
 )
@@ -22,6 +24,16 @@ type increment struct {
 	out     *region
 	old     map[string]float64
 	oldText map[string]string
+	// kept are the keys of the rows the pass copied from old (CalcResultRow.kept).
+	kept map[string]bool
+}
+
+// keep records that the row at key k was copied from what the metric held.
+func (inc *increment) keep(k string) {
+	if inc.kept == nil {
+		inc.kept = map[string]bool{}
+	}
+	inc.kept[k] = true
 }
 
 // partial reports whether only the cells in inc.in are evaluated.
@@ -47,6 +59,121 @@ type incremental struct {
 	mu      sync.Mutex
 	changed map[string]*region // metric ID → what changed in this pass
 	shapes  map[string]readShape
+	groups  grouper // carries a change through groupings (groupedCodes)
+	// textNow reads a text metric's values as they are now (the pass
+	// cache, or the database); textBefore holds, for each text metric this
+	// pass recalculated, what it held before (done) — the criteria ranges
+	// rangeValues reads.
+	textNow    func(def *MetricDef) (map[string]string, error)
+	textBefore map[string]map[string]string
+	// valueNow and valueBefore are textNow and textBefore for a pick-list
+	// metric, whose cells hold member keys.
+	valueNow    func(def *MetricDef) (map[string]float64, error)
+	valueBefore map[string]map[string]float64
+	byName      map[string]string // metric name, lower-case → ID
+}
+
+// rangeValues is a rangeValues over the pass: the members the text metric
+// name names at its cells within changed's bounds, as it held them before
+// the pass and as it holds them now.
+func (inc *incremental) rangeValues(name string, changed *region) (map[string]bool, bool) {
+	if inc.byName == nil {
+		inc.byName = make(map[string]string, len(inc.defs))
+		for id, d := range inc.defs {
+			inc.byName[strings.ToLower(d.Name)] = id
+		}
+	}
+	id := inc.byName[name]
+	def := inc.defs[id]
+	if def == nil || inc.textNow == nil {
+		return nil, false
+	}
+	var now map[string]string
+	var before map[string]string
+	switch {
+	case def.Text:
+		var err error
+		if now, err = inc.textNow(def); err != nil {
+			return nil, false
+		}
+		before = inc.textBefore[id]
+	case def.PicklistDimID != "":
+		// Member keys: the codes of the pick-list dimension's members, and
+		// of those this pass removed from it.
+		codeOf := map[float64]string{}
+		if d := inc.allDims[def.PicklistDimID]; d != nil {
+			for _, m := range d.Members {
+				codeOf[formula.PicklistKey(m.Code)] = m.Code
+			}
+		}
+		for _, c := range inc.req.removed[def.PicklistDimID] {
+			codeOf[formula.PicklistKey(c)] = c
+		}
+		decode := func(vals map[string]float64) (map[string]string, bool) {
+			out := make(map[string]string, len(vals))
+			for k, v := range vals {
+				code, ok := codeOf[v]
+				if !ok {
+					return nil, false
+				}
+				out[k] = code
+			}
+			return out, true
+		}
+		vals, err := inc.valueNow(def)
+		if err != nil {
+			return nil, false
+		}
+		var ok bool
+		if now, ok = decode(vals); !ok {
+			return nil, false
+		}
+		if old, had := inc.valueBefore[id]; had {
+			if before, ok = decode(old); !ok {
+				return nil, false
+			}
+		}
+	default:
+		return nil, false
+	}
+	dims := inc.metricDimIDs[id]
+	out := map[string]bool{}
+	var ks, vs [8]string
+	collect := func(held map[string]string) bool {
+		for key, text := range held {
+			n, fast := KeyMembers(key, &ks, &vs)
+			if !fast {
+				return false
+			}
+			in := true
+			for d, set := range changed.bound {
+				if !slices.Contains(dims, d) {
+					continue // a dimension the range does not have: every cell
+				}
+				code := ""
+				for j := 0; j < n; j++ {
+					if ks[j] == d {
+						code = vs[j]
+					}
+				}
+				if !set[code] {
+					in = false
+					break
+				}
+			}
+			if in && text != "" {
+				out[text] = true
+			}
+		}
+		return true
+	}
+	if !collect(now) {
+		return nil, false
+	}
+	if before != nil && !collect(before) {
+		return nil, false
+	}
+	return out, true
 }
 
 // newIncremental starts the bookkeeping of a pass. A pass that knows no
@@ -57,6 +184,8 @@ func (s *Scheduler) newIncremental(ctx context.Context, modelID, revisionID, tim
 ) *incremental {
 	inc := &incremental{req: req, allDims: allDims, metricDimIDs: metricDimIDs, dimIDToName: dimIDToName, defs: defs,
 		changed: map[string]*region{}, shapes: map[string]readShape{}, requested: map[string]bool{}}
+	inc.textNow = func(def *MetricDef) (map[string]string, error) { return s.textMap(ctx, def, modelID, revisionID) }
+	inc.valueNow = func(def *MetricDef) (map[string]float64, error) { return s.valueMap(ctx, def, modelID, revisionID) }
 	if !req.followed() {
 		return inc
 	}
@@ -92,6 +221,15 @@ func (inc *incremental) removalSeeds() {
 	for _, id := range inc.req.readers {
 		readers[id] = true
 	}
+	// A reader of one removed dimension is no reader of another
+	// (passRequest.removedReaders); a request that names none counts every
+	// reader for each.
+	readerOf := func(dimID, id string) bool {
+		if inc.req.removedReaders == nil {
+			return readers[id]
+		}
+		return slices.Contains(inc.req.removedReaders[dimID], id)
+	}
 	if inc.seeds == nil {
 		inc.seeds = map[string]*region{}
 	}
@@ -100,7 +238,7 @@ func (inc *incremental) removalSeeds() {
 		var seed *region
 		for dimID, codes := range inc.req.removed {
 			own := slices.Contains(dims, dimID)
-			if !own && !readers[id] {
+			if !own && !readerOf(dimID, id) {
 				continue
 			}
 			gone := &region{bound: map[string]map[string]bool{dimID: setOf(codes)}}
@@ -254,7 +392,11 @@ func (inc *incremental) plan(comp metricformula.Component) (map[string]*incremen
 				}
 				rule := EffectiveAggRule(dep.AggRule, dep.Formula, inc.dimIDToName)
 				readerRule := EffectiveAggRule(def.AggRule, def.Formula, inc.dimIDToName)
-				in = in.union(project(changed, dep, inc.metricDimIDs[depID], rule, shape, inc.metricDimIDs[id], readerRule))
+				if inc.groups == nil {
+					inc.groups = groupedCodes(inc.allDims, inc.req.removedHeld)
+				}
+				pr := project(changed, dep, inc.metricDimIDs[depID], rule, shape, inc.metricDimIDs[id], readerRule, inc.groups, inc.rangeValues)
+				in = in.union(pr)
 			}
 		}
 		// A reader of changed member properties starts at its seed.
@@ -288,6 +430,17 @@ func (inc *incremental) done(comp metricformula.Component, incs map[string]*incr
 	for _, id := range comp.Members {
 		if i := incs[id]; i != nil {
 			inc.changed[id] = i.out
+			if d := inc.defs[id]; d != nil && d.Text && i.oldText != nil {
+				if inc.textBefore == nil {
+					inc.textBefore = map[string]map[string]string{}
+				}
+				inc.textBefore[id] = i.oldText
+			} else if d != nil && d.PicklistDimID != "" && i.old != nil {
+				if inc.valueBefore == nil {
+					inc.valueBefore = map[string]map[string]float64{}
+				}
+				inc.valueBefore[id] = i.old
+			}
 		}
 	}
 }
@@ -323,7 +476,7 @@ func (s *Scheduler) loadHeld(ctx context.Context, def *MetricDef, modelID, revis
 // cleared records in inc that def's results were all deleted.
 func (inc *increment) cleared(dimIDs []string, allDims map[string]*rollup.Dimension) {
 	if inc != nil && inc.old != nil {
-		inc.out = diffResults(nil, inc.old, inc.oldText, dimIDs, allDims).changed
+		inc.out = diffResults(nil, inc.old, inc.oldText, dimIDs, allDims, nil).changed
 	}
 }
 
@@ -342,7 +495,7 @@ func (s *Scheduler) persistRows(ctx context.Context, def *MetricDef, modelID, re
 			return nil
 		})
 	}
-	diff := diffResults(rows, inc.old, inc.oldText, dimIDs, allDims)
+	diff := diffResults(rows, inc.old, inc.oldText, dimIDs, allDims, inc.kept)
 	if len(diff.del) == 0 && len(diff.ins) == 0 {
 		inc.out = nil
 		return nil
@@ -363,7 +516,7 @@ func (s *Scheduler) writeRowsTx(ctx context.Context, tx pgx.Tx, def *MetricDef, 
 		}
 		return nil
 	}
-	diff := diffResults(rows, inc.old, inc.oldText, dimIDs, allDims)
+	diff := diffResults(rows, inc.old, inc.oldText, dimIDs, allDims, inc.kept)
 	if len(diff.del) == 0 && len(diff.ins) == 0 {
 		inc.out = nil
 		return nil

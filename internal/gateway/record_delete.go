@@ -134,7 +134,7 @@ func (h *handler) deleteRecord(ctx context.Context, act *actor, store *crudapp.S
 	} else if err != nil {
 		return out, err
 	}
-	batch.add(act.UserID, scope, postings, nil)
+	batch.add(act.UserID, scope, postings, nil, nil)
 	if access.ParentDecided {
 		h.reopenParents(ctx, &scope, act, rec.Data)
 	}
@@ -174,7 +174,7 @@ func (h *handler) deleteKeptRecord(ctx context.Context, act *actor, scope formRe
 	for _, m := range plan.DroppedMembers() {
 		removed[m.DimID] = append(removed[m.DimID], m.Code)
 	}
-	batch.add(userID, scope, postings, removed)
+	batch.add(userID, scope, postings, removed, plan.DroppedProperties())
 	deleted := plan.DeletedRecords()
 	for i, id := range deleted {
 		meta := map[string]string{"form_id": rec.FormID, "status": rec.Status}
@@ -199,7 +199,8 @@ func (h *handler) deleteKeptRecord(ctx context.Context, act *actor, scope formRe
 // were withdrawn (w): one pass per revision the members were in, following
 // the input cells the withdrawal changed there as well, which it takes out
 // of w (recalcWithdrawn recalculates the rest).
-func (h *handler) recalcMembersRemoved(ctx context.Context, modelID string, removed map[string][]string, w map[string]*withdrawn) {
+func (h *handler) recalcMembersRemoved(ctx context.Context, modelID string, removed map[string][]string,
+	gone map[string]map[string]map[string]string, w map[string]*withdrawn) {
 	byRev := map[string]map[string][]string{}
 	if len(removed) > 0 {
 		dimIDs := make([]string, 0, len(removed))
@@ -230,7 +231,7 @@ func (h *handler) recalcMembersRemoved(ctx context.Context, modelID string, remo
 			cells = m.cells[rev]
 			delete(m.cells, rev)
 		}
-		if err := sched.RecalcMembersRemoved(ctx, modelID, rev, dims, cells); err != nil {
+		if err := sched.RecalcMembersRemovedHeld(ctx, modelID, rev, dims, gone, cells); err != nil {
 			h.log.Warn().Err(err).Str("revision", rev).Msg("recalc after a kept member was removed")
 		}
 	}

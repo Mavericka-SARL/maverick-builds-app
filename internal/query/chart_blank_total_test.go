@@ -19,6 +19,7 @@ func TestChartReadAcrossADimensionWithNothingRecordedIsBlank(t *testing.T) {
 	modelID := "00000000-0000-0000-0000-000000000035"
 	revisionID := "00000000-0000-0000-0035-000000000035"
 	userID := "00000000-0000-0000-0000-000000000335"
+	seedModel(t, pool, modelID, revisionID, userID)
 
 	exec := func(sql string, args ...any) {
 		t.Helper()
@@ -105,6 +106,7 @@ func TestChartBlankCalculatedDependencyIsBlank(t *testing.T) {
 	modelID := "00000000-0000-0000-0000-000000000036"
 	revisionID := "00000000-0000-0000-0036-000000000036"
 	userID := "00000000-0000-0000-0000-000000000336"
+	seedModel(t, pool, modelID, revisionID, userID)
 	exec := func(sql string, args ...any) {
 		t.Helper()
 		if _, err := pool.Exec(ctx, sql, args...); err != nil {

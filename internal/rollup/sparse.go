@@ -336,16 +336,28 @@ func combineAggWithEmpty(vals []float64, empty int64, rule AggRule) float64 {
 	return combineAgg(vals, rule)
 }
 
-// factlessChildren is, when ctx lists metricID's facts with a plain 0
-// elsewhere (WithRecorded), the children of combo[dimID] beneath which no
-// listed fact lies within combo's other pins on the metric's dimensions.
-// Every read below such a child answers an unlisted coordinate's 0, and
-// whatever the structure below — a sum or mean of 0s, a period reduction
-// with nothing recorded, an empty product — the child adds exactly one 0 to
-// its parent: the caller counts it without walking it (the accounts ×
-// categories × periods under "All accounts" that no deal reaches). Not for
-// no value or recorded zeros elsewhere: there the child is a 0 or left out
-// depending on what lies below it. nil when it does not apply.
+// factlessChildren is, when ctx lists metricID's facts (WithRecorded,
+// WithRecordedAbsent), the children of combo[dimID] beneath which no listed
+// fact lies within combo's other pins on the metric's dimensions, and
+// whether each adds a 0 to its parent (zero) or nothing. The caller counts
+// such a child without walking it (the accounts × categories × periods
+// under "All accounts" that no deal reaches).
+//
+// With a plain 0 elsewhere, every read below the child answers an unlisted
+// coordinate's 0, and whatever the structure below — a sum or mean of 0s, a
+// period reduction with nothing recorded, an empty product — the child adds
+// exactly one 0. With no value elsewhere (a formula worked out at each leaf
+// that has none where its inputs have none) every leaf below has no value:
+// the child is left out, unless a period still to be reduced by a time
+// summary lies below it (a year pinned under "All accounts"), whose
+// reduction of nothing answers a 0 — then it adds a 0 (timeReductionBelow).
+// With a recorded 0 elsewhere (a formula reading its blank inputs as 0)
+// every leaf below is a recorded 0, and so is the child, a reduction of
+// periods included: it adds a 0, and recorded reports that a listening
+// reader must hear it (the caller notes it, as the walk's reads would).
+// A read under "All accounts × All categories × 2026" of such a formula
+// walked every child: 4.9 s against 26 ms for its input (O046, 2026-12-14).
+// nil when it does not apply.
 func factlessChildren(
 	ctx context.Context,
 	dims map[string]*Dimension,
@@ -354,17 +366,60 @@ func factlessChildren(
 	dimID string,
 	combo map[string]string,
 	children []Member,
-) map[string]bool {
+	timeSummary TimeSummaryRule,
+) (skip map[string]bool, zero, recorded bool) {
 	coords, known, at, err := recordedFor(ctx, metricID)
-	if err != nil || !known || at != elsewhereZero || !slices.Contains(metricDimIDs, dimID) {
-		return nil
+	if err != nil || !known || !slices.Contains(metricDimIDs, dimID) {
+		return nil, false, false
+	}
+	switch at {
+	case elsewhereZero:
+		zero = true
+	case elsewhereRecordedZero:
+		// A period still to reduce with time summary none answers before
+		// reading a leaf: nothing below is heard there.
+		below, decided := timeReductionBelow(dims, metricDimIDs, combo, timeSummary)
+		if !decided {
+			return nil, false, false
+		}
+		zero, recorded = true, !below || timeSummary != "none"
+	case elsewhereNoValue:
+		below, decided := timeReductionBelow(dims, metricDimIDs, combo, timeSummary)
+		if !decided {
+			return nil, false, false
+		}
+		zero = below
+	default:
+		return nil, false, false
 	}
 	if dims[dimID] != nil {
 		if idx := factIndexFor(ctx, dims, metricID, metricDimIDs, coords); idx != nil {
-			return idx.factless(dims, metricDimIDs, dimID, combo, children)
+			return idx.factless(dims, metricDimIDs, dimID, combo, children), zero, recorded
 		}
 	}
-	return factlessChildrenScan(coords, dims, metricDimIDs, dimID, combo, children)
+	return factlessChildrenScan(coords, dims, metricDimIDs, dimID, combo, children), zero, recorded
+}
+
+// timeReductionBelow reports whether a walk below combo meets a period
+// reduced by a time summary (a time dimension of the metric pinned at a
+// period with periods under it, timeSummary set), which answers a 0 where
+// nothing below has a value. decided false where the walk's answer is not
+// read off the pins: a time dimension of the metric that combo does not pin.
+func timeReductionBelow(dims map[string]*Dimension, metricDimIDs []string, combo map[string]string, timeSummary TimeSummaryRule) (below, decided bool) {
+	for _, d := range metricDimIDs {
+		dim := dims[d]
+		if dim == nil || !dim.IsTime {
+			continue
+		}
+		code, pinned := combo[d]
+		if !pinned {
+			return false, false
+		}
+		if timeSummary != "" && len(childrenOf(dim, code)) > 0 {
+			below = true
+		}
+	}
+	return below, true
 }
 
 // factlessChildrenScan is factlessChildren's answer worked out by visiting

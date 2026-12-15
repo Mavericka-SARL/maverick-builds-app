@@ -548,14 +548,23 @@ func resolve(
 		// With the facts listed, a child none of them lies beneath adds a 0
 		// without being walked: counted in skippedZeros.
 		var skip map[string]bool
+		skipZero, skipRecorded := false, false
 		if !timeParent {
-			skip = factlessChildren(ctx, dims, metricID, metricDimIDs, dimID, combo, children)
+			skip, skipZero, skipRecorded = factlessChildren(ctx, dims, metricID, metricDimIDs, dimID, combo, children, timeSummary)
 		}
 		skippedZeros := int64(0)
 		vals := make([]float64, 0, len(children))
 		for _, child := range children {
 			if skip[child.Code] {
-				skippedZeros++
+				if skipZero {
+					skippedZeros++
+				}
+				if skipRecorded {
+					// A recorded 0, which every listening reader hears, as the
+					// walk's reads below would have told them.
+					obs, _ := ctx.Value(virtualZerosKey{}).(*virtualZeros)
+					obs.note()
+				}
 				continue
 			}
 			childCombo := cloneCombo(combo)
@@ -828,6 +837,13 @@ func groupingChainTo(dims map[string]*Dimension, fromID, groupedID string) []str
 		}
 	}
 	return nil
+}
+
+// GroupingChain is groupingChainTo for a caller outside the package: the
+// dimensions from fromID down to groupedID through property groupings, or
+// nil when fromID groups groupedID at no level.
+func GroupingChain(dims map[string]*Dimension, fromID, groupedID string) []string {
+	return groupingChainTo(dims, fromID, groupedID)
 }
 
 // groupingReaches is groupingChainTo without building the chain: every

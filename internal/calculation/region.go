@@ -2,6 +2,7 @@ package calculation
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 
 	"github.com/mavericks-engine/mavericks/internal/formula"
@@ -110,6 +111,125 @@ type readShape struct {
 	// LOOKUP's and PARENT's dimensions, criteria ranges, the dimensions a
 	// reference is pinned along, and time under a time offset.
 	moving map[string]bool
+	// criteria are its *IFS reads whose every criterion is the cell's own
+	// member of one of its dimensions (criteriaReads): a change of their
+	// source or ranges reaches the members the ranges name (project).
+	criteria []criteriaRead
+}
+
+// criteriaRead is one SUMIFS, COUNTIFS, AVERAGEIFS, MAXIFS or MINIFS call
+// whose criteria each equal the reading cell's member of a dimension of its
+// own: SUMIFS(clf, cl_project, project) adds up, at a project, the cost
+// lines whose cl_project names it.
+type criteriaRead struct {
+	source  string          // the read metric, lower-case ("" for COUNTIFS)
+	ranges  []criteriaRange // per criterion
+	ownDims []string        // per criterion: the reader's dimension it equals
+}
+
+// criteriaRange is a criterion's range: a metric (name, lower-case) or a
+// dimension of the read metric (dimIDs: the dimension a name stands for).
+type criteriaRange struct {
+	name   string
+	dimIDs []string
+}
+
+// criteriaFuncs are the *IFS functions criteriaReads follows: a source then
+// (range, criterion) pairs, or (COUNTIFS) the pairs alone.
+var criteriaFuncs = map[string]bool{"SUMIFS": true, "COUNTIFS": true, "AVERAGEIFS": true, "MAXIFS": true, "MINIFS": true}
+
+// criteriaReads are formulaText's criteria calls (criteriaRead), ok false
+// when it has none or one that is not of that form, or when a metric they
+// read is also read elsewhere in the formula (clf + SUMIFS(clf, ...) reads
+// every cost line's clf at each project).
+func criteriaReads(formulaText string, an *formula.Analysis, byName map[string][]string, readerDims []string) ([]criteriaRead, bool) {
+	var out []criteriaRead
+	names := map[string]bool{}
+	for _, c := range an.DimensionalCalls {
+		if strings.EqualFold(c.Func, "LOOKUP") {
+			continue
+		}
+		if !criteriaFuncs[strings.ToUpper(c.Func)] || len(c.Criteria) == 0 {
+			return nil, false
+		}
+		cr := criteriaRead{source: strings.ToLower(c.Source)}
+		if cr.source != "" {
+			names[cr.source] = true
+		}
+		for _, a := range c.Criteria {
+			id, ok := a.Expr.(*formula.Ident)
+			if !ok || a.Property != "" {
+				return nil, false
+			}
+			own := ""
+			for _, d := range byName[strings.ToUpper(id.Name)] {
+				if slices.Contains(readerDims, d) {
+					own = d
+				}
+			}
+			if own == "" {
+				return nil, false
+			}
+			rng := criteriaRange{name: strings.ToLower(a.Dim), dimIDs: byName[strings.ToUpper(a.Dim)]}
+			if len(rng.dimIDs) == 0 {
+				names[rng.name] = true
+			}
+			cr.ranges, cr.ownDims = append(cr.ranges, rng), append(cr.ownDims, own)
+		}
+		out = append(out, cr)
+	}
+	if len(out) == 0 || !onlyThroughCriteria(formulaText, names) {
+		return nil, false
+	}
+	return out, true
+}
+
+// onlyThroughCriteria reports whether every mention in formulaText of the
+// metrics names is a criteria call's source or one of its ranges.
+func onlyThroughCriteria(formulaText string, names map[string]bool) bool {
+	node, err := formula.Parse(formulaText)
+	if err != nil {
+		return false
+	}
+	ok := true
+	var walk func(n formula.Node)
+	walk = func(n formula.Node) {
+		if !ok || n == nil {
+			return
+		}
+		switch x := n.(type) {
+		case *formula.Ident:
+			if names[strings.ToLower(x.Name)] {
+				ok = false
+			}
+		case *formula.UnaryExpr:
+			walk(x.Expr)
+		case *formula.BinaryExpr:
+			walk(x.Left)
+			walk(x.Right)
+		case *formula.CallExpr:
+			fn := strings.ToUpper(x.Name)
+			if !criteriaFuncs[fn] {
+				for _, a := range x.Args {
+					walk(a)
+				}
+				return
+			}
+			first := 1 // the source, then (range, criterion) pairs
+			if fn == "COUNTIFS" {
+				first = 0
+			}
+			for i, a := range x.Args {
+				_, bare := a.(*formula.Ident)
+				through := bare && (i < first || (i-first)%2 == 0)
+				if !through {
+					walk(a)
+				}
+			}
+		}
+	}
+	walk(node)
+	return ok
 }
 
 // shapeOf analyses def's formula. dimIDs are its dimensions.
@@ -118,19 +238,22 @@ func shapeOf(def *MetricDef, dimIDs []string, allDims map[string]*rollup.Dimensi
 	if err != nil {
 		return readShape{everywhere: true}
 	}
-	if len(an.RangeNames) > 0 {
-		return readShape{everywhere: true}
-	}
-	for _, c := range an.DimensionalCalls {
-		if !strings.EqualFold(c.Func, "LOOKUP") {
-			return readShape{everywhere: true}
-		}
-	}
 	byName := map[string][]string{}
 	for id, name := range dimIDToName {
 		byName[strings.ToUpper(name)] = append(byName[strings.ToUpper(name)], id)
 	}
-	sh := readShape{moving: map[string]bool{}}
+	// Criteria calls over the cell's own members are followed (project);
+	// any other criteria range is read over all its cells.
+	criteria, followed := criteriaReads(def.Formula, an, byName, dimIDs)
+	if len(an.RangeNames) > 0 && !followed {
+		return readShape{everywhere: true}
+	}
+	for _, c := range an.DimensionalCalls {
+		if !strings.EqualFold(c.Func, "LOOKUP") && !followed {
+			return readShape{everywhere: true}
+		}
+	}
+	sh := readShape{moving: map[string]bool{}, criteria: criteria}
 	alongTime := an.UsesTimeSeries || len(an.TimeSums) > 0
 	move := func(name string) {
 		for _, id := range byName[strings.ToUpper(strings.TrimSpace(name))] {
@@ -173,7 +296,8 @@ func shapeOf(def *MetricDef, dimIDs []string, allDims map[string]*rollup.Dimensi
 // formula or rate dependency read above its leaves (the reader lacks one
 // of its dimensions, or moves along one) answers from rows its leaves do
 // not determine: everywhere.
-func project(changed *region, dep *MetricDef, depDims []string, depRule string, reader readShape, readerDims []string, readerRule string) *region {
+func project(changed *region, dep *MetricDef, depDims []string, depRule string, reader readShape, readerDims []string, readerRule string,
+	groups grouper, ranges rangeValues) *region {
 	if changed == nil {
 		return nil
 	}
@@ -200,9 +324,133 @@ func project(changed *region, dep *MetricDef, depDims []string, depRule string, 
 		}
 		if codes, ok := changed.bound[d]; ok {
 			out.bound[d] = codes
+			continue
+		}
+		// A dimension of the reader grouping one the change is bounded on
+		// (a project reading its activities): the groups the changed
+		// members are in. A project's delete recalculated every project's
+		// weighted plan (O002, 2026-12-14).
+		if groups == nil {
+			continue
+		}
+		for _, dd := range depDims {
+			codes, ok := changed.bound[dd]
+			if !ok || dd == d {
+				continue
+			}
+			if up, known := groups(d, dd, codes); known {
+				out.bound[d] = up
+				break
+			}
+		}
+	}
+	// Read through criteria over the cell's own member: the members the
+	// ranges name where the change is, before it and after. A project's
+	// delete recalculated every project's monthly lines, a SUMIFS over the
+	// 566 cost lines (O002, 2026-12-14).
+	for _, cr := range reader.criteria {
+		depName := strings.ToLower(dep.Name)
+		reads := cr.source == depName
+		for _, rng := range cr.ranges {
+			if rng.name == depName {
+				reads = true
+			}
+		}
+		if !reads {
+			continue
+		}
+		for i, rng := range cr.ranges {
+			var codes map[string]bool
+			known := false
+			if len(rng.dimIDs) > 0 {
+				for _, did := range rng.dimIDs {
+					if set, ok := changed.bound[did]; ok {
+						codes, known = set, true
+					}
+				}
+			} else if ranges != nil {
+				codes, known = ranges(rng.name, changed)
+			}
+			own := cr.ownDims[i]
+			if !known {
+				delete(out.bound, own)
+				continue
+			}
+			// With what another read of it bounds there (a grouping): a
+			// wider region is always safe.
+			if prev, ok := out.bound[own]; ok {
+				merged := make(map[string]bool, len(prev)+len(codes))
+				for c := range prev {
+					merged[c] = true
+				}
+				for c := range codes {
+					merged[c] = true
+				}
+				codes = merged
+			}
+			out.bound[own] = codes
 		}
 	}
 	return out
+}
+
+// rangeValues is the members a criteria range metric (name, lower-case)
+// names at its cells within changed's bounds, before the pass and after;
+// known false when they cannot be read (not a text metric).
+type rangeValues func(name string, changed *region) (map[string]bool, bool)
+
+// grouper maps codes of dimension below to the members of dimension above
+// that group them, through property groupings (groupedCodes); known false
+// when above groups below at no level, or a code's group is not known.
+type grouper func(above, below string, codes map[string]bool) (map[string]bool, bool)
+
+// groupedCodes is a grouper over allDims: each code's property names its
+// group one level up, a member no longer there by what it held (held:
+// dimension ID → code → property → value, read before it went). A member
+// grouped nowhere (its property empty) is in no group.
+func groupedCodes(allDims map[string]*rollup.Dimension, held map[string]map[string]map[string]string) grouper {
+	props := map[string]map[string]map[string]string{} // dimension → code → its properties
+	propsOf := func(dimID string) map[string]map[string]string {
+		if m, ok := props[dimID]; ok {
+			return m
+		}
+		m := map[string]map[string]string{}
+		if d := allDims[dimID]; d != nil {
+			for _, mem := range d.Members {
+				m[mem.Code] = mem.Properties
+			}
+		}
+		props[dimID] = m
+		return m
+	}
+	return func(above, below string, codes map[string]bool) (map[string]bool, bool) {
+		chain := rollup.GroupingChain(allDims, above, below)
+		if len(chain) < 2 {
+			return nil, false
+		}
+		set := codes
+		for i := len(chain) - 1; i > 0; i-- {
+			lower, upper := chain[i], chain[i-1]
+			prop := allDims[upper].SourceProperty
+			members := propsOf(lower)
+			next := map[string]bool{}
+			for c := range set {
+				var group string
+				if p, here := members[c]; here {
+					group = p[prop]
+				} else if was, ok := held[lower][c]; ok {
+					group = was[prop]
+				} else {
+					return nil, false // a member gone, its group not known
+				}
+				if group != "" {
+					next[group] = true
+				}
+			}
+			set = next
+		}
+		return set, true
+	}
 }
 
 // exactTotals reports whether a metric's rows above its leaves are its
@@ -278,7 +526,7 @@ type resultDiff struct {
 
 // diffResults is resultDiff for def over dimIDs. old and oldText are its
 // held values and texts by dimKey.
-func diffResults(rows []CalcResultRow, old map[string]float64, oldText map[string]string, dimIDs []string, allDims map[string]*rollup.Dimension) resultDiff {
+func diffResults(rows []CalcResultRow, old map[string]float64, oldText map[string]string, dimIDs []string, allDims map[string]*rollup.Dimension, kept map[string]bool) resultDiff {
 	leaves := make(map[string]map[string]bool, len(dimIDs))
 	for _, d := range dimIDs {
 		set := map[string]bool{}
@@ -315,6 +563,9 @@ func diffResults(rows []CalcResultRow, old map[string]float64, oldText map[strin
 	}
 	seen := make(map[string]bool, len(rows))
 	for _, r := range rows {
+		if r.kept {
+			continue // copied from old: the same, and its key is in kept
+		}
 		k := dimKey(r.DimMembers)
 		seen[k] = true
 		v, had := old[k]
@@ -330,7 +581,7 @@ func diffResults(rows []CalcResultRow, old map[string]float64, oldText map[strin
 		mark(r.DimMembers)
 	}
 	for k := range old {
-		if seen[k] {
+		if seen[k] || kept[k] {
 			continue
 		}
 		diff.del = append(diff.del, k)

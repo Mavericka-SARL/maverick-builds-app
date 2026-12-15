@@ -83,6 +83,19 @@ func TestDeletedMembersRecalculateOnlyWhatTheyReach(t *testing.T) {
 		ids[m.name] = metric(m.name, m.formula, m.rule, false)
 		d.call("POST", "/api/developer/grids/"+m.grid+"/metrics/"+ids[m.name], d.dev, nil)
 	}
+	// A pick-list range: each line's country as a member key, and a SUMIFS
+	// over it, followed through the keys (O002).
+	if st, raw := d.req("POST", "/api/developer/metrics", d.dev, map[string]any{"name": "cl_geo", "formula": "cost_line.geo", "agg_rule": "none",
+		"format": "picklist", "picklist_dimension_id": d.geoDim, "revision_id": d.revID}); st != 200 && st != 201 {
+		t.Fatalf("create cl_geo: %d %s", st, raw)
+	} else {
+		var out map[string]any
+		_ = json.Unmarshal(raw, &out)
+		ids["cl_geo"] = out["id"].(string)
+	}
+	d.call("POST", "/api/developer/grids/"+byLine+"/metrics/"+ids["cl_geo"], d.dev, nil)
+	ids["geo_pick"] = metric("geo_pick", "SUMIFS(clf, cl_geo, geography)", "sum", false)
+	d.call("POST", "/api/developer/grids/"+byGeo+"/metrics/"+ids["geo_pick"], d.dev, nil)
 	if st, raw := d.req("POST", "/api/developer/form-integrations", d.dev, map[string]any{
 		"form_id": entries, "grid_id": "", "name": "Post entries", "source_field": "amount",
 		"target_metric_id": ids["posted"], "aggregation": "sum", "live_posting": true,
@@ -115,6 +128,17 @@ func TestDeletedMembersRecalculateOnlyWhatTheyReach(t *testing.T) {
 			}})))
 		}
 	}
+
+	// A grouping of the lines by their country, and a metric reading clf
+	// through it: a deleted line's change reaches the group it was in (the
+	// property read before it went), not every group (O002).
+	lineGeo := idOf(d.call("POST", "/api/developer/dimensions", d.dev, map[string]any{"name": "line_geo", "revision_id": d.revID,
+		"source_dimension_id": lineDim, "source_property": "geo", "derive_members": true}))
+	byGroup := grid("By line country", lineGeo, d.periodDim)
+	ids["grp_lines"] = metric("grp_lines", "clf", "sum", false)
+	d.call("POST", "/api/developer/grids/"+byGroup+"/metrics/"+ids["grp_lines"], d.dev, nil)
+	names[ids["grp_lines"]], names[ids["cl_geo"]], names[ids["geo_pick"]] = "grp_lines", "cl_geo", "geo_pick"
+	calcIDs = append(calcIDs, ids["grp_lines"])
 
 	sched := calculation.NewScheduler(logger.New("test"), calculation.NewStore(d.pool))
 	full := func() {
@@ -214,7 +238,23 @@ func TestDeletedMembersRecalculateOnlyWhatTheyReach(t *testing.T) {
 	}
 
 	// One line, with its entries: its cells go, another line's are not
-	// rewritten.
+	// rewritten, nor the rows of another country's group or SUMIFS.
+	var geo03 string
+	if err := d.pool.QueryRow(ctx, `SELECT data->>'geo' FROM runtime.form_record WHERE id = $1::uuid`, recs["CL03"]).Scan(&geo03); err != nil {
+		t.Fatal(err)
+	}
+	other := "UK"
+	if geo03 == "UK" {
+		other = "DE"
+	}
+	at := func(metricName, dimID, code, period string) string {
+		dm, _ := json.Marshal(map[string]string{dimID: code, d.periodDim: period})
+		var canon string
+		if err := d.pool.QueryRow(ctx, `SELECT $1::jsonb::text`, string(dm)).Scan(&canon); err != nil {
+			t.Fatal(err)
+		}
+		return ids[metricName] + " " + canon
+	}
 	before := snap()
 	if st, raw := d.req("DELETE", "/api/records/"+recs["CL03"], d.dev, nil); st != http.StatusOK {
 		t.Fatalf("delete CL03: %d %s", st, raw)
@@ -226,6 +266,15 @@ func TestDeletedMembersRecalculateOnlyWhatTheyReach(t *testing.T) {
 	}
 	if _, ok := after[key("clf", "CL03", "Q3")]; ok {
 		t.Error("clf still holds CL03/Q3 after CL03 was deleted")
+	}
+	for _, m := range []struct{ name, dim string }{{"grp_lines", lineGeo}, {"geo_pick", d.geoDim}} {
+		for _, q := range quarters {
+			k := at(m.name, m.dim, other, q)
+			b, had := before[k]
+			if a := after[k]; had && !a.at.Equal(b.at) {
+				t.Errorf("%s at %s/%s was rewritten by deleting a line of %s (%v → %v)", m.name, other, q, geo03, b.at, a.at)
+			}
+		}
 	}
 	if n := posted("CL03"); n != 0 {
 		t.Errorf("posted still holds %v at CL03", n)

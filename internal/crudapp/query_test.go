@@ -20,6 +20,12 @@ func TestRecordQuery(t *testing.T) {
 		t.Fatal(err)
 	}
 	dimID := "6b0f2f4e-0000-4000-8000-000000000001"
+	// The real schema keeps a member's dimension, and a dimension's revision.
+	if _, err := store.Pool().Exec(ctx, `
+		WITH r AS (INSERT INTO model.revision (model_id, name) VALUES ($2::uuid, 'Working') RETURNING id)
+		INSERT INTO model.dimension_def (id, model_id, revision_id, name, dimension_type) SELECT $1::uuid, $2::uuid, r.id, 'region', 'standard' FROM r`, dimID, modelID); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := store.Pool().Exec(ctx, `INSERT INTO model.dimension_member (dimension_id, code, label) VALUES
 		($1::uuid, 'EU', 'Europe'), ($1::uuid, 'US', 'United States'), ($1::uuid, 'APAC', 'Asia Pacific')`, dimID); err != nil {
 		t.Fatal(err)

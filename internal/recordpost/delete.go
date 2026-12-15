@@ -46,6 +46,8 @@ type DeletePlan struct {
 	deletes []plannedDelete
 	clears  []plannedClear
 	hidden  bool
+	// droppedProps: what the members deleted held (DroppedProperties).
+	droppedProps map[string]map[string]map[string]string
 
 	// before and beforeClear are records the same request deletes
 	// (PlanDeleteAmong) that name a record this plan deletes, under a
@@ -467,13 +469,68 @@ func ExecuteDeleteTx(ctx context.Context, tx pgx.Tx, plan *DeletePlan, rootStatu
 		deleted = append(deleted, d.recordID)
 		dropped = append(dropped, d)
 	}
-	// The members last, once nothing deleted here names them.
+	// The members last, once nothing deleted here names them. What they
+	// held first (DroppedProperties).
+	if err := plan.captureProperties(ctx, tx, dropped); err != nil {
+		return nil, 0, err
+	}
 	for _, d := range dropped {
 		if err := DropKeptMember(ctx, tx, d.form, d.code); err != nil {
 			return nil, 0, err
 		}
 	}
 	return deleted, cleared, nil
+}
+
+// captureProperties keeps, before they are deleted, what the dropped
+// members' properties held (DroppedProperties).
+func (p *DeletePlan) captureProperties(ctx context.Context, tx pgx.Tx, dropped []plannedDelete) error {
+	var dims, codes []string
+	for _, d := range dropped {
+		if d.code != "" && d.form.KeepsDimensionID != "" {
+			dims, codes = append(dims, d.form.KeepsDimensionID), append(codes, d.code)
+		}
+	}
+	if len(dims) == 0 {
+		return nil
+	}
+	rows, err := tx.Query(ctx, `
+		SELECT m.dimension_id::text, m.code, m.properties
+		FROM model.dimension_member m
+		JOIN unnest($1::text[], $2::text[]) AS g(dim, code) ON m.dimension_id::text = g.dim AND m.code = g.code`, dims, codes)
+	if err != nil {
+		return fmt.Errorf("read the properties of the members deleted: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var dim, code string
+		var props map[string]any
+		if err := rows.Scan(&dim, &code, &props); err != nil {
+			return err
+		}
+		if p.droppedProps == nil {
+			p.droppedProps = map[string]map[string]map[string]string{}
+		}
+		if p.droppedProps[dim] == nil {
+			p.droppedProps[dim] = map[string]map[string]string{}
+		}
+		held := map[string]string{}
+		for k, v := range props {
+			if s, ok := v.(string); ok {
+				held[k] = s
+			}
+		}
+		p.droppedProps[dim][code] = held
+	}
+	return rows.Err()
+}
+
+// DroppedProperties are the text properties the members the plan deleted
+// held (dimension ID → code → property → value), read just before they
+// went: a recalculation after the delete maps a change through a grouping
+// by them, a deleted activity to the project it was in (O002).
+func (p *DeletePlan) DroppedProperties() map[string]map[string]map[string]string {
+	return p.droppedProps
 }
 
 func plural(n int, noun string) string {

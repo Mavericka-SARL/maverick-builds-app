@@ -20,6 +20,7 @@ func TestChartTimeMembersFollowPeriodOrder(t *testing.T) {
 	modelID := "00000000-0000-0000-0000-000000000011"
 	revisionID := "00000000-0000-0000-0011-000000000011"
 	userID := "00000000-0000-0000-0000-000000000399"
+	seedModel(t, pool, modelID, revisionID, userID)
 
 	var monthDim, regionDim string
 	if err := pool.QueryRow(ctx, `INSERT INTO model.dimension_def (model_id, name, revision_id, dimension_type, time_granularity, fiscal_year_start_month) VALUES ($1::uuid, 'months', $2::uuid, 'time', 'month', 1) RETURNING id::text`, modelID, revisionID).Scan(&monthDim); err != nil {

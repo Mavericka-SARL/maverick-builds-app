@@ -17,6 +17,7 @@ func TestPlainReadOfAPureRatioAboveItsLeaves(t *testing.T) {
 	ctx := context.Background()
 	modelID := "00000000-0000-0000-0000-0000000000f3"
 	revID := "00000000-0000-0000-0001-0000000000f3"
+	seedModel(t, store, modelID, revID)
 
 	regionID := insertDimRev(t, store, ctx, modelID, revID, "region")
 	world := addMember(t, store, ctx, regionID, "World", "", nil)
@@ -70,6 +71,7 @@ func TestTimeSeriesPureRatioReadAboveItsLeaves(t *testing.T) {
 	ctx := context.Background()
 	modelID := "00000000-0000-0000-0000-0000000000f4"
 	revID := "00000000-0000-0000-0001-0000000000f4"
+	seedModel(t, store, modelID, revID)
 
 	regionID := insertDimRev(t, store, ctx, modelID, revID, "region")
 	world := addMember(t, store, ctx, regionID, "World", "", nil)

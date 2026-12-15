@@ -52,7 +52,7 @@ func TestCollapseContext(t *testing.T) {
 	withheld := []string{"hidden:M1:P2:BASE"}
 	before := maps.Clone(cells)
 
-	got := collapseContext("project,month", `{"project":"ALL","month":"FY","scen":"BASE"}`, cells, posted, withheld, dims, metrics, metricDims)
+	got := collapseContext("project,month", `{"project":"ALL","month":"FY","scen":"BASE"}`, cells, posted, withheld, dims, metrics, metricDims, nil)
 
 	want := map[string]float64{
 		"sum:M1:ALL:BASE": 1 + 2 + 4, "sum:M2:ALL:BASE": 8, "sum:M1:ALL:LOW": 16, "sum:M1:X:BASE": 32,
@@ -75,17 +75,17 @@ func TestCollapseContext(t *testing.T) {
 
 	// A member with nothing under it, an unasked or unpinned dimension: as before.
 	cells = maps.Clone(before)
-	if got := collapseContext("project,scen", `{"project":"P1","scen":"BASE"}`, cells, nil, nil, dims, metrics, metricDims); got != nil || !maps.Equal(cells, before) {
+	if got := collapseContext("project,scen", `{"project":"P1","scen":"BASE"}`, cells, nil, nil, dims, metrics, metricDims, nil); got != nil || !maps.Equal(cells, before) {
 		t.Errorf("a leaf selected: collapsed %v, cells changed %v", got, !maps.Equal(cells, before))
 	}
 	cells = maps.Clone(before)
-	if got := collapseContext("scen", `{"project":"ALL"}`, cells, nil, nil, dims, metrics, metricDims); got != nil || !maps.Equal(cells, before) {
+	if got := collapseContext("scen", `{"project":"ALL"}`, cells, nil, nil, dims, metrics, metricDims, nil); got != nil || !maps.Equal(cells, before) {
 		t.Errorf("an unpinned dimension: collapsed %v", got)
 	}
 
 	// An intermediate member: only its own subtree, its siblings untouched.
 	cells = maps.Clone(before)
-	collapseContext("project", `{"project":"EU"}`, cells, nil, nil, dims, metrics, metricDims)
+	collapseContext("project", `{"project":"EU"}`, cells, nil, nil, dims, metrics, metricDims, nil)
 	if cells["sum:M1:EU:BASE"] != 3 || cells["sum:M2:EU:BASE"] != 8 || cells["sum:M1:P3:BASE"] != 4 || cells["sum:M1:ALL:BASE"] != 999 {
 		t.Errorf("collapsed at EU: %v", cells)
 	}
@@ -93,7 +93,7 @@ func TestCollapseContext(t *testing.T) {
 	// Two dimensions: added up at both.
 	two := []gridDimension{dims[1], {ID: "region", Members: []gridDimMember{member("W", ""), member("R1", "W"), member("R2", "W")}}}
 	cells = map[string]float64{"sum:P1:R1": 1, "sum:P2:R2": 2, "sum:P3:R1": 4}
-	got = collapseContext("project,region", `{"project":"ALL","region":"W"}`, cells, nil, nil, two, metrics[:1], map[string][]string{"sum": {"project", "region"}})
+	got = collapseContext("project,region", `{"project":"ALL","region":"W"}`, cells, nil, nil, two, metrics[:1], map[string][]string{"sum": {"project", "region"}}, nil)
 	if !maps.Equal(cells, map[string]float64{"sum:ALL:W": 7}) || len(got) != 2 {
 		t.Errorf("two dimensions: cells %v, collapsed %v", cells, got)
 	}
@@ -207,5 +207,98 @@ func TestGridReadCollapse(t *testing.T) {
 		if !slices.Equal(plain.Withheld, added.Withheld) {
 			t.Errorf("%s at %s: withheld %v, was %v", c.persona, c.region, added.Withheld, plain.Withheld)
 		}
+	}
+}
+
+// TestGridReadCollapseAtTheRootAddsUpInSQL: collapsing Geography at its root
+// (an unpinned read: nothing hidden, the root pins nothing) adds the
+// calculated sums up in SQL (collapseInSQL, LoadCalcSumsAt) instead of
+// reading every leaf: each is the sum of the countries' cells the plain read
+// sends, at WORLD, and no cell under it is sent (O010).
+func TestGridReadCollapseAtTheRootAddsUpInSQL(t *testing.T) {
+	d := setupSalesDemo(t)
+	d.seedFacts()
+	read := func(collapse bool) (map[string]float64, map[string]collapsedDim) {
+		t.Helper()
+		scope, _ := json.Marshal(map[string]string{d.geoDim: "WORLD"})
+		q := "/api/grid?revision_id=" + d.revID + "&grid_def_id=" + url.QueryEscape(d.gridID) + "&fields=cells&scope=" + url.QueryEscape(string(scope))
+		if collapse {
+			q += "&collapse=" + url.QueryEscape(d.geoDim)
+		}
+		status, raw := d.req("GET", q, d.dev, nil)
+		if status != 200 {
+			t.Fatalf("grid %s: %d %s", q, status, raw)
+		}
+		var a struct {
+			Cells     map[string]float64      `json:"cells"`
+			Collapsed map[string]collapsedDim `json:"collapsed"`
+		}
+		if err := json.Unmarshal(raw, &a); err != nil {
+			t.Fatal(err)
+		}
+		return a.Cells, a.Collapsed
+	}
+	status, raw := d.req("GET", "/api/grid?revision_id="+d.revID+"&grid_def_id="+url.QueryEscape(d.gridID)+"&meta_only=1&fields=grid", d.dev, nil)
+	if status != 200 {
+		t.Fatalf("description: %d %s", status, raw)
+	}
+	var meta struct {
+		Dimensions []struct{ ID string } `json:"dimensions"`
+		Metrics    []struct {
+			ID      string `json:"id"`
+			IsInput bool   `json:"is_input"`
+		} `json:"metrics"`
+	}
+	_ = json.Unmarshal(raw, &meta)
+	pos := -1
+	for i, dim := range meta.Dimensions {
+		if dim.ID == d.geoDim {
+			pos = i
+		}
+	}
+	calc := map[string]bool{}
+	for _, m := range meta.Metrics {
+		if !m.IsInput {
+			calc[m.ID] = true
+		}
+	}
+	plain, _ := read(false)
+	added, collapsed := read(true)
+	got := collapsed[d.geoDim]
+	summed, calcSummed := map[string]bool{}, 0
+	for _, id := range got.MetricIDs {
+		summed[id] = true
+		if calc[id] {
+			calcSummed++
+		}
+	}
+	if got.Code != "WORLD" || calcSummed == 0 {
+		t.Fatalf("collapsed %+v, want calculated metrics added up at WORLD", collapsed)
+	}
+	countries := []string{"US", "CA", "UK", "DE"}
+	want := map[string]float64{}
+	for key, v := range plain {
+		parts := strings.Split(key, ":")
+		if summed[parts[0]] && slices.Contains(countries, parts[pos+1]) {
+			parts[pos+1] = "WORLD"
+			want[strings.Join(parts, ":")] += v
+		}
+	}
+	for key, v := range added {
+		parts := strings.Split(key, ":")
+		if !summed[parts[0]] {
+			continue
+		}
+		if parts[pos+1] != "WORLD" {
+			t.Errorf("%s: a cell under WORLD in the added-up read", key)
+			continue
+		}
+		if w, ok := want[key]; !ok || math.Abs(w-v) > 1e-6*math.Max(1, math.Abs(w)) {
+			t.Errorf("%s = %v, the countries' cells add up to %v (present %v)", key, v, w, ok)
+		}
+		delete(want, key)
+	}
+	for key, w := range want {
+		t.Errorf("%s missing from the added-up read (the countries add up to %v)", key, w)
 	}
 }

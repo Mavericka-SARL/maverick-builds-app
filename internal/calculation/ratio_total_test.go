@@ -19,6 +19,7 @@ func TestRatioReadAtATotalPeriodIsItsFormula(t *testing.T) {
 	ctx := context.Background()
 	modelID := "00000000-0000-0000-0000-0000000000f7"
 	revID := "00000000-0000-0000-0001-0000000000f7"
+	seedModel(t, store, modelID, revID)
 
 	regionID := regionFixture(t, store, ctx, modelID, revID)
 	monthID, _ := monthHierarchy(t, store, ctx, modelID, revID, 1)
@@ -65,6 +66,7 @@ func TestRecalcFromAllInputsReachesDependentsOfDependencyFreeMetrics(t *testing.
 	ctx := context.Background()
 	modelID := "00000000-0000-0000-0000-0000000000f8"
 	revID := "00000000-0000-0000-0001-0000000000f8"
+	seedModel(t, store, modelID, revID)
 
 	regionID := regionFixture(t, store, ctx, modelID, revID)
 	salesID := insertMetric(t, store, ctx, modelID, revID, "sales", "", true)

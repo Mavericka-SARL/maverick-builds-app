@@ -22,6 +22,7 @@ func TestFormulaSourceReadAtPartialCoordinates(t *testing.T) {
 	ctx := context.Background()
 	modelID := "00000000-0000-0000-0000-0000000000f1"
 	revID := "00000000-0000-0000-0001-0000000000f1"
+	seedModel(t, store, modelID, revID)
 
 	regionID := regionFixture(t, store, ctx, modelID, revID)
 	productID := insertDimRev(t, store, ctx, modelID, revID, "product")
@@ -77,6 +78,7 @@ func TestYearValueAtParentSkipsEmptyPeriods(t *testing.T) {
 	ctx := context.Background()
 	modelID := "00000000-0000-0000-0000-0000000000f2"
 	revID := "00000000-0000-0000-0001-0000000000f2"
+	seedModel(t, store, modelID, revID)
 
 	regionID := regionFixture(t, store, ctx, modelID, revID)
 	monthID, _ := monthHierarchy(t, store, ctx, modelID, revID, 1)
@@ -130,6 +132,7 @@ func TestGroupingDimensionRecalcOnMemberChange(t *testing.T) {
 	ctx := context.Background()
 	modelID := "00000000-0000-0000-0000-0000000000f3"
 	revID := "00000000-0000-0000-0001-0000000000f3"
+	seedModel(t, store, modelID, revID)
 
 	empID := insertDimRev(t, store, ctx, modelID, revID, "employees")
 	declareProperty(t, store, ctx, empID, "area", "text")
@@ -176,6 +179,7 @@ func TestLookupOfDeletedMemberClearsRows(t *testing.T) {
 	ctx := context.Background()
 	modelID := "00000000-0000-0000-0000-0000000000f4"
 	revID := "00000000-0000-0000-0001-0000000000f4"
+	seedModel(t, store, modelID, revID)
 
 	regionID := regionFixture(t, store, ctx, modelID, revID)
 	salesID := insertMetric(t, store, ctx, modelID, revID, "sales", "", true)

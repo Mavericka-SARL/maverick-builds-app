@@ -17,6 +17,7 @@ func TestLookupOfASourceWithNoValueByItsRules(t *testing.T) {
 	ctx := context.Background()
 	modelID := "00000000-0000-0000-0000-0000000000f6"
 	revID := "00000000-0000-0000-0001-0000000000f6"
+	seedModel(t, store, modelID, revID)
 
 	monthID, months := monthHierarchy(t, store, ctx, modelID, revID, 1)
 	regionID := insertDimRev(t, store, ctx, modelID, revID, "region")
@@ -84,6 +85,7 @@ func TestPlainReadOfASourceWithNoValueByItsRules(t *testing.T) {
 	ctx := context.Background()
 	modelID := "00000000-0000-0000-0000-0000000000f7"
 	revID := "00000000-0000-0000-0001-0000000000f7"
+	seedModel(t, store, modelID, revID)
 
 	monthID, months := monthHierarchy(t, store, ctx, modelID, revID, 1)
 	regionID := insertDimRev(t, store, ctx, modelID, revID, "region")

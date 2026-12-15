@@ -18,6 +18,7 @@ func TestAMetricWithTooManyCellsIsRefusedWithItsReaders(t *testing.T) {
 	t.Setenv("CALC_MAX_METRIC_CELLS", "10")
 	modelID := "00000000-0000-0000-0000-0000000000e7"
 	revID := "00000000-0000-0000-0001-0000000000e7"
+	seedModel(t, store, modelID, revID)
 
 	storeID := insertDimRev(t, store, ctx, modelID, revID, "store")
 	for _, c := range []string{"S1", "S2", "S3"} {

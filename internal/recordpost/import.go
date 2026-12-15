@@ -495,9 +495,17 @@ func (ps *Poster) Import(ctx context.Context, req ImportRequest) (res ImportResu
 	}
 
 	membersAdded := false
+	// The members the load created, while it changed no other (onlyAdded):
+	// their cells alone are recalculated (MembersChanged).
+	var addedCodes []string
+	onlyAdded := true
 	defer func() {
 		if membersAdded && ps.MembersChanged != nil {
-			ps.MembersChanged(context.WithoutCancel(ctx), form)
+			var added []string
+			if onlyAdded {
+				added = addedCodes
+			}
+			ps.MembersChanged(context.WithoutCancel(ctx), form, added)
 		}
 	}()
 	// Every row in one transaction: a file imports whole or not at all. Each
@@ -532,6 +540,9 @@ func (ps *Poster) Import(ctx context.Context, req ImportRequest) (res ImportResu
 			}
 		}
 		res.Replaced = len(ids)
+		if len(ids) > 0 {
+			onlyAdded = false
+		}
 	}
 	if err := count(old); err != nil {
 		return ImportResult{}, err
@@ -549,6 +560,7 @@ func (ps *Poster) Import(ctx context.Context, req ImportRequest) (res ImportResu
 			continue // its record stays as it is
 		}
 		if sr.target != nil {
+			onlyAdded = false
 			rec, uErr := ps.updateImported(ctx, tx, form, sr.target, sr.status, sr.data, req.CreatorID, &membersAdded)
 			if uErr != nil {
 				membersAdded = false
@@ -568,6 +580,9 @@ func (ps *Poster) Import(ctx context.Context, req ImportRequest) (res ImportResu
 		}
 		recs = append(recs, rec)
 		created = append(created, rec)
+		if code := form.MemberCode(rec.Data); code != "" {
+			addedCodes = append(addedCodes, code)
+		}
 	}
 	if req.BeforeCommit != nil {
 		if err := req.BeforeCommit(ctx, tx, res); err != nil {

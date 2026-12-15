@@ -16,51 +16,16 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/testcontainers/testcontainers-go"
-	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
-	"github.com/testcontainers/testcontainers-go/wait"
 
+	"github.com/mavericks-engine/mavericks/internal/testdb"
 	migrationfs "github.com/mavericks-engine/mavericks/migrations"
-	"github.com/mavericks-engine/mavericks/pkg/db"
-	"github.com/mavericks-engine/mavericks/pkg/migrate"
 )
 
 func setupWriteguardDB(t *testing.T) (*pgxpool.Pool, func()) {
 	t.Helper()
-	ctx := context.Background()
-
-	pgc, err := tcpostgres.Run(ctx, "postgres:16-alpine",
-		tcpostgres.WithDatabase("mavericks"),
-		tcpostgres.WithUsername("mavericks"),
-		tcpostgres.WithPassword("mavericks"),
-		testcontainers.WithWaitStrategy(
-			wait.ForLog("database system is ready to accept connections").WithOccurrence(2),
-		),
-	)
-	if err != nil {
-		t.Fatalf("start postgres: %v", err)
-	}
-
-	dsn, err := pgc.ConnectionString(ctx, "sslmode=disable")
-	if err != nil {
-		_ = pgc.Terminate(ctx)
-		t.Fatalf("connection string: %v", err)
-	}
-	pool, err := db.Connect(ctx, dsn)
-	if err != nil {
-		_ = pgc.Terminate(ctx)
-		t.Fatalf("connect: %v", err)
-	}
-	if err := migrate.Run(ctx, pool, migrationfs.FS, "."); err != nil {
-		pool.Close()
-		_ = pgc.Terminate(ctx)
-		t.Fatalf("migrate: %v", err)
-	}
-
-	return pool, func() {
-		pool.Close()
-		_ = pgc.Terminate(ctx)
-	}
+	// A private database on the shared test server (internal/testdb), not a
+	// container per test.
+	return testdb.New(t, migrationfs.FS, "."), func() {}
 }
 
 // fixture seeds one real user (for the legitimate no-rule case) and one

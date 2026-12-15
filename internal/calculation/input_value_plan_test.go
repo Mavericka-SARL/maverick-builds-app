@@ -24,6 +24,7 @@ func TestInputValueMapReadsFactsOnceUnderGenericPlan(t *testing.T) {
 
 	modelID := "00000000-0000-0000-0000-0000000000a1"
 	revisionID := "00000000-0000-0000-0001-0000000000a1"
+	seedModel(t, store, modelID, revisionID)
 	var metricID, mappingID string
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO model.metric_def (model_id, revision_id, name, is_input)
@@ -37,7 +38,16 @@ func TestInputValueMapReadsFactsOnceUnderGenericPlan(t *testing.T) {
 		FROM generate_series(1, 400) g`, modelID, revisionID, metricID); err != nil {
 		t.Fatalf("insert facts: %v", err)
 	}
-	if err := pool.QueryRow(ctx, `INSERT INTO model.form_metric_mapping (aggregation) VALUES ('replace') RETURNING id::text`).Scan(&mappingID); err != nil {
+	// A posting belongs to a table and names its metric in the real schema.
+	// It names a second metric here: a metric records feed reads its records
+	// only, which would set this one's typed values aside before the covered
+	// check this plan guards ever ran. The row posted under it still covers
+	// its cell.
+	if err := pool.QueryRow(ctx, `
+		WITH f AS (INSERT INTO model.form_def (model_id, revision_id, name, label) VALUES ($1::uuid, $2::uuid, 'plans', 'Plans') RETURNING id),
+		     m AS (INSERT INTO model.metric_def (model_id, revision_id, name, is_input) VALUES ($1::uuid, $2::uuid, 'plan_pct_records', true) RETURNING id)
+		INSERT INTO model.form_metric_mapping (model_id, form_id, name, source_field, target_metric_id, aggregation)
+		SELECT $1::uuid, f.id, 'plan', 'plan_pct', m.id, 'replace' FROM f, m RETURNING id::text`, modelID, revisionID).Scan(&mappingID); err != nil {
 		t.Fatalf("insert mapping: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `

@@ -2,63 +2,22 @@ package calculation_test
 
 import (
 	"context"
-	"embed"
 	"testing"
 	"time"
 
-	"github.com/testcontainers/testcontainers-go"
-	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
-	"github.com/testcontainers/testcontainers-go/wait"
-
 	"github.com/mavericks-engine/mavericks/internal/calculation"
-	"github.com/mavericks-engine/mavericks/pkg/db"
+	"github.com/mavericks-engine/mavericks/internal/testdb"
+	migrationfs "github.com/mavericks-engine/mavericks/migrations"
 	"github.com/mavericks-engine/mavericks/pkg/logger"
-	"github.com/mavericks-engine/mavericks/pkg/migrate"
 )
 
-//go:embed testdata/*.sql
-var testMigrations embed.FS
-
-// setupDB spins up a postgres container, runs migrations, and returns a Store.
+// setupDB is a private database on the shared test server, with the real
+// migrations (internal/testdb). It used to start a Postgres container per
+// test on a hand-kept schema under testdata/, which drifted from the real
+// one (O231).
 func setupDB(t *testing.T) (*calculation.Store, func()) {
 	t.Helper()
-	ctx := context.Background()
-
-	pgc, err := tcpostgres.Run(ctx, "postgres:16-alpine",
-		tcpostgres.WithDatabase("mavericks"),
-		tcpostgres.WithUsername("mavericks"),
-		tcpostgres.WithPassword("mavericks"),
-		testcontainers.WithWaitStrategy(
-			wait.ForLog("database system is ready to accept connections").WithOccurrence(2),
-		),
-	)
-	if err != nil {
-		t.Fatalf("start postgres: %v", err)
-	}
-
-	dsn, err := pgc.ConnectionString(ctx, "sslmode=disable")
-	if err != nil {
-		_ = pgc.Terminate(ctx)
-		t.Fatalf("connection string: %v", err)
-	}
-
-	pool, err := db.Connect(ctx, dsn)
-	if err != nil {
-		_ = pgc.Terminate(ctx)
-		t.Fatalf("connect: %v", err)
-	}
-
-	if err := migrate.Run(ctx, pool, testMigrations, "testdata"); err != nil {
-		pool.Close()
-		_ = pgc.Terminate(ctx)
-		t.Fatalf("migrate: %v", err)
-	}
-
-	cleanup := func() {
-		pool.Close()
-		_ = pgc.Terminate(ctx)
-	}
-	return calculation.NewStore(pool), cleanup
+	return calculation.NewStore(testdb.New(t, migrationfs.FS, ".")), func() {}
 }
 
 // TestRecalcAffected verifies the full calculation pipeline:
@@ -73,6 +32,7 @@ func TestRecalcAffected(t *testing.T) {
 
 	modelID := "00000000-0000-0000-0000-000000000001"
 	revisionID := "00000000-0000-0000-0001-000000000001"
+	seedModel(t, store, modelID, revisionID)
 
 	var revenueID, cogsID, grossProfitID string
 	err := store.Pool().QueryRow(ctx, `
@@ -144,6 +104,7 @@ func TestRecalcPartitionState(t *testing.T) {
 
 	modelID := "00000000-0000-0000-0000-000000000002"
 	revisionID := "00000000-0000-0000-0002-000000000002"
+	seedModel(t, store, modelID, revisionID)
 
 	var inputID, calcID string
 	_ = store.Pool().QueryRow(ctx, `
@@ -210,6 +171,7 @@ func TestRecalcAffected_FormulaErrorWritesNoRow(t *testing.T) {
 
 	modelID := "00000000-0000-0000-0000-000000000003"
 	revisionID := "00000000-0000-0000-0003-000000000003"
+	seedModel(t, store, modelID, revisionID)
 
 	var zeroID, brokenID string
 	if err := store.Pool().QueryRow(ctx, `
@@ -277,6 +239,7 @@ func TestRecalcSpecificForcesRecomputeIgnoringGraphReachability(t *testing.T) {
 
 	modelID := "00000000-0000-0000-0000-000000000004"
 	revisionID := "00000000-0000-0000-0004-000000000004"
+	seedModel(t, store, modelID, revisionID)
 
 	var travelCostID, totalCostID string
 	if err := store.Pool().QueryRow(ctx, `
@@ -353,5 +316,26 @@ func TestRecalcSpecificForcesRecomputeIgnoringGraphReachability(t *testing.T) {
 	}
 	if state.Error == "" {
 		t.Error("expected a non-empty error message referencing the unresolvable travel_cost reference")
+	}
+}
+
+// seedModel makes the rows the real schema needs behind a test's fixed model
+// and revision ids: the model (in a customer, workspace and application) and
+// the revision. The reduced schema had no foreign keys to them (O231). A
+// model already made is left as it is.
+func seedModel(t *testing.T, store *calculation.Store, modelID string, revisionIDs ...string) {
+	t.Helper()
+	ctx := context.Background()
+	if _, err := store.Pool().Exec(ctx, `
+		WITH c AS (INSERT INTO core.customer (name) SELECT 'Test' WHERE NOT EXISTS (SELECT 1 FROM core.model WHERE id = $1::uuid) RETURNING id),
+		     w AS (INSERT INTO core.workspace (customer_id, name) SELECT id, 'Test' FROM c RETURNING id, customer_id),
+		     a AS (INSERT INTO core.application (workspace_id, customer_id, name, mode) SELECT id, customer_id, 'Test', 'planning' FROM w RETURNING id)
+		INSERT INTO core.model (id, application_id, name) SELECT $1::uuid, id, 'Test' FROM a`, modelID); err != nil {
+		t.Fatalf("seed model: %v", err)
+	}
+	for _, rev := range revisionIDs {
+		if _, err := store.Pool().Exec(ctx, `INSERT INTO model.revision (id, model_id, name) VALUES ($1::uuid, $2::uuid, 'Revision ' || $1) ON CONFLICT (id) DO NOTHING`, rev, modelID); err != nil {
+			t.Fatalf("seed revision: %v", err)
+		}
 	}
 }

@@ -44,7 +44,7 @@ type collapsedDim struct {
 // names them, with the members the console has; metricDims each metric's own
 // dimensions. Returns what was added up, by dimension id; nil for nothing.
 func collapseContext(asked, rawScope string, cells map[string]float64, postedFrom map[string]string, withheld []string,
-	dims []gridDimension, metrics []metricRow, metricDims map[string][]string) map[string]collapsedDim {
+	dims []gridDimension, metrics []metricRow, metricDims map[string][]string, pre preCollapsed) map[string]collapsedDim {
 	if asked == "" || rawScope == "" || len(cells) == 0 {
 		return nil
 	}
@@ -75,30 +75,16 @@ func collapseContext(asked, rawScope string, cells map[string]float64, postedFro
 		if len(under) == 0 {
 			continue // a leaf: nothing under it
 		}
-		sums, atAggregate := map[string]bool{}, map[string]bool{}
-		for _, m := range metrics {
-			// A cell key names the metric's own dimensions in their order:
-			// only a metric on exactly the grid's, in its order, is keyed as
-			// the console reads the grid.
-			if withheldMetric[m.ID] || !slices.Equal(metricDims[m.ID], gridDims) {
-				continue
-			}
-			if rule := dimTotalRule(dim, m.ID); rule != "" && rule != "sum" {
-				continue
-			}
-			switch {
-			case m.AggRule == "sum" && m.Format != "text":
-				sums[m.ID] = true
-			case isFormulaRule(m.AggRule) || (m.AggRule == "average" && m.AggregateEvaluated):
-				atAggregate[m.ID] = true
-			}
-		}
+		sums, atAggregate := collapsibleMetrics(dim, gridDims, metrics, metricDims, withheldMetric)
 		if len(sums)+len(atAggregate) == 0 {
 			continue
 		}
 		added := map[string]float64{}
 		for key, v := range cells {
 			metricID, _, _ := strings.Cut(key, ":")
+			if pre[dimID][metricID] {
+				continue // added up already, in the read (preCollapse)
+			}
 			sum := sums[metricID]
 			if !sum && !atAggregate[metricID] {
 				continue
@@ -138,6 +124,86 @@ func collapseContext(asked, rawScope string, cells map[string]float64, postedFro
 		}
 	}
 	return out
+}
+
+// collapsibleMetrics are the metrics collapse= adds up over dim (sums) and
+// those read only at the selected member (atAggregate): a metric on exactly
+// the grid's dimensions in their order (a cell key names its own), totalling
+// by adding up on dim, with no withheld cell.
+func collapsibleMetrics(dim gridDimension, gridDims []string, metrics []metricRow, metricDims map[string][]string,
+	withheldMetric map[string]bool) (sums, atAggregate map[string]bool) {
+	sums, atAggregate = map[string]bool{}, map[string]bool{}
+	for _, m := range metrics {
+		if withheldMetric[m.ID] || !slices.Equal(metricDims[m.ID], gridDims) {
+			continue
+		}
+		if rule := dimTotalRule(dim, m.ID); rule != "" && rule != "sum" {
+			continue
+		}
+		switch {
+		case m.AggRule == "sum" && m.Format != "text":
+			sums[m.ID] = true
+		case isFormulaRule(m.AggRule) || (m.AggRule == "average" && m.AggregateEvaluated):
+			atAggregate[m.ID] = true
+		}
+	}
+	return sums, atAggregate
+}
+
+// preCollapsed names, by dimension, the metrics whose cells a read loaded
+// added up at the selected member already (preCollapse): collapseContext
+// leaves their cells as they are and still names them.
+type preCollapsed map[string]map[string]bool
+
+// collapseInSQL is what a read can add up in SQL instead of loading every
+// leaf: for a cells read with collapse= on one dimension that scope pins to
+// a member with members under it, the calculated sum metrics there (inputs
+// and the rest are added up as before, by collapseContext) and the leaves
+// under the member. The server read all 366,849 leaf cells of an 11-scenario
+// quarterly portfolio grid to send 3,458 (O010, 2026-12-14). ok false where
+// there is nothing to do.
+func collapseInSQL(asked, rawScope string, dims []gridDimension, metrics []metricRow, metricDims map[string][]string) (dimID, top string, leaves []string, sums []string, ok bool) {
+	if asked == "" || rawScope == "" || strings.Contains(asked, ",") {
+		return "", "", nil, nil, false
+	}
+	var pins map[string]string
+	if json.Unmarshal([]byte(rawScope), &pins) != nil {
+		return "", "", nil, nil, false
+	}
+	gridDims := make([]string, len(dims))
+	for i, d := range dims {
+		gridDims[i] = d.ID
+	}
+	pos := slices.Index(gridDims, asked)
+	if pos < 0 || pins[asked] == "" || dims[pos].DimensionType == "time" {
+		return "", "", nil, nil, false
+	}
+	dim, top := dims[pos], pins[asked]
+	under, leafSet := descendantsOf(dim, top)
+	if len(under) == 0 {
+		return "", "", nil, nil, false
+	}
+	calc := map[string]bool{}
+	for _, m := range metrics {
+		if !m.IsInput && m.Formula != nil {
+			calc[m.ID] = true
+		}
+	}
+	sumSet, _ := collapsibleMetrics(dim, gridDims, metrics, metricDims, nil)
+	for id := range sumSet {
+		if calc[id] {
+			sums = append(sums, id)
+		}
+	}
+	if len(sums) == 0 {
+		return "", "", nil, nil, false
+	}
+	for c := range leafSet {
+		leaves = append(leaves, c)
+	}
+	slices.Sort(sums)
+	slices.Sort(leaves)
+	return asked, top, leaves, sums, true
 }
 
 // descendantsOf is every member under code in dim (not code itself), and

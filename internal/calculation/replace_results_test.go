@@ -31,6 +31,7 @@ func testReplaceResultsWritesOnlyWhatChanged(t *testing.T) {
 	defer cleanup()
 	ctx := context.Background()
 	const modelID, revisionID = "00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0001-000000000001"
+	seedModel(t, store, modelID, revisionID)
 	var metricID string
 	if err := store.Pool().QueryRow(ctx, `INSERT INTO model.metric_def (model_id, revision_id, name, is_input)
 		VALUES ($1::uuid, $2::uuid, 'margin', false) RETURNING id::text`, modelID, revisionID).Scan(&metricID); err != nil {
@@ -138,6 +139,7 @@ func TestRecalculatingUnchangedDataWritesNoRows(t *testing.T) {
 	defer cleanup()
 	ctx := context.Background()
 	const modelID, revisionID = "00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0001-000000000001"
+	seedModel(t, store, modelID, revisionID)
 	id := func(sql string, args ...any) string {
 		t.Helper()
 		var s string
@@ -190,6 +192,7 @@ func TestReplaceResultsLargeMetricIsNotQuadratic(t *testing.T) {
 	defer cleanup()
 	ctx := context.Background()
 	const modelID, revisionID = "00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0001-000000000001"
+	seedModel(t, store, modelID, revisionID)
 	var metricID string
 	if err := store.Pool().QueryRow(ctx, `INSERT INTO model.metric_def (model_id, revision_id, name, is_input)
 		VALUES ($1::uuid, $2::uuid, 'line_amount', false) RETURNING id::text`, modelID, revisionID).Scan(&metricID); err != nil {

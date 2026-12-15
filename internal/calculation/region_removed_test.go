@@ -28,7 +28,7 @@ func TestRegionOfADeletedMember(t *testing.T) {
 		dimKey(map[string]string{"p": "A", "m": "M1"}):    1,
 	}
 	rows := []CalcResultRow{{DimMembers: map[string]string{"p": "A", "m": "M1"}, Value: 1}}
-	diff := diffResults(rows, old, nil, dims, allDims)
+	diff := diffResults(rows, old, nil, dims, allDims, nil)
 	if len(diff.del) != 2 || len(diff.ins) != 0 {
 		t.Fatalf("diff deletes %d and inserts %d rows, want 2 and 0", len(diff.del), len(diff.ins))
 	}
