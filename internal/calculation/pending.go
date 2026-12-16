@@ -241,11 +241,13 @@ func (p *planPublisher) publish() {
 	regions, unknown := p.inc.planned(p.components, finished)
 	if regions == nil {
 		// A pass not following cells: its requests are the whole revision,
-		// one asked as awaiting its plan too (RequestRecalcAwaitingPlan).
+		// one asked as awaiting its plan too (RequestRecalcAwaitingPlan) — as
+		// asked, not as a plan: a read worked out shows it recalculating, a
+		// poll is not answered in full on it (a guess, like an unknown metric).
 		if p.sent != "whole" {
 			p.sent = "whole"
 			for _, seq := range p.requests {
-				if _, err := p.s.store.db.Exec(p.ctx, `UPDATE runtime.recalc_request SET scope = NULL, planned = true
+				if _, err := p.s.store.db.Exec(p.ctx, `UPDATE runtime.recalc_request SET scope = NULL, planned = false
 					WHERE revision_id = $1::uuid AND seq = $2`, p.revisionID, seq); err != nil {
 					p.s.log.Warn().Err(err).Str("revision", p.revisionID).Msg("publish a pass's plan")
 				}

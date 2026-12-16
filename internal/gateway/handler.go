@@ -19649,7 +19649,7 @@ func (h *handler) memberPropertiesPass(ctx context.Context, dimID, code string, 
 // pending. Such passes were not marked, so a condition read the values from
 // before the period set or a member changed (2026-11-09).
 func (h *handler) dimensionPassMarked(ctx context.Context, dimID string, fn func(ctx context.Context)) {
-	seqs := h.markDimensionRevisions(ctx, dimID)
+	seqs := h.markDimensionRevisions(ctx, dimID, false)
 	defer func() {
 		for rev, seq := range seqs {
 			h.recalcDone(context.WithoutCancel(ctx), rev, seq)
@@ -19670,7 +19670,7 @@ func (h *handler) recalcDimensionLater(ctx context.Context, dimID string, proper
 // properties, which changed (props, lower-case keys; nil: any): the pass
 // starts only from what reads them (calculation.RecalcMemberPropertiesChanged).
 func (h *handler) recalcMemberPropertiesLater(ctx context.Context, dimID string, properties bool, memberCode string, props []string) {
-	seqs := h.markDimensionRevisions(ctx, dimID)
+	seqs := h.markDimensionRevisions(ctx, dimID, properties)
 	keep := context.WithoutCancel(ctx)
 	go func() {
 		defer func() {
@@ -19689,8 +19689,14 @@ func (h *handler) recalcMemberPropertiesLater(ctx context.Context, dimID string,
 
 // markDimensionRevisions marks the revisions a change to dimID recalculates
 // — its own, or every revision of its model for a dimension of none — as
-// awaiting a pass, and returns each one's request number.
-func (h *handler) markDimensionRevisions(ctx context.Context, dimID string) map[string]int64 {
+// awaiting a pass, and returns each one's request number. awaitingPlan, for a
+// member's properties (a pass following the cells they reach): the request
+// reaches no read until its pass publishes its plan
+// (calculation.RequestRecalcAwaitingPlan); otherwise it is the whole revision
+// from the moment it is asked — a member added or removed is recalculated
+// whole, and a read that showed nothing pending until that pass started
+// answered unchanged and then, all at once, recalculating (2026-12-15).
+func (h *handler) markDimensionRevisions(ctx context.Context, dimID string, awaitingPlan bool) map[string]int64 {
 	seqs := map[string]int64{}
 	rows, err := h.db.For(ctx).Query(ctx, `
 		SELECT r.id::text FROM model.dimension_def d
@@ -19709,7 +19715,10 @@ func (h *handler) markDimensionRevisions(ctx context.Context, dimID string) map[
 	}
 	rows.Close()
 	for _, rev := range revs {
-		// Reaching no read until its pass publishes what it recalculates.
+		if !awaitingPlan {
+			seqs[rev] = h.requestRecalc(ctx, rev)
+			continue
+		}
 		seq, err := calculation.RequestRecalcAwaitingPlan(ctx, h.db.For(ctx), rev)
 		if err != nil {
 			h.log.Warn().Err(err).Str("revision", rev).Msg("record a pending recalculation")
