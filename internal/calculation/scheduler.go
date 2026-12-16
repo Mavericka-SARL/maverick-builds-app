@@ -524,15 +524,17 @@ func (s *Scheduler) runComponents(ctx context.Context, turnKey string, component
 	}
 	workers := passWorkers(s.store.pool)
 	// A pass holds at most half its tenant's turns, so the tenant's dashboards
-	// always find the other half while it runs. Where that is one worker (a
-	// gateway of 2 processors: 2 turns a tenant), a second runs on a turn
-	// only while it is idle (fairshare.TryAcquire): one worker made a
-	// driver change's pass 40% slower there (2026-12-15).
+	// always find the other half while it runs. Up to as many workers as its
+	// connections allow (passWorkers), the others run on a turn only while it
+	// is idle (fairshare.TryAcquire): one worker made a driver change's pass
+	// 40% slower on a gateway of 2 processors (2026-12-15), and a Playground
+	// gateway ran passes on 2 of its 4 cores with the other 2 idle
+	// (2026-12-16).
 	_, share := fairshare.Default().Limits()
 	held := max(1, share/2)
 	extra := 0
-	if held == 1 && share >= 2 && workers >= 2 && len(components) >= 2 {
-		extra = 1
+	if len(components) >= 2 {
+		extra = max(0, min(workers, share)-held)
 	}
 	if workers > held {
 		workers = held

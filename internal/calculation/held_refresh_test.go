@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mavericks-engine/mavericks/internal/calculation"
@@ -111,5 +112,67 @@ func TestKeptValuesFollowAnotherGatewaysWrites(t *testing.T) {
 		if bad > 0 {
 			t.Fatalf("change %d: %d rows differ from a whole recalculation", i, bad)
 		}
+	}
+}
+
+// TestKeptValuesRenewedOutliveTheirAge: a kept copy renewed (renewHeld) is
+// served after the age a copy used to expire at, brought up to date with a
+// write made meanwhile; one not renewed expires.
+func TestKeptValuesRenewedOutliveTheirAge(t *testing.T) {
+	store, cleanup := setupDB(t)
+	defer cleanup()
+	defer calculation.SetHeldMinCells(1)()
+	ctx := context.Background()
+	modelID := "00000000-0000-0000-0000-0000000000f4"
+	revID := "00000000-0000-0000-0001-0000000000f4"
+	seedModel(t, store, modelID, revID)
+	regionID := regionFixture(t, store, ctx, modelID, revID)
+	qtyID := insertMetric(t, store, ctx, modelID, revID, "qty", "", true)
+	amountID := insertCalc(t, store, ctx, modelID, revID, "amount", "qty * 2")
+	ids := []string{qtyID, amountID, insertCalc(t, store, ctx, modelID, revID, "amount_x", "amount + 1")}
+	insertGridSetup(t, store, ctx, modelID, []string{regionID}, ids)
+	for i, region := range []string{"DE", "FR", "US"} {
+		insertFact(t, store, ctx, modelID, revID, qtyID, `{"`+regionID+`":"`+region+`"}`, float64(10+i))
+	}
+	sched := calculation.NewScheduler(logger.New("calc-test"), store)
+	if err := sched.RecalcSpecific(ctx, modelID, revID, ids[1:]); err != nil {
+		t.Fatal(err)
+	}
+	if calculation.HeldCopy(sched, modelID, revID, amountID) == nil {
+		t.Fatal("amount was not kept after a pass")
+	}
+	// The copy grows older than the age it will be served for.
+	const age = 3 * time.Second
+	time.Sleep(age + 200*time.Millisecond)
+
+	// Another gateway's write to amount's FR cell, then a renewal (with the
+	// default age meanwhile, however long the other pass takes here).
+	otherPool, err := pgxpool.New(ctx, store.Pool().Config().ConnString())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer otherPool.Close()
+	other := calculation.NewScheduler(logger.New("calc-test"), calculation.NewStore(otherPool))
+	insertFact(t, store, ctx, modelID, revID, qtyID, `{"`+regionID+`":"FR"}`, 50)
+	if err := other.RecalcAffectedCells(ctx, modelID, revID, []calculation.ChangedCell{{MetricID: qtyID, Combo: map[string]string{regionID: "FR"}}}); err != nil {
+		t.Fatal(err)
+	}
+	restore := calculation.SetHeldTimes(20*time.Minute, 2*time.Millisecond)
+	time.Sleep(5 * time.Millisecond)
+	calculation.RenewHeldNow()
+	restore()
+	defer calculation.SetHeldTimes(age, time.Hour)()
+
+	// Kept longer ago than age, renewed just now: served, up to date.
+	got := calculation.HeldCopy(sched, modelID, revID, amountID)
+	if got == nil {
+		t.Fatal("a renewed copy expired at the age it was first kept for")
+	}
+	if fr := got[`{"`+regionID+`":"FR"}`]; fr != 100 {
+		t.Fatalf("the renewed copy's FR is %v, want 100 (the other gateway's write)", fr)
+	}
+	time.Sleep(age + 200*time.Millisecond) // neither renewed nor read meanwhile
+	if calculation.HeldCopy(sched, modelID, revID, amountID) != nil {
+		t.Fatal("a copy not renewed was served past its age")
 	}
 }

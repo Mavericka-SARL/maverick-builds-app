@@ -50,7 +50,22 @@ func RunUnderPassLock(s *Scheduler, revisionID string, pass func(context.Context
 // SetHeldMinCells keeps metrics of n cells or more across passes, until the
 // returned func restores the default.
 func SetHeldMinCells(n int64) (restore func()) {
-	old := heldMinCells
-	heldMinCells = n
-	return func() { heldMinCells = old }
+	old := heldMinCells.Swap(n)
+	return func() { heldMinCells.Store(old) }
+}
+
+// SetHeldTimes sets how long a kept copy is served and how often copies are
+// renewed, until the returned func restores the defaults.
+func SetHeldTimes(maxAge, renewEvery time.Duration) (restore func()) {
+	oldAge, oldEvery := heldMaxAge.Swap(int64(maxAge)), heldRenewEvery.Swap(int64(renewEvery))
+	return func() { heldMaxAge.Store(oldAge); heldRenewEvery.Store(oldEvery) }
+}
+
+// RenewHeldNow runs one round of the kept copies' renewal.
+func RenewHeldNow() { renewHeldNow() }
+
+// HeldCopy is metricID's kept copy as s would serve it now (up to date), or
+// nil.
+func HeldCopy(s *Scheduler, modelID, revisionID, metricID string) map[string]float64 {
+	return s.earlierPassValues(context.Background(), modelID, revisionID, metricID, true)
 }

@@ -93,7 +93,7 @@ func (s *Scheduler) valueMap(ctx context.Context, dep *MetricDef, modelID, revis
 			m, err = s.store.LoadCalcValueMap(ctx, modelID, revisionID, dep.ID)
 		}
 		if err == nil && snapped {
-			s.keepAcrossPasses(revisionID, dep.ID, m, snap, gen)
+			s.keepAcrossPasses(modelID, revisionID, dep.ID, !dep.IsInput, m, snap, gen)
 		}
 	}
 	// A metric of very many cells is not kept: held for the whole pass,
