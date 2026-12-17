@@ -79,7 +79,7 @@ const choose = async (page: Page, name: "Light" | "Dark" | "System") => {
 test("light by default; Dark switches the whole page, is saved to the account and cached for first paint", async ({ page }) => {
   const saves = await open(page);
   await expect(html(page)).toHaveAttribute("data-theme", "light");
-  expect(await bodyBg(page)).toBe("rgb(247, 248, 251)");
+  expect(await bodyBg(page)).toBe("rgb(255, 255, 255)"); // the white page of the target UI (the target UI proposal of 2026-12-16)
   expect(saves).toEqual([]);
 
   await choose(page, "Dark");

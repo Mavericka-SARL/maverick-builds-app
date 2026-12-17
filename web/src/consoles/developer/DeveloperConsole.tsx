@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect, Suspense } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Boxes, Users, UserCog, Sigma, ListTree, GitBranch, Zap, FileText, Table2, LayoutDashboard, Workflow, Plug, Sparkles } from "lucide-react";
 import { api, type AdminTenant, type AdminUser, type ApiError } from "../../api/client";
 import { computeAssignableRoles, canManageResourceAccess } from "../admin/roles";
@@ -52,6 +52,8 @@ function storedWorkingRevision(): { id: string; name: string } {
  */
 export function useDeveloperSection({ enabled, tab, setTab, roles }: SectionInput): ConsoleSection | null {
   const local = (sectionOf(tab) === SECTION ? localTab(tab) : "") as Tab | "";
+  // Retry on a page whose read failed: the page's reads again.
+  const retryQueries = useQueryClient();
   const [revisionId, setRevisionId] = useState<string>(() => storedWorkingRevision().id);
   const [revisionName, setRevisionName] = useState<string>(() => storedWorkingRevision().name);
   // The chosen revision when the model read refuses it (a kept one deleted
@@ -274,7 +276,7 @@ export function useDeveloperSection({ enabled, tab, setTab, roles }: SectionInpu
         <PageLayout title={TAB_LABELS[cur]}>
           {liveConfirmElement}
           {isLoading && <LoadingState />}
-          {error && <ErrorState message={(error as Error).message} />}
+          {error && <ErrorState title={`${TAB_LABELS[cur]} could not be loaded`} message={(error as Error).message} onRetry={() => { void retryQueries.refetchQueries({ type: "active" }); }} />}
           <Suspense fallback={<LoadingState />}>
           {cur === "applications" && <DevApplicationsTab revisionId={effectiveRevisionId} revisionName={effectiveRevisionName} defaultRevisionPending={autoRevisionsLoading} canCreate={roles.includes("tenant_admin") || roles.includes("platform_admin")} onSelect={handleSelectRevision} />}
           {!isLoading && !error && cur === "users" && <UsersPanel users={users} tenants={userTenants} assignableRoles={computeAssignableRoles(me?.roles ?? [])} canManageResourceAccess={canManageResourceAccess(me?.roles ?? [])} currentUserId={me?.user_id} rolesLoading={!me} />}

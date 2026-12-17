@@ -1,13 +1,16 @@
 import { useState, useMemo, useEffect, useContext } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type AppInfo, type DemoContext, type DashboardDef, type DashboardFolder } from "../../api/client";
-import { LoadingState, EmptyState, Toolbar, ToolbarGroup, SearchInput, FilterChip, Button, Select, Tabs, SectionHeader, InlineAlert, InConsoleLinkContext } from "../../ui";
+import { Star } from "lucide-react";
+import { LoadingState, EmptyState, ErrorState, Toolbar, ToolbarGroup, SearchInput, FilterChip, Button, Select, Tabs, SectionHeader, InlineAlert, InConsoleLinkContext } from "../../ui";
+import { onDashboardRequest, takeDashboardRequest, type DashboardRequest } from "./dashboardRequest";
+import { shortcutsUserKey, useShortcuts } from "../../shell/shortcuts";
 import { flattenFolders, UNFILED_LABEL } from "../developer/folderTree";
 import { DashboardWidgetGrid } from "./DashboardWidgets";
 import { ApprovalChangesBanner } from "./ApprovalChangesBanner";
 import { ModelSwitcher } from "./ModelSwitcher";
 import { useSelectModel } from "./modelSelection";
-import { clearPendingDashboard, findModel, parseDashboardLink, peekPendingDashboard, sameName, setPendingDashboard } from "./dashboardLinks";
+import { clearPendingDashboard, dashboardLinkHref, findModel, parseDashboardLink, peekPendingDashboard, sameName, setPendingDashboard } from "./dashboardLinks";
 import { ConsolePageContext, PAGE_SCHEME, pageLinkName } from "../../router/pageLinks";
 
 // Matches the Developer Console's folder controls: "" filters nothing,
@@ -29,11 +32,20 @@ export function DashboardsView({ ctx, onOpenInstance }: { ctx: DemoContext; onOp
   const selectModel = useSelectModel();
   const openPage = useContext(ConsolePageContext);
 
-  const { data: dashboardsRaw = [], isLoading } = useQuery({
+  const { data: dashboardsRaw = [], isLoading, error: dashboardsError, refetch: refetchDashboards } = useQuery({
     queryKey: ["user-dashboards"],
     queryFn: api.listUserDashboards,
   });
   const allDashboards = dashboardsRaw as DashboardDef[];
+  // A dashboard asked for by the sidebar's Shortcuts or the command search
+  // (dashboardRequest): one waiting when the view opens, or made while it is.
+  const [requested, setRequested] = useState<DashboardRequest | null>(() => takeDashboardRequest());
+  useEffect(() => onDashboardRequest(() => setRequested(takeDashboardRequest())), []);
+  // Favorites and the recent dashboards, kept in this browser per person.
+  const { data: me } = useQuery({ queryKey: ["me"], queryFn: api.getMe });
+  const { data: apps } = useQuery({ queryKey: ["apps"], queryFn: api.getApps });
+  const modelName = (apps as AppInfo[] | undefined)?.flatMap(a => a.models ?? []).find(m => m.id === ctx.model_id)?.name ?? "";
+  const shortcuts = useShortcuts(shortcutsUserKey(me));
 
   const { data: foldersRaw = [] } = useQuery({
     queryKey: ["user-folders"],
@@ -111,6 +123,29 @@ export function DashboardsView({ ctx, onOpenInstance }: { ctx: DemoContext; onOp
     selectModel(hit.app.id, hit.model.id);
   }
 
+  // A request: in this model by id (a renamed dashboard still opens), in
+  // another one through a dashboard link, as a text widget's link opens it.
+  useEffect(() => {
+    if (!requested || isLoading) return;
+    const r = requested;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- a request is taken once, when the dashboards it may name are known
+    setRequested(null);
+    if (r.modelId === ctx.model_id) {
+      const d = allDashboards.find(x => x.id === r.id) ?? allDashboards.find(x => sameName(x.name, r.name));
+      if (!d) { setLinkNotice(`“${r.name}” is no longer a dashboard open to you in this model.`); return; }
+      setLinkNotice(null);
+      setSearch("");
+      setFilterTag(null);
+      setFilterFolder("");
+      setActiveDashId(d.id);
+      window.scrollTo({ top: 0 });
+      return;
+    }
+    // Another model: opened by its name, as a dashboard link opens it.
+    if (r.modelName) void followLink(dashboardLinkHref(r.modelName, r.name));
+    else setLinkNotice(`“${r.name}” is a dashboard of another model: open that model first.`);
+  }, [requested, isLoading]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const { data: detail, isLoading: detailLoading } = useQuery({
     queryKey: ["user-dashboard-detail", activeId],
     queryFn: () => api.getUserDashboard(activeId!),
@@ -118,7 +153,15 @@ export function DashboardsView({ ctx, onOpenInstance }: { ctx: DemoContext; onOp
     staleTime: 5_000,
   });
 
+  const active = allDashboards.find(d => d.id === activeId) ?? null;
+  // The dashboard shown is the most recent one (the sidebar's Recent).
+  const { recordRecent } = shortcuts;
+  useEffect(() => {
+    if (active) recordRecent({ id: active.id, name: active.name, modelId: ctx.model_id, modelName });
+  }, [active?.id, active?.name, modelName, ctx.model_id, recordRecent]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (isLoading) return <LoadingState label="Loading dashboards…" />;
+  if (dashboardsError) return <ErrorState title="Dashboards could not be loaded" message={(dashboardsError as Error).message} onRetry={() => { void refetchDashboards(); }} />;
 
   if (allDashboards.length === 0) {
     // Still offer the model switch: another model may have dashboards.
@@ -176,6 +219,21 @@ export function DashboardsView({ ctx, onOpenInstance }: { ctx: DemoContext; onOp
             </Button>
           )}
         </ToolbarGroup>
+        {active && (
+          <ToolbarGroup align="end">
+            {(() => {
+              const on = shortcuts.isFavorite({ id: active.id, modelId: ctx.model_id });
+              return (
+                <Button size="sm" variant="ghost" aria-pressed={on}
+                  leadingIcon={<Star size={14} fill={on ? "currentColor" : "none"} aria-hidden="true" />}
+                  title={on ? `Remove “${active.name}” from your favorites` : `Add “${active.name}” to your favorites, at the top of the sidebar`}
+                  onClick={() => shortcuts.toggleFavorite({ id: active.id, name: active.name, modelId: ctx.model_id, modelName })}>
+                  {on ? "In favorites" : "Add to favorites"}
+                </Button>
+              );
+            })()}
+          </ToolbarGroup>
+        )}
       </Toolbar>
 
       {notice && (

@@ -10,6 +10,8 @@ interface SidebarNavProps {
   /** Icon-only rail mode: labels/group headers are hidden by CSS, so each
       item carries its label as a tooltip instead. */
   collapsed?: boolean;
+  /** The navigation's accessible name; the role groups are "Primary". */
+  ariaLabel?: string;
 }
 
 // Which groups are folded, by id or label. Like the sidebar's own collapse
@@ -25,7 +27,7 @@ function readFolded(): string[] {
   }
 }
 
-export function SidebarNav({ groups, activeId, onSelect, className, collapsed }: SidebarNavProps) {
+export function SidebarNav({ groups, activeId, onSelect, className, collapsed, ariaLabel = "Primary" }: SidebarNavProps) {
   const [folded, setFolded] = useState<string[]>(readFolded);
 
   const toggleFolded = (key: string) => {
@@ -41,12 +43,12 @@ export function SidebarNav({ groups, activeId, onSelect, className, collapsed }:
   };
 
   return (
-    <nav className={["mvx-sidebar-nav", className].filter(Boolean).join(" ")} aria-label="Primary">
+    <nav className={["mvx-sidebar-nav", className].filter(Boolean).join(" ")} aria-label={ariaLabel}>
       {groups.map((group, index) => {
         const key = group.id ?? group.label;
         // The rail has no group headers to unfold with, so it shows every item.
         const isFolded = !collapsed && !!key && folded.includes(key);
-        const itemsId = `mvx-sidebar-group-${index}`;
+        const itemsId = ariaLabel === "Primary" ? `mvx-sidebar-group-${index}` : `mvx-sidebar-${ariaLabel.toLowerCase()}-group-${index}`;
         // A folded group still says it holds the screen that is open.
         const holdsActive = isFolded && group.items.some((item) => item.id === activeId);
         return (

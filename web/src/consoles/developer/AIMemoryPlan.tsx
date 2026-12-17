@@ -142,7 +142,7 @@ export function EarlierPlansCard({ plans }: { plans: AIEarlierPlan[] }) {
   const [open, setOpen] = useState(false);
   const done = (p: AIEarlierPlan) => p.plan.stages.filter(s => s.status === "done" || s.status === "skipped").length;
   return (
-    <div style={{ padding: "6px 24px", borderBottom: "1px solid var(--color-border)", fontSize: 12 }}>
+    <div style={{ padding: "var(--mvx-ai-card-pad, 6px 24px)", borderBottom: "1px solid var(--color-border)", fontSize: "var(--mvx-ai-card-font, 12px)" }}>
       <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open}
         style={{ background: "none", border: 0, padding: 0, cursor: "pointer", fontWeight: 600, color: "var(--color-text)" }}>
         <span aria-hidden style={{ display: "inline-block", width: 14 }}>{open ? "▾" : "▸"}</span>

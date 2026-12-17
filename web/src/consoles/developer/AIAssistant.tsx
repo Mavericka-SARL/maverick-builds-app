@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect, type ClipboardEvent } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Archive, ArrowUpDown, Bot, Bookmark, Check, ClipboardList, Download, FileSpreadsheet, FileText, History, LayoutDashboard, LayoutGrid, Link2, ListTree, Paperclip,
-  Pencil, Plus, Puzzle, Rocket, Ruler, Search, Settings, Table2, Trash2, Users, Workflow, Wrench, X, Zap,
+  PanelLeftClose, PanelLeftOpen, Pencil, Plus, Puzzle, Rocket, Ruler, Search, Settings, Table2, Trash2, Users, Workflow, Wrench, X, Zap,
 } from "lucide-react";
 import { ExportDownloadButton } from "../ExportDownloadButton";
 import { downloadBlob } from "../business/blobUtils";
@@ -229,6 +229,7 @@ function dailyLimitNote(s?: AISettings): string {
 
 // The files the AI Developer takes as attachments.
 const ATTACHABLE = ".pdf,.xlsx,.xlsm,.docx,.csv,.txt,.md,.json,.log";
+const SESSIONS_COLLAPSED_KEY = "mvx.ai.sessions.collapsed";
 
 // The AI Developer's open session, remembered for this browser tab so a
 // reload opens it again (owner, 2026-11-13).
@@ -976,14 +977,14 @@ function TaskPlanCard({ plan, onReview }: { plan: AITaskPlan; onReview: () => vo
   );
   if (awaiting) {
     return (
-      <div style={{ padding: "8px 24px", borderBottom: "1px solid var(--color-border)", fontSize: 12, display: "flex", alignItems: "center", gap: 10 }}>
+      <div style={{ padding: "var(--mvx-ai-card-pad, 8px 24px)", borderBottom: "1px solid var(--color-border)", fontSize: "var(--mvx-ai-card-font, 12px)", display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
         <strong style={{ flex: 1 }}><Txt>{`Plan waiting for your approval — ${plan.stages.length} stages: ${plan.goal}`}</Txt></strong>
         <Button size="sm" onClick={onReview}>Review</Button>
       </div>
     );
   }
   return (
-    <div style={{ padding: "8px 24px", borderBottom: "1px solid var(--color-border)", fontSize: 12, ...(open ? { maxHeight: "60vh", overflowY: "auto" } : {}) }}>
+    <div style={{ padding: "var(--mvx-ai-card-pad, 8px 24px)", borderBottom: "1px solid var(--color-border)", fontSize: "var(--mvx-ai-card-font, 12px)", ...(open ? { maxHeight: "var(--mvx-ai-card-max, 60vh)", overflowY: "auto" } : {}) }}>
       <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open} aria-label={open ? "Collapse the plan" : "Expand the plan"}
         title={plan.goal}
         style={{ display: "block", width: "100%", background: "none", border: 0, padding: 0, cursor: "pointer", fontWeight: 600, color: "var(--color-text)",
@@ -1020,7 +1021,7 @@ function TaskPlanCard({ plan, onReview }: { plan: AITaskPlan; onReview: () => vo
 function DecisionsCard({ decisions }: { decisions: string[] }) {
   const [open, setOpen] = useState(false);
   return (
-    <div style={{ padding: "8px 24px", borderBottom: "1px solid var(--color-border)", fontSize: 12 }}>
+    <div style={{ padding: "var(--mvx-ai-card-pad, 8px 24px)", borderBottom: "1px solid var(--color-border)", fontSize: "var(--mvx-ai-card-font, 12px)" }}>
       <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open}
         style={{ background: "none", border: 0, padding: 0, cursor: "pointer", fontWeight: 600, color: "var(--color-text)" }}>
         <Txt>{`Decisions kept: ${decisions.length}`}</Txt>
@@ -1109,6 +1110,16 @@ function fmtTokens(n: number): string {
   if (n >= 1e3) return `${(n / 1e3).toFixed(1)}k`;
   return String(n);
 }
+
+// The empty chat's starters: a session opens with the words in the box.
+const AI_STARTERS = [
+  { label: "Build from a spreadsheet", prompt: "Build this model from the spreadsheet I attach: its dimensions, its inputs, its calculations and a dashboard to read them." },
+  { label: "Explain this model", prompt: "Explain this model: what it plans, its main dimensions and metrics, and how its dashboards fit together." },
+  // A description in attached files (PDF, Word, text, Markdown…) or typed
+  // after the prompt: the model is built from what it says.
+  { label: "Build from description", prompt: "Build this model from the description in the files I attach or the text below: its dimensions, inputs, calculations, process and dashboards. Description: " },
+];
+
 export function AIAssistant({ revisionId, revisionName, onSelectRevision }: {
   revisionId?: string; revisionName?: string;
   /** Makes a revision the console's working revision (the draft, once promoted). */
@@ -1129,6 +1140,21 @@ export function AIAssistant({ revisionId, revisionName, onSelectRevision }: {
   const [usage, setUsage] = useState<AISessionUsage | null>(null);
   // The plan of a goal the developer delegated (plan_task); null for none.
   const [taskPlan, setTaskPlan] = useState<AITaskPlan | null>(null);
+  // The plan's drawer, on a page too narrow for it beside the chat: its
+  // close button takes focus, Escape closes it and gives focus back.
+  const [planOpen, setPlanOpen] = useState(false);
+  useEffect(() => {
+    if (!planOpen) return;
+    const aside = document.getElementById("mvx-ai-plan");
+    aside?.querySelector<HTMLElement>(".mvx-ai-plan__close")?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setPlanOpen(false);
+      document.querySelector<HTMLElement>(".mvx-ai-plan-toggle")?.focus();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [planOpen]);
   // The session's plans no longer under way (one plan per request), and the
   // AI's memory of the session: how full it is and what it holds.
   const [earlierPlans, setEarlierPlans] = useState<AIEarlierPlan[]>([]);
@@ -1167,6 +1193,14 @@ export function AIAssistant({ revisionId, revisionName, onSelectRevision }: {
   // The Sessions column's width: dragged on its right edge, remembered in this browser.
   const sessionsColumn = useRef<HTMLDivElement>(null);
   const sessionsWidth = useColumnWidth("mvx.ai.sessions.width", 200, 160, 480);
+  // The Sessions column folds to a rail of its buttons; remembered in this browser.
+  const [sessionsCollapsed, setSessionsCollapsedState] = useState(() => {
+    try { return localStorage.getItem(SESSIONS_COLLAPSED_KEY) === "1"; } catch { return false; }
+  });
+  const setSessionsCollapsed = (on: boolean) => {
+    setSessionsCollapsedState(on);
+    try { localStorage.setItem(SESSIONS_COLLAPSED_KEY, on ? "1" : "0"); } catch { /* not remembered */ }
+  };
   const [error, setError]           = useState<string | null>(null);
   const [hoveredSession, setHoveredSession] = useState<string | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
@@ -1756,17 +1790,45 @@ export function AIAssistant({ revisionId, revisionName, onSelectRevision }: {
     return <SettingsPanel onClose={() => setShowSettings(false)} initialSettings={settings} />;
   }
 
-  return (
-    <div style={{ display: "flex", height: "100%", gap: 0 }}>
+  // The plan, its decisions and earlier plans sit beside the chat (target UI
+  // proposal of 2026-12-16); on a narrow page they open as a drawer.
+  const hasPlan = !!sessionId && (((taskPlan?.stages?.length ?? 0) > 0) || ((taskPlan?.decisions?.length ?? 0) > 0) || earlierPlans.length > 0);
+  const planStages = taskPlan?.stages ?? [];
+  const planDone = planStages.filter(st => st.status === "done" || st.status === "skipped").length;
+  const planState = taskPlan?.pending_approval && planStages.length > 0
+    ? { tone: "warning" as const, words: "Awaiting your approval" }
+    : planStages.length > 0 && planDone === planStages.length
+      ? { tone: "success" as const, words: "All stages done" }
+      : planStages.length > 0
+        ? { tone: "brand" as const, words: `${planDone} of ${planStages.length} stages done` }
+        : null;
 
-      {/* ── Session sidebar: its width dragged on its right edge, remembered ── */}
+  return (
+    <div className={["mvx-ai-page", hasPlan ? "mvx-ai-page--plan" : "", planOpen ? "mvx-ai-page--plan-open" : ""].filter(Boolean).join(" ")}
+      style={{ display: "flex", height: "100%", gap: 0 }}>
+
+      {/* ── Session sidebar: its width dragged on its right edge, remembered;
+          folded, a rail with its buttons ── */}
+      {sessionsCollapsed ? (
+        <div className="mvx-ai-sessions-rail">
+          <IconButton aria-label="Show the sessions panel" title="Show the sessions" aria-expanded={false} size={30} onClick={() => setSessionsCollapsed(false)}>
+            <PanelLeftOpen size={16} />
+          </IconButton>
+          <IconButton aria-label="New session" title="New session" size={30} disabled={newSession.isPending} onClick={() => newSession.mutate()}>
+            <Plus size={16} />
+          </IconButton>
+          <IconButton aria-label="AI settings" title="AI Settings" size={30} onClick={() => setShowSettings(true)}>
+            <Settings size={15} />
+          </IconButton>
+        </div>
+      ) : (<>
       <div ref={sessionsColumn} style={{
         width: sessionsWidth.width, borderRight: "1px solid var(--color-border)", padding: "16px 12px",
         display: "flex", flexDirection: "column", gap: 6, flexShrink: 0,
         overflowY: "auto",
       }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
-          <span style={{ fontSize: 12, fontWeight: 600 }}>Sessions</span>
+          <span style={{ fontSize: 14, fontWeight: 600 }}>Sessions</span>
           <div style={{ display: "flex", gap: 2 }}>
             <IconButton
               aria-label="Activity"
@@ -1779,6 +1841,9 @@ export function AIAssistant({ revisionId, revisionName, onSelectRevision }: {
             </IconButton>
             <IconButton aria-label="AI settings" title="AI Settings" size={26} onClick={() => setShowSettings(true)}>
               <Settings size={14} />
+            </IconButton>
+            <IconButton aria-label="Hide the sessions panel" title="Hide the sessions" aria-expanded size={26} onClick={() => setSessionsCollapsed(true)}>
+              <PanelLeftClose size={14} />
             </IconButton>
           </div>
         </div>
@@ -1912,6 +1977,7 @@ export function AIAssistant({ revisionId, revisionName, onSelectRevision }: {
         )}
       </div>
       <ColumnResizeHandle label="Resize the sessions column" column={sessionsColumn} size={sessionsWidth} />
+      </>)}
 
       {/* ── Chat area ── */}
       <div style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0 }}>
@@ -1920,7 +1986,7 @@ export function AIAssistant({ revisionId, revisionName, onSelectRevision }: {
             scoped, and with several models per app the developer had no way
             to tell which one the assistant would touch (reported live). */}
         {sessionId && (
-          <div className="mvx-admin-muted" style={{ fontSize: 11, padding: "6px 24px", borderBottom: "1px solid var(--color-border)", display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+          <div className="mvx-admin-muted mvx-ai-session-line" style={{ fontSize: 13, padding: "8px 24px", borderBottom: "1px solid var(--color-border)", display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
             <span>Working on model:</span>
             <strong style={{ color: "var(--color-text)" }}>{sessionModel?.model_name ?? "…"}</strong>
             <span>· revision:</span>
@@ -1950,6 +2016,12 @@ export function AIAssistant({ revisionId, revisionName, onSelectRevision }: {
                 onChange={b => setCurrentSession(s => (s ? { ...s, call_budget: b ?? undefined } : s))} />
             )}
             {memory && <MemoryGauge memory={memory} open={showMemory} onToggle={() => setShowMemory(v => !v)} />}
+            {hasPlan && (
+              <button type="button" className="mvx-link-button mvx-ai-plan-toggle" aria-expanded={planOpen} aria-controls="mvx-ai-plan"
+                onClick={() => setPlanOpen(v => !v)}>
+                {`· Plan${planState ? `: ${planState.words.toLowerCase()}` : ""}`}
+              </button>
+            )}
             <span aria-hidden>·</span>
             <button type="button" className="mvx-link-button" aria-expanded={showAttachPlan} disabled={thinking}
               title="Optional: go on in this session with a plan of another of your sessions"
@@ -1987,15 +2059,6 @@ export function AIAssistant({ revisionId, revisionName, onSelectRevision }: {
             onAttach={(ref, files) => { void attachPlan(ref, files); }} onClose={() => setShowAttachPlan(false)} />
         )}
 
-        {taskPlan && (taskPlan.stages?.length ?? 0) > 0 && (
-          <TaskPlanCard plan={taskPlan} onReview={() => {
-            const list = messagesRef.current;
-            const card = list?.querySelector<HTMLElement>("[data-plan-review]");
-            if (list && card) list.scrollTo({ top: card.offsetTop - 12, behavior: "smooth" });
-          }} />
-        )}
-        {taskPlan && (taskPlan.decisions?.length ?? 0) > 0 && <DecisionsCard decisions={taskPlan.decisions ?? []} />}
-        {earlierPlans.length > 0 && <EarlierPlansCard plans={earlierPlans} />}
         {sessionId && <WorkbookMapCard sessionId={sessionId} turns={messages.length} />}
 
         {showActivity && sessionId && (
@@ -2015,12 +2078,28 @@ export function AIAssistant({ revisionId, revisionName, onSelectRevision }: {
           }}>
           {messages.length === 0 && !sessionId && (
             <div style={{ textAlign: "center", color: "var(--color-text-muted)", marginTop: 60 }}>
-              <Bot size={32} aria-hidden="true" style={{ marginBottom: 12, color: "var(--color-text-subtle)" }} />
+              <Bot size={32} aria-hidden="true" style={{ display: "block", margin: "0 auto 12px", color: "var(--color-text-subtle)" }} />
               <div style={{ fontSize: 15, fontWeight: 500, color: "var(--color-text)", marginBottom: 6 }}>AI Developer</div>
               <div style={{ fontSize: 13, maxWidth: 340, margin: "0 auto", lineHeight: 1.6 }}>
                 I build your model with you — creating and changing metrics, dimensions,
                 grids, dashboards, workflows, and forms — and answer anything about it.
                 Every change lands as a plan you confirm first. Start a new session to begin.
+              </div>
+              {/* Starters (target UI proposal of 2026-12-16): each opens a
+                  session with its words in the box, sent only when the
+                  developer sends them. */}
+              <div className="mvx-ai-starters">
+                <Button variant="primary" size="sm" leadingIcon={<Plus size={13} />} disabled={newSession.isPending}
+                  onClick={() => newSession.mutate()}>
+                  Start a session
+                </Button>
+                {AI_STARTERS.map(st => (
+                  <Button key={st.label} variant="secondary" size="sm" disabled={newSession.isPending}
+                    title={st.prompt}
+                    onClick={() => { setInput(st.prompt); newSession.mutate(undefined, { onSuccess: () => window.setTimeout(() => inputRef.current?.focus(), 0) }); }}>
+                    {st.label}
+                  </Button>
+                ))}
               </div>
             </div>
           )}
@@ -2214,11 +2293,45 @@ export function AIAssistant({ revisionId, revisionName, onSelectRevision }: {
               </Button>
             )}
           </div>
-          <div className="mvx-admin-muted" style={{ marginTop: 6, fontSize: 11 }}>
+          <div className="mvx-admin-muted" style={{ marginTop: 6, fontSize: 12 }}>
             Provider: {settings?.provider || "openai"} · Model: {settings?.model || settings?.default_models?.[settings?.provider || "openai"] || "provider default"}
           </div>
         </div>
       </div>
+
+      {/* ── Plan: beside the chat, a drawer on a narrow page ── */}
+      {hasPlan && (
+        <aside id="mvx-ai-plan" className="mvx-ai-plan" aria-label="Plan">
+          <div className="mvx-ai-plan__head">
+            <div style={{ minWidth: 0 }}>
+              <div className="mvx-ai-plan__title">Plan</div>
+              <div className="mvx-ai-plan__target">
+                <Txt>{currentSession?.draft_revision_id ? "Writes to your AI draft" : `Writes to ${revisionName || demo?.revision || "the working revision"}`}</Txt>
+                {sessionModel?.model_name && <Txt>{` · ${sessionModel.model_name}`}</Txt>}
+              </div>
+            </div>
+            <IconButton className="mvx-ai-plan__close" aria-label="Close the plan" title="Close" size={28} onClick={() => setPlanOpen(false)}>
+              <X size={16} />
+            </IconButton>
+          </div>
+          {planState && (
+            <div className="mvx-ai-plan__state"><StatusBadge tone={planState.tone}>{planState.words}</StatusBadge></div>
+          )}
+          <div className="mvx-ai-plan__body">
+            {taskPlan && (taskPlan.stages?.length ?? 0) > 0 && (
+              <TaskPlanCard plan={taskPlan} onReview={() => {
+                setPlanOpen(false);
+                const list = messagesRef.current;
+                const card = list?.querySelector<HTMLElement>("[data-plan-review]");
+                if (list && card) list.scrollTo({ top: card.offsetTop - 12, behavior: "smooth" });
+              }} />
+            )}
+            {taskPlan && (taskPlan.decisions?.length ?? 0) > 0 && <DecisionsCard decisions={taskPlan.decisions ?? []} />}
+            {earlierPlans.length > 0 && <EarlierPlansCard plans={earlierPlans} />}
+          </div>
+        </aside>
+      )}
+      {planOpen && hasPlan && <div className="mvx-ai-plan__backdrop" aria-hidden="true" onClick={() => setPlanOpen(false)} />}
       {confirmElement}
     </div>
   );

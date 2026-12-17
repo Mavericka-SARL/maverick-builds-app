@@ -27,8 +27,9 @@ test("inbox: each task names its model, and the search matches every word agains
 
   await loadAs(page, "dept_head");
   await page.getByRole("button", { name: "Workflow", exact: true }).click(); // its Inbox view
-  await expect(page.getByText("Load GL postings")).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByText("Model: Restaurant FP&A")).toBeVisible();
+  const list = page.getByRole("list", { name: "Tasks" });
+  await expect(list.getByText("Load GL postings")).toBeVisible({ timeout: 15_000 });
+  await expect(list.getByText("Model: Restaurant FP&A")).toBeVisible();
   await expect(page.getByText("3 of 3")).toBeVisible();
 
   const search = page.getByRole("searchbox", { name: "Search tasks" }).or(page.getByLabel("Search tasks"));
@@ -36,7 +37,7 @@ test("inbox: each task names its model, and the search matches every word agains
     await search.fill(query);
     await expect(page.getByText(`${names.length} of 3`)).toBeVisible();
     for (const n of ["Load GL postings", "Approve the monthly pack", "Submit the budget"]) {
-      await expect(page.getByText(n, { exact: true })).toHaveCount(names.includes(n) ? 1 : 0);
+      await expect(list.getByText(n, { exact: true })).toHaveCount(names.includes(n) ? 1 : 0);
     }
   };
   await shows("ai build", ["Approve the monthly pack"]);                       // model

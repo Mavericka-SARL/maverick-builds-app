@@ -242,7 +242,9 @@ session's next message once it has used that many tokens.
 The model is each developer's own choice (AI Developer → Settings, free text),
 or the tenant's when a tenant administrator sets the tenant key. When neither
 names one, the provider's default runs; `AI_DEFAULT_MODEL_<PROVIDER>` (for
-example `AI_DEFAULT_MODEL_OPENAI=gpt-5-mini`) sets that default per deployment.
+example `AI_DEFAULT_MODEL_OPENAI=gpt-5.5`) sets that default per deployment. The
+built-in OpenAI default is gpt-6.1-terra (gpt-5-mini until OpenAI shut it down on
+2026-12-11).
 
 ## Migrations are frozen once released
 

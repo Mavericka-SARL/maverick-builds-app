@@ -21,6 +21,7 @@ import {
 } from "../../api/client";
 import { CHART_COLORS, formatValue, CHART_TYPE_LABELS, isChartConfigComplete, niceTicks, axisTickFormatter } from "./chartTypes";
 import { ContextSelectors } from "./ContextSelectors";
+import { withoutAllMembers } from "./allMembers";
 import { useSelectorOwnership, useSyncSetter, useWidgetContextSync, DashboardContextSyncContext } from "../dashboardContextSync";
 import { Txt } from "../../ui";
 
@@ -494,9 +495,7 @@ function firstMetricFormatCurrency(data: ChartData | undefined): string {
 export function ChartWidget({ widget, ctx }: { widget: DashboardWidget; ctx: DemoContext }) {
   const chartConfig = widget.widget_props?.chart;
 
-  const [context, setContext] = useState<Record<string, string>>(
-    chartConfig?.context_defaults ?? {}
-  );
+  const [context, setContext] = useState<Record<string, string>>(() => withoutAllMembers(chartConfig?.context_defaults));
 
   // Reset context when the plotted dimension changes
   const configKey = `${widget.id}:${chartConfig?.dimension_id}`;
@@ -504,7 +503,7 @@ export function ChartWidget({ widget, ctx }: { widget: DashboardWidget; ctx: Dem
   useEffect(() => {
     if (prevConfigKeyRef.current !== configKey) {
       prevConfigKeyRef.current = configKey;
-      setContext(chartConfig?.context_defaults ?? {});
+      setContext(withoutAllMembers(chartConfig?.context_defaults));
     }
   }, [configKey, chartConfig?.context_defaults]);
 

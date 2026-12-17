@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { BadgeCheck, GitFork, Bell, CheckSquare, ChevronUp, ChevronDown, AlertTriangle, Play } from "lucide-react";
+import { BadgeCheck, GitFork, Bell, CheckSquare, AlertTriangle, Play, X } from "lucide-react";
 import { api, type Task, type WorkflowDefPublic, type DevDimension } from "../../api/client";
-import { LoadingState, EmptyState, StatusBadge, Textarea, TextInput, Button, Dialog, Field, InlineAlert, Txt, SearchInput, Toolbar, ToolbarGroup } from "../../ui";
+import { LoadingState, EmptyState, StatusBadge, Textarea, TextInput, Button, IconButton, Dialog, Field, InlineAlert, Txt, SearchInput, Toolbar, ToolbarGroup } from "../../ui";
 import { HierarchicalMemberSelect } from "../HierarchicalMemberSelect";
 import { TaskContextSummary } from "../TaskContextSummary";
 import { WorkflowStepActions } from "../WorkflowStepActions";
@@ -324,31 +324,79 @@ export function StepTypeIcon({ type, size = 16 }: { type: string; size?: number 
   }
 }
 
+// The task the inbox showed last: a task of another model switches the
+// console to that model, which may draw the inbox anew.
+let lastSelectedTask: string | null = null;
+
+const STEP_KIND: Record<string, string> = { approval: "Approval", condition: "Decision", notification: "Notification" };
+
+/** What a decision did, for the confirmation that names it. */
+function outcomeWords(t: Task, decision: string): string {
+  switch (decision) {
+    case "approve": return "approved";
+    case "reject": return "rejected";
+    case "true": return "continued as true";
+    case "false": return "continued as false";
+    default: return `done (${t.completion_label || "Complete"})`;
+  }
+}
+
+/** Below this width the selected task opens as a drawer over the list. */
+const NARROW_INBOX = "(max-width: 1199px)";
+
 export function WorkflowInbox() {
   const qc = useQueryClient();
   const selectModel = useSelectModel();
   const dateFormat = useDateFormat();
-  const { data: tasks = [], isLoading } = useQuery({
+  const { data: tasks = [], isLoading, isError, error, refetch } = useQuery({
     queryKey: ["tasks"],
     queryFn: api.getTasks,
     refetchInterval: 10_000,
   });
 
+  // The confirmation names the task and the outcome; a failure stays beside
+  // the task with its comment kept, until the next attempt.
+  const [done, setDone] = useState<string>("");
   const complete = useMutation({
-    mutationFn: ({ stepId, decision, comment, tenantId }: { stepId: string; decision: string; comment: string; tenantId?: string }) =>
+    mutationFn: ({ stepId, decision, comment, tenantId }: { stepId: string; decision: string; comment: string; tenantId?: string; label: string }) =>
       api.completeTask(stepId, decision, comment, tenantId),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["tasks"] }),
+    onSuccess: (_, v) => {
+      setDone(v.label);
+      setComment((c) => { const n = { ...c }; delete n[v.stepId]; return n; });
+      qc.invalidateQueries({ queryKey: ["tasks"] });
+    },
   });
 
   const [comment, setComment] = useState<Record<string, string>>({});
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [query, setQuery] = useState("");
+  const [selectedId, setSelectedIdState] = useState<string | null>(() => lastSelectedTask);
+  const setSelectedId = (id: string | null) => { lastSelectedTask = id; setSelectedIdState(id); };
+  // At narrow widths the task is a drawer, open once a task is chosen.
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const detailRef = useRef<HTMLElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") closeDrawer(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [drawerOpen]);
 
   if (isLoading) return <LoadingState label="Loading tasks…" />;
+  if (isError) {
+    return (
+      <InlineAlert tone="danger">
+        Tasks could not be loaded: {(error as Error)?.message ?? "request failed"}.{" "}
+        <Button size="sm" onClick={() => { void refetch(); }}>Retry</Button>
+      </InlineAlert>
+    );
+  }
   if (tasks.length === 0) {
     return (
-      <div>
+      <div className="mvx-admin-stack">
         <StartWorkflowSection />
+        {done && <p className="mvx-queue__done" role="status">{done}</p>}
         <EmptyState label="No pending tasks. You're all caught up." />
       </div>
     );
@@ -361,9 +409,47 @@ export function WorkflowInbox() {
   };
 
   const shown = tasks.filter((t: Task) => matchesAllWords(taskSearchText(t, (d) => momentDate(d, dateFormat), now), query));
+  const selected = shown.find((t) => t.id === selectedId) ?? shown[0];
+
+  function closeDrawer() {
+    setDrawerOpen(false);
+    window.setTimeout(() => listRef.current?.querySelector<HTMLElement>('[aria-current="true"]')?.focus(), 0);
+  }
+
+  // Choosing a task of another model switches the consoles to it, so its
+  // history, dashboards and grids are the task's (owner decision
+  // 2026-11-09); the application list tells a switch in place from one into
+  // another tenant, which reloads.
+  const choose = async (t: Task) => {
+    setSelectedId(t.id);
+    setDone("");
+    if (window.matchMedia?.(NARROW_INBOX).matches) {
+      setDrawerOpen(true);
+      window.setTimeout(() => detailRef.current?.focus(), 0);
+    }
+    if (t.application_id) {
+      await qc.ensureQueryData({ queryKey: ["apps"], queryFn: api.getApps });
+      if (!isCurrentModel(qc, t.application_id, t.model_id)) selectModel(t.application_id, t.model_id ?? null);
+    }
+  };
+
+  const dueBadge = (t: Task) => {
+    if (!t.due_at) return null;
+    const overdue = new Date(t.due_at) < now;
+    return (
+      <StatusBadge tone={overdue ? "danger" : isDueSoon(t.due_at) ? "warning" : "neutral"}>
+        {overdue && <AlertTriangle size={11} aria-hidden="true" style={{ marginRight: 3, verticalAlign: -1 }} />}
+        <Txt>{overdue ? "Overdue" : "Due"}</Txt> {momentDate(t.due_at, dateFormat)}
+      </StatusBadge>
+    );
+  };
+
+  const t = selected;
+  const commentVal = t ? comment[t.id] ?? "" : "";
+  const canSubmit = !!t && (!t.required_comment || commentVal.trim().length > 0);
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+    <div className="mvx-admin-stack">
       <StartWorkflowSection />
       <Toolbar>
         <ToolbarGroup>
@@ -371,104 +457,103 @@ export function WorkflowInbox() {
           <span className="mvx-admin-muted">{shown.length} of {tasks.length}</span>
         </ToolbarGroup>
       </Toolbar>
+      {done && <p className="mvx-queue__done" role="status">{done}</p>}
       {shown.length === 0 && <EmptyState label={`No task matches “${query.trim()}”.`} />}
-      {shown.map((t: Task) => {
-        const isOpen = expanded[t.id] ?? true;
-        const commentVal = comment[t.id] ?? "";
-        const canSubmit = !t.required_comment || commentVal.trim().length > 0;
-        const overdue = t.due_at && new Date(t.due_at) < now;
+      {shown.length > 0 && (
+        <div className={["mvx-queue", drawerOpen ? "mvx-queue--drawer-open" : ""].filter(Boolean).join(" ")}>
+          <ul className="mvx-queue__list" aria-label="Tasks" ref={listRef}>
+            {shown.map((x: Task) => {
+              const other = x.application_id && !isCurrentModel(qc, x.application_id, x.model_id) && x.model_name;
+              const isSel = x.id === t?.id;
+              return (
+                <li key={x.id}>
+                  <button
+                    type="button"
+                    className={["mvx-queue__item", isSel ? "mvx-queue__item--selected" : "", x.due_at && new Date(x.due_at) < now ? "mvx-queue__item--overdue" : ""].filter(Boolean).join(" ")}
+                    aria-current={isSel || undefined}
+                    title={other ? `Opens ${x.model_name}` : undefined}
+                    onClick={() => { void choose(x); }}
+                  >
+                    <StepTypeIcon type={x.step_type} size={18} />
+                    <span className="mvx-queue__item-text">
+                      <span className="mvx-queue__item-name">{x.step_name || x.step_def_id}</span>
+                      <span className="mvx-queue__item-meta">
+                        {x.workflow_name}
+                        {x.model_name && <span> · <Txt>Model</Txt>: {x.model_name}</span>}
+                        {x.requested_by && <span> · requested by {x.requested_by}</span>}
+                        {x.context?.revision && <span> · {x.context.revision}</span>}
+                      </span>
+                    </span>
+                    <span className="mvx-queue__item-side">
+                      {dueBadge(x)}
+                      <span className="mvx-admin-muted">{momentDate(x.created_at, dateFormat)}</span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
 
-        return (
-          <div key={t.id} className="mvx-admin-object" style={overdue ? { borderColor: "var(--color-danger-border)" } : undefined}>
-            {/* Card header */}
-            <div
-              className="mvx-admin-object__header"
-              onClick={async () => {
-                // The Inbox lists every application's tasks; opening one of
-                // another model switches the consoles to it, so its history,
-                // dashboards and grids are the task's (owner decision
-                // 2026-11-09). The card stays open. The application list
-                // tells a switch in place from one into another tenant, which
-                // reloads.
-                if (t.application_id) {
-                  await qc.ensureQueryData({ queryKey: ["apps"], queryFn: api.getApps });
-                  if (!isCurrentModel(qc, t.application_id, t.model_id)) {
-                    selectModel(t.application_id, t.model_id ?? null);
-                    setExpanded(e => ({ ...e, [t.id]: true }));
-                    return;
-                  }
-                }
-                setExpanded(e => ({ ...e, [t.id]: !isOpen }));
-              }}
-              title={t.application_id && !isCurrentModel(qc, t.application_id, t.model_id) && t.model_name ? `Opens ${t.model_name}` : undefined}
-              style={{ cursor: "pointer", borderBottom: isOpen ? undefined : "none" }}
-            >
-              <StepTypeIcon type={t.step_type} size={18} />
-              <div className="mvx-admin-object__title">
-                <div className="mvx-admin-object__name">{t.step_name || t.step_def_id}</div>
-                <div className="mvx-admin-object__meta">
-                  {t.workflow_name}
-                  {t.model_name && <span> · <Txt>Model</Txt>: {t.model_name}</span>}
-                  {t.requested_by && <span> · requested by {t.requested_by}</span>}
-                  {t.context?.revision && <span> · {t.context.revision}</span>}
+          {t && (
+            <section className="mvx-queue__detail" aria-label="Selected task" tabIndex={-1} ref={detailRef}>
+              <div className="mvx-queue__detail-head">
+                <div style={{ minWidth: 0 }}>
+                  <div className="mvx-queue__detail-title">{t.step_name || t.step_def_id}</div>
+                  <div className="mvx-queue__detail-subtitle">
+                    {STEP_KIND[t.step_type] ?? "Task"} · {t.workflow_name}
+                  </div>
                 </div>
+                <IconButton className="mvx-queue__close" aria-label="Close the task" title="Close" size={28} onClick={closeDrawer}>
+                  <X size={16} />
+                </IconButton>
               </div>
-              <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 3, flexShrink: 0 }}>
-                {t.due_at && (
-                  <StatusBadge tone={overdue ? "danger" : isDueSoon(t.due_at) ? "warning" : "neutral"}>
-                    {overdue && <AlertTriangle size={11} aria-hidden="true" style={{ marginRight: 3, verticalAlign: -1 }} />}
-                    <Txt>{overdue ? "Overdue" : "Due"}</Txt> {momentDate(t.due_at, dateFormat)}
-                  </StatusBadge>
-                )}
-                <span className="mvx-admin-muted">{momentDate(t.created_at, dateFormat)}</span>
-              </div>
-              {isOpen
-                ? <ChevronUp size={14} aria-hidden="true" style={{ color: "var(--color-text-subtle)" }} />
-                : <ChevronDown size={14} aria-hidden="true" style={{ color: "var(--color-text-subtle)" }} />}
-            </div>
-
-            {/* Expanded body */}
-            {isOpen && (
-              <div className="mvx-admin-object__body">
+              <div className="mvx-queue__detail-body">
                 {t.rework_count ? (
                   <InlineAlert tone="warning"><strong>Sent back for rework ({t.rework_count})</strong> <Txt>{t.rework_note?.replace(/^Sent back for rework \(\d+\) /, "")}</Txt></InlineAlert>
                 ) : null}
                 {t.instructions && (
-                  <p style={{ fontSize: 13, margin: 0, lineHeight: 1.5 }}>{t.instructions}</p>
+                  <div className="mvx-queue__section">
+                    <div className="mvx-queue__section-title">What needs a decision</div>
+                    <p className="mvx-queue__instructions">{t.instructions}</p>
+                  </div>
                 )}
-
-                {/* Context summary — prefer the server-resolved display names
-                    ("Canada (CA)", metric names) over raw codes; the raw
-                    context map remains the fallback for older payloads. */}
+                {/* The server-resolved display names ("Canada (CA)", metric
+                    names); the raw context map is the fallback. */}
                 <TaskContextSummary contextDisplay={t.context_display} context={t.context} />
+                {t.due_at && <div className="mvx-queue__due">{dueBadge(t)}</div>}
 
-                <Textarea
-                  placeholder={t.required_comment ? "Comment required" : "Comment (optional)"}
-                  value={commentVal}
-                  error={Boolean(t.required_comment && !commentVal.trim())}
-                  onChange={(e) => setComment((c) => ({ ...c, [t.id]: e.target.value }))}
-                  rows={2}
-                  style={{ resize: "none" }}
-                />
+                <label className="mvx-queue__section">
+                  <span className="mvx-queue__section-title">Comment</span>
+                  <Textarea
+                    placeholder={t.required_comment ? "Comment required" : "Comment (optional)"}
+                    value={commentVal}
+                    error={Boolean(t.required_comment && !commentVal.trim())}
+                    onChange={(e) => setComment((c) => ({ ...c, [t.id]: e.target.value }))}
+                    rows={3}
+                    style={{ resize: "vertical" }}
+                  />
+                </label>
                 {t.required_comment && !commentVal.trim() && (
                   <div className="mvx-admin-error">Comment is required.</div>
                 )}
-
+              </div>
+              <div className="mvx-queue__detail-foot">
                 <WorkflowStepActions
                   stepType={t.step_type}
                   completionLabel={t.completion_label}
                   condition={t.condition}
                   disabled={complete.isPending || !canSubmit}
-                  onDecide={decision => complete.mutate({ stepId: t.id, decision, comment: commentVal, tenantId: t.tenant_id })}
+                  onDecide={(decision) => complete.mutate({ stepId: t.id, decision, comment: commentVal, tenantId: t.tenant_id, label: `“${t.step_name || t.step_def_id}” ${outcomeWords(t, decision)}.` })}
                 />
-                {complete.isError && (
-                  <div className="mvx-admin-error">{String(complete.error)}</div>
+                {complete.isError && complete.variables?.stepId === t.id && (
+                  <div className="mvx-admin-error" role="alert">Not submitted: {(complete.error as Error)?.message ?? String(complete.error)}. Your comment is kept; try again.</div>
                 )}
               </div>
-            )}
-          </div>
-        );
-      })}
+            </section>
+          )}
+          {drawerOpen && <div className="mvx-queue__backdrop" aria-hidden="true" onClick={closeDrawer} />}
+        </div>
+      )}
     </div>
   );
 }

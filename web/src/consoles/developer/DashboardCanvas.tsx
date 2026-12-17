@@ -14,6 +14,7 @@ import { BoardSettingsEditor, RecordPresetsEditor, RecordSelectionEditor } from 
 import { GanttSettingsEditor } from "./GanttSettingsEditor";
 import { defaultLeafCode, groupWidgetsIntoRows, buttonRadius } from "../dashboardLayout";
 import { MAX_WIDGET_DECIMALS, widgetDecimals } from "../shownDecimals";
+import { InsertWidgetMenu, type InsertWidgetType } from "./InsertWidgetMenu";
 import { Toolbar, ToolbarGroup, Button, SegmentedControl, FilterChip, StatusBadge, IconButton, Field, Select, TextInput, Textarea, NumberInput, Checkbox, PropertyPanel, ConfirmDialog, UnsavedChangesBar, useUnsavedGuard, RichText, Txt } from "../../ui";
 
 // ── Dashboard widget palette / sizing ───────────────────────────────────────
@@ -47,19 +48,19 @@ function readImageAsDataURL(file: File): Promise<string> {
 }
 
 
-const PALETTE_TYPES = [
-  { type: "grid",               label: "Grid" },
-  { type: "chart",              label: "Chart" },
-  { type: "form",               label: "Records" },
-  { type: "board",              label: "Board" },
-  { type: "gantt",              label: "Gantt" },
-  { type: "metric_kpi",         label: "Metric KPI" },
-  { type: "automation_button",  label: "Trigger" },
-  { type: "integration_button", label: "Integration" },
-  { type: "text",               label: "Text" },
-  { type: "image",              label: "Image" },
-  { type: "import",             label: "Import" },
-  { type: "workflow_status",    label: "Workflow status" },
+const PALETTE_TYPES: InsertWidgetType[] = [
+  { type: "grid",               label: "Grid",            hint: "A grid's figures, read and entered in place" },
+  { type: "chart",              label: "Chart",           hint: "A grid's figures as bars, lines or a pie" },
+  { type: "form",               label: "Records",         hint: "A table's records: a list people add to and edit" },
+  { type: "board",              label: "Board",           hint: "A table's records as cards in columns" },
+  { type: "gantt",              label: "Gantt",           hint: "A table's records with dates, on a timeline" },
+  { type: "metric_kpi",         label: "Metric KPI",      hint: "One figure, shown large" },
+  { type: "automation_button",  label: "Trigger",         hint: "A button that runs a trigger" },
+  { type: "integration_button", label: "Integration",     hint: "A button that runs an integration" },
+  { type: "text",               label: "Text",            hint: "Headings, explanations and links" },
+  { type: "image",              label: "Image",           hint: "A picture or a logo" },
+  { type: "import",             label: "Import",          hint: "An Excel upload into a grid's inputs, from its template" },
+  { type: "workflow_status",    label: "Workflow status", hint: "Where the latest run of a workflow stands" },
 ];
 
 // A widget's type as the palette names it: "Records", not "form" (2026-10-26).
@@ -489,11 +490,12 @@ export function DashboardCanvas({ dashId, dashName, revisionId, onBack }: { dash
     };
   }
 
-  async function saveLayout() {
+  // True when everything staged was saved (Save and leave goes only then).
+  async function saveLayout(): Promise<boolean> {
     const layoutDirty = draftRef.current;
     const propsDirty  = propsDraft;
     const allIds = new Set([...Object.keys(layoutDirty), ...Object.keys(propsDirty)].filter(id => !id.startsWith("new-")));
-    if (allIds.size === 0 && pendingAdds.length === 0 && pendingDeletes.size === 0) return;
+    if (allIds.size === 0 && pendingAdds.length === 0 && pendingDeletes.size === 0) return true;
     setSaveStatus("saving");
     setSaveError(null);
     // Each added widget is created with what it now holds; one that saved is
@@ -556,11 +558,13 @@ export function DashboardCanvas({ dashId, dashName, revisionId, onBack }: { dash
       setPropsDraft({});
       markSaved();
       invalidateAll();
+      return true;
     } catch (e) {
       setPendingAdds(adds);
       setSaveStatus("error");
       setSaveError((e as Error).message);
       invalidateAll();
+      return false;
     }
   }
 
@@ -584,7 +588,8 @@ export function DashboardCanvas({ dashId, dashName, revisionId, onBack }: { dash
   // Leaving the designer — via Back, a reload, or closing the tab — used to
   // drop an unsaved layout silently, even though the UnsavedChangesBar was
   // sitting right there saying it wasn't saved.
-  const { guard: guardUnsaved, guardElement } = useUnsavedGuard(isDirty);
+  const { guard: guardUnsaved, guardElement } = useUnsavedGuard(isDirty, { save: saveLayout, what: "this dashboard" });
+  const changeCount = new Set([...Object.keys(draftRef.current), ...Object.keys(propsDraft)]).size + pendingAdds.length + pendingDeletes.size;
 
   if (isLoading) return <p style={{ color: "var(--color-text-quiet)" }}>Loading canvas…</p>;
 
@@ -633,24 +638,15 @@ export function DashboardCanvas({ dashId, dashName, revisionId, onBack }: { dash
           {mode === "design" && (
             <>
               <div style={{ width: 1, height: 20, background: "var(--color-border)", flexShrink: 0 }} />
-              {PALETTE_TYPES.map(({ type, label }) => {
-                const isActive = showAdd && newWidget.widget_type === type;
-                return (
-                  <FilterChip
-                    key={type}
-                    active={isActive}
-                    onClick={() => {
-                      if (isActive) { setShowAdd(false); return; }
-                      setNewWidget({ widget_type: type, ref_id: "", content: "" });
-                      setShowAdd(true);
-                      setShowBar(false);
-                    }}
-                  >
-                    {label}
-                  </FilterChip>
-                );
-              })}
-              <div style={{ width: 1, height: 20, background: "var(--color-border)", flexShrink: 0 }} />
+              <InsertWidgetMenu
+                types={PALETTE_TYPES}
+                active={showAdd ? newWidget.widget_type : null}
+                onPick={(type) => {
+                  setNewWidget({ widget_type: type, ref_id: "", content: "" });
+                  setShowAdd(true);
+                  setShowBar(false);
+                }}
+              />
               <FilterChip active={showBar} onClick={() => { setShowBar(v => !v); setShowAdd(false); }}>
                 Selector bar<Txt>{(dash?.selector_bar?.length ?? 0) > 0 ? ` (${dash?.selector_bar?.length})` : ""}</Txt>
               </FilterChip>
@@ -866,19 +862,7 @@ export function DashboardCanvas({ dashId, dashName, revisionId, onBack }: { dash
 
       {/* ── Unsaved layout changes bar ── */}
       {guardElement}
-      {isDirty && mode === "design" && (
-        <UnsavedChangesBar
-          onSave={saveLayout}
-          onCancel={() => {
-            draftRef.current = {}; setPropsDraft({}); setPendingAdds([]); setPendingDeletes(new Set());
-            setSaveStatus("idle"); setSaveError(null);
-            if (selectedId?.startsWith("new-")) setSelectedId(null);
-          }}
-          saving={saveStatus === "saving"}
-          saveLabel="Save"
-          error={saveStatus === "error" ? `Not saved: ${saveError ?? "please try again."}` : undefined}
-        />
-      )}
+
 
       {/* ── Main: canvas + properties panel ── */}
       <div style={{ display: "flex", gap: 16, alignItems: "flex-start" }}>
@@ -1224,7 +1208,13 @@ export function DashboardCanvas({ dashId, dashName, revisionId, onBack }: { dash
         {mode === "design" && selectedWidget && (
           <div className="mvx-property-panel-dock" style={{ marginTop: getRect(selectedWidget).y }}>
           <PropertyPanel
-            title="Widget Properties"
+            title={widgetSourceLabel(selectedWidget)}
+            subtitle={`${widgetTypeLabel(selectedWidget.widget_type)} properties`}
+            actions={
+              <IconButton aria-label="Close the widget properties" title="Close (Esc)" size={26} onClick={() => setSelectedId(null)}>
+                <X size={14} />
+              </IconButton>
+            }
             className="mvx-property-panel--floating"
             footer={
               <div style={{ display: "flex", gap: 8 }}>
@@ -1240,11 +1230,7 @@ export function DashboardCanvas({ dashId, dashName, revisionId, onBack }: { dash
             }
           >
 
-            {/* Type badge */}
-            <div style={{ marginBottom: 12 }}>
-              <div className="mvx-prop-section">Type</div>
-              <StatusBadge tone="brand">{widgetTypeLabel(selectedWidget.widget_type)}</StatusBadge>
-            </div>
+            {/* The type is the panel's subtitle ("Chart properties"). */}
 
             {/* Header toggle */}
             <div style={{ marginBottom: 12 }}>
@@ -2310,8 +2296,25 @@ export function DashboardCanvas({ dashId, dashName, revisionId, onBack }: { dash
             })()}
           </PropertyPanel>
           </div>
+
         )}
       </div>
+
+      {/* ── Unsaved changes: kept on screen below the canvas ── */}
+      {isDirty && mode === "design" && (
+        <UnsavedChangesBar
+          onSave={saveLayout}
+          onCancel={() => {
+            draftRef.current = {}; setPropsDraft({}); setPendingAdds([]); setPendingDeletes(new Set());
+            setSaveStatus("idle"); setSaveError(null);
+            if (selectedId?.startsWith("new-")) setSelectedId(null);
+          }}
+          saving={saveStatus === "saving"}
+          count={changeCount}
+          sticky
+          error={saveStatus === "error" ? `Not saved: ${saveError ?? "please try again."}` : undefined}
+        />
+      )}
 
       {/* Footer hint */}
       {mode === "design" && (

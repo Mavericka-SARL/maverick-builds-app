@@ -13,6 +13,7 @@ import { canCreateRecords } from "./formPermissions";
 import { describeFilter, displayValue, listColumns, listQuery, newRecordLabel, recordTitle } from "./recordList";
 import { FilterBuilder } from "./FormPanel";
 import { RecordDialog, RecordFieldValue } from "./RecordLinks";
+import { cardStyle, columnStyle, readableText } from "./boardLook";
 
 /** How many cards a board reads at most; the column totals always count every record. */
 const BOARD_LIMIT = 1000;
@@ -285,7 +286,7 @@ export function BoardPanel({ form, revisionId, settings, fixedFilters, newRecord
             return (
               <section key={col.key || "none"} role="listitem" aria-label={col.label}
                 className={["mvx-board__column", dragOver === col.key ? "mvx-board__column--over" : "", col.read_only ? "mvx-board__column--readonly" : ""].filter(Boolean).join(" ")}
-                style={col.color ? { borderTopColor: col.color } : undefined}
+                style={{ ...columnStyle(settings), ...(col.color ? { borderTopColor: col.color } : {}) }}
                 onDragOver={e => { if (canMoveInto(col)) { e.preventDefault(); setDragOver(col.key); } }}
                 onDragLeave={() => setDragOver(d => (d === col.key ? null : d))}
                 onDrop={e => {
@@ -296,7 +297,7 @@ export function BoardPanel({ form, revisionId, settings, fixedFilters, newRecord
                   setDragging(null);
                   if (rec && canMoveInto(col, rec)) moveTo(rec, col.key);
                 }}>
-                <header className="mvx-board__column-head">
+                <header className="mvx-board__column-head" style={readableText(settings.column_background)}>
                   <span className="mvx-board__column-title">
                     {col.read_only && <Lock size={11} aria-label="Read-only for you" style={{ marginRight: 4 }} />}
                     <Txt>{col.label}</Txt>
@@ -314,7 +315,7 @@ export function BoardPanel({ form, revisionId, settings, fixedFilters, newRecord
                     const movable = cardMovable(rec);
                     const cardTitle = titleField ? displayValue(titleField, rec.data[titleField.name], dims, metrics, dateFormat) : recordTitle(form, rec);
                     return (
-                      <article key={rec.id} className="mvx-board__card" draggable={movable}
+                      <article key={rec.id} className="mvx-board__card" draggable={movable} style={cardStyle(settings)}
                         aria-label={cardTitle}
                         onDragStart={e => { e.dataTransfer.setData("text/plain", rec.id); e.dataTransfer.effectAllowed = "move"; setDragging(rec); }}
                         onDragEnd={() => setDragging(null)}
@@ -341,7 +342,7 @@ export function BoardPanel({ form, revisionId, settings, fixedFilters, newRecord
                       </article>
                     );
                   })}
-                  {cards.length === 0 && <div className="mvx-board__empty">No cards</div>}
+                  {cards.length === 0 && <div className="mvx-board__empty" style={readableText(settings.column_background)}>No cards</div>}
                 </div>
               </section>
             );

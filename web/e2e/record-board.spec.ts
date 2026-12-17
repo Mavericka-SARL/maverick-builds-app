@@ -51,12 +51,12 @@ const STAGES = [
   { key: "QUAL", label: "Qualification", color: "#4A90D9" }, { key: "MEET", label: "1st Meeting", color: "#56B4E9" },
   { key: "WON", label: "Closed Won", color: "#7ED3D9", read_only: true }];
 
-async function serveBoard(page: Page, columns: { key: string; label: string; color?: string; read_only?: boolean }[] = STAGES, sizeW = 1000): Promise<Server> {
+async function serveBoard(page: Page, columns: { key: string; label: string; color?: string; read_only?: boolean }[] = STAGES, sizeW = 1000, look: Record<string, unknown> = {}): Promise<Server> {
   const server: Server = { puts: [], created: [] };
   const records = [deal("d-1", "Big", "QUAL", 1000, "2020-01-01"), deal("d-2", "Small", "QUAL", 50), deal("d-3", "Done", "WON", 700)];
   const dashboard = { id: "dash-board", name: "Pipeline", tags: [], widgets: [{ id: "wb", widget_type: "board", ref_id: "deals", content: null, title: "Pipeline",
     sort_order: 0, col_start: 1, col_span: 12, pos_x: 0, pos_y: 0, size_w: sizeW, size_h: 520,
-    widget_props: { board: { column_field: "stage", sum_field: "value", card_fields: ["account", "value", "next_date"], color_property: "Color" }, new_record_button: true } }] };
+    widget_props: { board: { column_field: "stage", sum_field: "value", card_fields: ["account", "value", "next_date"], color_property: "Color", ...look }, new_record_button: true } }] };
   await page.route((url) => url.pathname === "/api/dashboards" || url.pathname.startsWith("/api/dashboards/"), (route) =>
     route.fulfill({ json: new URL(route.request().url()).pathname === "/api/dashboards" ? [dashboard] : dashboard }));
   await page.route((url) => url.pathname === "/api/forms", (route) => route.fulfill({ json: [ACCOUNTS, DEALS] }));
@@ -253,5 +253,26 @@ test.describe("board widget", () => {
     await expect.poll(() => server.created.length).toBe(1);
     expect(server.created[0]).toMatchObject({ data: { company_name: "Globex" } });
     await expect(panel).toBeHidden();
+  });
+
+  // The board's look is the developer's (2026-12-17): the cards' colour, the
+  // columns' background and width; text stays readable on a dark card.
+  test("card colour, column background and column width come from the widget", async ({ page }) => {
+    await serveBoard(page, STAGES, 1000, { card_color: "#1e3a8a", column_background: "#ecfdf5", column_width: 300 });
+    await openBoard(page);
+    const column = page.getByRole("listitem", { name: "Qualification" });
+    await expect(column).toHaveCSS("background-color", "rgb(236, 253, 245)");
+    expect(Math.round((await column.boundingBox())!.width)).toBe(300);
+    const card = column.getByRole("article", { name: "Big" });
+    await expect(card).toHaveCSS("background-color", "rgb(30, 58, 138)");
+    await expect(card.locator(".mvx-board__card-title")).toHaveCSS("color", "rgb(255, 255, 255)");
+  });
+
+  test("unset, the board keeps the theme's look", async ({ page }) => {
+    await serveBoard(page);
+    await openBoard(page);
+    const card = page.getByRole("listitem", { name: "Qualification" }).getByRole("article", { name: "Big" });
+    await expect(card).not.toHaveCSS("background-color", "rgb(30, 58, 138)");
+    expect(await card.evaluate((el) => (el as HTMLElement).style.background)).toBe("");
   });
 });

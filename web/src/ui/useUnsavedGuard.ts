@@ -1,5 +1,6 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useConfirm } from "./useConfirm";
+import { registerLeaveGuard } from "../shell/leaveGuard";
 
 /**
  * Protects unsaved edits from being lost by a navigation the user didn't
@@ -26,8 +27,25 @@ import { useConfirm } from "./useConfirm";
  *
  * Render `guardElement` somewhere in the component that uses this.
  */
-export function useUnsavedGuard(isDirty: boolean) {
+export function useUnsavedGuard(isDirty: boolean, opts?: {
+  /** Saves the edits for "Save and leave"; true when it succeeded. */
+  save?: () => Promise<boolean>;
+  /** What the edits are of, for the console's question ("this dashboard"). */
+  what?: string;
+}) {
   const { confirm, confirmElement } = useConfirm();
+
+  // Changing page in the console asks first (shell/leaveGuard.ts).
+  const latest = useRef({ isDirty, opts });
+  useEffect(() => { latest.current = { isDirty, opts }; });
+  useEffect(() => {
+    if (!isDirty) return;
+    return registerLeaveGuard({
+      dirty: () => latest.current.isDirty,
+      save: latest.current.opts?.save ? () => latest.current.opts!.save!() : undefined,
+      what: latest.current.opts?.what ?? "this page",
+    });
+  }, [isDirty]);
 
   useEffect(() => {
     if (!isDirty) return;

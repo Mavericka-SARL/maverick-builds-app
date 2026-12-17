@@ -21,6 +21,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/mavericks-engine/mavericks/internal/crudapp"
@@ -42,6 +43,40 @@ type BoardSettings struct {
 	ColorProperty string `json:"color_property,omitempty"`
 	// HideEmpty leaves out the columns no card is in.
 	HideEmpty bool `json:"hide_empty,omitempty"`
+	// CardColor is each card's background (a CSS colour); "" keeps the
+	// theme's. The card's text takes a colour readable on it.
+	CardColor string `json:"card_color,omitempty"`
+	// ColumnBackground is each column's background (a CSS colour); "" keeps
+	// the theme's.
+	ColumnBackground string `json:"column_background,omitempty"`
+	// ColumnWidth is every column's width in pixels, so of its cards
+	// (BoardColumnWidthMin to BoardColumnWidthMax); 0 lets the columns share
+	// the widget's width, 170 to 360 px each.
+	ColumnWidth int `json:"column_width,omitempty"`
+}
+
+// The widths a board's columns may be set to (BoardSettings.ColumnWidth).
+const (
+	BoardColumnWidthMin = 160
+	BoardColumnWidthMax = 640
+)
+
+// cssColorRE is a colour a board takes: #rgb, #rrggbb or #rrggbbaa, an
+// rgb()/rgba()/hsl()/hsla() of numbers, or a colour name — nothing else
+// reaches a style.
+var cssColorRE = regexp.MustCompile(`^(#[0-9a-fA-F]{3}|#[0-9a-fA-F]{6}|#[0-9a-fA-F]{8}|(rgb|rgba|hsl|hsla)\(\s*[0-9.%]+(\s*,\s*|\s+)[0-9.%]+(\s*,\s*|\s+)[0-9.%]+((\s*[,/]\s*)[0-9.%]+)?\s*\)|[a-zA-Z]{3,30})$`)
+
+// checkBoardLook checks a board's colours and column width.
+func checkBoardLook(b *BoardSettings) error {
+	for _, c := range []struct{ name, value string }{{"card_color", b.CardColor}, {"column_background", b.ColumnBackground}} {
+		if c.value != "" && !cssColorRE.MatchString(strings.TrimSpace(c.value)) {
+			return fmt.Errorf("board.%s %q is not a colour: use #rrggbb (#2f80ed), rgb(47, 128, 237) or a colour name (teal)", c.name, c.value)
+		}
+	}
+	if b.ColumnWidth != 0 && (b.ColumnWidth < BoardColumnWidthMin || b.ColumnWidth > BoardColumnWidthMax) {
+		return fmt.Errorf("board.column_width %d is out of range: %d to %d pixels, or 0 to share the widget's width", b.ColumnWidth, BoardColumnWidthMin, BoardColumnWidthMax)
+	}
+	return nil
 }
 
 // RecordSort is a records widget's fixed order.
@@ -155,6 +190,9 @@ func CheckRecordWidgetProps(ctx context.Context, db DB, widgetType, formID strin
 		if f := form.Field(b.SumField); f == nil || f.Type != "number" {
 			return fmt.Errorf("board.sum_field %q is not a number field of %s", b.SumField, form.Label)
 		}
+	}
+	if err := checkBoardLook(b); err != nil {
+		return err
 	}
 	if b.ColorProperty != "" {
 		if col.Type != "dimension" {

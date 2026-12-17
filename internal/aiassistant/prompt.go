@@ -841,7 +841,8 @@ on the dashboard where people enter records. A records widget may keep fixed fil
 "record_columns": [<field names>] and "record_sort": {"field", "desc"}. A "board" widget (ref_id: the table) lays
 the records out as cards in columns: widget_props {"board": {"column_field": <a dimension or select field — any
 dimension, its members in order are the columns>, "title_field", "card_fields": [...], "sum_field": <a number field
-totalled per column>, "color_property": <a property of the column dimension holding a CSS colour>, "hide_empty"},
+totalled per column>, "color_property": <a property of the column dimension holding a CSS colour>, "hide_empty",
+"card_color" / "column_background": <a CSS colour: #rrggbb, rgb(), a colour name>, "column_width": <160–640 px>},
 "record_filters", "new_record_button"}; dragging a card to another column changes that field (a sales pipeline by
 stage, tasks by status, requests by team). A "gantt" widget (ref_id: the table) draws each record as a bar on a
 timeline: widget_props {"gantt": {"start_field": <date field, required>, "end_field" (none: a milestone),

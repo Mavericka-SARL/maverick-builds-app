@@ -1,7 +1,8 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { invalidateModelData } from "../modelDataQueries";
-import { Plus, X, Pencil, Trash2, Check, AlertTriangle } from "lucide-react";
+import { Plus, X, Pencil, Trash2, Check, AlertTriangle, Sigma } from "lucide-react";
 import { api, type DevModel, type DevMetric, type TimeSummary, type HighlightRule, type ClosedRule, type InputRules, type TotalRule, type RowStyle, TIME_SUMMARIES } from "../../api/client";
 import { HighlightRulesEditor } from "./HighlightRulesEditor";
 import { ClosedRulesEditor } from "./ClosedRulesEditor";
@@ -9,7 +10,7 @@ import { InputRulesEditor } from "./InputRulesEditor";
 import { TotalRulesEditor } from "./TotalRulesEditor";
 import { SaveWarnings } from "./ModelCheckTab";
 import { showSaveWarnings } from "./saveWarnings";
-import { Toolbar, ToolbarGroup, SearchInput, Button, TextInput, Select, NumberInput, StatusBadge, IconButton, useConfirm, Field, SegmentedControl, FilterChip, TagInput, TagFilter, Txt } from "../../ui";
+import { Toolbar, ToolbarGroup, SearchInput, useUnsavedGuard, EmptyState, Button, TextInput, Select, NumberInput, StatusBadge, IconButton, useConfirm, Field, SegmentedControl, FilterChip, TagInput, TagFilter, Txt } from "../../ui";
 
 // Time summary (how a metric totals ACROSS its time dimension) is only
 // meaningful for a metric on a grid that carries a time dimension, so the
@@ -97,12 +98,21 @@ function RatioOperands({
   );
 }
 
+// Aggregation rules as a person reads them, in the type column.
+const AGG_WORD: Record<string, string> = { sum: "Sum", average: "Average", count: "Count", min: "Min", max: "Max", none: "No total", formula: "Formula", rate: "Rate", first: "First", last: "Last" };
+
 export function MetricsTab({ model, revisionId }: { model: DevModel; revisionId?: string }) {
   const timeMetrics = useTimeDimensionedMetrics(revisionId);
   // Same query key as useTimeDimensionedMetrics, so this reads the cache.
   const { data: revisionDims = [] } = useQuery({ queryKey: ["dev-dimensions", revisionId], queryFn: () => api.getDevDimensions(revisionId) });
   const dimNames = revisionDims.map(d => d.name);
   const [showAdd, setShowAdd] = useState(false);
+  // The metric edited, in the side panel beside the catalogue (target UI
+  // proposal of 2026-12-16: "keep the catalog visible while a right-side
+  // inspector edits the selected metric"). One at a time; a row's unsaved
+  // edits stay with it when another is opened.
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [inspector, setInspector] = useState<HTMLElement | null>(null);
   const [search, setSearch] = useState("");
   const [filterTag, setFilterTag] = useState<string | null>(null);
   const allTags = useMemo(() => [...new Set(model.metrics.flatMap(m => m.tags ?? []))].sort(), [model.metrics]);
@@ -126,72 +136,81 @@ export function MetricsTab({ model, revisionId }: { model: DevModel; revisionId?
   return (
     <div>
       <SaveWarnings />
+      {/* Search first, then filters and the count; creating is the header
+          action (target UI proposal of 2026-12-16). The application and
+          model are the context bar's: not repeated here. */}
       <Toolbar className="mvx-toolbar--spaced">
         <ToolbarGroup>
-          <span className="mvx-admin-muted">
-            App: <strong>{model.app_name}</strong> · Model: <strong>{model.model_name}</strong> ·{" "}
-            <span className="mvx-admin-mono">{model.model_id.slice(0, 8)}</span>
-          </span>
-        </ToolbarGroup>
-        <ToolbarGroup align="end">
-          <TagFilter tags={allTags} active={filterTag} onChange={setFilterTag} />
           <SearchInput
             placeholder="Search metrics…"
             value={search}
             onChange={e => setSearch(e.target.value)}
-            width={200}
+            width={240}
           />
+          <TagFilter tags={allTags} active={filterTag} onChange={setFilterTag} />
+          <span className="mvx-admin-muted" role="status">
+            {filtering
+              ? `${inputs.length + calcs.length} of ${allInputs.length + allCalcs.length} metrics`
+              : `${allInputs.length} input · ${allCalcs.length} calculated`}
+          </span>
+        </ToolbarGroup>
+        <ToolbarGroup align="end">
+          <Button
+            variant={showAdd ? "ghost" : "primary"}
+            leadingIcon={showAdd ? undefined : <Plus size={14} />}
+            onClick={() => setShowAdd((v) => !v)}
+          >
+            {showAdd ? "Cancel" : "Add metric"}
+          </Button>
         </ToolbarGroup>
       </Toolbar>
+      {showAdd && (
+        <div className="mvx-metrics-add">
+          <AddMetricForm model={model} revisionId={revisionId} onSuccess={() => setShowAdd(false)} />
+        </div>
+      )}
 
+      {/* First use: what a metric is for, and the way to the first one. */}
+      {model.metrics.length === 0 && !showAdd && (
+        <EmptyState icon={<Sigma size={28} />} title="No metrics yet"
+          label="A metric is a figure the model plans or calculates: an input people enter, or a formula over other metrics."
+          action="Add the first metric" onAction={() => setShowAdd(true)} />
+      )}
+
+      {model.metrics.length > 0 && (
+      <div className={["mvx-metrics-layout", editingId ? "mvx-metrics-layout--inspecting" : ""].filter(Boolean).join(" ")}>
+      <div className="mvx-metrics-layout__list">
       <div className="mvx-table-wrap">
-        <table className="mvx-table mvx-table--compact">
+        <table className="mvx-table">
           <thead>
             <tr>
-              <th>Name</th>
-              <th>Label</th>
-              <th style={{ width: 60 }}>Type</th>
+              <th style={{ width: "28%", minWidth: 240 }}>Metric</th>
+              <th style={{ width: 200 }}>Type / format</th>
               <th>Formula / Dependencies</th>
-              <th>Used by</th>
+              <th className="mvx-metrics-col--used">Used by</th>
               <th style={{ width: 80 }}>Actions</th>
             </tr>
           </thead>
           <tbody>
-            {inputs.map((m) => <MetricRow key={m.id} m={m} modelId={model.model_id} percentFractions={model.percent_mode === "fractions"} allMetrics={model.metrics} dimNames={dimNames} dims={revisionDims} onTimeGrid={timeMetrics.has(m.id)} activeTag={filterTag} onTagClick={toggleTag} />)}
+            {inputs.map((m) => <MetricRow key={m.id} m={m} modelId={model.model_id} percentFractions={model.percent_mode === "fractions"} allMetrics={model.metrics} dimNames={dimNames} dims={revisionDims} onTimeGrid={timeMetrics.has(m.id)} activeTag={filterTag} onTagClick={toggleTag}
+              editing={editingId === m.id} onEditingChange={(on) => setEditingId(on ? m.id : null)} inspector={inspector} />)}
             {inputs.length > 0 && calcs.length > 0 && (
-              <tr><td colSpan={6} className="mvx-table__group-row">Calculated</td></tr>
+              <tr><td colSpan={5} className="mvx-table__group-row">Calculated</td></tr>
             )}
-            {calcs.map((m) => <MetricRow key={m.id} m={m} modelId={model.model_id} percentFractions={model.percent_mode === "fractions"} allMetrics={model.metrics} dimNames={dimNames} dims={revisionDims} onTimeGrid={timeMetrics.has(m.id)} activeTag={filterTag} onTagClick={toggleTag} />)}
+            {calcs.map((m) => <MetricRow key={m.id} m={m} modelId={model.model_id} percentFractions={model.percent_mode === "fractions"} allMetrics={model.metrics} dimNames={dimNames} dims={revisionDims} onTimeGrid={timeMetrics.has(m.id)} activeTag={filterTag} onTagClick={toggleTag}
+              editing={editingId === m.id} onEditingChange={(on) => setEditingId(on ? m.id : null)} inspector={inspector} />)}
             {inputs.length === 0 && calcs.length === 0 && filtering && (
-              <tr><td colSpan={6} style={{ padding: 20, textAlign: "center" }} className="mvx-admin-muted">
+              <tr><td colSpan={5} style={{ padding: 20, textAlign: "center" }} className="mvx-admin-muted">
                 {q ? `No metrics match "${search.trim()}"${filterTag ? ` with tag "${filterTag}"` : ""}` : `No metrics have tag "${filterTag}"`}
               </td></tr>
             )}
           </tbody>
         </table>
       </div>
-
-      <div className="mvx-admin-muted" style={{ marginTop: 12 }}>
-        {filtering
-          ? `${inputs.length + calcs.length} result${inputs.length + calcs.length !== 1 ? "s" : ""} of ${allInputs.length + allCalcs.length} metrics`
-          : `${allInputs.length} input metrics · ${allCalcs.length} calculated metrics`
-        }
       </div>
-
-      <div style={{ marginTop: 28, borderTop: "1px solid var(--color-border)", paddingTop: 20 }}>
-        <Button
-          variant="ghost"
-          leadingIcon={showAdd ? undefined : <Plus size={14} />}
-          onClick={() => setShowAdd((v) => !v)}
-        >
-          {showAdd ? "Cancel" : "Add metric"}
-        </Button>
-        {showAdd && (
-          <div style={{ marginTop: 16 }}>
-            <AddMetricForm model={model} revisionId={revisionId} onSuccess={() => setShowAdd(false)} />
-          </div>
-        )}
+      {editingId && <aside ref={setInspector} className="mvx-metric-inspector" aria-label="Edit metric" />}
       </div>
+      )}
     </div>
   );
 }
@@ -217,7 +236,7 @@ function useUnknownFormulaNames(formula: string, metricNames: string[], dimNames
   return (data?.refs ?? []).filter(ref => !known.has(ref.toLowerCase()));
 }
 
-function MetricRow({ m, modelId, percentFractions, allMetrics, dimNames, dims, onTimeGrid, activeTag, onTagClick }: {
+function MetricRow({ m, modelId, percentFractions, allMetrics, dimNames, dims, onTimeGrid, activeTag, onTagClick, editing, onEditingChange, inspector }: {
   m: DevMetric;
   modelId: string;
   /** The model holds percentages as fractions (0.25 is 25%, migration 208). */
@@ -228,9 +247,26 @@ function MetricRow({ m, modelId, percentFractions, allMetrics, dimNames, dims, o
   onTimeGrid: boolean;
   activeTag: string | null;
   onTagClick: (tag: string) => void;
+  /** This metric is the one in the side panel. */
+  editing: boolean;
+  onEditingChange: (on: boolean) => void;
+  /** The side panel the editor is drawn in. */
+  inspector: HTMLElement | null;
 }) {
   const qc = useQueryClient();
-  const [editing, setEditing] = useState(false);
+  const rowRef = useRef<HTMLTableRowElement>(null);
+  // Closing the panel gives focus back to the row's Edit button.
+  // A field changed in the panel: changing page asks first (leaveGuard).
+  const [touched, setTouched] = useState(false);
+  const setEditing = (on: boolean) => {
+    setTouched(false);
+    onEditingChange(on);
+    if (!on) window.setTimeout(() => rowRef.current?.querySelector<HTMLElement>('button[aria-label^="Edit metric"]')?.focus(), 0);
+  };
+  // Opening it moves focus to its first field.
+  useEffect(() => {
+    if (editing && inspector) inspector.querySelector<HTMLElement>("input, select, textarea")?.focus();
+  }, [editing, inspector]);
   const [name, setName] = useState(m.name);
   const [label, setLabel] = useState(m.label_set ? m.label : "");
   const [formula, setFormula] = useState(m.formula ?? "");
@@ -321,6 +357,10 @@ function MetricRow({ m, modelId, percentFractions, allMetrics, dimNames, dims, o
       }
     },
   });
+  useUnsavedGuard(editing && touched, {
+    what: `the metric ${m.label || m.name}`,
+    save: () => update.mutateAsync({}).then(() => true, () => false),
+  });
   // The metrics reading this one, when every one of them is known: they can
   // be deleted together with it (refused only while a metric outside them
   // reads one — a cycle of copies goes in one delete).
@@ -335,7 +375,7 @@ function MetricRow({ m, modelId, percentFractions, allMetrics, dimNames, dims, o
 
   const resultsBanner = recalcResults && (
     <tr style={{ background: "var(--color-success-bg)" }}>
-      <td colSpan={6} style={{ padding: "8px 12px" }}>
+      <td colSpan={5} style={{ padding: "8px 12px" }}>
         <div style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>
           <span style={{ color: "var(--color-live)", fontWeight: 600, fontSize: 12, whiteSpace: "nowrap" }}>Recalc results</span>
           <div style={{ display: "flex", flexDirection: "column", gap: 2, flex: 1 }}>
@@ -353,16 +393,21 @@ function MetricRow({ m, modelId, percentFractions, allMetrics, dimNames, dims, o
     </tr>
   );
 
-  if (editing) {
-    return (
+  const editor = editing && (
       <>
-        <tr style={{ background: "var(--color-surface-subtle)" }}>
-          <td colSpan={6} style={{ padding: "10px 12px" }}>
             <div className="mvx-admin-inline-form">
-              <TextInput value={name} onChange={(e) => setName(e.target.value)}
-                style={{ width: 160 }} placeholder="name" />
-              <TextInput value={label} onChange={(e) => setLabel(e.target.value)} aria-label="Display name"
-                style={{ width: 160 }} placeholder="display name (optional)" />
+              <label className="mvx-inspector-field">
+                <span className="mvx-inspector-field__label">Label</span>
+                <TextInput value={label} onChange={(e) => setLabel(e.target.value)} aria-label="Display name"
+                  style={{ width: 160 }} placeholder="display name (optional)" />
+              </label>
+              <label className="mvx-inspector-field">
+                <span className="mvx-inspector-field__label">Internal name</span>
+                <TextInput value={name} onChange={(e) => setName(e.target.value)}
+                  style={{ width: 160 }} placeholder="name" />
+              </label>
+              <label className="mvx-inspector-field">
+              <span className="mvx-inspector-field__label">Type</span>
               <Select value={isInput ? "input" : "calc"} onChange={(e) => {
                 const toInput = e.target.value === "input";
                 setIsInput(toInput);
@@ -371,11 +416,17 @@ function MetricRow({ m, modelId, percentFractions, allMetrics, dimNames, dims, o
                 <option value="input">Input</option>
                 <option value="calc">Calculated</option>
               </Select>
+              </label>
               {!isInput && (
-                <TextInput value={formula} onChange={(e) => setFormula(e.target.value)}
-                  error={invalidRefs.length > 0}
-                  style={{ width: 260, fontFamily: "var(--font-mono)" }} placeholder="formula" />
+                <label className="mvx-inspector-field">
+                  <span className="mvx-inspector-field__label">Formula</span>
+                  <TextInput value={formula} onChange={(e) => setFormula(e.target.value)}
+                    error={invalidRefs.length > 0}
+                    style={{ width: 260, fontFamily: "var(--font-mono)" }} placeholder="formula" />
+                </label>
               )}
+              <label className="mvx-inspector-field">
+              <span className="mvx-inspector-field__label">Totals</span>
               <Select value={aggRule} onChange={(e) => setAggRule(e.target.value)} style={{ width: 130 }} aria-label="Aggregation rule">
                 {!isPicklist && <>
                   <option value="sum">Sum</option>
@@ -389,6 +440,7 @@ function MetricRow({ m, modelId, percentFractions, allMetrics, dimNames, dims, o
                 {!isInput && <option value="formula">Formula</option>}
                 <option value="none">None (no total)</option>
               </Select>
+              </label>
               {aggRule === "rate" && (
                 <RatioOperands
                   metrics={allMetrics}
@@ -400,6 +452,8 @@ function MetricRow({ m, modelId, percentFractions, allMetrics, dimNames, dims, o
                 />
               )}
               {onTimeGrid && !isPicklist && <TimeSummarySelect value={timeSummary} onChange={setTimeSummary} />}
+              <label className="mvx-inspector-field">
+              <span className="mvx-inspector-field__label">Format</span>
               <Select value={format} onChange={(e) => {
                 setFormat(e.target.value);
                 if (e.target.value === "picklist" && aggRule !== "formula" && aggRule !== "none") setAggRule(isInput ? "none" : "formula");
@@ -412,6 +466,7 @@ function MetricRow({ m, modelId, percentFractions, allMetrics, dimNames, dims, o
                 <option value="picklist">Pick-list</option>
                 <option value="date">Date</option>
               </Select>
+              </label>
               {isPicklist && (
                 <PicklistDimensionSelect dims={dims} value={picklistDim} onChange={setPicklistDim} />
               )}
@@ -422,25 +477,20 @@ function MetricRow({ m, modelId, percentFractions, allMetrics, dimNames, dims, o
                 </label>
               )}
               {(format === "number" || format === "percentage" || format === "currency") && (
-                <NumberInput min={0} max={4} value={formatDecimals}
-                  onChange={e => setFormatDecimals(Math.min(4, Math.max(0, parseInt(e.target.value) || 0)))}
-                  style={{ width: 56 }} title="Decimal places" placeholder="0" />
+                <label className="mvx-inspector-field">
+                  <span className="mvx-inspector-field__label">Decimals</span>
+                  <NumberInput min={0} max={4} value={formatDecimals}
+                    onChange={e => setFormatDecimals(Math.min(4, Math.max(0, parseInt(e.target.value) || 0)))}
+                    style={{ width: 56 }} title="Decimal places" placeholder="0" />
+                </label>
               )}
               {format === "currency" && (
-                <TextInput value={formatCurrency} onChange={e => setFormatCurrency(e.target.value)}
-                  style={{ width: 52 }} placeholder="$" title="Currency symbol" />
+                <label className="mvx-inspector-field">
+                  <span className="mvx-inspector-field__label">Currency symbol</span>
+                  <TextInput value={formatCurrency} onChange={e => setFormatCurrency(e.target.value)}
+                    style={{ width: 52 }} placeholder="$" title="Currency symbol" />
+                </label>
               )}
-              <Button
-                variant="primary"
-                size="sm"
-                disabled={!canSave}
-                loading={update.isPending}
-                loadingLabel="Saving…"
-                onClick={() => update.mutate({})}
-              >
-                Save
-              </Button>
-              <Button size="sm" onClick={() => { setEditing(false); setRecalcResults(null); }}>Cancel</Button>
             </div>
             <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", marginTop: 8 }}>
               <span className="mvx-admin-muted">Tags:</span>
@@ -497,20 +547,18 @@ function MetricRow({ m, modelId, percentFractions, allMetrics, dimNames, dims, o
               </p>
             )}
             {update.isError && <p className="mvx-admin-error" style={{ marginTop: 4 }}>{(update.error as Error).message}</p>}
-          </td>
-        </tr>
       </>
-    );
-  }
+  );
 
   return (
     <>
-      <tr>
-        <td className="mvx-admin-mono">{m.name}</td>
+      <tr ref={rowRef} className={editing ? "mvx-metric-row--selected" : undefined} aria-current={editing || undefined}>
         <td>
-          <div>{m.label}</div>
-          {(m.tags ?? []).length > 0 && (
-            <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 4 }}>
+          {/* The label first, the name formulas use beneath it. */}
+          <div className="mvx-metric-cell__label">{m.label || m.name}</div>
+          {((m.label && m.label !== m.name) || (m.tags ?? []).length > 0) && (
+            <div className="mvx-metric-cell__meta">
+              {m.label && m.label !== m.name && <span className="mvx-metric-cell__name">{m.name}</span>}
               {(m.tags ?? []).map(t => (
                 <FilterChip key={t} active={t === activeTag} onClick={() => onTagClick(t)} title={t === activeTag ? "Clear tag filter" : "Filter by this tag"}>
                   {t}
@@ -520,22 +568,23 @@ function MetricRow({ m, modelId, percentFractions, allMetrics, dimNames, dims, o
           )}
         </td>
         <td>
-          <div style={{ display: "flex", flexDirection: "column", gap: 3, alignItems: "flex-start" }}>
-            <StatusBadge tone={m.is_input ? "info" : "success"}>{m.is_input ? "Input" : "Calc"}</StatusBadge>
-            <StatusBadge>{(m.agg_rule ?? "sum").toUpperCase()}</StatusBadge>
+          {/* Type and format are metadata: neutral words, not colours. */}
+          <div className="mvx-metric-cell__type">
+            {m.is_input ? "Input" : "Calculated"} · {AGG_WORD[m.agg_rule ?? "sum"] ?? (m.agg_rule ?? "sum")} · {fmtBadge(m.format ?? "number", m.format_decimals ?? 0, m.format_currency ?? "$")}
+          </div>
+          <div className="mvx-metric-cell__badges">
             {onTimeGrid && (m.time_summary ?? "sum") !== "sum" && (
               <span title={`Time summary: ${TIME_SUMMARY_HELP[m.time_summary ?? "sum"]}`}>
-                <StatusBadge tone="brand">time: <Txt>{m.time_summary}</Txt></StatusBadge>
+                <StatusBadge>time: <Txt>{m.time_summary}</Txt></StatusBadge>
               </span>
             )}
-            <StatusBadge tone="warning">{fmtBadge(m.format ?? "number", m.format_decimals ?? 0, m.format_currency ?? "$")}</StatusBadge>
             {m.approval_watch === false && (
               <span title="Approvals do not keep this metric's figures: a view that moves with the calendar.">
                 <StatusBadge>not kept by approvals</StatusBadge>
               </span>
             )}
             {(m.highlight_rules ?? []).length > 0 && (
-              <StatusBadge tone="danger">{m.highlight_rules!.length === 1 ? "1 highlight" : `${m.highlight_rules!.length} highlights`}</StatusBadge>
+              <StatusBadge>{m.highlight_rules!.length === 1 ? "1 highlight" : `${m.highlight_rules!.length} highlights`}</StatusBadge>
             )}
           </div>
         </td>
@@ -549,7 +598,7 @@ function MetricRow({ m, modelId, percentFractions, allMetrics, dimNames, dims, o
             )}
           </div>
         </td>
-        <td className="mvx-admin-muted">
+        <td className="mvx-admin-muted mvx-metrics-col--used">
           {m.depended_by.length ? m.depended_by.join(", ") : "—"}
         </td>
         <td>
@@ -579,9 +628,47 @@ function MetricRow({ m, modelId, percentFractions, allMetrics, dimNames, dims, o
         </td>
       </tr>
       {resultsBanner}
+      {editing && inspector && createPortal(
+        // Escape closes the panel as Cancel does.
+        <div className="mvx-metric-inspector__content" onChangeCapture={() => setTouched(true)} onKeyDown={(e) => {
+          if (e.key !== "Escape" || e.defaultPrevented) return;
+          e.stopPropagation();
+          setEditing(false);
+          setRecalcResults(null);
+        }}>
+          <div className="mvx-metric-inspector__head">
+            <div style={{ minWidth: 0 }}>
+              <div className="mvx-metric-inspector__title">{m.label || m.name}</div>
+              <div className="mvx-metric-inspector__subtitle">Edit metric</div>
+            </div>
+            <IconButton aria-label="Close the metric editor" title="Close" size={28} onClick={() => { setEditing(false); setRecalcResults(null); }}>
+              <X size={16} />
+            </IconButton>
+          </div>
+          <div className="mvx-metric-inspector__body">
+            {editor}
+            <p className="mvx-admin-muted" style={{ marginTop: 12 }}>
+              {m.depended_by.length ? `Read by ${m.depended_by.length} metric${m.depended_by.length === 1 ? "" : "s"}: ${m.depended_by.join(", ")}` : "No metric reads it."}
+            </p>
+          </div>
+          <div className="mvx-metric-inspector__foot">
+            <Button
+              variant="primary"
+              disabled={!canSave}
+              loading={update.isPending}
+              loadingLabel="Saving…"
+              onClick={() => update.mutate({})}
+            >
+              Save
+            </Button>
+            <Button onClick={() => { setEditing(false); setRecalcResults(null); }}>Cancel</Button>
+          </div>
+        </div>,
+        inspector,
+      )}
       {del.isError && (
         <tr>
-          <td colSpan={6} className="mvx-admin-error" style={{ padding: "6px 12px" }}>{(del.error as Error).message}</td>
+          <td colSpan={5} className="mvx-admin-error" style={{ padding: "6px 12px" }}>{(del.error as Error).message}</td>
         </tr>
       )}
       {confirmElement}

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { X, ArrowUp, ArrowDown } from "lucide-react";
 import type { BoardSettings, DevDimension, FormDef, Metric, RecordFilter, WidgetProps } from "../../api/client";
-import { Button, Checkbox, Field, IconButton, Select } from "../../ui";
+import { Button, Checkbox, Field, IconButton, NumberInput, Select, TextInput } from "../../ui";
 import { FilterBuilder } from "../business/FormPanel";
 import { describeFilter, listColumns } from "../business/recordList";
 
@@ -64,7 +64,45 @@ export function BoardSettingsEditor({ form, dims, value, onChange }: {
         </Field>
       )}
       <Checkbox checked={!!value.hide_empty} label="Hide columns without cards" onChange={e => set({ hide_empty: e.target.checked || undefined })} />
+      <div>
+        <div className="mvx-prop-section">Look</div>
+        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          <ColorSetting label="Card colour" value={value.card_color} onChange={v => set({ card_color: v })}
+            description="Each card's background. Its text is made readable on it." />
+          <ColorSetting label="Column background" value={value.column_background} onChange={v => set({ column_background: v })} />
+          <Field label="Column width" description={`Every column, and so every card, this wide (${BOARD_WIDTH_MIN}–${BOARD_WIDTH_MAX} px). Empty: the columns share the widget's width.`}>
+            <NumberInput aria-label="Column width in pixels" value={value.column_width ?? ""} min={BOARD_WIDTH_MIN} max={BOARD_WIDTH_MAX} step={10} placeholder="Shared"
+              onChange={e => {
+                const n = Number(e.target.value);
+                set({ column_width: e.target.value === "" || !Number.isFinite(n) ? undefined : Math.round(n) });
+              }} />
+          </Field>
+        </div>
+      </div>
     </div>
+  );
+}
+
+// The widths the server takes for a board's columns (modeledit.BoardColumnWidthMin/Max).
+const BOARD_WIDTH_MIN = 160;
+const BOARD_WIDTH_MAX = 640;
+
+/** A colour of a board: picked or typed (#2f80ed, teal); cleared, the theme's. */
+function ColorSetting({ label, value, description, onChange }: { label: string; value?: string; description?: string; onChange: (v: string | undefined) => void }) {
+  const hex = value && /^#[0-9a-fA-F]{6}$/.test(value) ? value : "#ffffff";
+  return (
+    <Field label={label} description={description}>
+      <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+        <input type="color" aria-label={`${label}: pick`} value={hex} onChange={e => onChange(e.target.value)}
+          style={{ width: 36, height: 32, padding: 0, border: "1px solid var(--color-border)", borderRadius: 6, background: "none", flexShrink: 0 }} />
+        <TextInput aria-label={label} value={value ?? ""} placeholder="The theme's" onChange={e => onChange(e.target.value.trim() || undefined)} style={{ flex: 1, minWidth: 0 }} />
+        {value && (
+          <IconButton aria-label={`Clear the ${label.toLowerCase()}`} title="Back to the theme's" size={28} onClick={() => onChange(undefined)}>
+            <X size={14} />
+          </IconButton>
+        )}
+      </div>
+    </Field>
   );
 }
 

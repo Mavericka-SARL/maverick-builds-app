@@ -5,7 +5,7 @@ import { CHART_TYPE_LABELS } from "./chartTypes";
 import { defaultLeafCode } from "../dashboardLayout";
 import { HierarchicalMemberSelect } from "../HierarchicalMemberSelect";
 import { MemberChooser } from "../developer/MemberChooser";
-import { withAllMembers } from "./allMembers";
+import { ALL_MEMBERS } from "./allMembers";
 
 const inputS: React.CSSProperties = {
   border: "1px solid var(--color-border-muted)", borderRadius: 4, padding: "4px 8px",
@@ -226,13 +226,15 @@ export function ChartWidgetEditor({ gridDefId, draft, ctx, onChange }: ChartWidg
           <label style={lbl}>CONTEXT DEFAULTS</label>
           <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
             {contextDims.map(dim => {
-              const currentCode = contextDefaults[dim.id] ?? defaultLeafCode(dim) ?? "";
+              // A default saved on "all members" shows as the first member, which the chart now reads.
+              const saved = contextDefaults[dim.id];
+              const currentCode = (saved && saved !== ALL_MEMBERS ? saved : undefined) ?? defaultLeafCode(dim) ?? "";
               return (
                 <div key={dim.id}>
                   <label style={{ display: "block", fontSize: 10, color: "var(--color-text-quiet)", marginBottom: 2 }}>{dim.name}</label>
                   <HierarchicalMemberSelect
                     ariaLabel={dim.name}
-                    members={withAllMembers(dim.name, dim.members)}
+                    members={dim.members}
                     value={currentCode}
                     onChange={code => setContextDefault(dim.id, code)}
                     className="mvx-hier-select__trigger--full-width"

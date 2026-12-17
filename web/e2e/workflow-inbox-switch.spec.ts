@@ -29,22 +29,23 @@ test("inbox: opening a task of another model switches to it", async ({ page }) =
 
   await loadAs(page, "dept_head");
   await page.getByRole("button", { name: "Workflow", exact: true }).click(); // its Inbox view
-  await expect(page.getByText("Task here")).toBeVisible({ timeout: 15_000 });
+  const list = page.getByRole("list", { name: "Tasks" });
+  await expect(list.getByText("Task here")).toBeVisible({ timeout: 15_000 });
   // A switch shows in what the console asks next: the mocked context always
   // answers app-1, so the selection it stores is not read back here.
   const asksFor = (app: string, model?: string) => page.waitForRequest((req) =>
     req.url().includes("/api/") && req.headers()["x-app-id"] === app && (model === undefined || req.headers()["x-model-id"] === model));
 
   // The selected application's default model: nothing switches.
-  await page.getByText("Task here", { exact: true }).click();
+  await list.getByText("Task here", { exact: true }).click();
   expect(await page.evaluate(() => localStorage.getItem("selected_model_id"))).toBeNull();
 
   const toForecast = asksFor("app-1", "model-2");
-  await page.getByText("Task of the forecast", { exact: true }).click();
+  await list.getByText("Task of the forecast", { exact: true }).click();
   await toForecast;
 
-  await expect(page.getByText("Task of sales", { exact: true })).toBeVisible();
+  await expect(list.getByText("Task of sales", { exact: true })).toBeVisible();
   const toSales = asksFor("app-2");
-  await page.getByText("Task of sales", { exact: true }).click();
+  await list.getByText("Task of sales", { exact: true }).click();
   await toSales;
 });

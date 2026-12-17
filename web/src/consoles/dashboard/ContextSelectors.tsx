@@ -1,7 +1,6 @@
 import { type ChartContextDim, dimLabel } from "../../api/client";
 import { HierarchicalMemberSelect } from "../HierarchicalMemberSelect";
 import { defaultLeafCode } from "../dashboardLayout";
-import { withAllMembers } from "./allMembers";
 
 // ── Context selector row ──────────────────────────────────────────────────────
 
@@ -30,7 +29,7 @@ export function ContextSelectors({
           <HierarchicalMemberSelect
             id={`ctx-${dim.id}`}
             ariaLabel={dimLabel(dim)}
-            members={withAllMembers(dimLabel(dim), dim.members)}
+            members={dim.members}
             value={context[dim.id] ?? defaultLeafCode({ members: dim.members }) ?? ""}
             onChange={code => onChange(dim.id, code)}
           />

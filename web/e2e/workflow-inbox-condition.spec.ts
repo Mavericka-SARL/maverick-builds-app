@@ -36,23 +36,30 @@ test("inbox: a stalled condition asks for the branch; approval and task keep the
 
   await loadAs(page, "dept_head");
   await page.getByRole("button", { name: "Workflow", exact: true }).click(); // its Inbox view
-  await expect(page.getByText("Over budget?")).toBeVisible({ timeout: 15_000 });
+  // The list of tasks; the selected one (the first) beside it.
+  const list = page.getByRole("list", { name: "Tasks" });
+  const task = page.getByRole("region", { name: "Selected task" });
+  await expect(list.getByText("Over budget?")).toBeVisible({ timeout: 15_000 });
 
-  // Condition card: explanation naming the missing input, branch buttons, no generic Complete.
-  await expect(page.getByText(/could not be evaluated automatically/)).toBeVisible();
-  await expect(page.getByText("amount", { exact: true }).first()).toBeVisible();
-  await expect(page.getByRole("button", { name: "Continue as true" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Continue as false" })).toBeVisible();
+  // Condition task: explanation naming the missing input, branch buttons, no generic Complete.
+  await expect(task.getByText(/could not be evaluated automatically/)).toBeVisible();
+  await expect(task.getByText("amount", { exact: true }).first()).toBeVisible();
+  await expect(task.getByRole("button", { name: "Continue as true" })).toBeVisible();
+  await expect(task.getByRole("button", { name: "Continue as false" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Complete", exact: true })).toHaveCount(0);
-  // Approval and task cards keep their own controls.
-  await expect(page.getByRole("button", { name: "Approve" })).toHaveCount(1);
-  await expect(page.getByRole("button", { name: "Reject" })).toHaveCount(1);
-  await expect(page.getByRole("button", { name: "Booked" })).toHaveCount(1);
+  // Approval and task steps keep their own controls.
+  await list.getByText("Finance approval").click();
+  await expect(task.getByRole("button", { name: "Approve" })).toHaveCount(1);
+  await expect(task.getByRole("button", { name: "Reject" })).toHaveCount(1);
+  await list.getByText("Auto-book").click();
+  await expect(task.getByRole("button", { name: "Booked" })).toHaveCount(1);
 
   // A step sent back by a later decision says so, with the reason.
-  await expect(page.getByText("Sent back for rework (1)")).toBeVisible();
-  await expect(page.getByText(/from "Review": numbers are off/)).toBeVisible();
+  await list.getByText("Draft", { exact: true }).click();
+  await expect(task.getByText("Sent back for rework (1)")).toBeVisible();
+  await expect(task.getByText(/from "Review": numbers are off/)).toBeVisible();
 
-  await page.getByRole("button", { name: "Continue as false" }).click();
+  await list.getByText("Over budget?").click();
+  await task.getByRole("button", { name: "Continue as false" }).click();
   await expect.poll(() => decisions.join(","), { timeout: 10_000 }).toBe("s-cond:false");
 });

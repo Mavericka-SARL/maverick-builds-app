@@ -1731,6 +1731,12 @@ export interface BoardSettings {
   color_property?: string;
   /** Leave out the columns no card is in. */
   hide_empty?: boolean;
+  /** Each card's background (a CSS colour); the card's text is made readable on it. */
+  card_color?: string;
+  /** Each column's background (a CSS colour). */
+  column_background?: string;
+  /** Every column's width in pixels (160–640); unset, the columns share the widget's width. */
+  column_width?: number;
 }
 
 /** One column of a board, for the viewer. */

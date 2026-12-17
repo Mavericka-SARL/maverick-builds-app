@@ -2,13 +2,25 @@ import { Loader2 } from "lucide-react";
 
 interface LoadingStateProps {
   label?: string;
+  /** Placeholder lines that hold the content's place while it loads. */
+  lines?: number;
 }
 
-export function LoadingState({ label = "Loading..." }: LoadingStateProps) {
+const WIDTHS = [92, 68, 84, 56];
+
+/** Loading: placeholder lines in the content's place, and what is loading. */
+export function LoadingState({ label = "Loading...", lines = 3 }: LoadingStateProps) {
   return (
-    <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, padding: "40px 24px", color: "var(--color-text-muted)", fontSize: 13 }}>
-      <Loader2 size={16} style={{ animation: "spin 1s linear infinite", flexShrink: 0 }} />
-      {label}
+    <div className="mvx-loading-state" role="status" aria-live="polite">
+      {lines > 0 && (
+        <div className="mvx-loading-state__lines" aria-hidden="true">
+          {Array.from({ length: lines }, (_, i) => <span key={i} className="mvx-skeleton" style={{ width: `${WIDTHS[i % WIDTHS.length]}%` }} />)}
+        </div>
+      )}
+      <div className="mvx-loading-state__label">
+        <Loader2 size={14} className="mvx-loading-state__spinner" aria-hidden="true" />
+        {label}
+      </div>
     </div>
   );
 }

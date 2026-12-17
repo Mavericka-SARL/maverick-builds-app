@@ -127,7 +127,7 @@ test("the designer sets a grid widget's row order and saves it", async ({ page }
 
   await page.getByLabel("Sort rows by").selectOption({ label: "Rank" });
   await page.getByLabel("Sort direction").selectOption("desc");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Save changes", exact: true }).click();
   await expect.poll(() => sent.length).toBe(1);
   expect(sent[0]).toMatchObject({ method: "PATCH", path: "/api/developer/dashboards/dash-1/widgets/w-g",
     body: { widget_props: { metric_ids: ["m-rank", "m-eac"], row_sort: { metric_id: "m-rank", desc: true } } } });

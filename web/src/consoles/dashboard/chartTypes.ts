@@ -1,5 +1,6 @@
 import { amountDecimals, widgetDecimals } from "../shownDecimals";
 import type { GridChartConfig, GridChartType } from "../../api/client";
+import { withoutAllMembers } from "./allMembers";
 
 // Series colours are design tokens so they follow the light/dark theme.
 export const CHART_COLORS = Array.from({ length: 10 }, (_, i) => `var(--color-chart-${i + 1})`);
@@ -98,7 +99,7 @@ export function chartConfigFromDraft(draft: Partial<GridChartConfig>): GridChart
     metric_ids: draft.metric_ids ?? [],
     x_metric_id: draft.x_metric_id,
     y_metric_id: draft.y_metric_id,
-    context_defaults: draft.context_defaults ?? {},
+    context_defaults: withoutAllMembers(draft.context_defaults),
     bin_count: draft.bin_count,
     show_legend: draft.show_legend,
     show_values: draft.show_values,

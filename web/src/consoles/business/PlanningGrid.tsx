@@ -4,7 +4,7 @@ import { serialToISO, serialToLocal, isoToSerial, parseDateText } from "../dateS
 import { useDateFormat } from "../dateFormat";
 import { DateInput } from "../DateInput";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, GripVertical, Download, MoreVertical, Rows3, X as XIcon } from "lucide-react";
+import { ChevronDown, ChevronRight, GripVertical, Download, MoreVertical, Rows3, X as XIcon, Lock } from "lucide-react";
 import { api, dimLabel, memberTotalRule, type DemoContext, type GridData, type Metric, type DimMember, type DimInfo, type GridDefaultView , type SelectorsPosition, type HighlightRule, type HighlightTone, type NumberScale, type CellExpected, type RowSort } from "../../api/client";
 import { CellHistoryDrawer, type CellRef } from "../../ee/cellhistory/CellHistoryDrawer";
 import { AddMemberRow, MemberLabel } from "./BusinessMemberControls";
@@ -2053,7 +2053,9 @@ export function PlanningGrid({ ctx, gridDefId, defaultView, metricIds, showMembe
           onContextMenu={isParent ? undefined : (e) => openHistory(e, m, fc)}
           title={val === null ? WITHHELD_TITLE : isParent ? undefined : lockReason ? `${lockReason}. Right-click for history` : closed ? "Closed: this cell takes no input. Right-click for history" : postedFrom ? `From the records of ${postedFrom}: change them there. Right-click for history` : m.readonly || fc.some(member => member.readonly) ? `Read-only for you (an access rule).${note ? `\n\n${note}` : ""} Right-click for history` : (note ? `${note}\n\nRight-click for history` : "Right-click for history")}
         >
-          {isText ? (isParent ? "" : note || (val ? fmtMetric(m, val) : "—")) : fmtCell(cellMetric(m, fc), fc, val, gridScale, dateFormat)}
+          {isText ? (isParent ? "" : note || (val ? fmtMetric(m, val) : "—"))
+            : val === null ? <><WithheldLock /><Txt>{fmtCell(cellMetric(m, fc), fc, val, gridScale, dateFormat)}</Txt></>
+            : fmtCell(cellMetric(m, fc), fc, val, gridScale, dateFormat)}
         </td>
       );
     }
@@ -2206,10 +2208,10 @@ export function PlanningGrid({ ctx, gridDefId, defaultView, metricIds, showMembe
     return (
       <td
         className={["mvx-cell--calc", isParent ? "mvx-cell--agg" : "", recalcPending ? "mvx-cell--pending" : "", toneClass(cellTone(m, fc, v))].filter(Boolean).join(" ")}
-        title={recalcPending ? "Recalculating — this value is about to change" : undefined}
+        title={recalcPending ? "Recalculating — this value is about to change" : v === null ? WITHHELD_TITLE : undefined}
         style={{ ...td, whiteSpace: "nowrap", textAlign: "right", borderLeft }}
       >
-        {fmtCell(cellMetric(m, fc), fc, v, gridScale, dateFormat)}
+        {v === null ? <><WithheldLock /><Txt>{fmtCell(cellMetric(m, fc), fc, v, gridScale, dateFormat)}</Txt></> : fmtCell(cellMetric(m, fc), fc, v, gridScale, dateFormat)}
       </td>
     );
   }
@@ -2615,6 +2617,8 @@ export function PlanningGrid({ ctx, gridDefId, defaultView, metricIds, showMembe
           {gridMetrics.some(m => m.is_input) && <span><span className="mvx-grid-legend__swatch mvx-grid-legend__swatch--input" />Editable</span>}
           {gridMetrics.some(m => !m.is_input) && <span><span className="mvx-grid-legend__swatch mvx-grid-legend__swatch--calc" />Calculated</span>}
           <span><span className="mvx-grid-legend__swatch mvx-grid-legend__swatch--readonly" />Read-only / total</span>
+          <span><span className="mvx-grid-legend__mark" aria-hidden="true">—</span>No value</span>
+          {withheld.size > 0 && <span><Lock size={11} aria-hidden="true" className="mvx-grid-legend__lock" />Not shown to you (hidden members)</span>}
           {/* Only where a label can be clicked: a grid of metrics alone has
               none, and the hint promised a click that did nothing. */}
           {pushSync && rowDims.length + colDims.length > 0 && <span>Click a row or column label to select it in synced widgets</span>}
@@ -2776,6 +2780,13 @@ function overlay<T>(base: Record<string, T>, pending: Record<string, T | null>):
 
 // A withheld cell's dash says why: a bare dash read as "no value" (2026-11-06).
 const WITHHELD_TITLE = "Not shown: this value is worked out from members hidden from you";
+
+// A withheld value's mark: a lock before its dash, so it never reads as no
+// value or as zero (target UI proposal of 2026-12-16, its grid section). No text: the
+// cell still reads "—", and its title says why.
+function WithheldLock() {
+  return <Lock size={10} aria-hidden="true" className="mvx-cell__lock" />;
+}
 
 // A calculated member that is one member less another ({ACT} - {BUD}): a
 // percentage there is a difference of percentages, in points — -0.9 pp, not

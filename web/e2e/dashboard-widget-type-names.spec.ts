@@ -18,5 +18,6 @@ test("a records widget is called Records in the designer", async ({ page }) => {
   await expect(widget).not.toContainText("FORM");
   await expect(widget).toHaveAttribute("aria-label", /^Records widget: /);
   await widget.click();
-  await expect(page.locator(".mvx-badge, [class*=badge]").filter({ hasText: /^Records$/ }).first()).toBeVisible();
+  // The properties panel names the type under the widget's title.
+  await expect(page.locator(".mvx-property-panel").getByText("Records properties", { exact: true })).toBeVisible();
 });

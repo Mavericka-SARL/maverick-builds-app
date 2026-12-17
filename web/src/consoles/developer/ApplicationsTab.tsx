@@ -1,17 +1,18 @@
 import React, { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Trash2, Plus, Pencil, RefreshCw } from "lucide-react";
+import { Trash2, Plus, Pencil, RefreshCw, ArrowRight } from "lucide-react";
 import { api, withTenant, type AdminModel, type AdminTenant, type ApiError } from "../../api/client";
 import { DetailsEditor } from "../DetailsEditor";
 import { ModelCheckSection } from "./ModelCheckTab";
 import { formatIsoDate } from "../dateSerial";
-import { Button, IconButton, TextInput, Select, Field, Toolbar, ToolbarGroup, LoadingState, EmptyState, StatusBadge, RevisionBadge, KindTag, kindHint, useConfirm, useCollapsed, CollapseToggle, Txt, SELECTED_APP_KEY } from "../../ui";
+import { Button, IconButton, TextInput, Select, Field, Toolbar, ToolbarGroup, LoadingState, EmptyState, StatusBadge, RevisionBadge, KindTag, kindHint, useConfirm, useCollapsed, CollapseToggle, Txt, SearchInput, SELECTED_APP_KEY } from "../../ui";
 
 function DevModelRevisions({
   model,
   appId,
   tenantId,
   revisionId,
+  match = "",
   onSelect,
 }: {
   model: AdminModel;
@@ -20,6 +21,8 @@ function DevModelRevisions({
    *  revision action is addressed to the model's own (X-Tenant-Id). */
   tenantId: string;
   revisionId: string;
+  /** A search (lower case) the revisions shown must contain: empty shows all. */
+  match?: string;
   onSelect: (id: string, name: string) => void;
 }) {
   const qc = useQueryClient();
@@ -103,29 +106,36 @@ function DevModelRevisions({
   });
   const { confirm, confirmElement } = useConfirm();
 
-  return (
-    <div className="mvx-admin-revisions">
-      <div className="mvx-admin-revisions__label" title={kindHint("revision")}>Revisions</div>
+  // The revisions this row shows: all of them, or those a search names.
+  const shown = match ? localRevs.filter((r) => r.name.toLowerCase().includes(match)) : localRevs;
+  const created = (iso?: string) => (iso ? formatIsoDate(iso.slice(0, 10), model.date_format ?? "") : "");
 
-      {(model.revisions ?? []).length === 0 && (
-        <p className="mvx-admin-muted">No revisions yet.</p>
+  // Rows of the revision tree under the model's row: one per revision, then
+  // the messages and New revision at the end of the branch.
+  return (
+    <>
+      {localRevs.length === 0 && (
+        <tr className="mvx-revision-tree__note-row"><td colSpan={4}><p className="mvx-admin-muted mvx-revision-tree__branch mvx-revision-tree__branch--last">No revisions yet.</p></td></tr>
       )}
 
-      <div className="mvx-admin-revisions__list">
-        {(model.revisions ?? []).map((s) => {
-          const isWorking = s.id === revisionId;
-          // A large revision takes a while to delete: the row says so and
-          // takes no further clicks until the server answers.
-          const isDeleting = del.isPending && del.variables === s.id;
-          return (
-            <div
-              key={s.id}
-              className={["mvx-admin-revision", isWorking ? "mvx-admin-revision--working" : ""].filter(Boolean).join(" ")}
-              style={{ cursor: isDeleting ? "progress" : "pointer", opacity: isDeleting ? 0.6 : undefined }}
-              aria-busy={isDeleting || undefined}
-              onClick={() => { if (isDeleting) return; localStorage.setItem("selected_app_id", appId); onSelect(s.id, s.name); }}
-            >
-              <div className="mvx-admin-revision__info">
+      {shown.map((s) => {
+        const isWorking = s.id === revisionId;
+        const isLive = s.name === model.active_revision;
+        // A large revision takes a while to delete: the row says so and
+        // takes no further clicks until the server answers.
+        const isDeleting = del.isPending && del.variables === s.id;
+        const select = () => { if (isDeleting) return; localStorage.setItem("selected_app_id", appId); onSelect(s.id, s.name); };
+        return (
+          <tr
+            key={s.id}
+            className={["mvx-admin-revision", isWorking ? "mvx-admin-revision--working" : "", isLive ? "mvx-revision-tree__live" : ""].filter(Boolean).join(" ")}
+            style={{ cursor: isDeleting ? "progress" : "pointer", opacity: isDeleting ? 0.6 : undefined }}
+            aria-busy={isDeleting || undefined}
+            aria-current={isWorking || undefined}
+            onClick={select}
+          >
+            <td>
+              <div className="mvx-revision-tree__branch">
                 {renaming?.id === s.id ? (
                   <div className="mvx-admin-inline-form" onClick={(e) => e.stopPropagation()}>
                     <TextInput
@@ -137,7 +147,7 @@ function DevModelRevisions({
                         if (e.key === "Escape") setRenaming(null);
                       }}
                       autoFocus
-                      style={{ width: 200 }}
+                      style={{ width: 220, maxWidth: "100%" }}
                     />
                     <Button size="sm" variant="primary" disabled={!renaming.name.trim()} loading={rename.isPending} loadingLabel="Saving…" onClick={() => rename.mutate(renaming)}>
                       Save
@@ -145,37 +155,44 @@ function DevModelRevisions({
                     <Button size="sm" onClick={() => setRenaming(null)}>Cancel</Button>
                   </div>
                 ) : (
-                  <div className="mvx-admin-revision__name" style={{ whiteSpace: "normal", overflowWrap: "anywhere" }}>
-                    {s.name}
+                  <div className="mvx-admin-revision__name">{s.name}</div>
+                )}
+                {/* What the revision is to whom: business users work in the
+                    live one, the developer edits the one they selected. */}
+                {(isLive || isWorking) && (
+                  <div className="mvx-revision-tree__role">
+                    {isLive && isWorking ? "Business users work here, and you edit it" : isLive ? "Business users work here" : "Your editing revision"}
                   </div>
                 )}
-                <div className="mvx-admin-revision__meta">
-                  {isDeleting ? "Deleting…" : <>{s.id.slice(0, 8)} · <Txt>{s.created_at ? s.created_at.slice(0, 10) : ""}</Txt></>}
-                </div>
+                <div className="mvx-admin-revision__meta">{isDeleting ? "Deleting…" : s.id.slice(0, 8)}</div>
               </div>
-              {s.name === model.active_revision && <RevisionBadge status="live" />}
-              {isWorking && <StatusBadge tone="brand">Working</StatusBadge>}
-              <IconButton
-                aria-label={`Rename revision ${s.name}`}
-                title="Rename revision"
-                size={26}
-                disabled={isDeleting || rename.isPending}
-                onClick={(e) => { e.stopPropagation(); rename.reset(); setRenaming({ id: s.id, name: s.name }); }}
-              >
-                <Pencil size={13} />
-              </IconButton>
-              <IconButton
-                aria-label={`Recalculate revision ${s.name}`}
-                title="Recalculate every calculated metric of this revision"
-                size={26}
-                disabled={recalc.isPending || isDeleting}
-                onClick={(e) => { e.stopPropagation(); recalc.mutate(s.id); }}
-              >
-                <RefreshCw size={13} />
-              </IconButton>
-              {/* Set Active + Delete — not allowed on the LIVE revision */}
-              {s.name !== model.active_revision && (
-                <>
+            </td>
+            <td>
+              <div className="mvx-revision-tree__status">
+                {isLive && <RevisionBadge status="live" label="Live" />}
+                {isWorking && <StatusBadge tone="brand">Working</StatusBadge>}
+                {!isLive && !isWorking && <RevisionBadge status="inactive" label="Not live" />}
+              </div>
+            </td>
+            <td className="mvx-revision-tree__date"><Txt>{created(s.created_at)}</Txt></td>
+            <td>
+              <div className="mvx-revision-tree__actions">
+                <span className="mvx-revision-tree__action-group">
+                {!isWorking && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    aria-label={`Open revision ${s.name}`}
+                    title="Make it your editing revision"
+                    trailingIcon={<ArrowRight size={13} />}
+                    disabled={isDeleting}
+                    onClick={(e) => { e.stopPropagation(); select(); }}
+                  >
+                    Open
+                  </Button>
+                )}
+                {/* Set active + Delete — not offered on the live revision */}
+                {!isLive && (
                   <Button
                     size="sm"
                     title="Set as active revision"
@@ -198,67 +215,102 @@ function DevModelRevisions({
                   >
                     Set active
                   </Button>
+                )}
+                </span>
+                <span className="mvx-revision-tree__action-group">
+                <IconButton
+                  aria-label={`Rename revision ${s.name}`}
+                  title="Rename revision"
+                  size={28}
+                  disabled={isDeleting || rename.isPending}
+                  onClick={(e) => { e.stopPropagation(); rename.reset(); setRenaming({ id: s.id, name: s.name }); }}
+                >
+                  <Pencil size={14} />
+                </IconButton>
+                <IconButton
+                  aria-label={`Recalculate revision ${s.name}`}
+                  title="Recalculate every calculated metric of this revision"
+                  size={28}
+                  disabled={recalc.isPending || isDeleting}
+                  onClick={(e) => { e.stopPropagation(); recalc.mutate(s.id); }}
+                >
+                  <RefreshCw size={14} />
+                </IconButton>
+                {!isLive && (
                   <IconButton
                     aria-label={`Delete revision ${s.name}`}
                     title="Delete revision"
                     danger
-                    size={26}
+                    size={28}
                     disabled={del.isPending}
                     onClick={(e) => {
                       e.stopPropagation();
                       confirm({ title: "Delete revision?", body: `This permanently removes "${s.name}". This cannot be undone.`, confirmLabel: "Delete revision", onConfirm: () => del.mutate(s.id) });
                     }}
                   >
-                    <Trash2 size={13} />
+                    <Trash2 size={14} />
                   </IconButton>
-                </>
-              )}
-            </div>
-          );
-        })}
-      </div>
-      {rename.isError && <p className="mvx-admin-error" role="alert">Not renamed: {(rename.error as Error).message}</p>}
-      {del.isError && <p className="mvx-admin-error" role="alert">Not deleted: {(del.error as Error).message}</p>}
-      {activate.isError && <p className="mvx-admin-error" role="alert">Not activated: {(activate.error as Error).message}</p>}
-      {recalc.isError && <p className="mvx-admin-error" role="alert">Not recalculated: {(recalc.error as Error).message}</p>}
-      {recalc.isSuccess && (
-        <p className="mvx-admin-muted" role="status">
-          {recalc.data.metrics > 0
-            ? `Recalculating ${recalc.data.metrics} calculated metric${recalc.data.metrics === 1 ? "" : "s"} — grids show them as pending until it lands.`
-            : "This revision has no calculated metric to recalculate."}
-        </p>
+                )}
+                {/* The live revision is not deleted: its slot stays, so the
+                    icons line up from row to row. */}
+                {isLive && <span className="mvx-revision-tree__slot" aria-hidden="true" />}
+                </span>
+              </div>
+            </td>
+          </tr>
+        );
+      })}
+      {match && shown.length === 0 && localRevs.length > 0 && (
+        <tr className="mvx-revision-tree__note-row"><td colSpan={4}><p className="mvx-admin-muted mvx-revision-tree__branch">No revision of this model matches.</p></td></tr>
       )}
 
-      {/* New revision */}
-      {showNew ? (
-        <div className="mvx-admin-inline-form">
-          <TextInput
-            value={newName}
-            onChange={(e) => setNewName(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter" && newName.trim()) create.mutate(); if (e.key === "Escape") setShowNew(false); }}
-            placeholder="Revision name…"
-            autoFocus
-            style={{ width: 220 }}
-          />
-          <Button
-            variant="primary"
-            size="sm"
-            disabled={!newName.trim()}
-            loading={create.isPending}
-            loadingLabel="Saving…"
-            onClick={() => create.mutate()}
-          >
-            Save
-          </Button>
-          <Button size="sm" onClick={() => setShowNew(false)}>Cancel</Button>
-        </div>
-      ) : (
-        <Button size="sm" variant="ghost" leadingIcon={<Plus size={13} />} onClick={() => { setShowNew(true); setNewName(""); }}>
-          New revision
-        </Button>
-      )}
-      {confirmElement}
-    </div>
+      <tr className="mvx-revision-tree__note-row mvx-revision-tree__new">
+        <td colSpan={4}>
+          <div className="mvx-revision-tree__branch mvx-revision-tree__branch--last">
+            {rename.isError && <p className="mvx-admin-error" role="alert">Not renamed: {(rename.error as Error).message}</p>}
+            {del.isError && <p className="mvx-admin-error" role="alert">Not deleted: {(del.error as Error).message}</p>}
+            {activate.isError && <p className="mvx-admin-error" role="alert">Not activated: {(activate.error as Error).message}</p>}
+            {recalc.isError && <p className="mvx-admin-error" role="alert">Not recalculated: {(recalc.error as Error).message}</p>}
+            {recalc.isSuccess && (
+              <p className="mvx-admin-muted" role="status">
+                {recalc.data.metrics > 0
+                  ? `Recalculating ${recalc.data.metrics} calculated metric${recalc.data.metrics === 1 ? "" : "s"} — grids show them as pending until it lands.`
+                  : "This revision has no calculated metric to recalculate."}
+              </p>
+            )}
+            {/* New revision */}
+            {showNew ? (
+              <div className="mvx-admin-inline-form">
+                <TextInput
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Enter" && newName.trim()) create.mutate(); if (e.key === "Escape") setShowNew(false); }}
+                  placeholder="Revision name…"
+                  autoFocus
+                  style={{ width: 220, maxWidth: "100%" }}
+                />
+                <Button
+                  variant="primary"
+                  size="sm"
+                  disabled={!newName.trim()}
+                  loading={create.isPending}
+                  loadingLabel="Saving…"
+                  onClick={() => create.mutate()}
+                >
+                  Save
+                </Button>
+                <Button size="sm" onClick={() => setShowNew(false)}>Cancel</Button>
+              </div>
+            ) : (
+              <Button size="sm" variant="ghost" leadingIcon={<Plus size={13} />} onClick={() => { setShowNew(true); setNewName(""); }}>
+                New revision
+              </Button>
+            )}
+            {confirmElement}
+          </div>
+        </td>
+      </tr>
+    </>
   );
 }
 
@@ -268,7 +320,7 @@ function DevModelRevisions({
  * tenants of this list that the person administers, and is absent for a
  * developer alone, whose guide sends them to their tenant admin.
  */
-function CreateBar({ tenants }: { tenants: AdminTenant[] }) {
+function CreateBar({ tenants, start }: { tenants: AdminTenant[]; start?: React.ReactNode }) {
   const qc = useQueryClient();
   const { data: adminTenants = [] } = useQuery({ queryKey: ["admin-tenants"], queryFn: api.getAdminTenants });
   const administered = new Set(adminTenants.map((t) => t.id));
@@ -303,7 +355,7 @@ function CreateBar({ tenants }: { tenants: AdminTenant[] }) {
     onSuccess: () => { inv(); setOpen(""); setName(""); },
   });
 
-  if (own.length === 0) return null;
+  if (own.length === 0) return start ? <Toolbar><ToolbarGroup>{start}</ToolbarGroup></Toolbar> : null;
   const pending = open === "app" ? createApp : createModel;
   const submit = () => { if (name.trim() && (open === "app" || appId)) pending.mutate(); };
   const multiTenant = own.length > 1;
@@ -311,6 +363,7 @@ function CreateBar({ tenants }: { tenants: AdminTenant[] }) {
   return (
     <>
       <Toolbar>
+        {start && <ToolbarGroup>{start}</ToolbarGroup>}
         <ToolbarGroup align="end">
           <Button leadingIcon={open === "app" ? undefined : <Plus size={14} />} onClick={() => show("app")}>
             {open === "app" ? "Cancel" : "New application"}
@@ -389,6 +442,10 @@ export function DevApplicationsTab({
   const canEdit = (tenantId: string) => canCreate && administered.has(tenantId);
   // The row being edited: "app:<id>" or "model:<id>".
   const [editing, setEditing] = useState("");
+  // Find a model or revision: a model named by the search shows every
+  // revision, otherwise only the revisions it names; it opens collapsed rows.
+  const [search, setSearch] = useState("");
+  const q = search.trim().toLowerCase();
   const setDefault = useMutation({
     mutationFn: ({ modelId, tenantId }: { modelId: string; tenantId: string }) =>
       withTenant(tenantId, () => api.setDefaultModel(modelId)),
@@ -425,7 +482,13 @@ export function DevApplicationsTab({
   }, [isLoading, defaultRevisionPending]);
 
   if (isLoading) return <LoadingState />;
-  const createBar = canCreate ? <CreateBar tenants={tenants} /> : null;
+  const searchBox = apps.length > 0 ? (
+    <SearchInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Find a model or revision…" aria-label="Find a model or revision" width={280} />
+  ) : null;
+  const createBar = canCreate ? <CreateBar tenants={tenants} start={searchBox} /> : searchBox && <Toolbar><ToolbarGroup>{searchBox}</ToolbarGroup></Toolbar>;
+  const modelNamed = (appName: string, m: AdminModel) => !q || m.name.toLowerCase().includes(q) || appName.toLowerCase().includes(q);
+  const modelShown = (appName: string, m: AdminModel) => modelNamed(appName, m) || (m.revisions ?? []).some((r) => r.name.toLowerCase().includes(q));
+  const shownApps = q ? apps.filter((a) => a.models.some((m) => modelShown(a.name, m))) : apps;
   // The application the console works in, when the person cannot build it.
   const selectedApp = (() => { try { return localStorage.getItem(SELECTED_APP_KEY) ?? ""; } catch { return ""; } })();
   const notBuiltHere = apps.find((a) => a.id === selectedApp && a.can_build === false);
@@ -455,8 +518,9 @@ export function DevApplicationsTab({
       )}
       {revisionId && <ModelCheckSection revisionId={revisionId} revisionName={revisionName} />}
 
-      {apps.map((app) => {
-        const appOpen = !isCollapsed(`app:${app.id}`);
+      {q && shownApps.length === 0 && <EmptyState label={`No model or revision matches “${search.trim()}”.`} />}
+      {shownApps.map((app) => {
+        const appOpen = !!q || !isCollapsed(`app:${app.id}`);
         return (
         <div key={app.id} className="mvx-admin-object">
           {/* App header */}
@@ -488,22 +552,28 @@ export function DevApplicationsTab({
           )}
           {appOpen && app.can_build !== false && <div className="mvx-admin-object__body">
             {app.models.length === 0 && <p className="mvx-admin-muted">No models.</p>}
-            {app.models.map((m) => {
-              const modelOpen = !isCollapsed(`model:${m.id}`);
+            {app.models.length > 0 && (
+            <div className="mvx-table-wrap">
+            <table className="mvx-table mvx-revision-tree">
+              <thead>
+                <tr>
+                  <th><span className="mvx-admin-revisions__label" title={kindHint("revision")}>Model / revision</span></th>
+                  <th className="mvx-revision-tree__status-col">Status</th>
+                  <th className="mvx-revision-tree__date-col">Created</th>
+                  <th className="mvx-revision-tree__actions-col">Actions</th>
+                </tr>
+              </thead>
+            {app.models.filter((m) => modelShown(app.name, m)).map((m) => {
+              const modelOpen = !!q || !isCollapsed(`model:${m.id}`);
               const revisions = (m.revisions ?? []).length;
               return (
-              <div key={m.id} className="mvx-admin-model">
-                <div className="mvx-admin-model__header" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <tbody key={m.id} className="mvx-admin-model">
+                <tr className="mvx-revision-tree__model">
+                  <td colSpan={4}>
+                <div className="mvx-admin-model__header">
                   <CollapseToggle expanded={modelOpen} onToggle={() => toggle(`model:${m.id}`)} label={`model ${m.name}`} />
                   <span className="mvx-admin-model__name"><KindTag kind="model" />{m.name}</span>
                   {!modelOpen && <span className="mvx-admin-muted">{revisions} revision<Txt>{revisions !== 1 ? "s" : ""}</Txt><Txt>{m.active_revision ? ` · active: ${m.active_revision}` : ""}</Txt></span>}
-                  {/* A developer edits the model's date format; its tenant's
-                      administrator its name and description too. */}
-                  {editing !== `model:${m.id}` && (
-                    <Button size="sm" variant="ghost" leadingIcon={<Pencil size={13} />} aria-label={`Edit model ${m.name}`} onClick={() => setEditing(`model:${m.id}`)}>
-                      Edit
-                    </Button>
-                  )}
                   {m.is_default ? (
                     <StatusBadge tone="success">business default</StatusBadge>
                   ) : (
@@ -517,20 +587,32 @@ export function DevApplicationsTab({
                     </Button>
                   )}
                   {m.date_format && (
-                    <span className="mvx-admin-muted" style={{ marginLeft: "auto" }} title="The model's date format (Edit changes it)">
+                    <span className="mvx-admin-muted" title="The model's date format (Edit changes it)">
                       Dates: {m.date_format} ({formatIsoDate("2026-12-31", m.date_format)})
                     </span>
                   )}
+                  {/* A developer edits the model's date format; its tenant's
+                      administrator its name and description too. */}
+                  {editing !== `model:${m.id}` && (
+                    <Button size="sm" variant="ghost" leadingIcon={<Pencil size={13} />} aria-label={`Edit model ${m.name}`} onClick={() => setEditing(`model:${m.id}`)}>
+                      Edit
+                    </Button>
+                  )}
                 </div>
-                {m.description && <p className="mvx-admin-muted" style={{ margin: "2px 0 6px" }}>{m.description}</p>}
+                {m.description && <p className="mvx-admin-muted mvx-revision-tree__description">{m.description}</p>}
                 {editing === `model:${m.id}` && (
                   <DetailsEditor kind="model" id={m.id} tenantId={tenantOfApp.get(app.id) ?? ""} name={m.name} description={m.description ?? ""}
                     dateFormat={m.date_format ?? ""} percentMode={m.percent_mode ?? "units"} canRename={canEdit(tenantOfApp.get(app.id) ?? "")} onClose={() => setEditing("")} />
                 )}
-                {modelOpen && <DevModelRevisions model={m} appId={app.id} tenantId={tenantOfApp.get(app.id) ?? ""} revisionId={revisionId} onSelect={onSelect} />}
-              </div>
+                  </td>
+                </tr>
+                {modelOpen && <DevModelRevisions model={m} appId={app.id} tenantId={tenantOfApp.get(app.id) ?? ""} revisionId={revisionId} match={modelNamed(app.name, m) ? "" : q} onSelect={onSelect} />}
+              </tbody>
               );
             })}
+            </table>
+            </div>
+            )}
           </div>}
         </div>
         );

@@ -85,3 +85,6 @@ export { InConsoleLinkContext } from "./RichTextLinks";
 export { useCollapsed } from "./useCollapsed";
 export { useExpanded } from "./useExpanded";
 export { CollapseToggle } from "./CollapseToggle";
+export { CommandPalette } from "./CommandPalette";
+export { commandScore } from "./commandScore";
+export type { CommandItem } from "./commandScore";

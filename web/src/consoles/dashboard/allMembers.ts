@@ -1,16 +1,15 @@
-import type { ChartContextMember } from "../../api/client";
-
 /** A chart context member naming all of a dimension's members: their total
- *  (query.AllMembers on the server, O243). */
+ *  (query.AllMembers on the server). Selectors no longer offer it (owner,
+ *  2026-12-17: "All Manager" is not one of the dimension's members, nor its
+ *  total); a total across a flat dimension is a member the developer adds
+ *  in Dimensions, the members under it. */
 export const ALL_MEMBERS = "*";
 
 /**
- * A chart context dimension's members as its selectors offer them: a flat
- * dimension (no member under another), which has no total member to pick,
- * gets "All <dimension>" first, so a chart can show every member's total
- * rather than one member's (O243). A hierarchy keeps its own total members.
+ * A chart's saved context without "all members": a chart saved on it before
+ * 2026-12-17 opens on the dimension's first member, as its selector shows.
  */
-export function withAllMembers(dimLabel: string, members: ChartContextMember[]): ChartContextMember[] {
-  if (members.length < 2 || members.some((m) => m.parent_code)) return members;
-  return [{ code: ALL_MEMBERS, label: `All ${dimLabel}` }, ...members];
+export function withoutAllMembers(context: Record<string, string> | undefined): Record<string, string> {
+  if (!context) return {};
+  return Object.fromEntries(Object.entries(context).filter(([, code]) => code !== ALL_MEMBERS));
 }

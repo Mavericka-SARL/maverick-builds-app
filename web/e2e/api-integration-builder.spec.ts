@@ -462,6 +462,8 @@ test("responsive: source tiles single-column on phone; request panels stack on t
   await mockApi(page);
   await stubConnector(page, state);
   await loadAs(page, "developer");
+  // On a phone the sidebar is a menu.
+  await page.getByRole("button", { name: "Open menu" }).click();
   await page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: "Integrations" }).click();
   const tiles = page.locator(".mvx-source-tiles");
   await expect(tiles).toBeVisible();

@@ -1,0 +1,206 @@
+/**
+ * The new behaviours of the target UI proposal of 2026-12-16: the command
+ * search (Ctrl/Cmd K), favorite and recent dashboards in the sidebar, the
+ * phone menu, the AI Developer's starters, the metrics catalogue's rows and
+ * its side panel, and the revision tree of Developer Models.
+ */
+import { test, expect, type Page } from "@playwright/test";
+import { mockApi, loadAs } from "./mocks";
+
+const json = (body: unknown) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+const searchDialog = (page: Page) => page.getByRole("dialog", { name: "Go to" });
+const activeTab = (page: Page, name: string) => page.locator(".mvx-tabs__button--active", { hasText: name });
+
+test("Ctrl K finds a dashboard as one types; Enter opens it", async ({ page }) => {
+  await mockApi(page);
+  await loadAs(page, "dept_head");
+  await page.keyboard.press("Control+k");
+  await expect(searchDialog(page)).toBeVisible();
+  await page.keyboard.type("sales");
+  const options = searchDialog(page).getByRole("option");
+  await expect(options.first()).toContainText("Sales Pipeline");
+  await expect(options.first()).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Enter");
+  await expect(searchDialog(page)).toHaveCount(0);
+  await expect(activeTab(page, "Sales Pipeline")).toBeVisible();
+});
+
+test("the search lists pages too, moves with the arrows, and Escape gives focus back", async ({ page }) => {
+  await mockApi(page);
+  await loadAs(page, "dept_head");
+  const trigger = page.getByRole("button", { name: /^Open search/ });
+  await trigger.click();
+  await expect(searchDialog(page)).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Search pages and dashboards" })).toBeFocused();
+  // An empty search lists everything; the arrows move the highlight.
+  const options = searchDialog(page).getByRole("option");
+  await expect(options.first()).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("ArrowDown");
+  await expect(options.nth(1)).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Escape");
+  await expect(searchDialog(page)).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+
+  await trigger.click();
+  await page.keyboard.type("workflow");
+  await expect(options.first()).toContainText("Workflow");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: "Workflow", exact: true })).toHaveAttribute("aria-current", "page");
+
+  // Nothing found says so.
+  await page.keyboard.press("Control+k");
+  await expect(searchDialog(page)).toBeVisible();
+  await page.keyboard.type("no such page");
+  await expect(searchDialog(page).getByRole("status")).toContainText("Nothing matches");
+});
+
+test("a favorite dashboard is at the top of the sidebar and opens from any page; the last opened are Recent", async ({ page }) => {
+  await mockApi(page);
+  await loadAs(page, "dept_head");
+  await page.locator(".mvx-tabs__button", { hasText: "OPEX Dashboard" }).click();
+  await expect(activeTab(page, "OPEX Dashboard")).toBeVisible();
+  const star = page.getByRole("button", { name: "Add to favorites" });
+  await star.click();
+  await expect(page.getByRole("button", { name: "In favorites" })).toHaveAttribute("aria-pressed", "true");
+
+  const shortcuts = page.getByRole("navigation", { name: "Shortcuts" });
+  await expect(shortcuts.getByRole("link", { name: "OPEX Dashboard" })).toBeVisible();
+  // The dashboard opened first is a recent one.
+  await expect(shortcuts.getByRole("link")).toHaveCount(2);
+
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: "Workflow", exact: true }).click();
+  await shortcuts.getByRole("link", { name: "OPEX Dashboard" }).click();
+  await expect(activeTab(page, "OPEX Dashboard")).toBeVisible();
+
+  // Kept in this browser for this person; a reload opens the first dashboard.
+  await page.reload();
+  await page.getByRole("navigation", { name: "Shortcuts" }).getByRole("link", { name: "OPEX Dashboard" }).click();
+  await expect(activeTab(page, "OPEX Dashboard")).toBeVisible();
+  await page.getByRole("button", { name: "In favorites" }).click();
+  await expect(page.getByRole("button", { name: "Add to favorites" })).toBeVisible();
+});
+
+test("on a phone the sidebar is a menu, and the page does not scroll sideways", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockApi(page);
+  await loadAs(page, "dept_head");
+  const nav = page.getByRole("navigation", { name: "Primary" });
+  await expect(nav).toBeHidden();
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(1);
+  await page.getByRole("button", { name: "Open menu" }).click();
+  await expect(nav).toBeVisible();
+  await nav.getByRole("button", { name: "Workflow", exact: true }).click();
+  await expect(nav).toBeHidden();
+  await page.getByRole("button", { name: "Open menu" }).click();
+  await page.keyboard.press("Escape");
+  await expect(nav).toBeHidden();
+});
+
+test("an AI Developer starter opens a session with its words in the box, not sent", async ({ page }) => {
+  await mockApi(page);
+  let sent = false;
+  await page.route("**/api/ai/sessions*", (route) => route.request().method() === "POST"
+    ? route.fulfill(json({ id: "sess-1", name: "New session", revision_id: "rev-1", created_at: new Date().toISOString() }))
+    : route.fulfill(json([])));
+  await page.route("**/api/ai/chat*", (route) => { sent = true; return route.fulfill(json({})); });
+  await page.route("**/api/ai/settings", (route) => route.fulfill(json({ provider: "openai", model: "gpt-5-mini", has_key: true })));
+  await loadAs(page, "developer");
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: "AI Developer" }).click();
+  await expect(page.getByRole("button", { name: "Build from description" })).toHaveAttribute("title", /description in the files I attach or the text below/);
+  await page.getByRole("button", { name: "Explain this model" }).click();
+  const box = page.getByPlaceholder(/Ask a question or say what to build/);
+  await expect(box).toHaveValue(/^Explain this model:/);
+  await expect(box).toBeFocused();
+  expect(sent).toBe(false);
+});
+
+test("the metrics catalogue leads with the label, and Add metric is at the top", async ({ page }) => {
+  await mockApi(page);
+  await loadAs(page, "developer");
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: "Metrics" }).click();
+  const table = page.locator("table.mvx-table").first();
+  await expect(table.getByRole("columnheader", { name: "Metric" })).toBeVisible();
+  const firstCell = table.locator("tbody tr").first().locator("td").first();
+  await expect(firstCell.locator(".mvx-metric-cell__label")).not.toBeEmpty();
+  const add = page.getByRole("button", { name: "Add metric" });
+  const addBox = await add.boundingBox();
+  const tableBox = await table.boundingBox();
+  expect(addBox && tableBox && addBox.y < tableBox.y).toBe(true);
+  await add.click();
+  await expect(page.getByRole("button", { name: "Cancel" }).first()).toBeVisible();
+});
+
+test("a metric is edited in a side panel beside the list; Escape closes it and focus goes back", async ({ page }) => {
+  await mockApi(page);
+  await loadAs(page, "developer");
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: "Metrics" }).click();
+  const edit = page.getByRole("button", { name: "Edit metric revenue" });
+  await edit.click();
+  const panel = page.getByRole("complementary", { name: "Edit metric" });
+  await expect(panel).toBeVisible();
+  await expect(panel.getByRole("textbox", { name: "Display name" })).toBeFocused();
+  await expect(panel.getByRole("button", { name: "Save" })).toBeVisible();
+  // The list stays in view beside it, the edited row marked.
+  await expect(page.locator("tr[aria-current]")).toContainText("revenue");
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+  await expect(edit).toBeFocused();
+});
+
+test("Developer Models is a revision tree: Live and Working are separate labels, Open makes a revision the working one", async ({ page }) => {
+  await mockApi(page);
+  await page.route("**/api/developer/applications*", (route) => route.fulfill(json([{
+    id: "t-1", name: "Acme", plan: "test", created_at: "2026-01-01T00:00:00Z",
+    applications: [{
+      id: "app-1", name: "Planning", mode: "planning", status: "active",
+      models: [
+        { id: "model-1", name: "Order Planning", storage_type: "oltp", active_revision: "Published", is_default: true,
+          revisions: [
+            { id: "rev-live", name: "Published", created_at: "2026-12-01T00:00:00Z" },
+            { id: "rev-draft", name: "December draft", created_at: "2026-12-10T00:00:00Z" },
+          ] },
+        { id: "model-2", name: "Expense Planning", storage_type: "oltp", active_revision: "Budget", is_default: false,
+          revisions: [{ id: "rev-budget", name: "Budget", created_at: "2026-11-01T00:00:00Z" }] },
+      ],
+    }],
+  }])));
+  await loadAs(page, "developer");
+  const tree = page.locator("table.mvx-revision-tree");
+  await expect(tree.getByRole("columnheader", { name: "Model / revision" })).toBeVisible({ timeout: 15_000 });
+  const row = (name: string) => tree.locator(".mvx-admin-revision", { hasText: name });
+  // The newest revision opens as the working one; the live one says who works in it.
+  await expect(row("December draft").getByText("Working")).toBeVisible();
+  await expect(row("Published").getByText(/^live$/i)).toBeVisible();
+  await expect(row("Published")).toContainText("Business users work here");
+  await expect(row("December draft").getByRole("button", { name: "Open revision December draft" })).toHaveCount(0);
+
+  await row("Published").getByRole("button", { name: "Open revision Published" }).click();
+  await expect(row("Published").getByText("Working")).toBeVisible();
+  await expect(row("Published")).toContainText("Business users work here, and you edit it");
+  await expect(row("December draft").getByText("Working")).toHaveCount(0);
+
+  // The search keeps the models and revisions it names.
+  await page.getByLabel("Find a model or revision").fill("budget");
+  await expect(tree.locator(".mvx-admin-revision")).toHaveCount(1);
+  await expect(row("Budget")).toBeVisible();
+  await page.getByLabel("Find a model or revision").fill("nothing like it");
+  await expect(page.getByText("No model or revision matches “nothing like it”.")).toBeVisible();
+});
+
+test("the AI Developer's Sessions panel folds to a rail, stays folded after a reload, and opens again", async ({ page }) => {
+  await mockApi(page);
+  await page.route("**/api/ai/sessions*", (route) => route.fulfill(json([])));
+  await page.route("**/api/ai/settings", (route) => route.fulfill(json({ provider: "openai", model: "gpt-6.1-terra", has_key: true })));
+  await loadAs(page, "developer");
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: "AI Developer" }).click();
+  await page.getByRole("button", { name: "Hide the sessions panel" }).click();
+  await expect(page.getByText("Sessions", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Show the sessions panel" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "New session" })).toBeVisible();
+  await page.reload();
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: "AI Developer" }).click();
+  await expect(page.getByRole("button", { name: "Show the sessions panel" })).toBeVisible();
+  await page.getByRole("button", { name: "Show the sessions panel" }).click();
+  await expect(page.getByText("Sessions", { exact: true })).toBeVisible();
+});

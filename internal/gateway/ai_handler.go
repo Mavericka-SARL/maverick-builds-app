@@ -53,11 +53,11 @@ const GeminiOpenAIBaseURL = "https://generativelanguage.googleapis.com/v1beta/op
 // and a deployment replaces any of them with AI_DEFAULT_MODEL_<PROVIDER>
 // (defaultModel).
 var providerDefaultModels = map[string]string{
-	// gpt-5-mini built the 13-sheet CPG workbook stage by stage with the
-	// fewest developer corrections for its price (benchmark 2026-10-04:
-	// gpt-5.2 and o4-mini also passed every stage; gpt-4.1, gpt-4.1-mini and
-	// gpt-4o-mini did not finish).
-	"openai":    "gpt-5-mini",
+	// gpt-6.1-terra (owner, 2026-12-17): OpenAI shut gpt-5-mini (the default
+	// from 2026-10-04) down on 2026-12-11, so a blank setting failed; terra is
+	// the model OpenAI moved gpt-5-mini's callers to. buildAdvice still
+	// recommends a strong reasoning model (gpt-6.1-sol) for workbook builds.
+	"openai":    "gpt-6.1-terra",
 	"anthropic": "claude-opus-4-8",
 	"mistral":   "mistral-large-latest",
 	"deepseek":  "deepseek-chat",

@@ -43,18 +43,20 @@ async function openDesigner(page: Page): Promise<Sent[]> {
 }
 
 async function addText(page: Page, text: string) {
-  await page.getByRole("button", { name: "Text", exact: true }).click();
+  // A widget type is picked from Insert widget (the builder's one way in).
+  await page.getByRole("button", { name: "Insert widget" }).click();
+  await page.getByRole("option", { name: /^Text/ }).click();
   await page.getByPlaceholder("Text content…").fill(text);
   await page.getByRole("button", { name: "Add widget" }).click();
   await expect(page.getByText(text).first()).toBeVisible();
 }
 
-test("an added widget waits for Save, and Cancel removes it", async ({ page }) => {
+test("an added widget waits for Save changes, and Discard removes it", async ({ page }) => {
   const sent = await openDesigner(page);
   await addText(page, "NEW-WIDGET");
   await expect(page.getByText("Unsaved changes")).toBeVisible();
   expect(sent).toEqual([]);
-  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("button", { name: "Discard", exact: true }).click();
   await expect(page.getByText("NEW-WIDGET")).toHaveCount(0);
   await expect(page.getByText("Unsaved changes")).toHaveCount(0);
   expect(sent).toEqual([]);
@@ -69,8 +71,59 @@ test("Save creates the added widgets and deletes the removed ones", async ({ pag
   await expect(page.getByText("EXISTING-WIDGET")).toHaveCount(0);
   expect(sent).toEqual([]);
 
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Save changes", exact: true }).click();
   await expect.poll(() => sent.length).toBe(2);
   expect(sent[0]).toMatchObject({ method: "POST", path: "/api/developer/dashboards/dash-1/widgets", body: { widget_type: "text", content: "SAVED-WIDGET" } });
   expect(sent[1]).toMatchObject({ method: "DELETE", path: "/api/developer/dashboards/dash-1/widgets/w-1" });
+});
+
+test("Insert widget finds a type as one types, picks it with Enter, and Escape gives focus back", async ({ page }) => {
+  await openDesigner(page);
+  const insert = page.getByRole("button", { name: "Insert widget" });
+  await insert.click();
+  const list = page.getByRole("dialog", { name: "Insert widget" });
+  await expect(list.getByRole("option")).toHaveCount(12);
+  await page.keyboard.press("Escape");
+  await expect(list).toHaveCount(0);
+  await expect(insert).toBeFocused();
+  await insert.click();
+  await page.keyboard.type("timeline");
+  await expect(list.getByRole("option")).toHaveCount(1);
+  await expect(list.getByRole("option").first()).toContainText("Gantt");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "Insert Gantt" })).toBeVisible();
+});
+
+// Leaving a changed screen (target UI proposal of 2026-12-16): the sidebar asks first —
+// Keep editing stays, Save and leave saves and goes, Discard and leave goes.
+test("leaving the designer with unsaved changes asks: keep editing, discard, or save and leave", async ({ page }) => {
+  const sent = await openDesigner(page);
+  await addText(page, "LEAVE-WIDGET");
+  await expect(page.getByText("Unsaved changes: 1")).toBeVisible();
+  const nav = page.getByRole("navigation", { name: "Primary" });
+  const dialog = page.getByRole("dialog", { name: "Save changes before leaving?" });
+
+  await nav.getByRole("button", { name: "Metrics" }).click();
+  await expect(dialog).toContainText("unsaved changes to this dashboard");
+  await dialog.getByRole("button", { name: "Keep editing" }).click();
+  await expect(dialog).toHaveCount(0);
+  // Focus is back on the page, not on the sidebar item that asked to leave.
+  await expect(nav.getByRole("button", { name: "Metrics" })).not.toBeFocused();
+  await expect(page.getByText("LEAVE-WIDGET").first()).toBeVisible();
+  expect(sent).toEqual([]);
+
+  await nav.getByRole("button", { name: "Metrics" }).click();
+  await dialog.getByRole("button", { name: "Save and leave" }).click();
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0]).toMatchObject({ method: "POST", body: { widget_type: "text", content: "LEAVE-WIDGET" } });
+  await expect(page.getByRole("button", { name: "Add metric" })).toBeVisible({ timeout: 10_000 });
+});
+
+test("Discard and leave drops the changes and opens the page", async ({ page }) => {
+  const sent = await openDesigner(page);
+  await addText(page, "DROPPED-WIDGET");
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: "Metrics" }).click();
+  await page.getByRole("dialog", { name: "Save changes before leaving?" }).getByRole("button", { name: "Discard and leave" }).click();
+  await expect(page.getByRole("button", { name: "Add metric" })).toBeVisible({ timeout: 10_000 });
+  expect(sent).toEqual([]);
 });

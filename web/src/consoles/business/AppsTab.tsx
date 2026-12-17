@@ -1,10 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { api, type AppInfo, type AppModelInfo } from "../../api/client";
-import { Button, LoadingState, EmptyState, StatusBadge, Txt } from "../../ui";
+import { Button, LoadingState, EmptyState, ErrorState, StatusBadge, Txt } from "../../ui";
 import { SELECTED_APP_KEY, SELECTED_MODEL_KEY, useSelectModel } from "./modelSelection";
 
 export function AppsTab() {
-  const { data: apps = [], isLoading } = useQuery({ queryKey: ["apps"], queryFn: api.getApps });
+  const { data: apps = [], isLoading, error, refetch } = useQuery({ queryKey: ["apps"], queryFn: api.getApps });
   const selectModel = useSelectModel();
   const currentId = localStorage.getItem(SELECTED_APP_KEY) ?? "";
 
@@ -16,7 +16,8 @@ export function AppsTab() {
     selectModel(id, null);
   }
 
-  if (isLoading) return <LoadingState />;
+  if (isLoading) return <LoadingState label="Loading models…" />;
+  if (error) return <ErrorState title="Models could not be loaded" message={(error as Error).message} onRetry={() => { void refetch(); }} />;
   if (apps.length === 0) return <EmptyState label="No models available." />;
 
   const list = apps as AppInfo[];

@@ -1,7 +1,7 @@
 # maverickbuilds.app UI design system
 
 > **Status:** Current frontend UI authority
-> **Last verified:** 2026-10-11 (every path, variable, route and identifier it names checked against the code)
+> **Last verified:** 2026-12-17 (every path, variable, route and identifier it names checked against the code; the target UI proposal's first waves added, see below)
 >
 > All role consoles use the shared shell, but this is still a migration target,
 > not a claim that every screen exposes every context item or contains no local
@@ -89,7 +89,63 @@ colour lives, so:
 - `WidgetErrorBoundary.tsx`: isolates one dashboard widget's render error from the rest.
 - `PageErrorBoundary.tsx`: the console's page; an error shows on the page (with a reload) instead of blanking the console.
 - `useUnsavedGuard.ts`: guards unsaved edits against navigation and tab close.
+- `CommandPalette.tsx` and `commandScore.ts`: the command search (Ctrl/Cmd K, and the context
+  bar's Search button): an accessible dialog — combobox and listbox, arrows move, Enter opens,
+  Escape closes, focus returns to the opener. `router/UnifiedConsole.tsx` gives it every
+  sidebar page and the business section's dashboards; nothing else is indexed.
 - `tableStyles.ts`: shared inline styles for tables outside `DataTable`.
+
+The target UI proposal of 2026-12-16 is adopted (its drawings left the repository once it was built, 2026-12-17):
+
+- Its visual system ("a quiet system with a clear accent"): the light palette's text #17212f,
+  secondary #667085, border #e4e7ec, success #16734b, warning #925b0a, error #b42318, indigo
+  focus; a white page and a subtle sidebar; 14px body, sidebar items, tables, controls
+  (36px) and KPI labels; sentence-case table headers; neutral badges for metadata; no
+  decorative KPI bar — the block at the end of `design-system.css`. Compact tables and the
+  planning grid keep their own sizes.
+- Page titles 24px and section titles 16px at weight 600 (`--font-size-page-title`,
+  `--font-size-section-title`, `--font-weight-title`).
+- The context bar reads as a path ("Model / Revision [Live]"): its captions are visually
+  hidden, kept for assistive technology. "Search anything" heads the sidebar.
+- `TagFilter` (`TagInput.tsx`) shows chips up to four tags, one select past them.
+- The sidebar starts at 248px; a width the person saved is kept.
+- `AppShell` takes `shortcutGroups`: the person's favorite and recent dashboards
+  (`shell/shortcuts.ts`, kept in this browser per person and tenant), in a navigation of
+  their own, "Shortcuts", above the Primary one. On the Dashboards page the dashboard on
+  screen is not listed as recent.
+- Below 768px the sidebar is a menu (`mvx-app-shell__menu`, the drawer
+  `mvx-app-shell__drawer`); at 900px and below the context bar wraps.
+- `--color-backdrop` is the overlay behind a modal in both themes.
+- The dashboard builder inserts a widget through `consoles/developer/InsertWidgetMenu.tsx`.
+- Developer › Metrics edits a metric in a side panel beside the list
+  (`mvx-metric-inspector`, an `aside` named "Edit metric"; Save and Cancel at its foot,
+  Escape closes it, focus goes back to the row's Edit button). Below 1200px it is a drawer
+  from the right.
+- Developer › Developer Models is a revision tree (`mvx-revision-tree`): one table per
+  application, "Model / revision · Status · Created · Actions", a row per model and its
+  revisions indented under it. Live and Working are separate labels; a row says who works in
+  it; "Open" makes a revision the working one. "Find a model or revision" filters it. The
+  business Models page keeps the card styles of the same `mvx-admin-*` classes.
+- User › Workflow's Inbox is a queue (`mvx-queue`): the tasks in a list ("Tasks"), the
+  selected one beside it (a region "Selected task": what needs a decision, the submitted
+  information, the comment, the decision). A decision is confirmed by name; a failed one
+  stays beside the task with its comment. Below 1200px the task is a drawer.
+- The AI Developer's plan, its decisions and earlier plans sit in a column beside the chat
+  (`mvx-ai-plan`, "Plan": where it writes, its state, its stages). The page is a size
+  container: below 900px of page the plan is a drawer opened from the session line.
+- `UnsavedChangesBar` reads "Unsaved changes: N" with Discard and Save changes (Retry after a
+  failure, the edits kept); `sticky` keeps it at the bottom of the screen (the dashboard
+  builder). The builder's widget panel is titled with the widget, "Chart properties" under it.
+- Leaving a changed screen: `useUnsavedGuard(isDirty, { save, what })` also registers with
+  `shell/leaveGuard.ts`, and the console asks before changing page (`LeaveDialog`): Keep
+  editing, Discard and leave, Save and leave — it leaves only after a save that succeeded.
+- `LoadingState` holds the content's place with placeholder lines; `EmptyState` takes a
+  first-use `title`, `icon` and action; `ErrorState` is an alert with a title and Retry.
+- Planning grid: calculated cells neutral (normal weight and colour), totals weight 600,
+  tabular figures; a withheld value shows a lock before its dash; the legend names "—" (no
+  value) and, when present, values not shown to the person.
+- Below 1200px a floating property panel (the builder's widget properties, a grid's pivot
+  panel) is a drawer from the right.
 
 Shared class groups in `design-system.css` beyond component styles:
 

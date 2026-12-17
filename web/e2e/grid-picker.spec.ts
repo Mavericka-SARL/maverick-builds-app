@@ -67,7 +67,7 @@ test("changes wait for Save: Cancel undoes them, Save writes them, Close closes"
   // Nothing is written until Save.
   await expect(page.getByText("Unsaved changes")).toBeVisible();
   expect(sent).toEqual([]);
-  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Discard" }).click();
   await expect(page.getByText("Unsaved changes")).toHaveCount(0);
   await expect(revenue).not.toBeChecked();
 

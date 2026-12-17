@@ -4,6 +4,7 @@
   color-scheme: light;
 
   /* Brand */
+  --color-backdrop: rgba(15, 23, 42, 0.35);
   --color-brand-50: #eef2ff;
   --color-brand-100: #e0e7ff;
   --color-brand-200: #c7d2fe;
@@ -18,40 +19,40 @@
   --color-brand-solid-hover: var(--color-brand-700);
 
   /* Neutral */
-  --color-page: #f7f8fb;
+  --color-page: #ffffff;
   --color-surface: #ffffff;
-  --color-surface-subtle: #f8fafc;
+  --color-surface-subtle: #f8f9fb;
   --color-surface-muted: #f3f4f6;
   --color-surface-faint: #f9fafb;
   --color-surface-raised: #ffffff;
   --color-overlay: rgba(15, 23, 42, 0.46);
-  --color-border: #e5e7eb;
+  --color-border: #e4e7ec;
   --color-border-muted: #d1d5db;
-  --color-border-strong: #cbd5e1;
-  --color-focus: #2563eb;
-  --color-focus-ring: rgba(37, 99, 235, 0.12);
-  --color-text: #111827;
-  --color-text-strong: #374151;
-  --color-text-muted: #64748b;
+  --color-border-strong: #d0d5dd;
+  --color-focus: #4f46e5;
+  --color-focus-ring: rgba(79, 70, 229, 0.16);
+  --color-text: #17212f;
+  --color-text-strong: #344054;
+  --color-text-muted: #667085;
   --color-text-subtle: #94a3b8;
   --color-text-quiet: #6b7280;
   --color-text-inverse: #ffffff;
 
   /* Status */
-  --color-success: #16a34a;
+  --color-success: #16734b;
   --color-success-bg: #ecfdf3;
   --color-success-border: #bbf7d0;
-  --color-warning: #d97706;
+  --color-warning: #925b0a;
   --color-warning-bg: #fffbeb;
   --color-warning-border: #fde68a;
-  --color-danger: #dc2626;
+  --color-danger: #b42318;
   --color-danger-bg: #fef2f2;
   --color-danger-border: #fecaca;
   --color-danger-accent: #ef4444;
   /* Status text on its own tint (e.g. the unsaved-changes bar), and solid
      status fills under inverse text — same split as --color-brand-solid. */
-  --color-danger-text: #b91c1c;
-  --color-warning-text: #92400e;
+  --color-danger-text: #b42318;
+  --color-warning-text: #925b0a;
   --color-danger-solid: var(--color-danger);
   --color-danger-solid-hover: #b91c1c;
   --color-success-solid: var(--color-success);
@@ -116,6 +117,14 @@
   /* Planning-grid cell roles (Anaplan/Pigment/Board convention): editable
      cells carry a visible tint + border so a planner can see at a glance
      where input goes; calculated and read-only cells stay flat/grey. */
+  /* Text on a colour a developer chose (a board's cards and columns): the
+     same in both themes, picked by the colour's lightness (boardLook.ts). */
+  --color-on-light-text: #17212f;
+  --color-on-light-strong: #101828;
+  --color-on-light-muted: #475467;
+  --color-on-dark-text: #f8fafc;
+  --color-on-dark-strong: #ffffff;
+  --color-on-dark-muted: rgba(255, 255, 255, 0.75);
   --color-grid-input-bg: #f4f8ff;
   --color-grid-input-border: #cfdcf7;
   --color-grid-input-hover-border: #8fb0ee;
@@ -130,7 +139,7 @@
   --color-success-chip-text: #166534;
 
   /* Layout */
-  --sidebar-width: 260px;
+  --sidebar-width: 248px;
   /* Drives BOTH the sidebar brand block and the context bar, which sit side
      by side and each draw a bottom border — see .mvx-app-shell__brand.
      48px, not 44: the context bar's tallest content (a revision chip) is 32px,
@@ -175,9 +184,10 @@
   /* Typography */
   --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-  --font-size-page-title: 20px;
-  --font-size-section-title: 15px;
-  --font-size-body: 13px;
+  --font-size-page-title: 24px;
+  --font-size-section-title: 16px;
+  --font-weight-title: 600;
+  --font-size-body: 14px;
   --font-size-body-sm: 12px;
   --font-size-caption: 11px;
   --line-height-tight: 1.25;
@@ -199,6 +209,7 @@
   /* Brand: 50–200 are background tints, so they darken; 600/700 are used as
      brand-coloured text and borders, so they lighten. Solid fills keep a
      mid tone that white text still reads on. */
+  --color-backdrop: rgba(0, 0, 0, 0.55);
   --color-brand-50: #1d2343;
   --color-brand-100: #232953;
   --color-brand-200: #2e336e;
@@ -1184,7 +1195,7 @@
 .mvx-section-header__title {
   margin: 0;
   color: var(--color-text);
-  font-weight: 800;
+  font-weight: var(--font-weight-title);
   line-height: var(--line-height-tight);
 }
 
@@ -3304,3 +3315,1491 @@ td[data-sel] .mvx-cell-input { background: transparent; }
 .mvx-gantt__note > span { flex: 1; }
 .mvx-gantt__note--success { background: var(--color-success-bg); color: var(--color-text); }
 .mvx-gantt__note--danger { background: var(--color-danger-bg); color: var(--color-danger-text); }
+
+/* ── Target UI proposal (the target UI proposal of 2026-12-16), wave 1–2 ─────────────────────── */
+
+/* Metrics catalogue: the label first, the formula name beneath it; the
+   type's badges side by side, wrapping, rather than one per line. */
+.mvx-metric-cell__label {
+  color: var(--color-text);
+  font-weight: 500;
+}
+
+.mvx-metric-cell__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 3px;
+}
+
+.mvx-metric-cell__name {
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-body-sm);
+  overflow-wrap: anywhere;
+}
+
+.mvx-metric-cell__type {
+  color: var(--color-text-muted);
+}
+
+.mvx-metric-cell__badges:not(:empty) {
+  margin-top: 4px;
+}
+
+.mvx-metric-cell__badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: flex-start;
+}
+
+.mvx-metrics-add {
+  margin: 0 0 var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+}
+
+/* Command search (Ctrl/Cmd K). */
+.mvx-command-palette {
+  position: fixed;
+  inset: 0;
+  /* Rendered at the page's top level, outside the shell's type: its own. */
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: var(--line-height-body);
+  z-index: 1100;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 12vh var(--space-4) var(--space-4);
+  background: var(--color-backdrop);
+}
+
+.mvx-command-palette__panel {
+  display: flex;
+  flex-direction: column;
+  width: min(640px, 100%);
+  max-height: min(560px, 76vh);
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-modal);
+}
+
+.mvx-command-palette__search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.mvx-command-palette__search-icon {
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+}
+
+.mvx-command-palette__input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-size: 15px;
+}
+
+.mvx-command-palette__input::placeholder {
+  color: var(--color-text-subtle);
+}
+
+.mvx-command-palette__list {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--space-2);
+}
+
+.mvx-command-palette__group {
+  padding: var(--space-2) var(--space-2) var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.mvx-command-palette__option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 36px;
+  padding: 6px var(--space-2);
+  border-radius: var(--radius-button);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.mvx-command-palette__option--active {
+  background: var(--color-brand-50);
+  color: var(--color-brand-700);
+}
+
+.mvx-command-palette__icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+}
+
+.mvx-command-palette__label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.mvx-command-palette__hint {
+  margin-left: auto;
+  padding-left: var(--space-3);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-body-sm);
+  text-align: right;
+}
+
+.mvx-command-palette__empty {
+  padding: var(--space-5) var(--space-3);
+  color: var(--color-text-muted);
+  text-align: center;
+}
+
+.mvx-command-palette__footer {
+  display: flex;
+  gap: var(--space-4);
+  padding: var(--space-2) var(--space-4);
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+}
+
+.mvx-command-palette__kbd {
+  display: inline-block;
+  min-width: 18px;
+  margin-right: 2px;
+  padding: 0 4px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-badge);
+  background: var(--color-surface-subtle);
+  color: var(--color-text-muted);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-caption);
+  line-height: 16px;
+  text-align: center;
+}
+
+
+/* Sidebar shortcuts (favorite and recent dashboards) above the role groups. */
+.mvx-sidebar-nav--shortcuts {
+  margin-bottom: 18px;
+}
+
+/* The phone menu button and its drawer: invisible to the layout on wider
+   screens, where the wrapper's children are the sidebar's own. */
+.mvx-app-shell__menu {
+  display: none;
+}
+
+.mvx-app-shell__drawer {
+  display: contents;
+}
+
+@media (max-width: 767px) {
+  .mvx-app-shell__sidebar {
+    position: sticky;
+    top: 0;
+    z-index: 900;
+    height: auto;
+  }
+
+  .mvx-app-shell__menu {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    margin-left: auto;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-button);
+    background: var(--color-surface);
+    color: var(--color-text);
+    cursor: pointer;
+  }
+
+  .mvx-app-shell__menu:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  /* The menu replaces the rail toggle: there is no rail on a phone. */
+  .mvx-app-shell__collapse {
+    display: none;
+  }
+
+  .mvx-app-shell__drawer {
+    display: none;
+  }
+
+  .mvx-app-shell--nav-open .mvx-app-shell__drawer {
+    display: flex;
+    flex-direction: column;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    max-height: calc(100vh - var(--context-bar-height));
+    overflow-y: auto;
+    border-bottom: 1px solid var(--color-border);
+    background: var(--color-surface);
+    box-shadow: var(--shadow-popover);
+  }
+
+  .mvx-app-shell--nav-open .mvx-app-shell__nav {
+    flex: none;
+    max-height: none;
+    overflow: visible;
+  }
+
+  /* Comfortable touch targets. */
+  .mvx-app-shell__drawer .mvx-sidebar-nav__item {
+    min-height: 44px;
+  }
+
+}
+
+/* Narrower screens: the context bar wraps instead of scrolling the
+   notifications and the account menu out of sight. */
+@media (max-width: 900px) {
+  .mvx-context-bar {
+    flex-wrap: wrap;
+    row-gap: 6px;
+    overflow-x: visible;
+  }
+
+  .mvx-context-bar__item {
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+
+  .mvx-context-bar__value {
+    overflow-wrap: anywhere;
+  }
+}
+
+/* The dashboard builder's Insert widget list. */
+.mvx-insert-menu__anchor {
+  display: inline-flex;
+}
+
+.mvx-insert-menu {
+  position: fixed;
+  font-size: var(--font-size-body);
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  width: 328px;
+  max-height: min(460px, 70vh);
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-popover);
+}
+
+.mvx-insert-menu__search {
+  margin: var(--space-2);
+  padding: 7px var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-input);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--font-size-body);
+}
+
+.mvx-insert-menu__search:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.mvx-insert-menu__list {
+  overflow-y: auto;
+  padding: 0 var(--space-2) var(--space-2);
+}
+
+.mvx-insert-menu__option {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 6px var(--space-2);
+  border-radius: var(--radius-button);
+  cursor: pointer;
+}
+
+.mvx-insert-menu__option--active {
+  background: var(--color-brand-50);
+}
+
+.mvx-insert-menu__label {
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.mvx-insert-menu__option--active .mvx-insert-menu__label {
+  color: var(--color-brand-700);
+}
+
+.mvx-insert-menu__hint {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-body-sm);
+}
+
+.mvx-insert-menu__empty {
+  padding: var(--space-3);
+  color: var(--color-text-muted);
+}
+
+/* The AI Developer's empty chat: a new session, or one started with words. */
+.mvx-ai-starters {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+  max-width: 520px;
+  margin: var(--space-5) auto 0;
+}
+
+/* ── Visual system: the target UI proposal (2026-12-16, "A quiet system
+   with a clear accent") ──────────────────────────────────────────────────
+   Neutral surfaces, one indigo accent, 14px working text, 12px metadata,
+   sentence-case headers, 36px controls. Colour marks an action, a selection
+   or a state; type and format metadata stay neutral. Dense grids keep their
+   own compact sizes. */
+
+body,
+.mvx-app-shell {
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+}
+
+/* The sidebar: a subtle surface under a white brand row. */
+.mvx-app-shell__sidebar {
+  background: var(--color-surface-subtle);
+}
+
+.mvx-app-shell__brand {
+  background: var(--color-surface);
+}
+
+.mvx-sidebar-nav__item {
+  min-height: 36px;
+  color: var(--color-text-strong);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.mvx-sidebar-nav__item:hover:not(:disabled) {
+  background: var(--color-surface-muted);
+}
+
+.mvx-sidebar-nav__item--active,
+.mvx-sidebar-nav__item--active:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--color-brand-50);
+  color: var(--color-brand-600);
+  font-weight: 600;
+}
+
+.mvx-sidebar-nav__group-label {
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+/* "Search anything" at the head of the sidebar (Ctrl/Cmd K). */
+.mvx-sidebar-search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  height: 36px;
+  margin: 0 0 18px;
+  padding: 0 var(--space-2) 0 10px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-button);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mvx-sidebar-search:hover {
+  border-color: var(--color-border-strong);
+  color: var(--color-text);
+}
+
+.mvx-sidebar-search:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.mvx-sidebar-search__label {
+  flex: 1;
+}
+
+.mvx-app-shell--sidebar-collapsed .mvx-sidebar-search {
+  justify-content: center;
+  padding: 0;
+}
+
+.mvx-app-shell--sidebar-collapsed .mvx-sidebar-search__label,
+.mvx-app-shell--sidebar-collapsed .mvx-sidebar-search .mvx-command-palette__kbd {
+  display: none;
+}
+
+/* The context header reads "Model / Revision [Live]": the captions stay for
+   assistive technology, the eye reads the path. */
+.mvx-context-bar {
+  gap: var(--space-2);
+}
+
+.mvx-context-bar__label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.mvx-context-bar__item + .mvx-context-bar__item::before {
+  content: "/";
+  margin-right: var(--space-1);
+  color: var(--color-text-subtle);
+  font-size: 15px;
+}
+
+.mvx-context-bar__value {
+  color: var(--color-text);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* Page frame. */
+.mvx-page__subtitle,
+.mvx-section-header__subtitle {
+  font-size: var(--font-size-body);
+}
+
+/* Tables: 14px rows, sentence-case headers. */
+.mvx-table {
+  font-size: var(--font-size-body);
+}
+
+.mvx-table--compact {
+  font-size: 13px;
+}
+
+.mvx-table th {
+  color: var(--color-text-muted);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* Controls: 36px, 14px. */
+.mvx-button--md {
+  font-size: 14px;
+}
+
+.mvx-button--sm {
+  height: 30px;
+  font-size: 13px;
+}
+
+.mvx-input,
+.mvx-select,
+.mvx-textarea {
+  font-size: 14px;
+}
+
+.mvx-input,
+.mvx-select {
+  height: 36px;
+}
+
+/* Badges: status words on soft tints; neutral metadata. */
+.mvx-badge {
+  border-radius: var(--radius-button);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.mvx-badge--neutral {
+  border-color: transparent;
+  background: var(--color-surface-muted);
+  color: var(--color-text-muted);
+}
+
+/* KPI tiles: the label and the figure; no decorative bar. */
+.mvx-kpi__label {
+  color: var(--color-text-muted);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.mvx-kpi__value {
+  letter-spacing: -0.01em;
+}
+
+.mvx-kpi__accent {
+  display: none;
+}
+
+.mvx-tag-filter-select {
+  width: auto;
+  min-width: 140px;
+  padding-right: 28px;
+}
+
+/* Metrics: the catalogue and, beside it, the panel editing one metric. */
+.mvx-metrics-layout {
+  display: flex;
+  gap: var(--space-4);
+  align-items: flex-start;
+}
+
+.mvx-metrics-layout__list {
+  flex: 1;
+  min-width: 0;
+}
+
+.mvx-metric-row--selected > td {
+  background: var(--color-brand-50);
+}
+
+.mvx-metric-inspector {
+  position: sticky;
+  top: var(--space-4);
+  flex: 0 0 420px;
+  display: flex;
+  flex-direction: column;
+  /* Short enough that Save and Cancel show where the panel opens, below the
+     page's header and toolbar; it stays in view as the catalogue scrolls. */
+  max-height: calc(100vh - 220px);
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+}
+
+.mvx-metric-inspector__content {
+  display: contents;
+}
+
+.mvx-metric-inspector__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-4) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.mvx-metric-inspector__title {
+  color: var(--color-text);
+  font-size: var(--font-size-section-title);
+  font-weight: var(--font-weight-title);
+  overflow-wrap: anywhere;
+}
+
+.mvx-metric-inspector__subtitle {
+  margin-top: 2px;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-body-sm);
+}
+
+.mvx-metric-inspector__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-4);
+}
+
+.mvx-metric-inspector__foot {
+  display: flex;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+
+/* In the panel the editor's fields stack, each under its label. */
+.mvx-metric-inspector .mvx-admin-inline-form {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-3);
+}
+
+.mvx-metric-inspector .mvx-admin-inline-form > *,
+.mvx-inspector-field > * {
+  width: 100% !important;
+  max-width: 100%;
+}
+
+.mvx-inspector-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mvx-inspector-field__label {
+  color: var(--color-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* Narrower screens: the panel is a drawer over the catalogue. */
+@media (max-width: 1199px) {
+  .mvx-metric-inspector {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 950;
+    width: min(440px, 100vw);
+    max-height: none;
+    border-radius: 0;
+    box-shadow: var(--shadow-modal);
+  }
+}
+
+/* While a metric is in the panel its readers are there: the column goes. */
+.mvx-metrics-layout--inspecting .mvx-metrics-col--used {
+  display: none;
+}
+
+/* A long formula breaks where it must, so the catalogue fits beside the
+   panel instead of pushing its actions out of view. */
+.mvx-metrics-layout .mvx-table td {
+  overflow-wrap: anywhere;
+}
+
+/* ── Revision tree: Developer › Developer Models ─────────────────────────
+   One table per application: a row per model, its revisions indented under
+   it on a branch line, Live and Working as separate labels. Scoped here: the
+   business Models page keeps the card styles of the same classes. */
+.mvx-revision-tree {
+  table-layout: auto;
+}
+
+.mvx-revision-tree th .mvx-admin-revisions__label {
+  font: inherit;
+  color: inherit;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.mvx-revision-tree th:first-child {
+  min-width: 240px;
+}
+
+.mvx-revision-tree__status-col {
+  width: 128px;
+}
+
+.mvx-revision-tree__date-col {
+  width: 104px;
+}
+
+.mvx-revision-tree th.mvx-revision-tree__actions-col {
+  width: 1%;
+  text-align: right;
+}
+
+.mvx-revision-tree td {
+  padding: var(--space-2) var(--space-3);
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+/* The classes the card layout styles become plain table parts here. */
+.mvx-revision-tree tbody.mvx-admin-model {
+  display: table-row-group;
+  background: none;
+  border: 0;
+  padding: 0;
+}
+
+.mvx-revision-tree tr.mvx-admin-revision {
+  display: table-row;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.mvx-revision-tree tr.mvx-admin-revision:hover > td {
+  background: var(--color-surface-subtle);
+}
+
+.mvx-revision-tree tr.mvx-admin-revision--working > td,
+.mvx-revision-tree tr.mvx-admin-revision--working:hover > td {
+  background: var(--color-brand-50);
+}
+
+.mvx-revision-tree tr.mvx-admin-revision--working > td:first-child {
+  box-shadow: inset 3px 0 0 var(--color-brand-500);
+}
+
+.mvx-revision-tree__model > td {
+  background: var(--color-surface-subtle);
+  border-top: 1px solid var(--color-border);
+  padding-top: var(--space-2);
+  padding-bottom: var(--space-2);
+}
+
+.mvx-revision-tree tbody:first-of-type .mvx-revision-tree__model > td {
+  border-top: 0;
+}
+
+.mvx-revision-tree .mvx-admin-model__header {
+  flex-wrap: wrap;
+  margin-bottom: 0;
+  row-gap: var(--space-1);
+}
+
+.mvx-revision-tree .mvx-admin-model__name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 160px;
+}
+
+.mvx-revision-tree__description {
+  margin: var(--space-1) 0 0 34px;
+}
+
+/* The branch: a line down from the model, an elbow to each revision. */
+.mvx-revision-tree__branch {
+  position: relative;
+  padding-left: 38px;
+  min-width: 0;
+}
+
+.mvx-revision-tree__branch::before {
+  content: "";
+  position: absolute;
+  left: 16px;
+  top: calc(-1 * var(--space-2) - 1px);
+  bottom: calc(-1 * var(--space-2) - 1px);
+  border-left: 1px solid var(--color-border-strong);
+}
+
+.mvx-revision-tree__branch::after {
+  content: "";
+  position: absolute;
+  left: 16px;
+  top: 10px;
+  width: 14px;
+  border-top: 1px solid var(--color-border-strong);
+}
+
+.mvx-revision-tree__branch--last::before {
+  bottom: auto;
+  height: calc(var(--space-2) + 11px);
+}
+
+.mvx-revision-tree__branch--last::after {
+  top: 14px;
+}
+
+.mvx-revision-tree__new .mvx-revision-tree__branch--last::before {
+  height: calc(var(--space-2) + 15px);
+}
+
+.mvx-revision-tree__branch p {
+  margin: 0 0 var(--space-1);
+}
+
+.mvx-revision-tree .mvx-admin-revision__name {
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.mvx-revision-tree__role {
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+
+.mvx-revision-tree .mvx-admin-revision--working .mvx-revision-tree__role {
+  color: var(--color-brand-600);
+}
+
+.mvx-revision-tree .mvx-admin-revision__meta {
+  font-size: 11px;
+}
+
+.mvx-revision-tree__status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.mvx-revision-tree__date {
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.mvx-revision-tree__actions {
+  display: flex;
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+@media (max-width: 1199px) {
+  .mvx-revision-tree__actions {
+    flex-wrap: wrap;
+  }
+}
+
+.mvx-revision-tree__action-group {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1);
+}
+
+.mvx-revision-tree__slot {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+}
+
+.mvx-revision-tree__note-row > td,
+.mvx-revision-tree__new > td {
+  border-bottom: 0;
+}
+
+.mvx-revision-tree__new > td {
+  padding-bottom: var(--space-3);
+}
+
+/* Phones: each revision stacks its status, date and actions under its name. */
+@media (max-width: 767px) {
+  .mvx-revision-tree thead {
+    display: none;
+  }
+  .mvx-revision-tree tr.mvx-admin-revision {
+    display: block;
+    border-bottom: 1px solid var(--color-border);
+  }
+  .mvx-revision-tree tr.mvx-admin-revision > td {
+    display: block;
+    min-height: 0;
+    height: auto;
+    border-bottom: 0;
+    padding: var(--space-1) var(--space-3) var(--space-1) 50px;
+  }
+  .mvx-revision-tree tr.mvx-admin-revision > td:nth-child(2),
+  .mvx-revision-tree tr.mvx-admin-revision > td:nth-child(3) {
+    display: inline-block;
+    vertical-align: middle;
+  }
+  .mvx-revision-tree tr.mvx-admin-revision > td:nth-child(3) {
+    padding-left: var(--space-2);
+  }
+  .mvx-revision-tree tr.mvx-admin-revision > td:first-child {
+    padding-left: var(--space-3);
+    padding-top: var(--space-2);
+  }
+  .mvx-revision-tree tr.mvx-admin-revision > td:last-child {
+    padding-bottom: var(--space-2);
+  }
+  .mvx-revision-tree__branch::before {
+    top: calc(-1 * var(--space-2));
+    bottom: -200px;
+  }
+  .mvx-revision-tree tr.mvx-admin-revision > td:first-child {
+    overflow: hidden;
+  }
+  .mvx-revision-tree__actions {
+    justify-content: flex-start;
+    min-width: 0;
+  }
+  /* The cells no longer span the row: the row itself carries the highlight. */
+  .mvx-revision-tree tr.mvx-admin-revision--working {
+    background: var(--color-brand-50);
+    box-shadow: inset 3px 0 0 var(--color-brand-500);
+  }
+  .mvx-revision-tree tr.mvx-admin-revision--working > td,
+  .mvx-revision-tree tr.mvx-admin-revision--working > td:first-child {
+    background: none;
+    box-shadow: none;
+  }
+}
+
+/* ── Workflow inbox: the queue beside the selected task ──────────────────
+   A list of the tasks waiting for the person on the left, the selected
+   task, its information and its decision on the right. Below 1200px the
+   task opens as a drawer from the right; below 768px it takes the width. */
+.mvx-queue {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+
+.mvx-queue__list {
+  flex: 1 1 auto;
+  min-width: 0;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.mvx-queue__item {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mvx-queue__item:hover {
+  border-color: var(--color-border-strong);
+  background: var(--color-surface-subtle);
+}
+
+.mvx-queue__item:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.mvx-queue__item--selected,
+.mvx-queue__item--selected:hover {
+  border-color: var(--color-brand-500);
+  background: var(--color-brand-50);
+  box-shadow: 0 0 0 1px var(--color-brand-500);
+}
+
+.mvx-queue__item--overdue:not(.mvx-queue__item--selected) {
+  border-color: var(--color-danger-border);
+}
+
+.mvx-queue__item-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mvx-queue__item-name {
+  font-weight: 600;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+
+.mvx-queue__item-meta {
+  font-size: 13px;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.mvx-queue__item-side {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.mvx-queue__detail {
+  flex: 0 0 420px;
+  position: sticky;
+  top: var(--space-4);
+  max-height: calc(100vh - 160px);
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+  outline: none;
+}
+
+.mvx-queue__detail-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-5);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.mvx-queue__detail-title {
+  font-size: var(--font-size-section-title, 16px);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.mvx-queue__detail-subtitle {
+  font-size: 13px;
+  color: var(--color-text-muted);
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
+
+.mvx-queue__detail-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5);
+}
+
+.mvx-queue__detail-foot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-5) var(--space-4);
+  border-top: 1px solid var(--color-border);
+}
+
+.mvx-queue__section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.mvx-queue__section-title {
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.mvx-queue__instructions {
+  margin: 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.mvx-queue__close {
+  display: none;
+}
+
+.mvx-queue__backdrop {
+  display: none;
+}
+
+.mvx-queue__done {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-button);
+  background: var(--color-success-bg);
+  color: var(--color-success);
+  font-weight: 500;
+}
+
+@media (max-width: 1199px) {
+  .mvx-queue__detail {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(440px, 100vw);
+    max-height: none;
+    border-radius: 0;
+    border-width: 0 0 0 1px;
+    box-shadow: var(--shadow-modal);
+    z-index: 950;
+    transform: translateX(100%);
+    visibility: hidden;
+    transition: transform 160ms ease, visibility 160ms;
+  }
+  .mvx-queue--drawer-open .mvx-queue__detail {
+    transform: none;
+    visibility: visible;
+  }
+  .mvx-queue__close {
+    display: inline-flex;
+  }
+  .mvx-queue--drawer-open .mvx-queue__backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 940;
+    background: var(--color-backdrop);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mvx-queue__detail {
+    transition: none;
+  }
+}
+
+/* ── AI Developer: the plan beside the chat ──────────────────────────────
+   The page is its own size container: with room (900px of page and more)
+   the plan is a column on the right; narrower, a drawer that "Plan" in the
+   session line opens. The plan cards keep their own behaviour. */
+.mvx-ai-page {
+  container-type: inline-size;
+  container-name: mvx-ai;
+}
+
+.mvx-ai-plan {
+  flex: 0 0 340px;
+  width: 340px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-left: 1px solid var(--color-border);
+  background: var(--color-surface);
+  --mvx-ai-card-pad: var(--space-3) var(--space-4);
+  --mvx-ai-card-font: 13px;
+  --mvx-ai-card-max: none;
+}
+
+.mvx-ai-plan__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-4) var(--space-2);
+}
+
+.mvx-ai-plan__title {
+  font-size: var(--font-size-section-title, 16px);
+  font-weight: 600;
+}
+
+.mvx-ai-plan__target {
+  font-size: 13px;
+  color: var(--color-text-muted);
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
+
+.mvx-ai-plan__state {
+  padding: 0 var(--space-4) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.mvx-ai-plan__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.mvx-ai-plan__close,
+.mvx-ai-plan-toggle,
+.mvx-ai-plan__backdrop {
+  display: none;
+}
+
+@container mvx-ai (max-width: 899px) {
+  .mvx-ai-plan {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(400px, 100vw);
+    z-index: 950;
+    box-shadow: var(--shadow-modal);
+    transform: translateX(100%);
+    visibility: hidden;
+    transition: transform 160ms ease, visibility 160ms;
+  }
+  .mvx-ai-page--plan-open .mvx-ai-plan {
+    transform: none;
+    visibility: visible;
+  }
+  .mvx-ai-plan__close,
+  .mvx-ai-plan-toggle {
+    display: inline-flex;
+  }
+  .mvx-ai-page--plan-open .mvx-ai-plan__backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 940;
+    background: var(--color-backdrop);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mvx-ai-plan {
+    transition: none;
+  }
+}
+
+/* ── Unsaved changes bar: staged configuration, Save changes / Discard ── */
+.mvx-unsaved-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding: 10px 16px;
+  margin-bottom: 16px;
+  background: var(--color-warning-bg);
+  border: 1px solid var(--color-warning-border);
+  border-radius: var(--radius-button);
+}
+
+.mvx-unsaved-bar--error {
+  background: var(--color-danger-bg);
+  border-color: var(--color-danger-border);
+}
+
+.mvx-unsaved-bar__label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--color-warning-text);
+}
+
+.mvx-unsaved-bar--error .mvx-unsaved-bar__label {
+  color: var(--color-danger-text);
+}
+
+.mvx-unsaved-bar__actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+/* Kept on screen at the bottom while a long canvas scrolls. */
+.mvx-unsaved-bar--sticky {
+  position: sticky;
+  bottom: var(--space-4);
+  z-index: 30;
+  margin: var(--space-4) 0 0;
+  background: var(--color-surface);
+  border-color: var(--color-border-strong);
+  box-shadow: var(--shadow-modal);
+}
+
+.mvx-unsaved-bar--sticky .mvx-unsaved-bar__label {
+  color: var(--color-text);
+}
+
+.mvx-unsaved-bar--sticky .mvx-unsaved-bar__label svg {
+  color: var(--color-warning);
+}
+
+.mvx-unsaved-bar--sticky.mvx-unsaved-bar--error {
+  background: var(--color-danger-bg);
+}
+
+/* ── Planning grid treatments (target UI proposal 05) ─────────────────────
+   Editable cells keep their light input tint; calculated cells are neutral
+   (no colour, normal weight) on the subtle surface; totals carry the weight.
+   A withheld value shows a lock before its dash; figures line up. */
+.mvx-grid-frozen td {
+  font-variant-numeric: tabular-nums;
+}
+
+.mvx-cell--calc {
+  font-weight: 400;
+  color: var(--color-text);
+}
+
+.mvx-cell--calc.mvx-cell--agg {
+  font-weight: 600;
+}
+
+.mvx-grid-legend__swatch--calc {
+  border-color: var(--color-border-strong);
+}
+
+.mvx-cell__lock {
+  margin-right: 4px;
+  vertical-align: -1px;
+  color: var(--color-text-muted);
+}
+
+.mvx-grid-legend__mark {
+  display: inline-block;
+  margin-right: 5px;
+  color: var(--color-text-muted);
+}
+
+.mvx-grid-legend__lock {
+  margin-right: 5px;
+  vertical-align: -1px;
+  color: var(--color-text-muted);
+}
+
+/* ── Loading, empty and error states (target UI proposal 11) ───────────── */
+.mvx-loading-state {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-6) var(--space-5);
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+.mvx-loading-state__lines {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 560px;
+}
+
+.mvx-skeleton {
+  display: block;
+  height: 12px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--color-surface-subtle) 0%, var(--color-border) 50%, var(--color-surface-subtle) 100%);
+  background-size: 200% 100%;
+  animation: mvx-skeleton 1.4s ease-in-out infinite;
+}
+
+@keyframes mvx-skeleton {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}
+
+.mvx-loading-state__label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mvx-loading-state__spinner {
+  animation: spin 1s linear infinite;
+  flex-shrink: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mvx-skeleton,
+  .mvx-loading-state__spinner {
+    animation: none;
+  }
+}
+
+.mvx-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 40px 24px;
+  text-align: center;
+  color: var(--color-text-muted);
+  font-size: 14px;
+}
+
+.mvx-empty-state__icon {
+  color: var(--color-text-muted);
+}
+
+.mvx-empty-state__title {
+  font-size: var(--font-size-section-title, 16px);
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.mvx-empty-state--first-use .mvx-empty-state__label {
+  max-width: 420px;
+}
+
+.mvx-error-state {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  margin: var(--space-4) 0;
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--color-danger-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-danger-bg);
+}
+
+.mvx-error-state__icon {
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: var(--color-danger);
+}
+
+.mvx-error-state__text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.mvx-error-state__title {
+  font-weight: 600;
+  color: var(--color-danger-text);
+}
+
+.mvx-error-state__message {
+  margin-top: 2px;
+  color: var(--color-danger-text);
+  overflow-wrap: anywhere;
+}
+
+/* Tablet widths (target UI proposal 10): a floating property panel — the
+   dashboard builder's widget properties, a grid's pivot panel — becomes a
+   drawer from the right, so the canvas or grid keeps its width. */
+@media (max-width: 1199px) {
+  .mvx-property-panel-dock {
+    margin-top: 0 !important;
+  }
+  .mvx-property-panel--floating,
+  .mvx-property-panel-dock .mvx-property-panel--floating {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(380px, 100vw);
+    max-width: none;
+    max-height: none;
+    border-radius: 0;
+    border-width: 0 0 0 1px;
+    box-shadow: var(--shadow-modal);
+    z-index: 950;
+  }
+}
+
+/* AI Developer: the Sessions column folded to a rail of its buttons. */
+.mvx-ai-sessions-rail {
+  flex: 0 0 48px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) 0;
+  border-right: 1px solid var(--color-border);
+  background: var(--color-surface-subtle);
+}

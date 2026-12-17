@@ -77,10 +77,14 @@ test("a chart pinned to a hidden member resolves for a visible one and says so",
   await expect(card).toContainText("CARDED-TEXT");
 });
 
-test("a chart offers all of a flat dimension's members, read as their total (O243)", async ({ page }) => {
+// A chart's selector lists the dimension's own members only (owner,
+// 2026-12-17: "All Manager" is not a member nor a total, yet it was offered).
+// A chart saved on "all members" (offered 2026-12-14 to 12-17, O243) opens on
+// the first member, and asks for that member, not for the total.
+test("a chart's selector offers only the dimension's members; one saved on all of them opens on the first", async ({ page }) => {
   await mockApi(page);
   const json = (body: unknown) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
-  const flat = { ...dashboard, widgets: [{ ...dashboard.widgets[0], widget_props: { chart: { chart_type: "bar", dimension_id: REGION, metric_ids: ["m-units"], context_defaults: { [PERIOD]: "JAN" } } } }] };
+  const flat = { ...dashboard, widgets: [{ ...dashboard.widgets[0], widget_props: { chart: { chart_type: "bar", dimension_id: REGION, metric_ids: ["m-units"], context_defaults: { [PERIOD]: "*" } } } }] };
   await page.route("**/api/dashboards", (route) => route.fulfill(json([flat])));
   await page.route(`**/api/dashboards/${DASH_ID}`, (route) => route.fulfill(json(flat)));
   const requested: string[] = [];
@@ -88,15 +92,15 @@ test("a chart offers all of a flat dimension's members, read as their total (O24
     const body = route.request().postDataJSON() as { context?: Record<string, string> };
     const asked = body?.context?.[PERIOD] ?? "";
     requested.push(asked);
-    const payload = chartPayload(asked === "*" ? "JAN" : asked || "JAN");
-    // The server leaves a dimension read as all its members out of the context it reports.
-    return route.fulfill(json(asked === "*" ? { ...payload, context: {} } : payload));
+    return route.fulfill(json(chartPayload(asked || "JAN")));
   });
   await loadAs(page, "dept_head");
   const select = page.getByLabel("Period");
   await expect(select).toHaveText("January", { timeout: 15_000 });
+  expect(requested).not.toContain("*");
   await select.click();
-  await page.getByRole("option", { name: "All Period" }).click();
-  await expect.poll(() => requested.at(-1)).toBe("*");
-  await expect(select).toHaveText("All Period");
+  await expect(page.getByRole("option", { name: "March" })).toBeVisible();
+  await expect(page.getByRole("option", { name: /^All / })).toHaveCount(0);
+  await page.getByRole("option", { name: "March" }).click();
+  await expect.poll(() => requested.at(-1)).toBe("MAR");
 });

@@ -1,5 +1,5 @@
-import React, { useRef, useState } from "react";
-import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import { Menu, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import { ContextBar } from "./ContextBar";
 import { SidebarNav } from "./SidebarNav";
 import type { ContextBarItem, NavGroup, NavItem } from "./types";
@@ -16,6 +16,15 @@ interface AppShellProps {
   navGroups: NavGroup[];
   activeNavId?: string;
   onNavSelect?: (item: NavItem) => void;
+  /**
+   * The person's own shortcuts — favorite and recent dashboards — listed
+   * above the role groups in a navigation of their own ("Shortcuts"), so
+   * the Primary navigation stays the role groups alone.
+   */
+  shortcutGroups?: NavGroup[];
+  onShortcutSelect?: (item: NavItem) => void;
+  /** At the head of the sidebar, above the shortcuts: the search entry. */
+  sidebarTop?: React.ReactNode;
   contextItems?: ContextBarItem[];
   contextActions?: React.ReactNode;
   utility?: React.ReactNode;
@@ -30,7 +39,7 @@ const SIDEBAR_COLLAPSED_KEY = "mvx.sidebar.collapsed";
 // The dragged width, for the same reason. Absent means the CSS default
 // (--sidebar-width), which double-clicking the handle goes back to.
 const SIDEBAR_WIDTH_KEY = "mvx.sidebar.width";
-const SIDEBAR_DEFAULT_WIDTH = 260;
+const SIDEBAR_DEFAULT_WIDTH = 248;
 const SIDEBAR_MIN_WIDTH = 200;
 const SIDEBAR_MAX_WIDTH = 480;
 const KEYBOARD_STEP = 16;
@@ -42,6 +51,9 @@ export function AppShell({
   navGroups,
   activeNavId,
   onNavSelect,
+  shortcutGroups = [],
+  onShortcutSelect,
+  sidebarTop,
   contextItems = [],
   contextActions,
   utility,
@@ -67,6 +79,15 @@ export function AppShell({
   });
   const [resizing, setResizing] = useState(false);
   const sidebarRef = useRef<HTMLElement>(null);
+  // Phones only (CSS shows the menu button below 768px): the navigation is a
+  // drawer, so the page comes first instead of the whole sidebar above it.
+  const [navOpen, setNavOpen] = useState(false);
+  useEffect(() => {
+    if (!navOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setNavOpen(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [navOpen]);
 
   const saveWidth = (next: number | null) => {
     setWidth(next);
@@ -137,6 +158,7 @@ export function AppShell({
       className={[
         "mvx-app-shell",
         collapsed ? "mvx-app-shell--sidebar-collapsed" : "",
+        navOpen ? "mvx-app-shell--nav-open" : "",
         resizing ? "mvx-app-shell--resizing" : "",
         className,
       ]
@@ -156,6 +178,17 @@ export function AppShell({
           )}
           <button
             type="button"
+            className="mvx-app-shell__menu"
+            onClick={() => setNavOpen((v) => !v)}
+            aria-expanded={navOpen}
+            aria-controls="mvx-app-shell-drawer"
+            aria-label={navOpen ? "Close menu" : "Open menu"}
+            title={navOpen ? "Close menu" : "Open menu"}
+          >
+            {navOpen ? <X size={18} /> : <Menu size={18} />}
+          </button>
+          <button
+            type="button"
             className="mvx-app-shell__collapse"
             onClick={toggleCollapsed}
             aria-expanded={!collapsed}
@@ -165,10 +198,24 @@ export function AppShell({
             {collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
           </button>
         </div>
-        <div className="mvx-app-shell__nav">
-          <SidebarNav groups={navGroups} activeId={activeNavId} onSelect={onNavSelect} collapsed={collapsed} />
+        {/* Laid out as the sidebar's own children on wider screens
+            (display: contents); the drawer on phones. */}
+        <div id="mvx-app-shell-drawer" className="mvx-app-shell__drawer">
+          <div className="mvx-app-shell__nav">
+            {sidebarTop}
+            {shortcutGroups.length > 0 && (
+              <SidebarNav
+                ariaLabel="Shortcuts"
+                className="mvx-sidebar-nav--shortcuts"
+                groups={shortcutGroups}
+                onSelect={(item) => { setNavOpen(false); onShortcutSelect?.(item); }}
+                collapsed={collapsed}
+              />
+            )}
+            <SidebarNav groups={navGroups} activeId={activeNavId} onSelect={(item) => { setNavOpen(false); onNavSelect?.(item); }} collapsed={collapsed} />
+          </div>
+          {sidebarFooter && <div className="mvx-app-shell__footer">{sidebarFooter}</div>}
         </div>
-        {sidebarFooter && <div className="mvx-app-shell__footer">{sidebarFooter}</div>}
         {!collapsed && (
           <div
             className="mvx-app-shell__resize"
