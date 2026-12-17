@@ -207,7 +207,7 @@ function DevModelRevisions({
                         const errors = rep.counts.error ?? 0, warnings = rep.counts.warning ?? 0;
                         if (errors + warnings > 0) {
                           const titles = [...new Set(rep.findings.filter(f => !f.ignored && f.severity !== "info").map(f => f.title))].slice(0, 3);
-                          summary = ` The model check finds ${errors} error${errors === 1 ? "" : "s"} and ${warnings} warning${warnings === 1 ? "" : "s"} in it (${titles.join("; ")}) — see Model check on Developer Models.`;
+                          summary = ` The model check finds ${errors} error${errors === 1 ? "" : "s"} and ${warnings} warning${warnings === 1 ? "" : "s"} in it (${titles.join("; ")}) — see Model check on Developer › Models.`;
                         }
                       } catch { /* no summary */ }
                       confirm({ title: "Set as active revision?", body: `"${s.name}" becomes the live revision everyone sees.${summary} This can be changed again later.`, confirmLabel: "Set active", destructive: false, onConfirm: () => activate.mutate(s.id) });
@@ -315,7 +315,7 @@ function DevModelRevisions({
 }
 
 /**
- * New application and New model, at the top of Developer › Developer Models. Creating them
+ * New application and New model, at the top of Developer › Models. Creating them
  * belongs to the tenant admin (and platform admin): the bar offers only the
  * tenants of this list that the person administers, and is absent for a
  * developer alone, whose guide sends them to their tenant admin.

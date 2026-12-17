@@ -12,6 +12,7 @@ export const GridsTab = lazy(() => import("./GridsTab").then(m => ({ default: m.
 export const DimensionsView = lazy(() => import("./DimensionsTab").then(m => ({ default: m.DimensionsView })));
 export const MetricsTab = lazy(() => import("./MetricsTab").then(m => ({ default: m.MetricsTab })));
 export const DepGraph = lazy(() => import("./DependencyGraphTab").then(m => ({ default: m.DepGraph })));
+export const DependencyGraphPage = lazy(() => import("./DependencyGraphPage").then(m => ({ default: m.DependencyGraphPage })));
 export const IntegrationsTab = lazy(() => import("./IntegrationsTab").then(m => ({ default: m.IntegrationsTab })));
 export const DashboardsTab = lazy(() => import("./DashboardsTab").then(m => ({ default: m.DashboardsTab })));
 export const UsersPanel = lazy(() => import("../admin/UsersPanel").then(m => ({ default: m.UsersPanel })));

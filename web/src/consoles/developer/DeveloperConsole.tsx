@@ -7,18 +7,18 @@ import { PageLayout, LoadingState, ErrorState, SELECTED_APP_KEY, useConfirm, But
 import { setLiveEditGuard } from "../../api/liveEdit";
 import { useModelSwitches } from "../business/modelSelection";
 import { tabId, localTab, sectionOf, adminProvidesUsers, type ConsoleSection, type SectionId, type SectionInput } from "../../router/sections";
-import { WorkflowsTab, AIAssistant, DevApplicationsTab, FormsTab, AutomationTab, GridsTab, DimensionsView, MetricsTab, DepGraph, IntegrationsTab, DashboardsTab, UsersPanel, RolesTab } from "./screens";
+import { WorkflowsTab, AIAssistant, DevApplicationsTab, FormsTab, AutomationTab, GridsTab, DimensionsView, MetricsTab, DependencyGraphPage, IntegrationsTab, DashboardsTab, UsersPanel, RolesTab } from "./screens";
 
 // ── Section ───────────────────────────────────────────────────────────────────
 
 type Tab = "applications" | "users" | "metrics" | "dimensions" | "graph" | "automation" | "forms" | "grids" | "dashboards" | "workflows" | "roles" | "integrations" | "ai";
 
 const TAB_LABELS: Record<Tab, string> = {
-  applications: "Developer Models",
+  applications: "Models",
   users:        "Users",
   metrics:      "Metrics",
   dimensions:   "Dimensions",
-  graph:        "Dependency Graph",
+  graph:        "Model Map",
   automation:   "Triggers",
   forms:        "Records",
   grids:        "Grids",
@@ -84,7 +84,7 @@ export function useDeveloperSection({ enabled, tab, setTab, roles }: SectionInpu
   // The application the console works in, when the person cannot build it:
   // a developer of one tenant who administers another opens the other's
   // applications, and every Build screen answered 403 there. The group then
-  // offers Developer Models only, to choose an application it builds (O201).
+  // offers Developer › Models only, to choose an application it builds (O201).
   const { data: myApps } = useQuery({ queryKey: ["apps"], queryFn: api.getApps, enabled });
   const selectedAppId = (() => { try { return localStorage.getItem(SELECTED_APP_KEY) ?? ""; } catch { return ""; } })();
   const notBuiltHere = myApps?.find((a) => a.id === selectedAppId && a.can_build === false);
@@ -138,7 +138,7 @@ export function useDeveloperSection({ enabled, tab, setTab, roles }: SectionInpu
       return new Promise<boolean>(resolve => confirmLive({
         title: "Edit the live revision?",
         body: `"${effectiveRevisionName}" is the revision business users work in now: what you change here, they see at once. `
-          + "To prepare changes first, make a new revision under Developer › Developer Models and build in it.",
+          + "To prepare changes first, make a new revision under Developer › Models and build in it.",
         confirmLabel: "Edit the live revision",
         destructive: false,
         onConfirm: () => {
@@ -196,8 +196,10 @@ export function useDeveloperSection({ enabled, tab, setTab, roles }: SectionInpu
     {
       label: "Developer",
       items: notBuiltHere ? [
-        { id: t("applications"), label: TAB_LABELS.applications, aliases: ["Models"], icon: <Boxes size={16} /> },
+        { id: t("applications"), label: TAB_LABELS.applications, aliases: ["Developer Models"], icon: <Boxes size={16} /> },
       ] : [
+        // Models first (owner, 2026-12-17): "Developer Models" from 2026-10-26.
+        { id: t("applications"), label: TAB_LABELS.applications, aliases: ["Developer Models"], icon: <Boxes size={16} /> },
         { id: t("ai"), label: TAB_LABELS.ai, icon: <Sparkles size={16} /> },
         { id: t("metrics"), label: TAB_LABELS.metrics, icon: <Sigma size={16} /> },
         { id: t("dimensions"), label: TAB_LABELS.dimensions, icon: <ListTree size={16} /> },
@@ -210,9 +212,8 @@ export function useDeveloperSection({ enabled, tab, setTab, roles }: SectionInpu
         ...(roles.includes("business_admin") ? [] : [{ id: t("roles"), label: TAB_LABELS.roles, icon: <UserCog size={16} /> }]),
         { id: t("automation"), label: TAB_LABELS.automation, icon: <Zap size={16} /> },
         { id: t("integrations"), label: TAB_LABELS.integrations, icon: <Plug size={16} /> },
-        { id: t("graph"), label: TAB_LABELS.graph, icon: <GitBranch size={16} /> },
-        // "Models" until 2026-10-26, beside the User group's Models.
-        { id: t("applications"), label: TAB_LABELS.applications, aliases: ["Models"], icon: <Boxes size={16} /> },
+        // "Dependency Graph" until 2026-12-17: the Model Map and the metric dependencies.
+        { id: t("graph"), label: TAB_LABELS.graph, aliases: ["Dependency Graph"], icon: <GitBranch size={16} /> },
       ],
     },
   ];
@@ -282,7 +283,7 @@ export function useDeveloperSection({ enabled, tab, setTab, roles }: SectionInpu
           {!isLoading && !error && cur === "users" && <UsersPanel users={users} tenants={userTenants} assignableRoles={computeAssignableRoles(me?.roles ?? [])} canManageResourceAccess={canManageResourceAccess(me?.roles ?? [])} currentUserId={me?.user_id} rolesLoading={!me} />}
           {!isLoading && !error && cur === "metrics" && model && <MetricsTab model={model} revisionId={effectiveRevisionId || undefined} />}
           {!isLoading && !error && cur === "dimensions" && dims && <DimensionsView dims={dims} revisionId={effectiveRevisionId || undefined} />}
-          {!isLoading && !error && cur === "graph" && model && <DepGraph model={model} grids={graphGrids} dims={dims ?? []} />}
+          {!isLoading && !error && cur === "graph" && model && <DependencyGraphPage model={model} grids={graphGrids} dims={dims ?? []} revisionId={effectiveRevisionId || undefined} />}
           {cur === "automation" && <AutomationTab revisionId={effectiveRevisionId || undefined} />}
           {cur === "forms" && <FormsTab revisionId={effectiveRevisionId || undefined} />}
           {cur === "grids" && <GridsTab revisionId={effectiveRevisionId || undefined} />}

@@ -81,7 +81,7 @@ export function ArchitectureScheme({ target }: { target: AITargetModel }) {
   const hold = held && ids.has(held) ? held : null;
 
   if (arch.grids.length === 0 && arch.pages.length === 0) {
-    return <div className="mvx-admin-muted"><Txt>{"No architecture recorded yet."}</Txt></div>;
+    return <div className="mvx-admin-muted"><Txt>{"No model map recorded yet."}</Txt></div>;
   }
   const hint = hold
     ? "Its links stay lit: click the box again, or an empty space, to let go."
@@ -95,9 +95,9 @@ export function ArchitectureScheme({ target }: { target: AITargetModel }) {
       </div>
       <SchemeBody arch={arch} held={hold} onHold={setHeld} />
       {full && createPortal(
-        <div className="mvx-dash-full" style={{ left: full.left }} role="dialog" aria-modal aria-label="Architecture">
+        <div className="mvx-dash-full" style={{ left: full.left }} role="dialog" aria-modal aria-label="Model Map">
           <div className="mvx-dash-full__head">
-            <span className="mvx-dash-full__title"><Txt>{"Architecture"}</Txt></span>
+            <span className="mvx-dash-full__title"><Txt>{"Model Map"}</Txt></span>
             <span className="mvx-admin-muted" style={{ fontSize: 12 }}><Txt>{hint}</Txt></span>
             <button ref={close} type="button" className="mvx-dash-full__close" aria-label="Close full screen" title="Close (Esc)"
               onClick={() => setFull(null)}>
@@ -291,8 +291,8 @@ export function PlanReviewCard({ plan, approving, onApprove, onChange }: {
             </li>
           ))}
         </ol>
-        <p style={section}><Txt>{"Architecture"}</Txt></p>
-        {t ? <ArchitectureScheme target={t} /> : <div className="mvx-admin-muted"><Txt>{"No architecture recorded yet."}</Txt></div>}
+        <p style={section}><Txt>{"Model Map"}</Txt></p>
+        {t ? <ArchitectureScheme target={t} /> : <div className="mvx-admin-muted"><Txt>{"No model map recorded yet."}</Txt></div>}
         {open.length > 0 && (
           <p style={{ margin: "12px 0 0" }}><Txt>{`Waiting for your decision: ${open.map(d => d.question).join("; ")}`}</Txt></p>
         )}

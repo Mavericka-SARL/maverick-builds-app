@@ -2987,7 +2987,7 @@ async function apiFetch<T>(
     ...(init?.headers ?? {}),
   };
   if (!retrying && !(await liveEditAllowed(init?.method, path))) {
-    throw new Error("Not changed: you chose to leave the live revision as it is. Make a new revision under Developer › Developer Models to build in.");
+    throw new Error("Not changed: you chose to leave the live revision as it is. Make a new revision under Developer › Models to build in.");
   }
   const res = await fetch(path, { ...init, headers });
   if (res.status === 304 && revalidate?.held) {

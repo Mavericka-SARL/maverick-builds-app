@@ -140,7 +140,7 @@ const (
 var taskPlanTools = []providers.ToolDef{
 	{
 		Name: SetTargetModelTool,
-		Description: "Records the TO-BE model -- its architecture, which the developer sees as a scheme (dimensions → grids with their dimensions and metrics → dashboards) and approves with the plan. " +
+		Description: "Records the TO-BE model -- its architecture, which the developer sees as the Model Map, a scheme (dimensions → grids with their dimensions and metrics → dashboards) and approves with the plan. " +
 			"Call it before plan_task for every build of a model or a module, from a workbook or from a description (with no workbook, one entry under sheets per area of the model, its name as sheet). " +
 			"It is the design you build towards: the dimensions and their members, and for EVERY sheet " +
 			"(in build order) its role, the grid it becomes, that grid's dimensions, the rows it covers and its metric names (snake_case, one per workbook row " +

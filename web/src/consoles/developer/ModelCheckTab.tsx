@@ -4,7 +4,7 @@ import { api, type ModelCheckFinding } from "../../api/client";
 import { Button, EmptyState, ErrorState, InlineAlert, LoadingState, StatusBadge, TextInput, Toolbar, ToolbarGroup, Txt } from "../../ui";
 import { objectLabel, SEVERITY_TONE, useSaveWarnings } from "./saveWarnings";
 
-// Developer Models › Model check: what in the revision is legal but costs time
+// Developer › Models › Model check: what in the revision is legal but costs time
 // later (internal/modelcheck), most serious first. A finding the developer
 // decides to keep is ignored with a reason; the revision's copies and
 // exports keep the ignore.
@@ -17,7 +17,7 @@ export function ModelCheckTab({ revisionId }: { revisionId?: string }) {
     enabled: !!revisionId,
   });
   const refresh = () => qc.invalidateQueries({ queryKey: ["model-check", revisionId] });
-  if (!revisionId) return <EmptyState label="Choose a revision to check (Developer Models)." />;
+  if (!revisionId) return <EmptyState label="Choose a revision to check (Developer › Models)." />;
   if (isLoading) return <LoadingState />;
   if (error) return <ErrorState message={(error as Error).message} />;
   const findings = data?.findings ?? [];
@@ -112,7 +112,7 @@ export function SaveWarnings() {
   );
 }
 
-/** Developer Models › Model check: the working revision's counts, the findings opened below on demand. */
+/** Developer › Models › Model check: the working revision's counts, the findings opened below on demand. */
 export function ModelCheckSection({ revisionId, revisionName }: { revisionId: string; revisionName: string }) {
   const [open, setOpen] = useState(false);
   const { data, isLoading } = useQuery({ queryKey: ["model-check", revisionId], queryFn: () => api.getModelCheck(revisionId) });

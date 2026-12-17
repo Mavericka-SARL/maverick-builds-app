@@ -860,9 +860,24 @@ export function DashboardCanvas({ dashId, dashName, revisionId, onBack }: { dash
         );
       })()}
 
-      {/* ── Unsaved layout changes bar ── */}
+      {/* ── Unsaved changes: above the canvas, kept at the top of the screen
+          while a long canvas scrolls (owner, 2026-12-17: "save changes
+          should be up and not down") ── */}
       {guardElement}
-
+      {isDirty && mode === "design" && (
+        <UnsavedChangesBar
+          onSave={saveLayout}
+          onCancel={() => {
+            draftRef.current = {}; setPropsDraft({}); setPendingAdds([]); setPendingDeletes(new Set());
+            setSaveStatus("idle"); setSaveError(null);
+            if (selectedId?.startsWith("new-")) setSelectedId(null);
+          }}
+          saving={saveStatus === "saving"}
+          count={changeCount}
+          sticky
+          error={saveStatus === "error" ? `Not saved: ${saveError ?? "please try again."}` : undefined}
+        />
+      )}
 
       {/* ── Main: canvas + properties panel ── */}
       <div style={{ display: "flex", gap: 16, alignItems: "flex-start" }}>
@@ -2299,22 +2314,6 @@ export function DashboardCanvas({ dashId, dashName, revisionId, onBack }: { dash
 
         )}
       </div>
-
-      {/* ── Unsaved changes: kept on screen below the canvas ── */}
-      {isDirty && mode === "design" && (
-        <UnsavedChangesBar
-          onSave={saveLayout}
-          onCancel={() => {
-            draftRef.current = {}; setPropsDraft({}); setPendingAdds([]); setPendingDeletes(new Set());
-            setSaveStatus("idle"); setSaveError(null);
-            if (selectedId?.startsWith("new-")) setSelectedId(null);
-          }}
-          saving={saveStatus === "saving"}
-          count={changeCount}
-          sticky
-          error={saveStatus === "error" ? `Not saved: ${saveError ?? "please try again."}` : undefined}
-        />
-      )}
 
       {/* Footer hint */}
       {mode === "design" && (

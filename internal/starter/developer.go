@@ -204,14 +204,14 @@ Not building models? Go back to the `+dashLink("tour", ModelName, DashboardName)
 
 An **application** groups related models; a **model** holds what you build. Creating them belongs to the **tenant admin**. If you signed up for this workspace yourself, that is you: your account is tenant admin, developer and business admin at once. If it is not, ask your tenant admin for the two, and start at step 3.
 
-1. Open **Developer › Developer Models** and press **New application** at the top of the tab. Type a name, such as *Sales*, and press **Create application**.
+1. Open **Developer › Models** and press **New application** at the top of the tab. Type a name, such as *Sales*, and press **Create application**.
 2. The model form opens next, with the new application already chosen. Type a name, such as *Sales plan*, and press **Create model**. For another model in an application you already have, press **New model** instead.
 
 **Tenant admin › Applications** does the same: **New application** at the top of your tenant, **Add model** at the top of each application.`, 244),
 
 		devText(`## 3 · A revision to build in
 
-A new model comes with one empty revision, **Revision 1**, which is not live yet. Under the model in **Developer › Developer Models**, click it: it becomes your working revision. The bar at the top names the model and the revision, and every Developer screen now changes them. Page 2 covers revisions.`, 132),
+A new model comes with one empty revision, **Revision 1**, which is not live yet. Under the model in **Developer › Models**, click it: it becomes your working revision. The bar at the top names the model and the revision, and every Developer screen now changes them. Page 2 covers revisions.`, 132),
 
 		devText(`## 4 · Dimensions
 
@@ -231,11 +231,11 @@ A new model comes with one empty revision, **Revision 1**, which is not live yet
 
 		devText(`## 8 · Make it live
 
-Back in **Developer › Developer Models**, press **Set active** on your revision: from now on it is what people see in this model. Press **Set as business default** if people should open this model first, and give business roles its dashboards — dashboard 5 shows where. Before a later change goes live, dashboard 7 has a short checklist.
+Back in **Developer › Models**, press **Set active** on your revision: from now on it is what people see in this model. Press **Set as business default** if people should open this model first, and give business roles its dashboards — dashboard 5 shows where. Before a later change goes live, dashboard 7 has a short checklist.
 
 ## Or describe it to the AI Developer
 
-After step 3 you can hand steps 4 to 7 to **Developer › AI Developer**. Describe the model in plain words — *products and quarters; units and price typed in; revenue is units times price; a grid and a dashboard to type into* — and confirm the plan it proposes. Its changes land in a draft revision of their own: **Use as working revision** on its banner makes you build in it, and **Set active** here in Developer › Developer Models makes it live. Page 7.
+After step 3 you can hand steps 4 to 7 to **Developer › AI Developer**. Describe the model in plain words — *products and quarters; units and price typed in; revenue is units times price; a grid and a dashboard to type into* — and confirm the plan it proposes. Its changes land in a draft revision of their own: **Use as working revision** on its banner makes you build in it, and **Set active** here in Developer › Models makes it live. Page 7.
 
 ---
 Next: [2 · Revisions](dashboard:2 · Revisions).`, 284),
@@ -258,7 +258,7 @@ Build starts in the live revision of the model you have open, and nothing stops 
 
 		devText(`## Make a revision
 
-1. Open **Developer › Developer Models**. It lists each application you can reach, its models, and each model's revisions.
+1. Open **Developer › Models**. It lists each application you can reach, its models, and each model's revisions.
 2. Under the model you want to change, press **New revision**, type a name where it says *Revision name…* and press **Save**.
 3. The revision is made in that model. It copies your working revision if that is in the same model, and the model's live revision if not. It becomes your working revision at once: its row is marked **Working**, and the bar names it.
 
@@ -272,7 +272,7 @@ The live revision cannot be deleted. Any other can, with the trash icon on its r
 
 		devText(`## Which model people open
 
-An application can hold several models: *Getting started* holds the tour and three guides. Business screens open the model marked **business default** unless someone has opened another one under **Models** in their own sidebar. To change the default, press **Set as business default** beside a model in **Developer › Developer Models**.`, 132),
+An application can hold several models: *Getting started* holds the tour and three guides. Business screens open the model marked **business default** unless someone has opened another one under **My models** in their own sidebar. To change the default, press **Set as business default** beside a model in **Developer › Models**.`, 132),
 
 		devText(`## Two more things to know
 
@@ -410,7 +410,7 @@ Each of these is valid in this model. Try them in a revision of your own: add th
 
 The **Formula** field warns while you type when a name is not a metric or dimension of this revision. The server checks the whole formula when you save and refuses it with the reason. A metric whose calculation fails gets a red mark on its row in **Developer › Metrics**; hover it for the message.
 
-**Developer › Dependency Graph** draws every metric — inputs and calculated ones in different colours — with arrows showing which metric reads which. **Find metric…** jumps to one.`, 188),
+**Developer › Model Map** draws the model: its dimensions, the grids they shape and the dashboards that show them. Its **Metric dependencies** tab draws every metric — inputs and calculated ones in different colours — with arrows showing which metric reads which. **Find metric…** jumps to one.`, 188),
 
 		devText(`## The whole language
 
@@ -477,7 +477,7 @@ When several widgets share a dimension such as a scenario or a period, press **S
 
 Beside the dashboard's name, switch from **Design** to **Preview** to use the dashboard as people will: type into grids, use the selectors.
 
-**User › Dashboards** shows the dashboards of the live revision of the model a person has open, so a dashboard you build in your own revision reaches people when you press **Set active**. Which dashboards a business role can open is set per role under **Developer › Roles**, on your working revision; the grants go live with it. If you are also a business admin, Build has no Roles screen: use **Business Admin › Roles**, which changes the live revision of the model selected under **Business Admin › Models**.
+**User › Dashboards** shows the dashboards of the live revision of the model a person has open, so a dashboard you build in your own revision reaches people when you press **Set active**. Which dashboards a business role can open is set per role under **Developer › Roles**, on your working revision; the grants go live with it. If you are also a business admin, Build has no Roles screen: use **Business Admin › Roles**, which changes the live revision of the model selected under **Business Admin › My models**.
 
 ## Keep them findable
 
@@ -570,7 +570,7 @@ Ask it how something works, too. It reads your model — formulas, grids, workfl
 
 **Checking its work**
 
-- Open the draft in **Developer › Developer Models** and look through it: the numbers in the grids against your source, each dashboard in **Preview**, every workflow's steps and roles.
+- Open the draft in **Developer › Models** and look through it: the numbers in the grids against your source, each dashboard in **Preview**, every workflow's steps and roles.
 - **Say exactly what is wrong:** "the Net revenue tile shows €99.4M; it should be FY 2026 for Base". It corrects the same draft.
 - If a draft has gone astray, **Discard** it and start a new session — a fresh draft from your working revision — rather than patching it.`, 760),
 
@@ -578,7 +578,7 @@ Ask it how something works, too. It reads your model — formulas, grids, workfl
 
 The first plan you confirm in a session creates a revision for it, named *AI Draft* and the date, copied from your working revision. The chat then carries an **AI draft** badge, and every later change in the session goes into that draft — never into your working revision or the live one.
 
-The draft is listed in **Developer › Developer Models** like any revision: click its row to look through the result in every Developer screen. Back in the chat, the draft's banner has **Use as working revision**, which asks for the revision's name (the session's title is offered) and switches you to it (live only once you **Set active**), and **Discard**. The pencil on any revision's row renames it later; the live revision's name is what the header shows everyone.
+The draft is listed in **Developer › Models** like any revision: click its row to look through the result in every Developer screen. Back in the chat, the draft's banner has **Use as working revision**, which asks for the revision's name (the session's title is offered) and switches you to it (live only once you **Set active**), and **Discard**. The pencil on any revision's row renames it later; the live revision's name is what the header shows everyone.
 
 Three kinds of change are not revision-scoped and take effect as soon as you confirm: business roles, user access rules, and records posted into the model.
 
@@ -591,11 +591,11 @@ Test-running workflows, making a revision live or deleting one, the business def
 Before you press **Set active**:
 
 - **Developer › Metrics** — no red mark beside a formula.
-- **Developer › Dependency Graph** — every calculated metric reads what you meant it to.
+- **Developer › Model Map**, its **Metric dependencies** tab — every calculated metric reads what you meant it to.
 - **Developer › Dashboards** — each dashboard checked in **Preview**.
 - **Developer › Workflows** — the ones people need are published, and each that should start on a button, a schedule or an event has a rule under **Developer › Triggers**.
 
-Then open **Developer › Developer Models**, press **Set active** on your revision, and **Set as business default** if people should open this model first.`, 252),
+Then open **Developer › Models**, press **Set active** on your revision, and **Set as business default** if people should open this model first.`, 252),
 
 		devText(`## Read further
 

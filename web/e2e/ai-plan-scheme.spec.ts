@@ -82,7 +82,7 @@ test("a clicked box keeps its links lit, and the scheme opens full screen", asyn
   await page.keyboard.press("Enter");
   await expect(quota).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "Full screen" }).click();
-  const full = page.getByRole("dialog", { name: "Architecture" });
+  const full = page.getByRole("dialog", { name: "Model Map" });
   await expect(full).toBeVisible();
   await expect(box(full, "grid:quota")).toHaveAttribute("aria-pressed", "true");
   await expect(box(full, "page:territory plan")).toHaveCSS("opacity", "1");

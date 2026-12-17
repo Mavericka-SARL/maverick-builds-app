@@ -92,7 +92,9 @@ test("a tag stays inside its pill and a long label inside its graph node", async
   expect(fit.label).toBeLessThan(20); // one line of 12px text
   if (SHOTS) await page.locator("tr", { hasText: "abc_a_threshold" }).first().screenshot({ path: `${SHOTS}/metric-tag.png` });
 
-  await page.getByRole("button", { name: "Dependency Graph", exact: true }).click();
+  // Developer › Model Map ("Dependency Graph" until 2026-12-17): the metric graph is its second tab.
+  await page.getByRole("button", { name: "Model Map", exact: true }).click();
+  await page.getByRole("button", { name: "Metric dependencies", exact: true }).click();
   const label = page.locator(".mvx-graph-node__label > span", { hasText: "XYZ: X class max coefficient of variation" });
   await expect(label).toBeVisible();
   const node = page.locator("g", { has: label }).locator("rect").first();

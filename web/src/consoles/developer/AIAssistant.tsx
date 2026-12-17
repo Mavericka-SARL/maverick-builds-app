@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect, type ClipboardEvent } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Archive, ArrowUpDown, Bot, Bookmark, Check, ClipboardList, Download, FileSpreadsheet, FileText, History, LayoutDashboard, LayoutGrid, Link2, ListTree, Paperclip,
-  PanelLeftClose, PanelLeftOpen, Pencil, Plus, Puzzle, Rocket, Ruler, Search, Settings, Table2, Trash2, Users, Workflow, Wrench, X, Zap,
+  PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Pencil, Plus, Puzzle, Rocket, Ruler, Search, Settings, Table2, Trash2, Users, Workflow, Wrench, X, Zap,
 } from "lucide-react";
 import { ExportDownloadButton } from "../ExportDownloadButton";
 import { downloadBlob } from "../business/blobUtils";
@@ -230,6 +230,7 @@ function dailyLimitNote(s?: AISettings): string {
 // The files the AI Developer takes as attachments.
 const ATTACHABLE = ".pdf,.xlsx,.xlsm,.docx,.csv,.txt,.md,.json,.log";
 const SESSIONS_COLLAPSED_KEY = "mvx.ai.sessions.collapsed";
+const PLAN_COLLAPSED_KEY = "mvx.ai.plan.collapsed";
 
 // The AI Developer's open session, remembered for this browser tab so a
 // reload opens it again (owner, 2026-11-13).
@@ -1008,7 +1009,7 @@ function TaskPlanCard({ plan, onReview }: { plan: AITaskPlan; onReview: () => vo
       </ol>
       {open && plan.target && (
         <div style={{ marginTop: 10 }}>
-          <div style={{ fontWeight: 600, margin: "0 0 6px" }}><Txt>{"Architecture"}</Txt></div>
+          <div style={{ fontWeight: 600, margin: "0 0 6px" }}><Txt>{"Model Map"}</Txt></div>
           <ArchitectureScheme target={plan.target} />
         </div>
       )}
@@ -1126,7 +1127,7 @@ export function AIAssistant({ revisionId, revisionName, onSelectRevision }: {
   onSelectRevision?: (id: string, name: string) => void;
 } = {}) {
   const qc = useQueryClient();
-  // Developer › Developer Models and Tenant admin › Applications list the
+  // Developer › Models and Tenant admin › Applications list the
   // revisions a draft adds, becomes or removes: a discarded draft stayed
   // listed there, and deleting it answered "revision not found" (2026-10-29).
   const refreshRevisions = () => {
@@ -1143,6 +1144,14 @@ export function AIAssistant({ revisionId, revisionName, onSelectRevision }: {
   // The plan's drawer, on a page too narrow for it beside the chat: its
   // close button takes focus, Escape closes it and gives focus back.
   const [planOpen, setPlanOpen] = useState(false);
+  // Beside the chat, the plan folds to a rail; remembered in this browser.
+  const [planCollapsed, setPlanCollapsedState] = useState(() => {
+    try { return localStorage.getItem(PLAN_COLLAPSED_KEY) === "1"; } catch { return false; }
+  });
+  const setPlanCollapsed = (on: boolean) => {
+    setPlanCollapsedState(on);
+    try { localStorage.setItem(PLAN_COLLAPSED_KEY, on ? "1" : "0"); } catch { /* not remembered */ }
+  };
   useEffect(() => {
     if (!planOpen) return;
     const aside = document.getElementById("mvx-ai-plan");
@@ -1418,7 +1427,7 @@ export function AIAssistant({ revisionId, revisionName, onSelectRevision }: {
   });
 
   // Take the session's isolated draft as the working revision — not the
-  // live one: Set active in Developer › Developer Models is a separate decision. The
+  // live one: Set active in Developer › Models is a separate decision. The
   // AI-specific endpoint clears the session's draft_revision_id server-side
   // too, which makes the "AI draft" banner disappear below and finishes the
   // session; the console then switches to the draft.
@@ -1804,7 +1813,7 @@ export function AIAssistant({ revisionId, revisionName, onSelectRevision }: {
         : null;
 
   return (
-    <div className={["mvx-ai-page", hasPlan ? "mvx-ai-page--plan" : "", planOpen ? "mvx-ai-page--plan-open" : ""].filter(Boolean).join(" ")}
+    <div className={["mvx-ai-page", hasPlan ? "mvx-ai-page--plan" : "", planOpen ? "mvx-ai-page--plan-open" : "", planCollapsed ? "mvx-ai-page--plan-collapsed" : ""].filter(Boolean).join(" ")}
       style={{ display: "flex", height: "100%", gap: 0 }}>
 
       {/* ── Session sidebar: its width dragged on its right edge, remembered;
@@ -1994,7 +2003,7 @@ export function AIAssistant({ revisionId, revisionName, onSelectRevision }: {
             {/* The draft's two actions sit on this line: the banner they had
                 stayed on screen for the whole session (owner, 2026-11-13). */}
             {currentSession?.draft_revision_id && (
-              <span title="Every plan of this session goes into its AI draft until you use it as your working revision or discard it. It goes live only when you Set active in Developer › Developer Models; a new session starts its own draft.">
+              <span title="Every plan of this session goes into its AI draft until you use it as your working revision or discard it. It goes live only when you Set active in Developer › Models; a new session starts its own draft.">
                 · writes go to your AI draft:
               </span>
             )}
@@ -2034,7 +2043,7 @@ export function AIAssistant({ revisionId, revisionName, onSelectRevision }: {
             while the developer does that. */}
         {currentSession?.draft_revision_id && promoteName !== null && (
           <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 24px", borderBottom: "1px solid var(--color-border)", fontSize: 12 }}>
-            <span style={{ flex: 1 }}><Txt>{"Name the revision your AI draft becomes (it goes live only when you Set active in Developer Models):"}</Txt></span>
+            <span style={{ flex: 1 }}><Txt>{"Name the revision your AI draft becomes (it goes live only when you Set active in Developer › Models):"}</Txt></span>
             <TextInput
               aria-label="Name of the revision"
               value={promoteName}
@@ -2299,7 +2308,15 @@ export function AIAssistant({ revisionId, revisionName, onSelectRevision }: {
         </div>
       </div>
 
-      {/* ── Plan: beside the chat, a drawer on a narrow page ── */}
+      {/* ── Plan: beside the chat (folded, a rail), a drawer on a narrow page ── */}
+      {hasPlan && planCollapsed && (
+        <div className="mvx-ai-plan-rail">
+          <IconButton aria-label="Show the plan" title="Show the plan" aria-expanded={false} size={30} onClick={() => setPlanCollapsed(false)}>
+            <PanelRightOpen size={16} />
+          </IconButton>
+          {planState && <span className={`mvx-ai-plan-rail__dot mvx-ai-plan-rail__dot--${planState.tone}`} title={planState.words} aria-label={planState.words} role="img" />}
+        </div>
+      )}
       {hasPlan && (
         <aside id="mvx-ai-plan" className="mvx-ai-plan" aria-label="Plan">
           <div className="mvx-ai-plan__head">
@@ -2310,6 +2327,9 @@ export function AIAssistant({ revisionId, revisionName, onSelectRevision }: {
                 {sessionModel?.model_name && <Txt>{` · ${sessionModel.model_name}`}</Txt>}
               </div>
             </div>
+            <IconButton className="mvx-ai-plan__collapse" aria-label="Hide the plan" title="Hide the plan" aria-expanded size={28} onClick={() => setPlanCollapsed(true)}>
+              <PanelRightClose size={16} />
+            </IconButton>
             <IconButton className="mvx-ai-plan__close" aria-label="Close the plan" title="Close" size={28} onClick={() => setPlanOpen(false)}>
               <X size={16} />
             </IconButton>

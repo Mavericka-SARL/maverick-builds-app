@@ -161,7 +161,7 @@ Five pages, in order. The fourth has a small model of its own to try things on. 
 - **Roles** — groups of people, and which dashboards each group may open
 - **Access Rules** — per person or per role, which numbers they may change, only read, or not see
 - **Manage values** — copy one member's values into another, such as the plan into the budget, or freeze numbers as they are now
-- **Models** — which model you are working in, and which revision of it is live`, 348),
+- **My models** — which model you are working in, and which revision of it is live`, 348),
 
 		baText(`## Three layers decide what someone can do
 
@@ -188,7 +188,7 @@ func baTheModel() modeltransfer.Dashboard {
 
 		baText(`## Switching models
 
-The quickest way is the **Model** list at the top of **User › Dashboards**: pick another model and its dashboards appear. **Business Admin › Models** shows the same models with more detail: each card is an application, and inside it each model has a row with the name of its live revision. **Working here** marks the one you have open, and **Open** switches to another; the console reloads on that model's **User › Dashboards**.
+The quickest way is the **Model** list at the top of **User › Dashboards**: pick another model and its dashboards appear. **Business Admin › My models** shows the same models with more detail: each card is an application, and inside it each model has a row with the name of its live revision. **Working here** marks the one you have open, and **Open** switches to another; the console reloads on that model's **User › Dashboards**.
 
 The row marked **default** is the model everyone lands on until they choose another; a developer decides which one that is. Your own choice is remembered in this browser only.`, 164),
 
@@ -196,7 +196,7 @@ The row marked **default** is the model everyone lands on until they choose anot
 
 A model changes in **revisions**: complete copies a developer works on, then makes live. The **Revision** in the bar at the top of the page names the live one. Everything under **User** — for you and for every user — happens in the live revision.
 
-As a business admin you cannot make a revision or choose which one is live; developers do that under **Developer › Developer Models**, and tenant admins under **Tenant admin › Applications**. That is deliberate: what you look at is what everyone else looks at.`, 164),
+As a business admin you cannot make a revision or choose which one is live; developers do that under **Developer › Models**, and tenant admins under **Tenant admin › Applications**. That is deliberate: what you look at is what everyone else looks at.`, 164),
 
 		baText(`## What stays when a new revision goes live
 

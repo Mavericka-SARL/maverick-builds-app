@@ -23,9 +23,9 @@ const VIEWPORTS = [
 ];
 
 const PERSONAS: { persona: string; screens: string[] }[] = [
-  { persona: "dept_head", screens: ["Dashboards", "Workflow", "Models"] },
+  { persona: "dept_head", screens: ["My models", "Dashboards", "Workflow"] },
   { persona: "finance", screens: ["Dashboards", "Workflow", "Roles", "Access Rules"] },
-  { persona: "developer", screens: ["Developer Models", "Metrics", "Dimensions", "Grids", "Dashboards", "Triggers", "Integrations"] },
+  { persona: "developer", screens: ["Models", "Metrics", "Dimensions", "Grids", "Dashboards", "Triggers", "Integrations"] },
   { persona: "platform_admin", screens: ["Applications", "Users", "Audit Log"] },
 ];
 

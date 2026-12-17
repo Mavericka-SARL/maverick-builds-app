@@ -190,7 +190,7 @@ More: `+taDoc("editions and licensing", "LICENSING.md")+` · `+taDoc("editions a
 
 		taText(`## Reading this guide
 
-These pages are read in **User › Dashboards**, a screen that comes with a business role — the sign-up account holds business admin for that reason. A person who is only a tenant admin has the **Tenant admin** group and no dashboards; give them a business role in a workspace as well (page 2 shows how) and they can read these pages too. To move between the guides, open **Business Admin › Models** (or **User › Models**) and press **Open** beside a model.
+These pages are read in **User › Dashboards**, a screen that comes with a business role — the sign-up account holds business admin for that reason. A person who is only a tenant admin has the **Tenant admin** group and no dashboards; give them a business role in a workspace as well (page 2 shows how) and they can read these pages too. To move between the guides, open **Business Admin › My models** (or **User › My models**) and press **Open** beside a model.
 
 ---
 Next: [2 · People and access](dashboard:2 · People and access) — or pick its tab at the top of this page.`, 200),
@@ -276,7 +276,7 @@ A file is checked the way the same things are checked when a developer saves the
 
 		taText(`## Which model people open first
 
-When an application holds several models, people land on its *business default*. A developer chooses it under **Developer › Developer Models** with **Set as business default**. Each person can move to another model for themselves with **Open**, under **Business Admin › Models** or **User › Models**.`, 132),
+When an application holds several models, people land on its *business default*. A developer chooses it under **Developer › Models** with **Set as business default**. Each person can move to another model for themselves with **Open**, under **Business Admin › My models** or **User › My models**.`, 132),
 
 		taText(`## Deleting
 

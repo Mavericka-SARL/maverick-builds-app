@@ -65,6 +65,8 @@ export function useBusinessSection({ enabled, setTab }: SectionInput): ConsoleSe
     navGroups: [{
       label: "User",
       items: [
+        // "My models" first, "Models" until 2026-12-17 (owner).
+        { id: t("models"), label: "My models", aliases: ["Models"], icon: <Boxes size={16} /> },
         { id: t("dashboards"), label: "Dashboards", icon: <LayoutDashboard size={16} /> },
         {
           id: t("workflow"), label: "Workflow", icon: <Workflow size={16} />,
@@ -74,7 +76,6 @@ export function useBusinessSection({ enabled, setTab }: SectionInput): ConsoleSe
             { label: "Workflow History", id: workflowView("history") },
           ],
         },
-        { id: t("models"), label: "Models", icon: <Boxes size={16} /> },
       ],
     }],
     contextItems: ctx ? [

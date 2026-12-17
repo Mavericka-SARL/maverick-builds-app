@@ -139,7 +139,7 @@ test("Triggers lists and creates in the working revision, and follows a revision
   await expect.poll(() => postedRuleUrl?.searchParams.get("revision_id") ?? null).toBe(OTHER_DRAFT.id);
 
   // Switching the working revision refetches the tab for the new one.
-  await page.getByRole("button", { name: "Developer Models", exact: true }).click();
+  await page.getByRole("button", { name: "Models", exact: true }).click();
   const liveRow = page.locator(".mvx-admin-revision", { hasText: OTHER_LIVE.name });
   await liveRow.click();
   await expect(liveRow.getByText("Working")).toBeVisible();

@@ -3,13 +3,13 @@ package gateway
 // A list shows what the gate opens, on the list's own route, and nothing
 // else. The console's lists of applications and models — the business
 // Models tab and model switcher (GET /api/apps, which the chat connector
-// reads too), Developer › Developer Models (GET /api/developer/applications)
+// reads too), Developer › Models (GET /api/developer/applications)
 // and Tenant admin › Applications (GET /api/admin/tenants) — used to restate
 // the gate in SQL of their own. On the Playground a tenant admin who is also
 // a developer had narrowed its own account to a few models of its tenant
 // (identity.user_model_access): the gate still opened every application of
 // its tenant, as a tenant admin's grants never narrow its admin scope, so
-// the business console opened the application — but Developer Models and
+// the business console opened the application — but Developer › Models and
 // Tenant admin › Applications left it out, and the model switcher left out
 // its model (2026-10-31).
 //

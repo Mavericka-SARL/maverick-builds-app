@@ -177,6 +177,17 @@ export function DashboardsView({ ctx, onOpenInstance }: { ctx: DemoContext; onOp
 
   const notice = linkNotice ?? (linkedMissing ? `No dashboard named “${linkedName}” is open to you in this model.` : null);
 
+  // The open dashboard in the person's favorites, or not: beside the tabs.
+  const favoriteOn = !!active && shortcuts.isFavorite({ id: active.id, modelId: ctx.model_id });
+  const favoriteButton = active ? (
+    <Button size="sm" variant="ghost" aria-pressed={favoriteOn} className="mvx-dash-tabs-row__favorite"
+      leadingIcon={<Star size={14} fill={favoriteOn ? "currentColor" : "none"} aria-hidden="true" />}
+      title={favoriteOn ? `Remove “${active.name}” from your favorites` : `Add “${active.name}” to your favorites, at the top of the sidebar`}
+      onClick={() => shortcuts.toggleFavorite({ id: active.id, name: active.name, modelId: ctx.model_id, modelName })}>
+      {favoriteOn ? "In favorites" : "Add to favorites"}
+    </Button>
+  ) : null;
+
   return (
     <InConsoleLinkContext.Provider value={followLink}>
     <div>
@@ -219,21 +230,6 @@ export function DashboardsView({ ctx, onOpenInstance }: { ctx: DemoContext; onOp
             </Button>
           )}
         </ToolbarGroup>
-        {active && (
-          <ToolbarGroup align="end">
-            {(() => {
-              const on = shortcuts.isFavorite({ id: active.id, modelId: ctx.model_id });
-              return (
-                <Button size="sm" variant="ghost" aria-pressed={on}
-                  leadingIcon={<Star size={14} fill={on ? "currentColor" : "none"} aria-hidden="true" />}
-                  title={on ? `Remove “${active.name}” from your favorites` : `Add “${active.name}” to your favorites, at the top of the sidebar`}
-                  onClick={() => shortcuts.toggleFavorite({ id: active.id, name: active.name, modelId: ctx.model_id, modelName })}>
-                  {on ? "In favorites" : "Add to favorites"}
-                </Button>
-              );
-            })()}
-          </ToolbarGroup>
-        )}
       </Toolbar>
 
       {notice && (
@@ -247,19 +243,25 @@ export function DashboardsView({ ctx, onOpenInstance }: { ctx: DemoContext; onOp
         <EmptyState label="No dashboards match your search." />
       )}
 
-      {/* ── Dashboard tab bar ── */}
+      {/* ── Dashboard tab bar, the open dashboard's favorite toggle at its end
+          (owner, 2026-12-17: in a row with the dashboards list) ── */}
       {visible.length > 1 && (
-        <Tabs
-          tabs={visible.map(d => ({ id: d.id, label: d.name }))}
-          active={activeId ?? visible[0].id}
-          onChange={(id) => setActiveDashId(id)}
-          style={{ marginBottom: 24 }}
-          scroll
-        />
+        <div className="mvx-dash-tabs-row">
+          <div className="mvx-dash-tabs-row__tabs">
+            <Tabs
+              tabs={visible.map(d => ({ id: d.id, label: d.name }))}
+              active={activeId ?? visible[0].id}
+              onChange={(id) => setActiveDashId(id)}
+              style={{ marginBottom: 0 }}
+              scroll
+            />
+          </div>
+          {favoriteButton}
+        </div>
       )}
 
       {visible.length === 1 && (
-        <SectionHeader title={visible[0].name} />
+        <SectionHeader title={visible[0].name} actions={favoriteButton} />
       )}
 
       {detailLoading && <LoadingState />}

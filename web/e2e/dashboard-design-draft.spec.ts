@@ -100,6 +100,10 @@ test("leaving the designer with unsaved changes asks: keep editing, discard, or 
   const sent = await openDesigner(page);
   await addText(page, "LEAVE-WIDGET");
   await expect(page.getByText("Unsaved changes: 1")).toBeVisible();
+  // Above the canvas, not below it (owner, 2026-12-17).
+  const barTop = (await page.getByRole("region", { name: "Unsaved changes" }).boundingBox())!.y;
+  const canvasTop = (await page.getByLabel("Dashboard design canvas").boundingBox())!.y;
+  expect(barTop).toBeLessThan(canvasTop);
   const nav = page.getByRole("navigation", { name: "Primary" });
   const dialog = page.getByRole("dialog", { name: "Save changes before leaving?" });
 

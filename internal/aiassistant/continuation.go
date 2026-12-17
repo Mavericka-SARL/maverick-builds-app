@@ -68,12 +68,12 @@ const checkBriefSteps = 20
 // PlanApprovalBrief is the turn's brief while the plan waits for the
 // developer's approval.
 const PlanApprovalBrief = "THE PLAN AWAITS THE DEVELOPER'S APPROVAL: build nothing and propose nothing for it. They see it in a card with its stages " +
-	"and architecture scheme; answer their questions about it, and ask them to approve it (the Approve plan button, or a reply) or say what to change. " +
+	"and the Model Map (the architecture scheme); answer their questions about it, and ask them to approve it (the Approve plan button, or a reply) or say what to change. " +
 	"When they ask for a change, re-cut it with plan_task replace: true, or change the architecture with set_target_model / update_target_model: " +
 	"it is presented again.\n"
 
 // PlanSavedForApproval ends plan_task's result for a plan that waits.
-const PlanSavedForApproval = "It is shown to the developer FOR APPROVAL in a card with every stage and the architecture scheme drawn from the target " +
+const PlanSavedForApproval = "It is shown to the developer FOR APPROVAL in a card with every stage and the Model Map (the architecture scheme) drawn from the target " +
 	"model: nothing is built before they approve it. End the turn now. In your reply do not list the stages again — in a few plain sentences say what " +
 	"the model will be, the design choices that matter (versions, time, the main dimensions, which dashboards show what) and anything they should look at, " +
 	"then ask them to approve it or say what to change. Do not call propose_actions in this turn — it is refused until the plan is approved."

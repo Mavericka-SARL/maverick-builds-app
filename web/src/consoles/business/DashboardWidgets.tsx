@@ -38,16 +38,12 @@ import { memberFormatAt } from "./memberFormat";
 // the row instead of getting silently clipped. See INTRINSIC_HEIGHT_WIDGET_TYPES
 // for why small widgets don't stretch to match a taller row-mate.
 export function DashboardWidgetGrid({ widgets, ctx, dashboardId, selectorBar, onOpenInstance }: { widgets: DashboardWidget[]; ctx: DemoContext; dashboardId?: string; selectorBar?: SelectorBarEntry[]; onOpenInstance?: (instanceId: string) => void }) {
-  // The rendered dashboard is exactly as wide as the design canvas: at least
-  // 1200px (60 columns of 20px), growing to the right edge of the widest
-  // placement — the design canvas grows the same way. Pinning 60 columns
-  // regardless squeezed or cut anything designed beyond 1200px (reported
-  // live: the fourth KPI clipped, chart and grid at different widths than
-  // Design). Wider than the viewport, the dashboard scrolls sideways
-  // rather than reflowing, so Design and Preview stay identical.
-  const rightEdge = Math.max(0, ...widgets.map(w => (w.pos_x || 0) + (w.size_w || 300)));
-  const columns = Math.max(60, Math.ceil(rightEdge / 20));
-  const width = columns * 20;
+  // Widgets keep the design canvas's coordinates: placed and sized in 20px
+  // columns exactly as in Design, so Design and Preview stay identical.
+  // Pinning 60 columns squeezed or cut anything designed beyond 1200px
+  // (reported live: the fourth KPI clipped). Each segment is as wide as its
+  // own widgets (DashboardBody); wider than the viewport, it scrolls sideways
+  // rather than reflowing.
   const bar = (selectorBar ?? []).filter(e => e.dimension_id);
   const barKey = bar.map(e => `${e.dimension_id}=${e.default ?? ""}`).join(",");
   // The bar is part of the key: a changed bar (the designer's Preview)
@@ -56,7 +52,7 @@ export function DashboardWidgetGrid({ widgets, ctx, dashboardId, selectorBar, on
     // The model's date format, for every widget that shows or takes a date.
     <DateFormatContext.Provider value={ctx.date_format ?? ""}>
       <DashboardBody key={`${dashboardId ?? "default"}|${barKey}`} widgets={widgets} ctx={ctx} bar={bar}
-        columns={columns} width={width} onOpenInstance={onOpenInstance} />
+        onOpenInstance={onOpenInstance} />
     </DateFormatContext.Provider>
   );
 }
@@ -69,6 +65,9 @@ const FULL_SCREEN_TYPES = new Set(["grid", "chart", "form", "board", "gantt", "t
 // sideways, and says so: a fade over the edge with more beyond it, a button
 // that scrolls on, and a scroll bar that stays in sight. On a 1,440 px laptop
 // a 1,180 px widget lost its right edge with no sign of it (O127, O138).
+// How far content must pass the right edge before the segment says so.
+const MORE_RIGHT_MIN = 24;
+
 function ScrollSegment({ children }: { children: React.ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const [more, setMore] = useState({ left: false, right: false });
@@ -77,7 +76,8 @@ function ScrollSegment({ children }: { children: React.ReactNode }) {
     if (!el) return;
     const measure = () => {
       const left = el.scrollLeft > 1;
-      const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+      // A sliver past the edge — a widget's own padding — is no "more".
+      const right = el.scrollLeft + el.clientWidth < el.scrollWidth - MORE_RIGHT_MIN;
       setMore(m => (m.left === left && m.right === right ? m : { left, right }));
     };
     measure();
@@ -105,7 +105,7 @@ function ScrollSegment({ children }: { children: React.ReactNode }) {
   );
 }
 
-function DashboardBody({ widgets, ctx, bar, columns, width, onOpenInstance }: { widgets: DashboardWidget[]; ctx: DemoContext; bar: SelectorBarEntry[]; columns: number; width: number; onOpenInstance?: (instanceId: string) => void }) {
+function DashboardBody({ widgets, ctx, bar, onOpenInstance }: { widgets: DashboardWidget[]; ctx: DemoContext; bar: SelectorBarEntry[]; onOpenInstance?: (instanceId: string) => void }) {
   // The bar stands above the first row with a widget that follows it, so a
   // changed selector shows its effect right below it; rows above (a grid
   // with the scenarios as columns, text) ignore it. Until a widget says it
@@ -142,6 +142,13 @@ function DashboardBody({ widgets, ctx, bar, columns, width, onOpenInstance }: { 
     window.addEventListener("resize", onResize);
     return () => { window.removeEventListener("keydown", onKey); window.removeEventListener("resize", onResize); };
   }, [isFull]);
+  // A segment is as wide as its own rightmost widget — not the whole
+  // dashboard's width, nor the design canvas's 1200px minimum — so "More to
+  // the right" shows only where a widget lies past the edge (owner,
+  // 2026-12-17: not when there is nothing there). Widgets keep their
+  // designed place and size: only the empty canvas beyond them is gone.
+  const segmentColumns = (part: DashboardWidget[][]) =>
+    Math.max(1, ...part.flat().map(w => Math.round(((w.pos_x || 0) + (w.size_w || 300)) / 20)));
   const segment = (part: DashboardWidget[][], key: string) => part.length > 0 && (
     // maxWidth pins the rendered dashboard to the design canvas's
     // coordinate space (CANVAS_MIN_W in DashboardCanvas.tsx), so a
@@ -152,14 +159,14 @@ function DashboardBody({ widgets, ctx, bar, columns, width, onOpenInstance }: { 
     // design width and scrolls sideways, and ScrollSegment shows that it
     // does (owner, 2026-12-14: keep the design width).
     <ScrollSegment key={key}>
-      <div style={{ display: "flex", flexDirection: "column", gap: 8, width, maxWidth: width }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 8, width: segmentColumns(part) * 20, maxWidth: segmentColumns(part) * 20 }}>
         {part.map(row => (
           // Keyed by its widgets, not its place: when the bar moves below
           // the first rows (a widget below reports it follows the bar), the
           // rows after it keep their widgets mounted — keyed by place, every
           // chart and grid below was mounted again and read its data twice
           // on a dashboard's first opening (2026-11-27).
-          <div key={row.map(w => w.id).join("|")} style={{ display: "grid", gridTemplateColumns: `repeat(${columns}, 20px)` }}>
+          <div key={row.map(w => w.id).join("|")} style={{ display: "grid", gridTemplateColumns: `repeat(${segmentColumns(part)}, 20px)` }}>
             {row.map(widget => (
               <div
                 key={widget.id}

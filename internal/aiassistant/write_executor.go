@@ -3044,7 +3044,7 @@ func (e *WriteExecutor) createRevision(ctx context.Context, raw json.RawMessage)
 		// endpoints by name the same way new_grid_metrics below re-resolves
 		// its metric — without this, every calc metric in the new draft
 		// keeps its formula text but loses its dependency edges, so the
-		// Dependency Graph tab renders it with no lines to what it actually
+		// Model Map tab renders it with no lines to what it actually
 		// depends on and the formula-integrity checks lose visibility into
 		// it. Mirrors the equivalent CTE step in developerRevisionAction
 		// (internal/gateway/handler.go) — the developer-console "Duplicate

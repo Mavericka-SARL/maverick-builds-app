@@ -28,7 +28,7 @@ server's default, see [AI_KEYS.md](AI_KEYS.md#daily-call-limits) — and
 `AI_SESSION_TOKEN_LIMIT` still apply), its history
 settled as it grows. Promoting makes the draft the
 developer's **working** revision, not the live one: making a revision active
-is a separate step (**Set active** in Developer › Developer Models; owner decision,
+is a separate step (**Set active** in Developer › Models; owner decision,
 2026-10-10). Data the assistant imports from a spreadsheet
 attached to the chat lands in the draft too. Three kinds of write are not revision-scoped, exactly as in the
 console, so they take effect on confirmation and discarding the draft does not
@@ -425,7 +425,8 @@ for stage 1. A direct order while an earlier plan waits still runs; a plan
 made in the same turn always waits. Plans from before approval existed, and
 attached plans, run as they are.
 
-**The architecture scheme** (owner 2026-11-13). The target model
+**The Model Map** (owner 2026-11-13; named the Model Map 2026-12-17, when
+Developer › Model Map got it as a tab drawing the model as it is). The target model
 (`set_target_model`) is the plan's architecture: dimensions, each grid
 (`sheets[].grid`) with its dimensions and metrics, and the dashboards
 (`pages`: `{name, audience, grids, guide}`; a name alone still reads). Every

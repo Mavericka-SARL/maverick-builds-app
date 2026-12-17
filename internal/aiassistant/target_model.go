@@ -623,7 +623,7 @@ func (t *TargetModel) RenderFor(current ...string) string {
 	}
 	if un := t.UnlinkedPages(); len(un) > 0 {
 		fmt.Fprintf(&b, "Dashboards not linked to grids yet: %s — call update_target_model with pages, each with the grids it shows (guide: true for a "+
-			"page of text only): the developer's architecture scheme draws the links.\n", strings.Join(un, ", "))
+			"page of text only): the developer's Model Map draws the links.\n", strings.Join(un, ", "))
 	}
 	var open, chosen []string
 	for _, d := range t.Decisions {

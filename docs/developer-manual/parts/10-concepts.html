@@ -10,7 +10,7 @@
   <li><a href="#models">Models</a></li>
   <li><a href="#metrics">Metrics</a></li>
   <li><a href="#dimensions">Dimensions</a></li>
-  <li><a href="#dependency-graph">Dependency Graph</a></li>
+  <li><a href="#dependency-graph">Model Map</a></li>
   <li><a href="#model-check">Model check</a></li>
   <li><a href="#reconcile">Reconcile</a></li>
   <li><a href="#records">Records</a></li>
@@ -42,7 +42,7 @@
 <tr><td>CRUD</td><td>Tables of records, record-to-metric posting, imports, integrations</td><td>Submit and manage records that feed the plan</td></tr>
 <tr><td>Execution</td><td>Workflows, triggers, notifications</td><td>Start approvals, act on tasks in their inbox, get notified</td></tr>
 </table>
-<p>The console is one application with one sidebar. Roles are additive: each role adds groups to the sidebar, never a second console. A developer sees the <b>Developer</b> group (AI Developer, Metrics, Dimensions, Records, Grids, Dashboards, Workflows, Roles, Triggers, Integrations, Dependency Graph, Models) and, unless an administration group already has Users, the <b>Govern</b> group (Users). business_user adds the <b>User</b> group (Dashboards, Workflow — its Inbox and History — and Models), business_admin the <b>Business Admin</b> group, and a tenant or platform administrator sees the administration groups. The History of both <b>Workflow</b> pages lists the runs of the application selected in the header — the User group's those the person started, worked on or was notified of, the Business Admin group's all of them; opening a notification about another application's run switches to that application.</p>
+<p>The console is one application with one sidebar. Roles are additive: each role adds groups to the sidebar, never a second console. A developer sees the <b>Developer</b> group (AI Developer, Metrics, Dimensions, Records, Grids, Dashboards, Workflows, Roles, Triggers, Integrations, Model Map, Models) and, unless an administration group already has Users, the <b>Govern</b> group (Users). business_user adds the <b>User</b> group (Dashboards, Workflow — its Inbox and History — and Models), business_admin the <b>Business Admin</b> group, and a tenant or platform administrator sees the administration groups. The History of both <b>Workflow</b> pages lists the runs of the application selected in the header — the User group's those the person started, worked on or was notified of, the Business Admin group's all of them; opening a notification about another application's run switches to that application.</p>
 <h3 id="platform-the-five-roles">The five roles</h3>
 <table>
 <tr><th style="width:18%">Role</th><th>What it does</th><th style="width:34%">Relation to the developer</th></tr>
@@ -90,9 +90,9 @@
 <h3 id="concepts-metrics-formulas-and-calculation">Metrics, formulas and calculation</h3>
 <ul>
   <li><b>Input</b> metrics hold typed, imported or posted values. <b>Calculated</b> metrics are defined by a formula over other metrics and are never typed into.</li>
-  <li><b>Calculation is server-side and immediate.</b> Writing a cell, changing a formula, deleting a metric or member, posting a record and committing an import all recalculate every dependent metric; the grid shows calculated cells as pending until the new values land. A revision can also be recalculated whole from its <b>Recalculate</b> icon in <b>Developer › Developer Models</b>.</li>
+  <li><b>Calculation is server-side and immediate.</b> Writing a cell, changing a formula, deleting a metric or member, posting a record and committing an import all recalculate every dependent metric; the grid shows calculated cells as pending until the new values land. A revision can also be recalculated whole from its <b>Recalculate</b> icon in <b>Developer › Models</b>.</li>
   <li><b>A calculated metric has at most a million cells.</b> Its cells are its dimensions' leaf members multiplied: 21 customers × 1,858 days × 64 SKUs is 2.5 million. A larger metric is not calculated — its cells show the error naming its size, and so do the metrics that read it. Fewer members or dimensions, or a coarser time dimension (weeks instead of days), bring it under. A self-hosted server sets the limit with <code>CALC_MAX_METRIC_CELLS</code>.</li>
-  <li><b>Dependency graph.</b> The server derives which metrics depend on which from the formulas, orders them, refuses cycles and self-references, and shows the result in the Metrics "Used by" column and the Dependency Graph screen.</li>
+  <li><b>Dependency graph.</b> The server derives which metrics depend on which from the formulas, orders them, refuses cycles and self-references, and shows the result in the Metrics "Used by" column and the Model Map screen.</li>
   <li><b>Aggregation rules</b> decide totals: Sum, Average, Count, Rate (numerator ÷ denominator), Formula (evaluate the formula on the aggregated inputs, for ratios and percentages).</li>
   <li><b>A missing input</b> leaves the calculated cell blank at that intersection; totals are computed over the intersections that exist.</li>
 </ul>

@@ -17,7 +17,7 @@ interface UnsavedChangesBarProps {
    *  right where the user just clicked Save — rather than only after they
    *  give up and click Discard. The edits stay. */
   error?: string;
-  /** Stays in view at the bottom of the page while the content scrolls. */
+  /** Stays in view at the top of the page while the content scrolls. */
   sticky?: boolean;
 }
 

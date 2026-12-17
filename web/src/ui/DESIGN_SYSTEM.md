@@ -121,7 +121,7 @@ The target UI proposal of 2026-12-16 is adopted (its drawings left the repositor
   (`mvx-metric-inspector`, an `aside` named "Edit metric"; Save and Cancel at its foot,
   Escape closes it, focus goes back to the row's Edit button). Below 1200px it is a drawer
   from the right.
-- Developer › Developer Models is a revision tree (`mvx-revision-tree`): one table per
+- Developer › Models is a revision tree (`mvx-revision-tree`): one table per
   application, "Model / revision · Status · Created · Actions", a row per model and its
   revisions indented under it. Live and Working are separate labels; a row says who works in
   it; "Open" makes a revision the working one. "Find a model or revision" filters it. The
@@ -133,8 +133,20 @@ The target UI proposal of 2026-12-16 is adopted (its drawings left the repositor
 - The AI Developer's plan, its decisions and earlier plans sit in a column beside the chat
   (`mvx-ai-plan`, "Plan": where it writes, its state, its stages). The page is a size
   container: below 900px of page the plan is a drawer opened from the session line.
+  "Hide the plan" folds the column to a rail (`mvx-ai-plan-rail`, remembered in this
+  browser), as "Hide the sessions panel" folds the Sessions column. The scheme of the
+  model a plan builds is the **Model Map**; Developer › Model Map ("Dependency Graph" until
+  2026-12-17) draws the model as it is in the same scheme on its Map tab, the metric graph
+  on its Metric dependencies tab.
+- Sidebar order and names (owner, 2026-12-17): Developer opens with **Models** (the revision
+  tree, "Developer Models" before), then AI Developer; the User group opens with **My models**
+  (Business Admin's model list for someone without the user role too), then Dashboards. The
+  former names stay aliases, so the search and page links written with them still find them.
+- User › Dashboards: the open dashboard's "Add to favorites" sits at the end of the tabs
+  row (`mvx-dash-tabs-row`). Each segment of a dashboard is as wide as its own widgets, and
+  "More to the right" shows only when more than 24px passes the edge.
 - `UnsavedChangesBar` reads "Unsaved changes: N" with Discard and Save changes (Retry after a
-  failure, the edits kept); `sticky` keeps it at the bottom of the screen (the dashboard
+  failure, the edits kept); `sticky` keeps it at the top of the screen, above the canvas (the dashboard
   builder). The builder's widget panel is titled with the widget, "Chart properties" under it.
 - Leaving a changed screen: `useUnsavedGuard(isDirty, { save, what })` also registers with
   `shell/leaveGuard.ts`, and the console asks before changing page (`LeaveDialog`): Keep

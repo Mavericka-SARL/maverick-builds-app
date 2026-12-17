@@ -17,7 +17,7 @@ export function ReconcileTab({ revisionId }: { revisionId?: string }) {
     enabled: !!revisionId,
     refetchInterval: (q) => (q.state.data?.reconciliation.status === "running" ? 2000 : false),
   });
-  if (!revisionId) return <EmptyState label="Choose a revision (Developer Models)." />;
+  if (!revisionId) return <EmptyState label="Choose a revision (Developer › Models)." />;
   if (isLoading) return <LoadingState />;
   if (error) return <ErrorState message={(error as Error).message} />;
   const rec = data!.reconciliation;

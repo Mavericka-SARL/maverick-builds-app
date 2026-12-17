@@ -14,7 +14,7 @@ import (
 	"github.com/mavericks-engine/mavericks/internal/modelcheck"
 )
 
-// Developer Models › Model check (internal/modelcheck): GET reads a revision's
+// Developer › Models › Model check (internal/modelcheck): GET reads a revision's
 // findings; PUT …/ignores keeps one with a reason, DELETE …/ignores brings it
 // back. The revision is one of the developer's current model.
 

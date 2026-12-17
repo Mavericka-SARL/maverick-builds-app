@@ -17,7 +17,7 @@ const TAB_LABELS: Record<Tab, string> = {
   roles: "Roles",
   access: "Access Rules",
   values: "Manage values",
-  models: "Models",
+  models: "My models",
 };
 
 const SECTION: SectionId = "business-admin";
@@ -70,7 +70,7 @@ export function useBusinessAdminSection({ enabled, setTab, roles }: SectionInput
               { label: "Freeze values", id: valuesView("freeze") },
             ],
           },
-          ...(isUser ? [] : [{ id: t("models"), label: "Models", icon: <Boxes size={16} /> }]),
+          ...(isUser ? [] : [{ id: t("models"), label: TAB_LABELS.models, aliases: ["Models"], icon: <Boxes size={16} /> }]),
         ],
       },
     ],

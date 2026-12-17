@@ -71,7 +71,7 @@ test("business_user + business_admin: the user role's User group and the admin s
   await page.goto("/");
   await expect(mark(page)).toBeVisible({ timeout: 15_000 });
   await expect(nav(page, "Dashboards")).toHaveCount(1);
-  await expect(nav(page, "Models")).toHaveCount(1);
+  await expect(nav(page, "My models")).toHaveCount(1);
   // The person's own inbox and runs (User) and the application's runs (Business Admin).
   await expect(nav(page, "Workflow")).toHaveCount(2);
   await nav(page, "Workflow").first().click();
@@ -86,7 +86,7 @@ test("business_admin alone: the admin screens, and no dashboards — those come 
   await page.goto("/");
   await expect(mark(page)).toBeVisible({ timeout: 15_000 });
   await expect(nav(page, "Dashboards")).toHaveCount(0);
-  for (const screen of ["Workflow", "Roles", "Access Rules", "Models"]) {
+  for (const screen of ["Workflow", "Roles", "Access Rules", "My models"]) {
     await expect(nav(page, screen)).toBeVisible();
   }
 });

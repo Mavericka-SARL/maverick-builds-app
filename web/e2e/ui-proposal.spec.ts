@@ -2,7 +2,7 @@
  * The new behaviours of the target UI proposal of 2026-12-16: the command
  * search (Ctrl/Cmd K), favorite and recent dashboards in the sidebar, the
  * phone menu, the AI Developer's starters, the metrics catalogue's rows and
- * its side panel, and the revision tree of Developer Models.
+ * its side panel, and the revision tree of Developer › Models.
  */
 import { test, expect, type Page } from "@playwright/test";
 import { mockApi, loadAs } from "./mocks";
@@ -60,6 +60,8 @@ test("a favorite dashboard is at the top of the sidebar and opens from any page;
   await page.locator(".mvx-tabs__button", { hasText: "OPEX Dashboard" }).click();
   await expect(activeTab(page, "OPEX Dashboard")).toBeVisible();
   const star = page.getByRole("button", { name: "Add to favorites" });
+  // In a row with the dashboards' tabs (owner, 2026-12-17).
+  await expect(page.locator(".mvx-dash-tabs-row").getByRole("button", { name: "Add to favorites" })).toBeVisible();
   await star.click();
   await expect(page.getByRole("button", { name: "In favorites" })).toHaveAttribute("aria-pressed", "true");
 
@@ -148,7 +150,7 @@ test("a metric is edited in a side panel beside the list; Escape closes it and f
   await expect(edit).toBeFocused();
 });
 
-test("Developer Models is a revision tree: Live and Working are separate labels, Open makes a revision the working one", async ({ page }) => {
+test("Developer › Models is a revision tree: Live and Working are separate labels, Open makes a revision the working one", async ({ page }) => {
   await mockApi(page);
   await page.route("**/api/developer/applications*", (route) => route.fulfill(json([{
     id: "t-1", name: "Acme", plan: "test", created_at: "2026-01-01T00:00:00Z",
@@ -204,3 +206,41 @@ test("the AI Developer's Sessions panel folds to a rail, stays folded after a re
   await page.getByRole("button", { name: "Show the sessions panel" }).click();
   await expect(page.getByText("Sessions", { exact: true })).toBeVisible();
 });
+
+test("the AI Developer's plan folds to a rail beside the chat and opens again; it draws the Model Map", async ({ page }) => {
+  await mockApi(page);
+  const SESSION_ID = "sess-map";
+  const session = { id: SESSION_ID, app_id: "app-1", llm_provider: "openai", llm_model: "gpt-6.1-terra", created_at: "2026-12-17T09:00:00Z", title: "Map build", plan_done: 0, plan_stages: 1 };
+  await page.route("**/api/ai/sessions", (route) => route.request().method() === "GET" ? route.fulfill(json([session])) : route.fallback());
+  await page.route("**/api/ai/settings", (route) => route.fulfill(json({ provider: "openai", model: "gpt-6.1-terra", has_key: true })));
+  await page.route(`**/api/ai/sessions/${SESSION_ID}`, (route) => route.fulfill(json({
+    session, messages: [], documents: [],
+    task_plan: { goal: "Build the sales model", stages: [{ title: "Accounts", items: ["accounts"], status: "in_progress" }],
+      target: { summary: "Sales", dimensions: [{ name: "region" }], sheets: [{ sheet: "Pipeline", role: "inputs", grid: "Pipeline", dimensions: ["region"], metrics: ["Deals"] }], pages: [{ name: "Start here", grids: ["Pipeline"] }] } },
+  })));
+  await page.route(`**/api/ai/sessions/${SESSION_ID}/proposals`, (route) => route.fulfill(json([])));
+  await page.route(`**/api/ai/sessions/${SESSION_ID}/workbook-map`, (route) => route.fulfill(json({ sheets: [], rows: [] })));
+  await loadAs(page, "developer");
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: "AI Developer" }).click();
+  await page.getByRole("button", { name: /Map build/ }).first().click();
+  const plan = page.getByRole("complementary", { name: "Plan" });
+  await expect(plan).toBeVisible({ timeout: 10_000 });
+  await plan.getByRole("button", { name: "Expand the plan" }).click();
+  await expect(plan.getByText("Model Map", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Hide the plan" }).click();
+  await expect(plan).toBeHidden();
+  await page.getByRole("button", { name: "Show the plan" }).click();
+  await expect(plan).toBeVisible();
+});
+
+test("Developer › Model Map draws the model's dimensions, grids and dashboards, and the metric dependencies in a tab", async ({ page }) => {
+  await mockApi(page);
+  await loadAs(page, "developer");
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: "Model Map", exact: true }).click();
+  await expect(page.getByText(/^Dimensions \(\d+\)$/).first()).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText(/^Grids and metrics \(\d+\)$/).first()).toBeVisible();
+  await expect(page.getByText(/^Dashboards \(\d+\)$/).first()).toBeVisible();
+  await page.getByRole("button", { name: "Metric dependencies", exact: true }).click();
+  await expect(page.getByPlaceholder("Find metric…")).toBeVisible();
+});
+

@@ -300,12 +300,12 @@ a page promising something else. One request creates:
 
    The tour, **Learn the platform**, is made the application's **default
    model** (`core.application.default_model_id`, the same setting as
-   Developer › Developer Models › "Set as business default"; `starter.LandingKey`),
+   Developer › Models › "Set as business default"; `starter.LandingKey`),
    so it is what the console opens on, at its first page, *1 · Start here*.
    That page links each reader on to the guide for what they came to do,
    and every guide links back (text-widget links to dashboards, whose
    target is `dashboard:Model name/Dashboard name`); the model switcher
-   (User › Models or Business Admin › Models) reaches them too. From
+   (User › My models or Business Admin › My models) reaches them too. From
    2026-10-06 to 2026-10-07 the Developer guide was the default (migration
    122); migration 124 moved every existing tenant whose default was still
    that guide back to the tour, and left any default someone had changed. The four are created in

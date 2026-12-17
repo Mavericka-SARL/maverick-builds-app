@@ -6,7 +6,7 @@
 // whose hidden members blank the figures built across them, an input left
 // open to every role, a schedule that cannot start its workflow.
 //
-// One registry of rules serves Developer Models › Model check, the warnings a save
+// One registry of rules serves Developer › Models › Model check, the warnings a save
 // returns for the object saved, the AI Developer's plan check (the findings
 // a plan would add) and the summary before a revision is set active. A
 // finding a developer decides to keep is ignored with a reason, per

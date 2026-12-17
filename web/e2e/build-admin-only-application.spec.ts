@@ -5,9 +5,9 @@
  * applications, but every Build route answers 403 there. Each application in
  * the lists now says whether the person builds in it (can_build):
  *
- *  - Developer Models lists such an application without its revisions, and
+ *  - Developer › Models lists such an application without its revisions, and
  *    its newest-revision fallback never lands in it;
- *  - with it selected, the Developer group offers Developer Models only, to
+ *  - with it selected, the Developer group offers Developer › Models only, to
  *    choose an application to build.
  *
  * Mocked API (CI runs the e2e job without a gateway).
@@ -44,15 +44,15 @@ async function mockCrossTenant(page: Page) {
     { id: "app-a", name: "Planning", mode: "planning", workspace_name: "A", model_name: "Budget", active_revision: OWN_REV.name, models: [], tenant_id: "t-a", can_build: true, can_admin: false },
     { id: "app-b", name: "Operations", mode: "planning", workspace_name: "B", model_name: "Ops", active_revision: OTHER_REV.name, models: [], tenant_id: "t-b", can_build: false, can_admin: true },
   ])));
-  // No default revision answers: Developer Models falls back to the newest.
+  // No default revision answers: Developer › Models falls back to the newest.
   await page.route("**/api/developer/revisions*", (route) => route.fulfill(json([])));
 }
 
-test("Developer Models never falls back to, nor opens the revisions of, an application it only administers", async ({ page }) => {
+test("Developer › Models never falls back to, nor opens the revisions of, an application it only administers", async ({ page }) => {
   await mockCrossTenant(page);
   await page.addInitScript(() => localStorage.setItem("selected_app_id", "app-a"));
   await loadAs(page, "dev_admin");
-  await page.getByRole("button", { name: "Developer Models", exact: true }).click();
+  await page.getByRole("button", { name: "Models", exact: true }).click();
 
   await expect(page.getByText("Working in revision:")).toContainText(OWN_REV.name);
   expect(await page.evaluate(() => localStorage.getItem("selected_app_id"))).toBe("app-a");
@@ -60,7 +60,7 @@ test("Developer Models never falls back to, nor opens the revisions of, an appli
   await expect(page.getByText(OTHER_REV.name)).toHaveCount(0);
 });
 
-test("With an application it only administers selected, the Developer group offers Developer Models only", async ({ page }) => {
+test("With an application it only administers selected, the Developer group offers Developer › Models only", async ({ page }) => {
   await mockCrossTenant(page);
   // Chosen there before (a stale choice, or one made in the business
   // application picker): no fallback moves the person elsewhere.
@@ -70,9 +70,9 @@ test("With an application it only administers selected, the Developer group offe
   }, OTHER_REV);
   await loadAs(page, "dev_admin");
 
-  await expect(page.getByRole("button", { name: "Developer Models", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Models", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Metrics", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "AI Developer", exact: true })).toHaveCount(0);
-  await page.getByRole("button", { name: "Developer Models", exact: true }).click();
+  await page.getByRole("button", { name: "Models", exact: true }).click();
   await expect(page.getByTestId("not-built-here")).toContainText("You administer Operations but are not a developer in its tenant");
 });

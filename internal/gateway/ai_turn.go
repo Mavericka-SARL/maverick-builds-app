@@ -28,7 +28,7 @@ import (
 // session): its next confirmed plan starts a fresh draft from the working
 // revision.
 const promotedMessage = "The draft is now your working revision. It is not live: make it the active revision with " +
-	"Set active in Developer › Developer Models when it is ready. Keep going here: my next confirmed plan starts a fresh draft " +
+	"Set active in Developer › Models when it is ready. Keep going here: my next confirmed plan starts a fresh draft " +
 	"from your working revision, with the same plan and memory."
 
 func jsonCodeErr(w http.ResponseWriter, status int, code, msg string) {

@@ -1,5 +1,5 @@
 /**
- * A revision is renamed in its row in Developer Models (2026-11-08): the
+ * A revision is renamed in its row in Developer › Models (2026-11-08): the
  * AI-built application's header read "AI Draft 2026-11-08 10:12:55.576" to
  * every business user, and nothing renamed a revision.
  *

@@ -465,7 +465,7 @@ func TestSignupCreatesAUsableTenant(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// The default stays an ordinary setting: Developer › Developer Models › "Set as
+	// The default stays an ordinary setting: Developer › Models › "Set as
 	// business default" moves it to another starter (the same statement
 	// sign-up ran), and back.
 	if len(guideIDs) > 0 {

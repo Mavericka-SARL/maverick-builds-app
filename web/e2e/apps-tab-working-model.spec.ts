@@ -22,7 +22,7 @@ test("Models names the opened model and its revision, not the application's defa
     localStorage.setItem("selected_model_id", "model-2");
   });
   await loadAs(page, "dept_head");
-  await page.getByRole("button", { name: "Models", exact: true }).click();
+  await page.getByRole("button", { name: "My models", exact: true }).click();
 
   const banner = page.locator(".mvx-context-banner").filter({ hasText: "Working in:" });
   await expect(banner).toContainText("Planning · Sales Model", { timeout: 15_000 });

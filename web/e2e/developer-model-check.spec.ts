@@ -1,5 +1,5 @@
 /**
- * Developer Models › Model check lists what in the revision is allowed but costs
+ * Developer › Models › Model check lists what in the revision is allowed but costs
  * time later, most serious first; a finding the developer keeps is ignored
  * with a reason and moves under "Show ignored"; a metric save answers with
  * the findings about the metric, shown above the Metrics list
@@ -46,7 +46,7 @@ test("model check: findings, ignore with a reason, and the warnings a save answe
   });
 
   await loadAs(page, "developer");
-  await page.getByRole("button", { name: "Developer Models", exact: true }).click();
+  await page.getByRole("button", { name: "Models", exact: true }).click();
   const section = page.getByRole("region", { name: "Model check" });
   await expect(section.getByText("1 errors")).toBeVisible({ timeout: 15_000 }); // the working revision's counts at a glance
   await section.getByRole("button", { name: "Show the findings" }).click();

@@ -1006,7 +1006,7 @@ func TestCreateRevision_CopiesMetricsAndCrossDimensionHierarchy(t *testing.T) {
 // up every isolated draft) copied model.metric_def rows but never copied
 // model.calc_dependency — so a copied calc metric kept its formula text but
 // lost every dependency edge. The visible symptom was the Developer
-// Console's Dependency Graph tab rendering a calc metric with no lines to
+// Console's Model Map tab rendering a calc metric with no lines to
 // the inputs its own formula clearly referenced, in any revision that had
 // ever been created via the AI Assistant.
 func TestCreateRevision_CopiesCalcDependencies(t *testing.T) {

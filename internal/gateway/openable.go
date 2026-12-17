@@ -10,7 +10,7 @@ package gateway
 // their own and drifted from the gate: a tenant admin who is also a
 // developer, narrowed by application and model grants it had given itself,
 // opened every application of its tenant — the admin arm, which grants
-// never narrow — while Developer › Developer Models and Tenant admin ›
+// never narrow — while Developer › Models and Tenant admin ›
 // Applications left one of them out, and the model list left out its model
 // (2026-10-31). A list now asks the gate, so it shows what the gate opens on
 // the list's own route and nothing else.

@@ -82,11 +82,12 @@ test("a developer with the Business user role follows a link into the Developer 
 });
 
 // Developer › Models became Developer Models (2026-10-26, beside the User
-// group's Models): a link written with the former name still opens it.
+// group's Models), and Models again (2026-12-17, the User group's page being
+// My models): a link written with either name opens it.
 test("a link naming a renamed page by its former name still opens it", async ({ page }) => {
   await withGuide(page, ["business_user", "developer"]);
   await loadAs(page, "developer");
   await openGuide(page);
   await page.getByRole("link", { name: "the models" }).click();
-  await expect(nav(page).getByRole("button", { name: "Developer Models" })).toHaveAttribute("aria-current", "page");
+  await expect(nav(page).getByRole("button", { name: "Models", exact: true })).toHaveAttribute("aria-current", "page");
 });
