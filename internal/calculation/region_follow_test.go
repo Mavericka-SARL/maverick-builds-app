@@ -30,7 +30,7 @@ func TestChangeFollowsGroupingsAndCriteria(t *testing.T) {
 	held := map[string]map[string]map[string]string{"line": {"L9": {"geo": "US"}}}
 	grpReader := &MetricDef{ID: "grp", Name: "grp", Formula: "clf", AggRule: "sum"}
 	shape := shapeOf(grpReader, []string{"lg", "m"}, allDims, names)
-	got := project(changed, clf, []string{"line", "m"}, "sum", shape, []string{"lg", "m"}, "sum", groupedCodes(allDims, held), nil)
+	got := project(changed, clf, []string{"line", "m"}, "sum", shape, []string{"lg", "m"}, "sum", groupedCodes(allDims, held), nil, nil)
 	if g := got.bound["lg"]; len(g) != 2 || !g["UK"] || !g["US"] {
 		t.Errorf("through the grouping: groups %v, want UK (L1's) and US (what the deleted L9 held)", g)
 	}
@@ -38,7 +38,7 @@ func TestChangeFollowsGroupingsAndCriteria(t *testing.T) {
 		t.Errorf("through the grouping: months %v, want M2 as changed", m)
 	}
 	// A deleted line whose group is not known reaches every group.
-	got = project(changed, clf, []string{"line", "m"}, "sum", shape, []string{"lg", "m"}, "sum", groupedCodes(allDims, nil), nil)
+	got = project(changed, clf, []string{"line", "m"}, "sum", shape, []string{"lg", "m"}, "sum", groupedCodes(allDims, nil), nil, nil)
 	if _, bounded := got.bound["lg"]; bounded {
 		t.Errorf("a deleted line's group unknown, yet the groups are bounded: %v", got.bound["lg"])
 	}
@@ -56,14 +56,41 @@ func TestChangeFollowsGroupingsAndCriteria(t *testing.T) {
 		}
 		return map[string]bool{"DE": true}, true
 	}
-	got = project(changed, clf, []string{"line", "m"}, "sum", shape, []string{"geo", "m"}, "sum", nil, ranges)
+	got = project(changed, clf, []string{"line", "m"}, "sum", shape, []string{"geo", "m"}, "sum", nil, ranges, nil)
 	if g := got.bound["geo"]; len(g) != 1 || !g["DE"] {
 		t.Errorf("through the criteria: members %v, want DE", g)
 	}
 	unknown := func(string, *region) (map[string]bool, bool) { return nil, false }
-	got = project(changed, clf, []string{"line", "m"}, "sum", shape, []string{"geo", "m"}, "sum", nil, unknown)
+	got = project(changed, clf, []string{"line", "m"}, "sum", shape, []string{"geo", "m"}, "sum", nil, unknown, nil)
 	if _, bounded := got.bound["geo"]; bounded {
 		t.Errorf("the range's values unknown, yet the members are bounded: %v", got.bound["geo"])
+	}
+
+	// SUMIFS(clf, cost_line.geo, geography): the members the changed lines'
+	// property names, a deleted line's by what it held, letter case aside.
+	// It used to reach every member: a cost line's change recalculated 912
+	// cells of a project × category plan (2026-12-16).
+	byProp := &MetricDef{ID: "bp", Name: "bp", Formula: "SUMIFS(clf, cost_line.geo, geography)", AggRule: "sum"}
+	shape = shapeOf(byProp, []string{"geo", "m"}, allDims, names)
+	if shape.everywhere || len(shape.criteria) != 1 {
+		t.Fatalf("SUMIFS over a property range is not followed: %+v", shape)
+	}
+	heldLower := map[string]map[string]map[string]string{"line": {"L9": {"Geo": "us"}}}
+	got = project(changed, clf, []string{"line", "m"}, "sum", shape, []string{"geo", "m"}, "sum", nil, nil, memberProperties(allDims, heldLower))
+	if g := got.bound["geo"]; len(g) != 2 || !g["UK"] || !g["US"] {
+		t.Errorf("through a property range: members %v, want UK (L1's) and US (what the deleted L9 held)", g)
+	}
+	if m := got.bound["m"]; len(m) != 1 || !m["M2"] {
+		t.Errorf("through a property range: months %v, want M2 as changed", m)
+	}
+	got = project(changed, clf, []string{"line", "m"}, "sum", shape, []string{"geo", "m"}, "sum", nil, nil, memberProperties(allDims, nil))
+	if _, bounded := got.bound["geo"]; bounded {
+		t.Errorf("a deleted line's property unknown, yet the members are bounded: %v", got.bound["geo"])
+	}
+	unbounded := &region{bound: map[string]map[string]bool{"m": {"M2": true}}}
+	got = project(unbounded, clf, []string{"line", "m"}, "sum", shape, []string{"geo", "m"}, "sum", nil, nil, memberProperties(allDims, held))
+	if _, bounded := got.bound["geo"]; bounded {
+		t.Errorf("a change at every line, yet the members are bounded: %v", got.bound["geo"])
 	}
 
 	// clf read outside the SUMIFS too: at each member it reads every line.

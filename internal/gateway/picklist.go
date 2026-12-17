@@ -48,28 +48,6 @@ func (h *handler) picklistMembers(ctx context.Context, dimID string) ([]picklist
 	return out, rows.Err()
 }
 
-// attachPicklistOptions puts each pick-list metric's members on its row, so
-// the grid shows a cell's member and offers the others.
-func (h *handler) attachPicklistOptions(ctx context.Context, rows []metricRow) {
-	cache := map[string][]picklistOption{}
-	for i := range rows {
-		dimID := rows[i].PicklistDimensionID
-		if dimID == "" {
-			continue
-		}
-		opts, ok := cache[dimID]
-		if !ok {
-			var err error
-			if opts, err = h.picklistMembers(ctx, dimID); err != nil {
-				h.log.Warn().Err(err).Str("dimension_id", dimID).Msg("load pick-list members")
-			}
-			cache[dimID] = opts
-		}
-		rows[i].PicklistOptions = opts
-		_ = h.db.QueryRow(ctx, `SELECT picklist_allow_parents FROM model.metric_def WHERE id = $1::uuid`, rows[i].ID).Scan(&rows[i].PicklistAllowParents)
-	}
-}
-
 // metricPicklist returns the dimension a pick-list metric's cells hold
 // members of, and its name; "" for any other metric.
 func (h *handler) metricPicklist(ctx context.Context, metricID string) (dimID, dimName string, allowParents bool, err error) {

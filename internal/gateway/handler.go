@@ -43,6 +43,7 @@ import (
 	"github.com/mavericks-engine/mavericks/internal/notification"
 	"github.com/mavericks-engine/mavericks/internal/plan"
 	"github.com/mavericks-engine/mavericks/internal/query"
+	"github.com/mavericks-engine/mavericks/internal/readmem"
 	"github.com/mavericks-engine/mavericks/internal/recordpost"
 	"github.com/mavericks-engine/mavericks/internal/rollup"
 	"github.com/mavericks-engine/mavericks/internal/tags"
@@ -292,11 +293,14 @@ func NewHandlerWithDeps(log zerolog.Logger, pool *pgxpool.Pool, jwks *identity.J
 // resolved each table's permissions with the rules read again, 16 times for a
 // development-programme project manager whose rules took 0.2–0.6 s, and each
 // list of a dashboard (tables, dimensions, metrics, records) once more
-// (2026-11-29). A read changes no rule; a write reads them afresh.
+// (2026-11-29). A read changes no rule; a write reads them afresh. It also
+// gives the read its memory of what it looks up (internal/readmem): asked
+// once per read, and kept across reads of a model while the model's stamp is
+// unchanged.
 func (h *handler) rulesOncePerRead(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet || r.Method == http.MethodHead {
-			r = r.WithContext(writeguard.WithReadRules(r.Context(), h.revisionReadScope))
+			r = r.WithContext(readmem.WithRequest(writeguard.WithReadRules(r.Context(), h.revisionReadScope)))
 		}
 		next.ServeHTTP(w, r)
 	})
@@ -1198,7 +1202,22 @@ func (h *handler) restClaims(token string) (*identity.Claims, error) {
 	return claims, nil
 }
 
+// Read once per read (internal/readmem): a KPI read resolved its caller
+// three times — routing, the handler, the model's access.
 func (h *handler) actorByKeycloakSub(ctx context.Context, sub string) (*actor, error) {
+	return readmem.Once(ctx, "actor\x00"+sub, func() (*actor, error) { return h.readActorByKeycloakSub(ctx, sub) }, cloneActor)
+}
+
+func cloneActor(a *actor) *actor {
+	if a == nil {
+		return nil
+	}
+	c := *a
+	c.Roles = slices.Clone(a.Roles)
+	return &c
+}
+
+func (h *handler) readActorByKeycloakSub(ctx context.Context, sub string) (*actor, error) {
 	var a actor
 	var rolesCSV string
 	err := h.db.QueryRow(ctx, `
@@ -3536,10 +3555,7 @@ func toRollupDims(allDims []gridDimension) map[string]*rollup.Dimension {
 				rd.Calculated = append(rd.Calculated, rollup.CalculatedMember{Code: m.Code, Formula: m.Formula})
 				continue
 			}
-			var props map[string]string
-			if len(m.Properties) > 0 {
-				_ = json.Unmarshal(m.Properties, &props)
-			}
+			props := rollup.DecodedProperties(m.Properties)
 			rm := rollup.Member{ID: m.ID, Code: m.Code, ParentCode: m.ParentCode, Properties: props, TimeIndex: -1}
 			if m.TimeIndex != nil {
 				rm.TimeIndex = *m.TimeIndex
@@ -3820,91 +3836,19 @@ func (h *handler) grid(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// ── all dimensions (ordered) with their members ──────────────────────────
-	var dimQuery string
-	var dimParam interface{}
-	if gridDefID != "" {
-		dimQuery = `
-			SELECT d.id::text, d.name, COALESCE(d.label, ''), gd.display_level, d.parent_dimension_id::text,
-			       d.source_dimension_id::text, d.source_property,
-			       d.dimension_type, d.time_granularity, d.fiscal_year_start_month,
-			       m.id::text, m.code, m.label, m.properties,
-			       COALESCE(pm.code, '') AS parent_code, COALESCE(pm.id::text, '') AS parent_member_id,
-			       m.period_start::text, m.period_end::text, m.time_index, COALESCE(btrim(m.formula),'')
-			FROM model.grid_dimension gd
-			JOIN model.dimension_def d ON d.id = gd.dimension_id
-			JOIN model.dimension_member m ON m.dimension_id = d.id
-			LEFT JOIN model.dimension_member pm ON pm.id = m.parent_member_id
-			WHERE gd.grid_id = $1::uuid
-			ORDER BY d.name, m.time_index NULLS LAST, m.sort_order, m.code`
-		dimParam = gridDefID
-	} else {
-		// Revision scoping is not optional here: without it every revision's
-		// copy of every dimension shipped in one response — 27 entries with
-		// five same-named geographies — and the hidden-member filter only
-		// touches the ACTIVE revision's rows, so a user restricted to Canada
-		// was served the stale copies' UK/DE/US members intact (found live
-		// via a restricted user's own payload). NULL revision_id rows are
-		// pre-revision legacy and stay visible. Dimensions order by name
-		// alone, the grid-definition branch's rule: no name is special.
-		dimQuery = `
-			SELECT d.id::text, d.name, COALESCE(d.label, ''), NULL::int AS display_level, d.parent_dimension_id::text,
-			       d.source_dimension_id::text, d.source_property,
-			       d.dimension_type, d.time_granularity, d.fiscal_year_start_month,
-			       m.id::text, m.code, m.label, m.properties,
-			       COALESCE(pm.code, '') AS parent_code, COALESCE(pm.id::text, '') AS parent_member_id,
-			       m.period_start::text, m.period_end::text, m.time_index, COALESCE(btrim(m.formula),'')
-			FROM model.dimension_def d
-			JOIN model.dimension_member m ON m.dimension_id = d.id
-			LEFT JOIN model.dimension_member pm ON pm.id = m.parent_member_id
-			WHERE d.model_id = $1::uuid
-			  AND (d.revision_id IS NULL OR d.revision_id::text = $2)
-			ORDER BY d.name, m.time_index NULLS LAST, m.sort_order, m.code`
-		dimParam = modelID
-	}
-	dimArgs := []any{dimParam}
-	if gridDefID == "" {
-		dimArgs = append(dimArgs, revisionID)
-	}
-	dimRows, err := h.db.Query(ctx, dimQuery, dimArgs...)
+	// Revision scoping is not optional here: without it every revision's
+	// copy of every dimension shipped in one response — 27 entries with
+	// five same-named geographies — and the hidden-member filter only
+	// touches the ACTIVE revision's rows, so a user restricted to Canada
+	// was served the stale copies' UK/DE/US members intact (found live
+	// via a restricted user's own payload). NULL revision_id rows are
+	// pre-revision legacy and stay visible. Dimensions order by name
+	// alone, the grid-definition branch's rule: no name is special.
+	dims, err := h.gridDims(ctx, modelID, revisionID, gridDefID)
 	if err != nil {
 		jsonErr(w, err, http.StatusInternalServerError)
 		return
 	}
-	dimMap := map[string]*gridDimension{}
-	dimOrder := []string{}
-	for dimRows.Next() {
-		var dimID, dimName, dimLabel, memberID, code, label, parentCode, parentMemberID, dimType string
-		var displayLevel, fiscalStart, timeIndex *int
-		var parentDimensionID, sourceDimensionID, sourceProperty, granularity, periodStart, periodEnd *string
-		var properties json.RawMessage
-		var memberFormula string
-		if err := dimRows.Scan(&dimID, &dimName, &dimLabel, &displayLevel, &parentDimensionID, &sourceDimensionID, &sourceProperty,
-			&dimType, &granularity, &fiscalStart,
-			&memberID, &code, &label, &properties, &parentCode, &parentMemberID, &periodStart, &periodEnd, &timeIndex, &memberFormula); err != nil {
-			dimRows.Close()
-			jsonErr(w, err, http.StatusInternalServerError)
-			return
-		}
-		if _, ok := dimMap[dimID]; !ok {
-			dimMap[dimID] = &gridDimension{ID: dimID, Name: dimName, Label: dimLabel, DisplayLevel: displayLevel, ParentDimensionID: parentDimensionID, SourceDimensionID: sourceDimensionID, SourceProperty: sourceProperty,
-				DimensionType: dimType, TimeGranularity: granularity, FiscalYearStart: fiscalStart}
-			dimOrder = append(dimOrder, dimID)
-		}
-		dimMap[dimID].Members = append(dimMap[dimID].Members, gridDimMember{
-			ID: memberID, Code: code, Label: label, ParentCode: parentCode, ParentMemberID: parentMemberID, Properties: properties,
-			PeriodStart: periodStart, PeriodEnd: periodEnd, TimeIndex: timeIndex, Formula: memberFormula,
-		})
-	}
-	dimRows.Close()
-	if err := dimRows.Err(); err != nil {
-		jsonErr(w, err, http.StatusInternalServerError)
-		return
-	}
-	dims := make([]gridDimension, 0, len(dimOrder))
-	for _, id := range dimOrder {
-		dims = append(dims, *dimMap[id])
-	}
-	h.markBusinessMaintained(ctx, dims)
 
 	// ── all_dimensions: every dimension in the revision, regardless of grid ──
 	// Needed so cross-dimension formula references (e.g. a Department metric
@@ -3912,64 +3856,17 @@ func (h *handler) grid(w http.ResponseWriter, r *http.Request) {
 	// members and parent_dimension_id even when it isn't configured on this grid.
 	var allDims []gridDimension
 	if gridDefID != "" {
-		allDimRows, adErr := h.db.Query(ctx, `
-			SELECT d.id::text, d.name, COALESCE(d.label, ''), d.parent_dimension_id::text,
-			       d.source_dimension_id::text, d.source_property,
-			       d.dimension_type, d.time_granularity, d.fiscal_year_start_month,
-			       m.id::text, m.code, m.label, m.properties,
-			       COALESCE(pm.code, '') AS parent_code, COALESCE(pm.id::text, '') AS parent_member_id,
-			       m.period_start::text, m.period_end::text, m.time_index, COALESCE(btrim(m.formula),'')
-			FROM model.dimension_def d
-			JOIN model.dimension_member m ON m.dimension_id = d.id
-			LEFT JOIN model.dimension_member pm ON pm.id = m.parent_member_id
-			WHERE d.model_id = $1::uuid AND (d.revision_id = $2::uuid OR d.revision_id IS NULL)
-			ORDER BY d.name, m.time_index NULLS LAST, m.sort_order, m.code
-		`, modelID, revisionID)
-		if adErr != nil {
+		var adErr error
+		if allDims, adErr = h.gridDims(ctx, modelID, revisionID, ""); adErr != nil {
 			jsonErr(w, adErr, http.StatusInternalServerError)
 			return
 		}
-		allDimMap := map[string]*gridDimension{}
-		allDimOrder := []string{}
-		for allDimRows.Next() {
-			var dimID, dimName, dimLabel, memberID, code, label, parentCode, parentMemberID, dimType string
-			var parentDimensionID, sourceDimensionID, sourceProperty, granularity, periodStart, periodEnd *string
-			var fiscalStart, timeIndex *int
-			var properties json.RawMessage
-			var memberFormula string
-			if err := allDimRows.Scan(&dimID, &dimName, &dimLabel, &parentDimensionID, &sourceDimensionID, &sourceProperty,
-				&dimType, &granularity, &fiscalStart,
-				&memberID, &code, &label, &properties, &parentCode, &parentMemberID, &periodStart, &periodEnd, &timeIndex, &memberFormula); err != nil {
-				allDimRows.Close()
-				jsonErr(w, err, http.StatusInternalServerError)
-				return
-			}
-			if _, ok := allDimMap[dimID]; !ok {
-				allDimMap[dimID] = &gridDimension{ID: dimID, Name: dimName, Label: dimLabel, ParentDimensionID: parentDimensionID, SourceDimensionID: sourceDimensionID, SourceProperty: sourceProperty,
-					DimensionType: dimType, TimeGranularity: granularity, FiscalYearStart: fiscalStart}
-				allDimOrder = append(allDimOrder, dimID)
-			}
-			allDimMap[dimID].Members = append(allDimMap[dimID].Members, gridDimMember{
-				ID: memberID, Code: code, Label: label, ParentCode: parentCode, ParentMemberID: parentMemberID, Properties: properties,
-				PeriodStart: periodStart, PeriodEnd: periodEnd, TimeIndex: timeIndex, Formula: memberFormula,
-			})
-		}
-		allDimRows.Close()
-		if err := allDimRows.Err(); err != nil {
-			jsonErr(w, err, http.StatusInternalServerError)
-			return
-		}
-		allDims = make([]gridDimension, 0, len(allDimOrder))
-		for _, id := range allDimOrder {
-			allDims = append(allDims, *allDimMap[id])
-		}
-		h.markBusinessMaintained(ctx, allDims)
 	} else {
 		allDims = dims
 	}
 	// How each dimension's members total (migration 174): the totals below
 	// and the console's own follow them.
-	totalRules, trErr := calculation.LoadTotalRules(ctx, h.db.For(ctx), modelID, revisionID)
+	totalRules, trErr := h.keptTotalRules(ctx, modelID, revisionID)
 	if trErr != nil {
 		jsonErr(w, trErr, http.StatusInternalServerError)
 		return
@@ -4192,62 +4089,15 @@ func (h *handler) grid(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	var metrics []metricRow
-	var metricRows2 interface {
-		Next() bool
-		Scan(...any) error
-		Close()
-		Err() error
-	}
+	metricsOf := ""
 	if gridDefID != "" {
-		// Join via metric name so the IDs returned belong to the requested revision,
-		// not the revision the grid was originally built against.
-		metricRows2, err = h.db.Query(ctx, `
-			SELECT rev.id::text, rev.name, rev.is_input, rev.formula, rev.agg_rule,
-			       rev.format, rev.format_decimals, rev.format_currency, rev.time_summary,
-			       COALESCE(rev.picklist_dimension_id::text,''), rev.highlight_rules, rev.closed_when, rev.row_style, NULLIF(rev.input_rules, '{}'::jsonb),
-			       COALESCE(rev.agg_numerator_metric_id::text,''), COALESCE(rev.agg_denominator_metric_id::text,'')
-			FROM model.grid_metric gm
-			JOIN model.metric_def orig ON orig.id = gm.metric_id
-			JOIN model.metric_def rev
-			     ON rev.model_id = orig.model_id
-			    AND rev.name     = orig.name
-			    AND rev.revision_id = $2::uuid
-			WHERE gm.grid_id = $1::uuid
-			ORDER BY gm.sort_order, rev.is_input DESC, rev.name
-		`, metricsGridID, revisionID)
-	} else {
-		metricRows2, err = h.db.Query(ctx, `
-			SELECT id::text, name, is_input, formula, agg_rule,
-			       format, format_decimals, format_currency, time_summary,
-			       COALESCE(picklist_dimension_id::text,''), highlight_rules, closed_when, row_style, NULLIF(input_rules, '{}'::jsonb),
-			       COALESCE(agg_numerator_metric_id::text,''), COALESCE(agg_denominator_metric_id::text,'')
-			FROM model.metric_def WHERE model_id=$1::uuid AND revision_id=$2::uuid
-			ORDER BY is_input DESC, name
-		`, modelID, revisionID)
+		metricsOf = metricsGridID
 	}
+	metrics, err := h.gridMetricRows(ctx, modelID, revisionID, metricsOf)
 	if err != nil {
 		jsonErr(w, err, http.StatusInternalServerError)
 		return
 	}
-	for metricRows2.Next() {
-		var mr metricRow
-		if err := metricRows2.Scan(&mr.ID, &mr.Name, &mr.IsInput, &mr.Formula, &mr.AggRule, &mr.Format, &mr.FormatDecimals, &mr.FormatCurrency, &mr.TimeSummary, &mr.PicklistDimensionID, &mr.HighlightRules, &mr.ClosedWhen, &mr.RowStyle, &mr.InputRules,
-			&mr.AggNumeratorMetricID, &mr.AggDenominatorMetricID); err != nil {
-			metricRows2.Close()
-			jsonErr(w, err, http.StatusInternalServerError)
-			return
-		}
-		mr.Label = toLabel(mr.Name)
-		metrics = append(metrics, mr)
-	}
-	metricRows2.Close()
-	if err := metricRows2.Err(); err != nil {
-		jsonErr(w, err, http.StatusInternalServerError)
-		return
-	}
-	h.labelMetricRows(ctx, metrics)
-	h.attachPicklistOptions(ctx, metrics)
 
 	// Each metric's OWN grid's dimension IDs (ordered like `dims` above), so the
 	// frontend can build that metric's native cell key instead of assuming the
@@ -4255,32 +4105,9 @@ func (h *handler) grid(w http.ResponseWriter, r *http.Request) {
 	// formula references resolvable rather than falling back to a broadcast total.
 	// Computed unconditionally: the `cells` map below is keyed per-metric using
 	// this, regardless of whether the current request itself targets a specific grid.
-	metricDims := map[string][]string{}
-	mdRows, mdErr := h.db.Query(ctx, `
-		SELECT gm.metric_id::text, gd.dimension_id::text
-		FROM model.grid_metric gm
-		JOIN model.grid_dimension gd ON gd.grid_id = gm.grid_id
-		JOIN model.dimension_def d ON d.id = gd.dimension_id
-		JOIN model.metric_def m ON m.id = gm.metric_id
-		WHERE m.model_id=$1::uuid AND m.revision_id=$2::uuid
-		ORDER BY gm.metric_id, d.name
-	`, modelID, revisionID)
+	metricDims, mdErr := h.gridMetricDims(ctx, modelID, revisionID)
 	if mdErr != nil {
 		jsonErr(w, mdErr, http.StatusInternalServerError)
-		return
-	}
-	for mdRows.Next() {
-		var metricID, dimID string
-		if err := mdRows.Scan(&metricID, &dimID); err != nil {
-			mdRows.Close()
-			jsonErr(w, err, http.StatusInternalServerError)
-			return
-		}
-		metricDims[metricID] = append(metricDims[metricID], dimID)
-	}
-	mdRows.Close()
-	if err := mdRows.Err(); err != nil {
-		jsonErr(w, err, http.StatusInternalServerError)
 		return
 	}
 
@@ -4289,37 +4116,14 @@ func (h *handler) grid(w http.ResponseWriter, r *http.Request) {
 	// the frontend formula evaluator needs the full universe to resolve them.
 	var allMetrics []metricRow
 	if gridDefID != "" {
-		allRows, aErr := h.db.Query(ctx, `
-			SELECT id::text, name, is_input, formula, agg_rule,
-			       format, format_decimals, format_currency, time_summary,
-			       COALESCE(picklist_dimension_id::text,''), highlight_rules, closed_when, row_style, NULLIF(input_rules, '{}'::jsonb),
-			       COALESCE(agg_numerator_metric_id::text,''), COALESCE(agg_denominator_metric_id::text,'')
-			FROM model.metric_def WHERE model_id=$1::uuid AND revision_id=$2::uuid
-			ORDER BY is_input DESC, name
-		`, modelID, revisionID)
-		if aErr != nil {
+		var aErr error
+		if allMetrics, aErr = h.gridMetricRows(ctx, modelID, revisionID, ""); aErr != nil {
 			jsonErr(w, aErr, http.StatusInternalServerError)
 			return
 		}
-		for allRows.Next() {
-			var mr metricRow
-			if err := allRows.Scan(&mr.ID, &mr.Name, &mr.IsInput, &mr.Formula, &mr.AggRule, &mr.Format, &mr.FormatDecimals, &mr.FormatCurrency, &mr.TimeSummary, &mr.PicklistDimensionID, &mr.HighlightRules, &mr.ClosedWhen, &mr.RowStyle, &mr.InputRules,
-				&mr.AggNumeratorMetricID, &mr.AggDenominatorMetricID); err != nil {
-				allRows.Close()
-				jsonErr(w, err, http.StatusInternalServerError)
-				return
-			}
-			mr.Label = toLabel(mr.Name)
-			mr.DimensionIDs = metricDims[mr.ID]
-			allMetrics = append(allMetrics, mr)
+		for i := range allMetrics {
+			allMetrics[i].DimensionIDs = metricDims[allMetrics[i].ID]
 		}
-		allRows.Close()
-		if err := allRows.Err(); err != nil {
-			jsonErr(w, err, http.StatusInternalServerError)
-			return
-		}
-		h.labelMetricRows(ctx, allMetrics)
-		h.attachPicklistOptions(ctx, allMetrics)
 	} else {
 		// Whole-model call (no grid_def_id) — `metrics` wasn't run through the
 		// mr.DimensionIDs assignment above (that only happens in the gridDefID
@@ -22402,9 +22206,14 @@ func liveClosedRuleValues(ctx context.Context, pool *pgxpool.Pool, revisionID, m
 
 // percentFractions reports whether modelID holds its percentages as
 // fractions (0.25 is 25%; core.model percent_mode, migration 208).
+// Kept while the model's definitions are unchanged (internal/readmem).
 func (h *handler) percentFractions(ctx context.Context, modelID string) bool {
-	var mode string
-	_ = h.db.QueryRow(ctx, `SELECT percent_mode FROM core.model WHERE id = $1::uuid`, modelID).Scan(&mode)
+	pool := h.db.For(ctx)
+	mode, _ := readmem.Defs(ctx, pool, modelID, "percent mode", nil, func() (string, error) {
+		var mode string
+		err := pool.QueryRow(ctx, `SELECT percent_mode FROM core.model WHERE id = $1::uuid`, modelID).Scan(&mode)
+		return mode, err
+	}, nil)
 	return mode == modeledit.PercentFractions
 }
 

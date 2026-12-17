@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/mavericks-engine/mavericks/internal/crudapp"
+	"github.com/mavericks-engine/mavericks/internal/readmem"
 	"github.com/mavericks-engine/mavericks/pkg/auditlog"
 )
 
@@ -74,14 +75,23 @@ func (h *handler) parentLinks(ctx context.Context, form *crudapp.FormDef) ([]par
 		if f.Type != "dimension" || f.DimensionID == "" || f.OnDelete == crudapp.OnDeleteClear || f.Multiple { // a list names no parent
 			continue
 		}
-		var parentID string
-		err := h.db.QueryRow(ctx, `SELECT id::text FROM model.form_def WHERE keeps_dimension_id = $1::uuid AND id <> $2::uuid LIMIT 1`,
-			f.DimensionID, form.ID).Scan(&parentID)
-		if errors.Is(err, pgx.ErrNoRows) {
-			continue
-		}
+		// Kept in memory for reads (internal/readmem): a records read asked
+		// 7 times.
+		pool := h.db.For(ctx)
+		parentID, err := readmem.Defs(ctx, pool, form.ModelID, "parent table", []string{f.DimensionID, form.ID}, func() (string, error) {
+			var id string
+			err := pool.QueryRow(ctx, `SELECT id::text FROM model.form_def WHERE keeps_dimension_id = $1::uuid AND id <> $2::uuid LIMIT 1`,
+				f.DimensionID, form.ID).Scan(&id)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return "", nil // no parent: kept too
+			}
+			return id, err
+		}, nil)
 		if err != nil {
 			return nil, err
+		}
+		if parentID == "" {
+			continue
 		}
 		parent, err := store.GetForm(ctx, parentID)
 		if err != nil {

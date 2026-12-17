@@ -15,6 +15,7 @@ import (
 	"github.com/mavericks-engine/mavericks/internal/calculation"
 	"github.com/mavericks-engine/mavericks/internal/formula"
 	"github.com/mavericks-engine/mavericks/internal/metricformula"
+	"github.com/mavericks-engine/mavericks/internal/readmem"
 	"github.com/mavericks-engine/mavericks/pkg/tenantdb"
 )
 
@@ -493,13 +494,29 @@ func (g changeGroup) reaches(dims []string, covered map[string]map[string]bool, 
 
 // gridTagState is the model's other generation and the database's snapshot,
 // read together; false where they cannot be read (a database not migrated).
+// The same statement reads which dimensions' members changed since this
+// gateway's last stamp of the model, and stamps the read with all three: what
+// it looks up afterwards is kept in memory under it (internal/readmem).
 func (h *handler) gridTagState(ctx context.Context, modelID string) (int64, string, bool) {
 	if modelID == "" {
 		return 0, "", false
 	}
 	var gen int64
 	var snap string
-	if err := h.db.For(ctx).QueryRow(ctx, `SELECT runtime.other_generation($1::uuid), pg_current_snapshot()::text`, modelID).Scan(&gen, &snap); err != nil {
+	var changed, moved []string
+	since := readmem.Since(ctx, modelID)
+	var sinceArg *string
+	if since != "" {
+		sinceArg = &since
+	}
+	if err := h.db.For(ctx).QueryRow(ctx, `
+		WITH c AS (
+		    SELECT c.dimension_id::text AS dim, c.props IS NULL AS moved FROM runtime.member_change c
+		    WHERE c.model_id = $1::uuid AND c.txid >= pg_snapshot_xmin($2::text::pg_snapshot)
+		      AND NOT pg_visible_in_snapshot(c.txid, $2::text::pg_snapshot))
+		SELECT runtime.other_generation($1::uuid), pg_current_snapshot()::text,
+		       ARRAY(SELECT DISTINCT dim FROM c), ARRAY(SELECT DISTINCT dim FROM c WHERE moved)`,
+		modelID, sinceArg).Scan(&gen, &snap, &changed, &moved); err != nil {
 		return 0, "", false
 	}
 	// A snapshot listing very many transactions in progress is cut to its
@@ -509,6 +526,7 @@ func (h *handler) gridTagState(ctx context.Context, modelID string) (int64, stri
 		xmin, _, _ := strings.Cut(snap, ":")
 		snap = xmin + ":" + xmin + ":"
 	}
+	readmem.Stamp(ctx, modelID, gen, snap, since, changed, moved)
 	return gen, snap, true
 }
 

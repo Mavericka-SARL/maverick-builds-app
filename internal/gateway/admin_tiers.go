@@ -32,11 +32,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
+	"strconv"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/mavericks-engine/mavericks/internal/readmem"
 )
 
 // The administration tiers adminTiers records per tenant.
@@ -88,7 +92,8 @@ const adminTiersSQL = `
 	WHERE customer_id IS NOT NULL
 	GROUP BY customer_id`
 
-// loadAdminTiers reads a's tiers.
+// loadAdminTiers reads a's tiers, once per read (internal/readmem): a KPI
+// read asked four times.
 func (h *handler) loadAdminTiers(ctx context.Context, a *actor) (adminTiers, error) {
 	t := adminTiers{tier: map[string]string{}}
 	if a == nil {
@@ -98,6 +103,17 @@ func (h *handler) loadAdminTiers(ctx context.Context, a *actor) (adminTiers, err
 		t.platform, t.all = true, true
 		return t, nil
 	}
+	roles := slices.Clone(a.Roles)
+	slices.Sort(roles)
+	key := strings.Join([]string{"admin tiers", a.UserID, a.CustomerID, strings.Join(roles, ","),
+		strconv.FormatBool(a.onControl), strconv.FormatBool(a.platformWide)}, "\x00")
+	return readmem.Once(ctx, key, func() (adminTiers, error) {
+		return h.readAdminTiers(ctx, a)
+	}, func(t adminTiers) adminTiers { t.tier = maps.Clone(t.tier); return t })
+}
+
+func (h *handler) readAdminTiers(ctx context.Context, a *actor) (adminTiers, error) {
+	t := adminTiers{tier: map[string]string{}}
 	t.all = h.isGlobalBuilder(ctx, a)
 	rows, err := h.db.Query(ctx, adminTiersSQL, a.UserID)
 	if err != nil {

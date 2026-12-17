@@ -177,6 +177,13 @@ type plannedEntry struct {
 // then reports the pass only where its plan reaches what the read shows: a
 // cost line's quantity first plans every project's figures (a SUMIFS over
 // the cost lines starts everywhere), then, its SUMIFS done, the one project.
+//
+// It publishes on a goroutine of its own, one publish at a time, so a
+// component finishing does not wait for it: each publish works out every
+// metric's region and writes it on each request (4.7 ms on average, about
+// six a pass, 20 people saving), and the component's dependents waited for
+// it to start; a component finishing meanwhile waited for its lock as well
+// (2026-12-16). The pass ends once its last publish has (close).
 type planPublisher struct {
 	s          *Scheduler
 	ctx        context.Context
@@ -188,8 +195,11 @@ type planPublisher struct {
 	mu       sync.Mutex
 	finished map[string]bool
 	last     time.Time
-	sent     string
 	guessed  int // the unknown entries of the plan last published
+
+	sent    string        // the plan last published (the publishing goroutine's)
+	kick    chan struct{} // a publish asked for; asks while one runs become one
+	stopped chan struct{} // closed once the publishing goroutine has ended
 }
 
 // planRepublish bounds how often a pass publishes its plan again; while the
@@ -206,11 +216,13 @@ func (s *Scheduler) newPlanPublisher(ctx context.Context, revisionID string, req
 	if len(requests) == 0 || s.store == nil || s.store.db == nil {
 		return nil
 	}
-	return &planPublisher{s: s, ctx: context.WithoutCancel(ctx), revisionID: revisionID, requests: requests, inc: inc,
-		components: components, finished: map[string]bool{}}
+	p := &planPublisher{s: s, ctx: context.WithoutCancel(ctx), revisionID: revisionID, requests: requests, inc: inc,
+		components: components, finished: map[string]bool{}, kick: make(chan struct{}, 1), stopped: make(chan struct{})}
+	go p.run()
+	return p
 }
 
-// done records comp finished, and publishes the narrower plan when it is due.
+// done records comp finished, and asks for the narrower plan when it is due.
 func (p *planPublisher) done(comp metricformula.Component) {
 	if p == nil {
 		return
@@ -219,25 +231,52 @@ func (p *planPublisher) done(comp metricformula.Component) {
 	for _, id := range comp.Members {
 		p.finished[id] = true
 	}
-	since := time.Since(p.last)
-	due := since >= planRepublish || (p.guessed > 0 && since >= planNarrow)
+	due := p.dueLocked()
 	p.mu.Unlock()
 	if due {
-		p.publish()
+		select {
+		case p.kick <- struct{}{}:
+		default: // one is asked for already
+		}
 	}
+}
+
+// dueLocked reports whether the plan is to be published again; p.mu is held.
+func (p *planPublisher) dueLocked() bool {
+	since := time.Since(p.last)
+	return since >= planRepublish || (p.guessed > 0 && since >= planNarrow)
+}
+
+// run publishes each plan asked for that is still due once its turn comes.
+func (p *planPublisher) run() {
+	defer close(p.stopped)
+	for range p.kick {
+		p.mu.Lock()
+		due := p.dueLocked()
+		p.mu.Unlock()
+		if due {
+			p.publish()
+		}
+	}
+}
+
+// close ends the publishing once the last plan asked for is published.
+func (p *planPublisher) close() {
+	if p == nil {
+		return
+	}
+	close(p.kick)
+	<-p.stopped
 }
 
 // publish publishes the plan as it stands.
 func (p *planPublisher) publish() {
-	if p == nil {
-		return
-	}
 	p.mu.Lock()
-	defer p.mu.Unlock()
 	finished := make(map[string]bool, len(p.finished))
 	for id := range p.finished {
 		finished[id] = true
 	}
+	p.mu.Unlock()
 	regions, unknown := p.inc.planned(p.components, finished)
 	if regions == nil {
 		// A pass not following cells: its requests are the whole revision,
@@ -289,12 +328,16 @@ func (p *planPublisher) publish() {
 		entries = append(entries, plannedEntry{Metric: id, Box: box})
 	}
 	b, err := json.Marshal(entries)
+	p.mu.Lock()
 	p.last = time.Now()
+	if err == nil && string(b) != p.sent {
+		p.guessed = len(unknown)
+	}
+	p.mu.Unlock()
 	if err != nil || string(b) == p.sent {
 		return
 	}
 	p.sent = string(b)
-	p.guessed = len(unknown)
 	for _, seq := range p.requests {
 		if err := NarrowRecalcPlanned(p.ctx, p.s.store.db, p.revisionID, seq, b); err != nil {
 			p.s.log.Warn().Err(err).Str("revision", p.revisionID).Msg("publish a pass's plan")

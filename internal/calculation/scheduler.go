@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"runtime/debug"
+	"runtime/pprof"
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -321,13 +323,21 @@ func (s *Scheduler) recalcRequest(ctx context.Context, modelID, revisionID strin
 	if s.store.pool == nil {
 		return s.recalcPass(ctx, modelID, revisionID, defs, req)
 	}
+	// Where another gateway owns the revision, the pass runs there (route.go).
+	if sent, err := s.route(ctx, modelID, revisionID, req); sent {
+		return err
+	}
 	return queueFor(s.store.pool, modelID, revisionID).runRequest(req, func(merged passRequest) error {
+		ctx := withPassTiming(ctx)
+		defer passTimingFrom(ctx).log(s, modelID, revisionID)
 		// The pass may calculate other requests' metrics as well: it runs
 		// on when this caller's request is cancelled, bounded as a
 		// background recalculation is. Another gateway's pass over the
 		// revision is waited for first, and does not count against it.
 		return s.underPassLock(ctx, revisionID, func(passCtx context.Context) error {
-			return s.recalcPass(passCtx, modelID, revisionID, defs, merged)
+			return s.passWithOneWrite(passCtx, modelID, revisionID, func(c context.Context) error {
+				return s.recalcPass(c, modelID, revisionID, defs, merged)
+			})
 		})
 	})
 }
@@ -345,7 +355,9 @@ const passLockAttempts = 3
 func (s *Scheduler) underPassLock(ctx context.Context, revisionID string, pass func(context.Context) error) error {
 	for attempt := 1; ; attempt++ {
 		lockCtx, cancelLock := context.WithTimeout(context.WithoutCancel(ctx), RecalcTimeout)
+		lockedAt := time.Now()
 		lock, err := s.store.lockPasses(lockCtx, revisionID)
+		passTimingFrom(ctx).add(phaseLock, time.Since(lockedAt))
 		cancelLock()
 		if err != nil {
 			return err
@@ -373,20 +385,68 @@ func (s *Scheduler) underPassLock(ctx context.Context, revisionID string, pass f
 	}
 }
 
+// passWithOneWrite runs pass writing in one transaction (passWrites),
+// committed before the pass lock is released; what the pass wrote is then
+// kept across passes as of a snapshot taken after the commit. A pass whose
+// transaction failed is undone and runs again as passes ran before, each
+// metric written in a transaction of its own — and so does one that cannot
+// write in one (a store on a transaction of its own).
+func (s *Scheduler) passWithOneWrite(ctx context.Context, modelID, revisionID string, pass func(context.Context) error) error {
+	if s.store.pool == nil || !onePassWrite.Load() {
+		return pass(ctx)
+	}
+	pw := newPassWrites(s.store.pool, modelID, revisionID)
+	pw.passCtx = ctx
+	timing := passTimingFrom(ctx)
+	err := pass(withPassWrites(ctx, pw))
+	if err == nil {
+		at := time.Now()
+		err = pw.commit(ctx)
+		timing.add(phaseCommit, time.Since(at))
+	} else {
+		pw.rollback(ctx)
+	}
+	if err != nil && errors.Is(err, errPassWrites) || pw.failed() {
+		pw.rollback(ctx)
+		// What it holds may differ from the table (a write behind it found
+		// other rows than it read): read again.
+		acrossPasses.dropPrefix(s.heldPrefix(revisionID))
+		s.log.Warn().Err(err).Str("revision_id", revisionID).Msg("the pass's one transaction failed; it runs again writing each metric on its own")
+		return pass(ctx)
+	}
+	if err != nil {
+		return err
+	}
+	s.keepCommitted(ctx, pw)
+	return nil
+}
+
+// onePassWrite switches passWithOneWrite on (a test compares the two).
+var onePassWrite atomic.Bool
+
+func init() { onePassWrite.Store(true) }
+
 // recalcPass is one recalculation pass over req.ids.
 func (s *Scheduler) recalcPass(ctx context.Context, modelID, revisionID string, defs map[string]*MetricDef, req passRequest) error {
 	defer lockRevision(modelID, revisionID)()
 	s.store.EnsureRevisionParts(ctx, revisionID)
 	ctx = withPassCache(ctx, modelID, revisionID)
+	// What the pass kept from earlier ones, brought up to date at once.
+	s.checkHeld(ctx, modelID, revisionID, passCacheFrom(ctx))
 	// One index of each dependency's stored facts for the whole pass
 	// (rollup.WithFactIndexes): every cell reading a total of a large metric
 	// visits its candidates, not every fact (86 s → see the 2026-11-27 entry).
 	ctx = rollup.WithFactIndexes(ctx)
 	affectedIDs := req.ids
 	// Definitions were loaded before the lock; reload so a pass that queued
-	// behind another sees the graph as it is now.
-	if fresh, err := s.store.LoadModelMetrics(ctx, modelID, revisionID); err == nil {
-		defs = fresh
+	// behind another sees the graph as it is now — kept from an earlier pass
+	// while they are unchanged (kept_defs.go).
+	kd, err := s.definitions(ctx, modelID, revisionID)
+	if err != nil {
+		return err
+	}
+	if kd.defs != nil {
+		defs = kd.defs
 	}
 	// Dependency-ordered components. A component is one metric, or a
 	// recurrence (a cycle broken by time — opening/closing balances) whose
@@ -412,35 +472,20 @@ func (s *Scheduler) recalcPass(ctx context.Context, modelID, revisionID string, 
 	}
 
 	timePartition := PartitionMonth(time.Now())
-	// Load dimension ID→name mapping so formulas can reference dimensions by name.
-	dimIDToName, err := s.store.LoadDimIDToName(ctx, modelID, revisionID)
-	if err != nil {
-		s.log.Warn().Err(err).Msg("load dim names")
-		dimIDToName = map[string]string{}
-	}
+	// The dimension ID→name mapping, so formulas can reference dimensions by name.
+	dimIDToName := kd.names
 
 	// Load the revision-wide dimension universe and each metric's own
 	// declared dimensions (grid_metric ⋈ grid_dimension) — config-driven,
 	// not fact-driven: a metric's applicable intersections are enumerated
 	// from its declared dims' full leaf-member set (rollup.LeafCombos),
 	// not from whatever dim_members happen to already exist in fact_input.
-	allDims, err := s.store.LoadAllDimensions(ctx, modelID, revisionID)
-	if err != nil {
-		return fmt.Errorf("load dimensions: %w", err)
-	}
-	metricDimIDs, err := s.store.LoadMetricDimensionIDs(ctx, modelID, revisionID)
-	if err != nil {
-		return fmt.Errorf("load metric dimension ids: %w", err)
-	}
+	allDims, metricDimIDs := kd.dims, kd.metricDims
 	// Member metadata for dim.property, PARENT, LOOKUP and the conditional
 	// aggregations, over the same unfiltered dimensions. Without the
 	// property declarations every dim.property fails UNKNOWN_PROPERTY
 	// (loudly, per cell) while every other formula still computes.
-	schema, err := s.store.LoadDimensionSchema(ctx, modelID, revisionID)
-	if err != nil {
-		s.log.Warn().Err(err).Msg("load dimension property declarations")
-		schema = nil
-	}
+	schema := kd.schema
 	meta := NewDimMetadata(allDims, dimIDToName, schema)
 	DescribeMetrics(meta, defs, metricDimIDs)
 
@@ -449,10 +494,20 @@ func (s *Scheduler) recalcPass(ctx context.Context, modelID, revisionID string, 
 	// reader of a changed member property may change everywhere, which is
 	// rarely so (planPublisher).
 	plan := s.newPlanPublisher(ctx, revisionID, req.requests, inc, components)
+	defer plan.close()
 	defer s.prefetchHeld(ctx, components, inc, modelID, revisionID)()
 
+	timing := passTimingFrom(ctx)
+	timing.add(phaseSetup, timing.since())
+	timing.count(len(components))
+	defer func(at time.Time) { timing.add(phaseComponents, time.Since(at)) }(time.Now())
 	s.runComponents(ctx, s.passTurnKey(ctx, modelID), components, defs, largeComponent(defs, allDims, metricDimIDs), func(comp metricformula.Component) {
 		defer plan.done(comp) // after inc.done below: what it changed is recorded
+		defer func(at time.Time) {
+			if def := defs[comp.Members[0]]; def != nil {
+				timing.took(def.Name, time.Since(at))
+			}
+		}(time.Now())
 		incs, run := inc.plan(comp)
 		if !run {
 			return
@@ -474,8 +529,13 @@ func (s *Scheduler) recalcPass(ctx context.Context, modelID, revisionID string, 
 			return
 		}
 
-		calcErr := s.guarded(def.Name, func() error {
-			return s.executePartition(ctx, def, modelID, revisionID, pk, allDims, metricDimIDs, dimIDToName, meta, defs, incs[metricID])
+		// The metric's name labels its processor time, so a profile of the
+		// gateway tells which metric a pass spent it on.
+		var calcErr error
+		pprof.Do(ctx, pprof.Labels("metric", def.Name), func(ctx context.Context) {
+			calcErr = s.guarded(def.Name, func() error {
+				return s.executePartition(ctx, def, modelID, revisionID, pk, allDims, metricDimIDs, dimIDToName, meta, defs, incs[metricID])
+			})
 		})
 		if calcErr != nil {
 			s.logFailure(pk, def.Name, calcErr)
@@ -840,7 +900,7 @@ func (s *Scheduler) executePartition(
 	// its leaves: its region's cells, and the totals above them by the
 	// difference (by_difference.go).
 	if !leanPartial {
-		done, err := s.writeByDifference(ctx, def, modelID, revisionID, metricDimIDs[def.ID], allDims, dimIDToName, axis, inc,
+		done, err := s.writeByDifference(ctx, def, modelID, revisionID, metricDimIDs[def.ID], allDims, dimIDToName, axis, false, inc,
 			func(combo map[string]string) (float64, bool, error) {
 				v, noData, err := evalOne(combo)
 				if err != nil {
@@ -889,7 +949,7 @@ func (s *Scheduler) executePartition(
 				// Unchanged by construction: the difference written passes it
 				// by (diffResults), without building its key again — a
 				// project's delete built 220,000 such keys twice (O002).
-				results = append(results, CalcResultRow{DimMembers: combo, Value: v, kept: true})
+				results = append(results, CalcResultRow{DimMembers: combo, Value: v, kept: true, key: k})
 				inc.keep(k)
 			}
 			continue

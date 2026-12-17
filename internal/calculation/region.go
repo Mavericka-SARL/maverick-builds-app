@@ -127,11 +127,14 @@ type criteriaRead struct {
 	ownDims []string        // per criterion: the reader's dimension it equals
 }
 
-// criteriaRange is a criterion's range: a metric (name, lower-case) or a
-// dimension of the read metric (dimIDs: the dimension a name stands for).
+// criteriaRange is a criterion's range: a metric (name, lower-case), a
+// dimension of the read metric (dimIDs: the dimension a name stands for), or
+// a property of that dimension's members (property, lower-case:
+// SUMIFS(cl_plan_base, cost_line.cost_cat, cost_cat)).
 type criteriaRange struct {
-	name   string
-	dimIDs []string
+	name     string
+	dimIDs   []string
+	property string
 }
 
 // criteriaFuncs are the *IFS functions criteriaReads follows: a source then
@@ -158,7 +161,7 @@ func criteriaReads(formulaText string, an *formula.Analysis, byName map[string][
 		}
 		for _, a := range c.Criteria {
 			id, ok := a.Expr.(*formula.Ident)
-			if !ok || a.Property != "" {
+			if !ok || (a.Property != "" && len(byName[strings.ToUpper(a.Dim)]) == 0) {
 				return nil, false
 			}
 			own := ""
@@ -170,7 +173,7 @@ func criteriaReads(formulaText string, an *formula.Analysis, byName map[string][
 			if own == "" {
 				return nil, false
 			}
-			rng := criteriaRange{name: strings.ToLower(a.Dim), dimIDs: byName[strings.ToUpper(a.Dim)]}
+			rng := criteriaRange{name: strings.ToLower(a.Dim), dimIDs: byName[strings.ToUpper(a.Dim)], property: strings.ToLower(a.Property)}
 			if len(rng.dimIDs) == 0 {
 				names[rng.name] = true
 			}
@@ -297,7 +300,7 @@ func shapeOf(def *MetricDef, dimIDs []string, allDims map[string]*rollup.Dimensi
 // of its dimensions, or moves along one) answers from rows its leaves do
 // not determine: everywhere.
 func project(changed *region, dep *MetricDef, depDims []string, depRule string, reader readShape, readerDims []string, readerRule string,
-	groups grouper, ranges rangeValues) *region {
+	groups grouper, ranges rangeValues, props propertyValues) *region {
 	if changed == nil {
 		return nil
 	}
@@ -362,16 +365,24 @@ func project(changed *region, dep *MetricDef, depDims []string, depRule string, 
 		for i, rng := range cr.ranges {
 			var codes map[string]bool
 			known := false
+			own := cr.ownDims[i]
 			if len(rng.dimIDs) > 0 {
 				for _, did := range rng.dimIDs {
 					if set, ok := changed.bound[did]; ok {
 						codes, known = set, true
+						if rng.property != "" {
+							// The members of own the changed members'
+							// property names.
+							codes, known = nil, false
+							if props != nil {
+								codes, known = props(did, rng.property, set, own)
+							}
+						}
 					}
 				}
 			} else if ranges != nil {
 				codes, known = ranges(rng.name, changed)
 			}
-			own := cr.ownDims[i]
 			if !known {
 				delete(out.bound, own)
 				continue
@@ -450,6 +461,47 @@ func groupedCodes(allDims map[string]*rollup.Dimension, held map[string]map[stri
 			set = next
 		}
 		return set, true
+	}
+}
+
+// propertyValues is the members of the dimension to that the property of
+// the dimension dimID's members codes names, as a criterion matches them
+// (letter case aside); known false when a member's property is not known.
+type propertyValues func(dimID, property string, codes map[string]bool, to string) (map[string]bool, bool)
+
+// memberProperties is a propertyValues over allDims, a member no longer
+// there by what it held (held, as groupedCodes').
+func memberProperties(allDims map[string]*rollup.Dimension, held map[string]map[string]map[string]string) propertyValues {
+	return func(dimID, property string, codes map[string]bool, to string) (map[string]bool, bool) {
+		d, target := allDims[dimID], allDims[to]
+		if d == nil || target == nil {
+			return nil, false
+		}
+		valueOf := func(props map[string]string) string {
+			for k, v := range props {
+				if strings.EqualFold(k, property) {
+					return v
+				}
+			}
+			return ""
+		}
+		values := map[string]bool{}
+		for c := range codes {
+			if m := rollup.FindMember(d, c); m != nil {
+				values[strings.ToUpper(valueOf(m.Properties))] = true
+			} else if was, ok := held[dimID][c]; ok {
+				values[strings.ToUpper(valueOf(was))] = true
+			} else {
+				return nil, false // a member gone, its property not known
+			}
+		}
+		out := map[string]bool{}
+		for _, m := range target.Members {
+			if values[strings.ToUpper(m.Code)] {
+				out[m.Code] = true
+			}
+		}
+		return out, true
 	}
 }
 

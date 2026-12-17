@@ -284,18 +284,69 @@ func candidateFacts(idx *factIndex, dimIDs []string, codeSets [][]string, n int)
 	if best < 0 || bestN >= n {
 		return all()
 	}
-	seen := make(map[int32]bool, bestN)
-	out := make([]int32, 0, bestN)
-	for _, code := range codeSets[best] {
-		for _, p := range idx.under[best][code] {
-			if !seen[p] {
-				seen[p] = true
-				out = append(out, p)
+	var out []int32
+	if len(codeSets[best]) == 1 {
+		out = idx.under[best][codeSets[best][0]] // ascending already; read only
+	} else {
+		seen := make(map[int32]bool, bestN)
+		out = make([]int32, 0, bestN)
+		for _, code := range codeSets[best] {
+			for _, p := range idx.under[best][code] {
+				if !seen[p] {
+					seen[p] = true
+					out = append(out, p)
+				}
 			}
 		}
+		slices.Sort(out)
 	}
-	slices.Sort(out)
+	// Every other dimension pinned at one code keeps only the facts at or
+	// under it too: its list is searched, where each fact's members were
+	// looked up by name in combineRecorded. A country's total of a project
+	// metric read, for each of 420 cells, the 532 facts of its month to find
+	// its ten projects' (cf_fc, 2026-12-16). Lists are ascending, and so is
+	// what they keep.
+	for i := range dimIDs {
+		if i == best || idx.dims[i] == nil || len(codeSets[i]) != 1 {
+			continue
+		}
+		out = keepListed(out, idx.under[i][codeSets[i][0]])
+		if len(out) == 0 {
+			break
+		}
+	}
 	return out
+}
+
+// keepListed is the positions of out also in list, both ascending; a new
+// slice (out may be an index's own list).
+func keepListed(out, list []int32) []int32 {
+	kept := make([]int32, 0, min(len(out), len(list)))
+	j := 0
+	for _, p := range out {
+		// Ahead in list by doubling steps, then halving: a short out
+		// skips most of a long list.
+		step := 1
+		for j+step < len(list) && list[j+step] < p {
+			j += step
+			step *= 2
+		}
+		for ; step > 0; step /= 2 {
+			if j+step < len(list) && list[j+step] < p {
+				j += step
+			}
+		}
+		for j < len(list) && list[j] < p {
+			j++
+		}
+		if j == len(list) {
+			break
+		}
+		if list[j] == p {
+			kept = append(kept, p)
+		}
+	}
+	return kept
 }
 
 // positionTuples is every choice of one position from each list, in

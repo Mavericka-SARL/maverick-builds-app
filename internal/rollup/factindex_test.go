@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"math"
 	"math/rand"
+	"slices"
 	"testing"
 )
 
@@ -160,5 +162,107 @@ func BenchmarkDenseScopedRead(b *testing.B) {
 				}
 			}
 		}
+	}
+}
+
+// TestKeepListedIsTheIntersection: keepListed keeps exactly the positions
+// both ascending lists hold, in order, for lists of every relative length.
+func TestKeepListedIsTheIntersection(t *testing.T) {
+	rng := rand.New(rand.NewSource(3))
+	list := func(n, span int) []int32 {
+		seen := map[int32]bool{}
+		for len(seen) < n {
+			seen[int32(rng.Intn(span))] = true
+		}
+		out := make([]int32, 0, n)
+		for p := range seen {
+			out = append(out, p)
+		}
+		slices.Sort(out)
+		return out
+	}
+	for i := 0; i < 2000; i++ {
+		span := 1 + rng.Intn(5000)
+		a, b := list(rng.Intn(min(span, 300)+1), span), list(rng.Intn(min(span, 3000)+1), span)
+		in := map[int32]bool{}
+		for _, p := range b {
+			in[p] = true
+		}
+		var want []int32
+		for _, p := range a {
+			if in[p] {
+				want = append(want, p)
+			}
+		}
+		if got := keepListed(a, b); !slices.Equal(got, want) {
+			t.Fatalf("keepListed(%v, %v) = %v, want %v", a, b, got, want)
+		}
+	}
+}
+
+// TestCandidateFactsKeepEveryMatch: combineRecorded over the candidates an
+// index gives answers what it answers over every fact — the same bits, ok,
+// count of empty cells and error — for code sets pinning one code, several
+// or a dimension's every leaf, on any number of dimensions at once.
+func TestCandidateFactsKeepEveryMatch(t *testing.T) {
+	dims := sparseModel()
+	for seed := int64(1); seed <= 30; seed++ {
+		rng := rand.New(rand.NewSource(seed))
+		fetch, rec, _ := sparseFacts(rng, dims, 1+rng.Intn(400))
+		coords, _, _ := rec(context.Background(), "m")
+		idx := buildFactIndex(dims, sparseMetricDims, coords)
+		for i := 0; i < 200; i++ {
+			codeSets := make([][]string, len(sparseMetricDims))
+			for d, id := range sparseMetricDims {
+				leaves := leafCodes(dims[id])
+				switch rng.Intn(3) {
+				case 0:
+					codeSets[d] = []string{leaves[rng.Intn(len(leaves))]}
+				case 1:
+					for _, c := range leaves {
+						if rng.Intn(2) == 0 {
+							codeSets[d] = append(codeSets[d], c)
+						}
+					}
+					if len(codeSets[d]) == 0 {
+						codeSets[d] = []string{leaves[0]}
+					}
+				default:
+					codeSets[d] = leaves
+				}
+			}
+			for _, rule := range []AggRule{AggSum, AggAverage, AggCount} {
+				wv, wok, wempty, werr := combineRecorded(context.Background(), "m", sparseMetricDims, rule, codeSets, coords, false, fetch, nil)
+				gv, gok, gempty, gerr := combineRecorded(context.Background(), "m", sparseMetricDims, rule, codeSets, coords, false, fetch, idx)
+				if math.Float64bits(gv) != math.Float64bits(wv) || gok != wok || gempty != wempty || (gerr == nil) != (werr == nil) {
+					t.Fatalf("seed %d, %v %s: index (%v %v %d %v), every fact (%v %v %d %v)", seed, codeSets, rule, gv, gok, gempty, gerr, wv, wok, wempty, werr)
+				}
+			}
+		}
+	}
+}
+
+// TestFactIndexKeptAcrossReads: an index built under one context is served
+// to a later one over the same facts and dimensions at once, without its
+// scans first — never over dimensions since replaced.
+func TestFactIndexKeptAcrossReads(t *testing.T) {
+	dims := sparseModel()
+	_, rec, _ := sparseFacts(rand.New(rand.NewSource(11)), dims, 60)
+	coords, _, _ := rec(context.Background(), "m")
+	first := WithFactIndexes(context.Background())
+	var a *factIndex
+	for i := 0; i <= indexAfterScans; i++ {
+		a = factIndexFor(first, dims, "m", sparseMetricDims, coords)
+	}
+	if a == nil {
+		t.Fatal("no index built")
+	}
+	if b := factIndexFor(WithFactIndexes(context.Background()), dims, "m", sparseMetricDims, coords); b != a {
+		t.Fatalf("a later read was not served the kept index: %p, %p", b, a)
+	}
+	replaced := maps.Clone(dims)
+	replaced["acct"] = &Dimension{ID: "acct", Members: dims["acct"].Members}
+	if c := factIndexFor(WithFactIndexes(context.Background()), replaced, "m", sparseMetricDims, coords); c != nil {
+		t.Fatalf("a read over replaced dimensions was served an index before its scans: %p", c)
 	}
 }

@@ -2,6 +2,7 @@ package calculation
 
 import (
 	"context"
+	"maps"
 	"strings"
 	"sync"
 )
@@ -132,11 +133,7 @@ func cloneFloatMap(m map[string]float64) map[string]float64 {
 	if m == nil {
 		return nil
 	}
-	out := make(map[string]float64, len(m))
-	for k, v := range m {
-		out[k] = v
-	}
-	return out
+	return maps.Clone(m)
 }
 
 func nestedFloatMapSize(m map[string]map[string]float64) int {

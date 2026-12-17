@@ -26,7 +26,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/mavericks-engine/mavericks/internal/timedim"
 	"maps"
 	"net/http"
 	"runtime/debug"
@@ -35,6 +34,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/mavericks-engine/mavericks/internal/readmem"
+	"github.com/mavericks-engine/mavericks/internal/timedim"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -560,22 +562,27 @@ func (ps *Poster) KeepersOf(ctx context.Context, form *crudapp.FormDef) (map[str
 	if len(dims) == 0 {
 		return nil, nil
 	}
-	rows, err := ps.db(ctx).Query(ctx,
-		`SELECT id::text FROM model.form_def WHERE keeps_dimension_id = ANY($1::uuid[])`, dims)
-	if err != nil {
-		return nil, err
-	}
-	var ids []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			rows.Close()
+	// Kept in memory for reads (internal/readmem): a records read asked 15
+	// times.
+	db := ps.db(ctx)
+	ids, err := readmem.Defs(ctx, db, form.ModelID, "keepers of", dims, func() ([]string, error) {
+		rows, err := db.Query(ctx,
+			`SELECT id::text FROM model.form_def WHERE keeps_dimension_id = ANY($1::uuid[])`, dims)
+		if err != nil {
 			return nil, err
 		}
-		ids = append(ids, id)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil || len(ids) == 0 {
+		defer rows.Close()
+		var ids []string
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				return nil, err
+			}
+			ids = append(ids, id)
+		}
+		return ids, rows.Err()
+	}, slices.Clone)
+	if err != nil || len(ids) == 0 {
 		return nil, err
 	}
 	store := crudapp.NewStore(ps.db(ctx))

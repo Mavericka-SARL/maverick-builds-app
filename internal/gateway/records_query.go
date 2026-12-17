@@ -19,6 +19,7 @@ import (
 	"strings"
 
 	"github.com/mavericks-engine/mavericks/internal/crudapp"
+	"github.com/mavericks-engine/mavericks/internal/readmem"
 	"github.com/mavericks-engine/mavericks/internal/writeguard"
 )
 
@@ -50,8 +51,9 @@ type recordsQueryTable struct {
 
 func (h *handler) recordsQuery(w http.ResponseWriter, r *http.Request, formID string) {
 	// A read sent as POST (its query is the body) that changes nothing: its
-	// access rules are shared as a GET's are (rulesOncePerRead).
-	ctx := writeguard.WithReadRules(r.Context(), h.revisionReadScope)
+	// access rules and what it looks up are shared as a GET's are
+	// (rulesOncePerRead).
+	ctx := readmem.WithRequest(writeguard.WithReadRules(r.Context(), h.revisionReadScope))
 	r = r.WithContext(ctx)
 	act, err := h.resolveActor(ctx, r)
 	if err != nil {

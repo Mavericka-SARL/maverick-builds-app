@@ -63,7 +63,8 @@ type incremental struct {
 	mu      sync.Mutex
 	changed map[string]*region // metric ID → what changed in this pass
 	shapes  map[string]readShape
-	groups  grouper // carries a change through groupings (groupedCodes)
+	groups  grouper        // carries a change through groupings (groupedCodes)
+	props   propertyValues // a criteria range over a property (memberProperties)
 	// textNow reads a text metric's values as they are now (the pass
 	// cache, or the database); textBefore holds, for each text metric this
 	// pass recalculated, what it held before (done) — the criteria ranges
@@ -399,7 +400,10 @@ func (inc *incremental) plan(comp metricformula.Component) (map[string]*incremen
 				if inc.groups == nil {
 					inc.groups = groupedCodes(inc.allDims, inc.req.removedHeld)
 				}
-				pr := project(changed, dep, inc.metricDimIDs[depID], rule, shape, inc.metricDimIDs[id], readerRule, inc.groups, inc.rangeValues)
+				if inc.props == nil {
+					inc.props = memberProperties(inc.allDims, inc.req.removedHeld)
+				}
+				pr := project(changed, dep, inc.metricDimIDs[depID], rule, shape, inc.metricDimIDs[id], readerRule, inc.groups, inc.rangeValues, inc.props)
 				in = in.union(pr)
 			}
 		}
@@ -546,7 +550,7 @@ func (s *Scheduler) persistRows(ctx context.Context, def *MetricDef, modelID, re
 	inc *increment, dimIDs []string, allDims map[string]*rollup.Dimension,
 ) error {
 	if inc == nil || inc.old == nil {
-		return s.store.InTx(ctx, func(tx pgx.Tx) error {
+		return s.store.WriteBehind(ctx, func(tx pgx.Tx) error {
 			if err := s.store.ReplaceResultsTx(ctx, tx, modelID, revisionID, def.ID, rows); err != nil {
 				return fmt.Errorf("write results: %w", err)
 			}
@@ -556,6 +560,14 @@ func (s *Scheduler) persistRows(ctx context.Context, def *MetricDef, modelID, re
 	diff := diffResults(rows, inc.old, inc.oldText, dimIDs, allDims, inc.kept)
 	if len(diff.del) == 0 && len(diff.ins) == 0 {
 		inc.out = nil
+		return nil
+	}
+	if s.store.writesBehind(ctx) {
+		// Behind the pass: what changed is known now; a table holding other
+		// rows than the pass read undoes the pass, which runs again as
+		// before (writeDiffTx then replaces the set whole).
+		inc.out = diff.changed
+		s.store.WriteCellsBehind(ctx, def.ID, nil, diff.del, diff.ins, len(rows))
 		return nil
 	}
 	return s.store.InTx(ctx, func(tx pgx.Tx) error {

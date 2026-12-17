@@ -29,6 +29,12 @@ spec:
   policyTypes: [Ingress, Egress]
   ingress:
     - ports: [{protocol: TCP, port: 8080}]   # public entry point (gateway + gateway-lb Services) — no `from` restriction
+    # The internal listener (INTERNAL_PORT): passes other gateways send to
+    # the one owning a revision (internal/gateway/pass_owner.go). No Service
+    # publishes it; only gateway pods reach it, and each call carries the
+    # gateways' token.
+    - from: [{podSelector: {matchLabels: {app: gateway}}}]
+      ports: [{protocol: TCP, port: 8091}]
   egress:
     - to: [{podSelector: {matchLabels: {app: keycloak}}}]
       ports: [{protocol: TCP, port: 8080}]
@@ -36,6 +42,11 @@ spec:
     # (2026-10-12); the backups and WAL archiving reach it from their pods.
     - to: [{podSelector: {matchLabels: {app: pgbouncer}}}]
       ports: [{protocol: TCP, port: 5433}]
+    # The other gateways' internal listener (INTERNAL_PORT): a revision's
+    # passes run on the gateway owning it, the others send theirs there
+    # (internal/gateway/pass_owner.go). Gateway pods only, token-checked.
+    - to: [{podSelector: {matchLabels: {app: gateway}}}]
+      ports: [{protocol: TCP, port: 8091}]
     # Outbound SMTP: the gateway runs the notification dispatcher
     # (docs/NOTIFICATIONS.md), so it is the pod that talks to the relay.
     # A NetworkPolicy cannot match a hostname, so the relay is admitted by

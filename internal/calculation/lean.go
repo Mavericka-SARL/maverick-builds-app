@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 
 	"github.com/jackc/pgx/v5"
 
@@ -303,9 +304,9 @@ func (s *Scheduler) executeLeanPartial(ctx context.Context, def *MetricDef, mode
 	strides := leaves.strides()
 	// old: what the rows written below held — every row above the leaves,
 	// or of a member gone (other), and the region's leaves.
-	old := make(map[string]float64, len(other))
-	for k, v := range other {
-		old[k] = v
+	old := maps.Clone(other)
+	if old == nil {
+		old = map[string]float64{}
 	}
 	var fresh []CalcResultRow
 	var failures, skipped, memberNA, evaluated int
@@ -425,7 +426,7 @@ func flatIndex(at []int, strides []int64) int64 {
 // member no longer there — by its key (other). ok false when a cell is held
 // twice (see scanFirstDimValueMap): the caller calculates the metric whole.
 func (s *Scheduler) loadLeanHeld(ctx context.Context, modelID, revisionID, metricID string, c *compactRows) (held map[int64]float64, other map[string]float64, ok bool, err error) {
-	rows, err := s.store.db.Query(ctx, `
+	rows, err := s.store.q(ctx).Query(ctx, `
 		SELECT dim_members::text, value FROM runtime.calc_result
 		WHERE model_id=$1::uuid AND revision_id=$2::uuid AND metric_id=$3::uuid`, modelID, revisionID, metricID)
 	if err != nil {

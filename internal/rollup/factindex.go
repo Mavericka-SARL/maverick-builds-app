@@ -201,6 +201,11 @@ func factIndexFor(ctx context.Context, dims map[string]*Dimension, metricID stri
 			return idx.usable()
 		}
 	}
+	if idx := keptFactIndex(key, dims, metricDimIDs); idx != nil {
+		cache.m[key] = append(cache.m[key], idx)
+		cache.mu.Unlock()
+		return idx
+	}
 	if cache.asked[key] < indexAfterScans {
 		cache.asked[key]++
 		cache.mu.Unlock()
@@ -216,7 +221,87 @@ func factIndexFor(ctx context.Context, dims map[string]*Dimension, metricID stri
 	cache.mu.Lock()
 	cache.m[key] = append(cache.m[key], idx)
 	cache.mu.Unlock()
+	if idx.usable() != nil {
+		keepFactIndex(key, idx)
+	}
 	return idx.usable()
+}
+
+// keptFactIndexes keeps the indexes built, across the contexts that built
+// them (WithFactIndexes: a recalculation pass, a read), up to
+// keptFactIndexFacts facts, the least recently used going first. A pass's
+// index of a metric's facts was built afresh by every pass, though the
+// facts (the list a Recorded answers, kept across passes while the metric's
+// cells stay where they are) and the dimensions (kept while their members
+// do) were the ones the last pass indexed: 7 ms of each pass for pm_fc's
+// 29,000 facts (development-programme copy, 2026-12-16). The key is the
+// list itself and the index is used only for the dimensions it was built
+// over (builtFor), so a kept index answers as a fresh one would.
+var keptFactIndexes = struct {
+	mu    sync.Mutex
+	m     map[factIndexKey]*keptIndex
+	facts int
+	tick  uint64
+}{m: map[factIndexKey]*keptIndex{}}
+
+type keptIndex struct {
+	idxs []*factIndex
+	used uint64
+}
+
+// keptFactIndexFacts bounds the facts the kept indexes cover.
+const keptFactIndexFacts = 4_000_000
+
+// keptFactIndex is the kept index of key's facts over dims, or nil.
+func keptFactIndex(key factIndexKey, dims map[string]*Dimension, metricDimIDs []string) *factIndex {
+	keptFactIndexes.mu.Lock()
+	defer keptFactIndexes.mu.Unlock()
+	k := keptFactIndexes.m[key]
+	if k == nil {
+		return nil
+	}
+	for _, idx := range k.idxs {
+		if idx.builtFor(dims, metricDimIDs) {
+			keptFactIndexes.tick++
+			k.used = keptFactIndexes.tick
+			return idx
+		}
+	}
+	return nil
+}
+
+// keepFactIndex keeps idx, built over key's facts, for later contexts.
+func keepFactIndex(key factIndexKey, idx *factIndex) {
+	if key.n > keptFactIndexFacts/4 {
+		return // one list would push most of the others out
+	}
+	keptFactIndexes.mu.Lock()
+	defer keptFactIndexes.mu.Unlock()
+	keptFactIndexes.tick++
+	k := keptFactIndexes.m[key]
+	if k == nil {
+		k = &keptIndex{}
+		keptFactIndexes.m[key] = k
+		keptFactIndexes.facts += key.n
+	}
+	// Indexes over dimensions since replaced are of no more use.
+	k.idxs = append(k.idxs[:0:0], idx)
+	k.used = keptFactIndexes.tick
+	for keptFactIndexes.facts > keptFactIndexFacts {
+		var oldest factIndexKey
+		var at uint64
+		found := false
+		for key, k := range keptFactIndexes.m {
+			if !found || k.used < at {
+				oldest, at, found = key, k.used, true
+			}
+		}
+		if !found {
+			break
+		}
+		delete(keptFactIndexes.m, oldest)
+		keptFactIndexes.facts -= oldest.n
+	}
 }
 
 // usable is idx, or nil for one that could not be built (no lists).

@@ -39,6 +39,12 @@ spec:
             - name: http
               containerPort: 8080
               protocol: TCP
+            # The internal listener: passes the other gateways send to the one
+            # owning a revision (internal/gateway/pass_owner.go). Published by
+            # no Service; the NetworkPolicy admits gateway pods only.
+            - name: internal
+              containerPort: 8091
+              protocol: TCP
           # Inject non-sensitive config first, then overlay with secrets.
           envFrom:
             - configMapRef:
@@ -118,6 +124,21 @@ spec:
                   name: mavericks-config
                   key: TENANT_DB_MODE
                   optional: true
+            # One gateway owns a revision's passes, the others send theirs to
+            # it on this port, at the pod's own address; the pod's name is the
+            # gateway's in the ownership. The token is derived from
+            # SECRETS_ENCRYPTION_KEY, which every gateway holds
+            # (gateway.InternalToken).
+            - name: INTERNAL_PORT
+              value: "8091"
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
             # Public self-service sign-up (docs/EDITIONS_AND_SIGNUP.md). Off
             # unless the deployment sets SIGNUP_ENABLED: "true"; the
             # contact URL is where "change the plan" leads.

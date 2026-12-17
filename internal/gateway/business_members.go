@@ -38,36 +38,6 @@ import (
 // developer has not opened to business users.
 var errNotBusinessMaintained = errors.New("this dimension's members are maintained by the model's developer")
 
-// markBusinessMaintained sets BusinessMaintained on the dimensions a
-// developer opened to business users.
-func (h *handler) markBusinessMaintained(ctx context.Context, dims []gridDimension) {
-	if len(dims) == 0 {
-		return
-	}
-	ids := make([]string, len(dims))
-	for i, d := range dims {
-		ids[i] = d.ID
-	}
-	rows, err := h.db.Query(ctx, `SELECT id::text, business_maintained, format_property FROM model.dimension_def WHERE id::text = ANY($1::text[])`, ids)
-	if err != nil {
-		return
-	}
-	defer rows.Close()
-	open, format := map[string]bool{}, map[string]string{}
-	for rows.Next() {
-		var id, prop string
-		var maintained bool
-		if rows.Scan(&id, &maintained, &prop) == nil {
-			open[id], format[id] = maintained, prop
-		}
-	}
-	for i := range dims {
-		dims[i].BusinessMaintained = open[dims[i].ID]
-		// The member format travels with the dimension (migration 190).
-		dims[i].FormatProperty = format[dims[i].ID]
-	}
-}
-
 // businessMember is a member write's target, once checked.
 type businessMember struct {
 	act        *actor

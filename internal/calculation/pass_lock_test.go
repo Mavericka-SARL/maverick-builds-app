@@ -168,3 +168,42 @@ func TestPassRunsAgainWhenItsLockIsLost(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 }
+
+// TestPassLockConnectionIsKept: a pass's lock is held on a connection kept
+// between passes (lockPool), released by ending its transaction: the next
+// pass's lock is on the same backend, and none stays held between them.
+// Each pass opened a connection of its own, a password exchange included.
+func TestPassLockConnectionIsKept(t *testing.T) {
+	store, cleanup := setupDB(t)
+	defer cleanup()
+	ctx := context.Background()
+	const revisionID = "00000000-0000-0000-0001-000000000003"
+	holder := func() (pid int, n int) {
+		t.Helper()
+		if err := store.Pool().QueryRow(ctx, `SELECT coalesce(min(pid), 0), count(*) FROM pg_locks
+			WHERE locktype = 'advisory' AND granted AND objid = hashtext($1)::oid`, revisionID).Scan(&pid, &n); err != nil {
+			t.Fatal(err)
+		}
+		return pid, n
+	}
+	release, err := calculation.HoldPassLock(store, revisionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, n := holder()
+	if n != 1 {
+		t.Fatalf("%d locks held, want 1", n)
+	}
+	release()
+	if _, n := holder(); n != 0 {
+		t.Fatalf("%d locks held after the release, want 0", n)
+	}
+	release, err = calculation.HoldPassLock(store, revisionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	if second, _ := holder(); second != first {
+		t.Fatalf("the next lock is on backend %d, not on the kept connection's %d", second, first)
+	}
+}

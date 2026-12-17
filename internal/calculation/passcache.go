@@ -27,6 +27,17 @@ type passCache struct {
 	refused map[string]string
 	// modelID and revisionID are the pass's (held_cache.go).
 	modelID, revisionID string
+	// snap and gen are the database's snapshot and the model's other
+	// generation as the pass checked its kept copies (checkHeld): what it
+	// reads afterwards is kept as of them — earlier than the read, so a
+	// change between is seen as one, never missed.
+	snap    string
+	gen     int64
+	snapped bool
+	// dimsChecked: checkHeld read which dimensions' members changed since
+	// the kept definitions' snapshot (dimsChanged; kept_defs.go).
+	dimsChecked bool
+	dimsChanged []string
 }
 
 // refuse records metricID as refused for its size.
@@ -85,14 +96,24 @@ func (s *Scheduler) valueMap(ctx context.Context, dep *MetricDef, modelID, revis
 	} else {
 		snap, gen, snapped := "", int64(0), false
 		if s.keepsAcrossPasses() {
-			snap, gen, snapped = s.heldSnapshot(ctx, modelID) // before the read: a change after it is seen as one
+			if c != nil {
+				c.mu.Lock()
+				snap, gen, snapped = c.snap, c.gen, c.snapped
+				c.mu.Unlock()
+			}
+			if !snapped {
+				snap, gen, snapped = s.heldSnapshot(ctx, modelID) // before the read: a change after it is seen as one
+			}
 		}
 		if dep.IsInput {
 			m, err = s.store.LoadInputValueMap(ctx, modelID, revisionID, dep.ID)
 		} else {
 			m, err = s.store.LoadCalcValueMap(ctx, modelID, revisionID, dep.ID)
 		}
-		if err == nil && snapped {
+		// A calculated metric read through the pass's open transaction may
+		// hold what the pass wrote and has not committed: it is not kept,
+		// as the pass might yet be undone.
+		if err == nil && snapped && (dep.IsInput || !passWritesOf(ctx, s.store.pool).unsettled(dep.ID)) {
 			s.keepAcrossPasses(modelID, revisionID, dep.ID, !dep.IsInput, m, snap, gen)
 		}
 	}
@@ -124,11 +145,26 @@ func (s *Scheduler) textMap(ctx context.Context, dep *MetricDef, modelID, revisi
 			return m, nil
 		}
 	}
-	load := s.store.LoadInputTextMap
-	if !dep.IsInput {
-		load = s.store.LoadCalcTextMap
+	var m map[string]string
+	var err error
+	if kept := s.earlierPassTexts(ctx, revisionID, dep.ID); kept != nil {
+		m = kept // as an earlier pass read or wrote them, brought up to date (checkHeld)
+	} else {
+		snap, gen, snapped := "", int64(0), false
+		if c != nil && s.keepsAcrossPasses() {
+			c.mu.Lock()
+			snap, gen, snapped = c.snap, c.gen, c.snapped
+			c.mu.Unlock()
+		}
+		load := s.store.LoadInputTextMap
+		if !dep.IsInput {
+			load = s.store.LoadCalcTextMap
+		}
+		m, err = load(ctx, modelID, revisionID, dep.ID)
+		if err == nil && snapped && (dep.IsInput || !passWritesOf(ctx, s.store.pool).unsettled(dep.ID)) {
+			s.keepTextsAcrossPasses(modelID, revisionID, dep.ID, !dep.IsInput, m, snap, gen)
+		}
 	}
-	m, err := load(ctx, modelID, revisionID, dep.ID)
 	if err != nil || c == nil {
 		return m, err
 	}
@@ -158,7 +194,7 @@ func (s *Scheduler) remember(ctx context.Context, metricID string, rows []CalcRe
 	values := make(map[string]float64, len(rows))
 	texts := map[string]string{}
 	for _, r := range rows {
-		k := dimKey(r.DimMembers)
+		k := rowKey(r)
 		if prev, dup := values[k]; dup {
 			prevText, hadText := texts[k]
 			if prev != r.Value || hadText != (r.Text != nil) || (r.Text != nil && prevText != *r.Text) {
@@ -173,9 +209,14 @@ func (s *Scheduler) remember(ctx context.Context, metricID string, rows []CalcRe
 		}
 	}
 	c.mu.Lock()
+	prev := c.values[metricID]
 	c.values[metricID], c.texts[metricID] = values, texts
 	c.mu.Unlock()
+	shareKeyCoordsChecked(values, prev)
 	s.keepWritten(ctx, metricID, values)
+	if len(texts) > 0 {
+		s.keepWrittenTexts(ctx, metricID, texts)
+	}
 }
 
 // rememberValues records values as what metricID holds for the rest of the
@@ -191,14 +232,20 @@ func (s *Scheduler) rememberValues(ctx context.Context, metricID string, values 
 		return
 	}
 	c.mu.Lock()
+	prev := c.values[metricID]
 	c.values[metricID] = values
 	c.mu.Unlock()
+	shareKeyCoordsChecked(values, prev)
 	s.keepWritten(ctx, metricID, values)
 }
 
 // forget drops metricID from the pass cache: its next read goes to the
 // database (a write that failed, or one whose rows are not known here).
 func (s *Scheduler) forget(ctx context.Context, metricID string) {
+	if pw := passWritesOf(ctx, s.store.pool); pw != nil {
+		pw.keep(metricID, nil) // what it holds once committed is not known here
+		pw.keepTexts(metricID, nil)
+	}
 	if c := passCacheFrom(ctx); c != nil {
 		c.mu.Lock()
 		delete(c.values, metricID)

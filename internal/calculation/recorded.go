@@ -2,7 +2,6 @@ package calculation
 
 import (
 	"context"
-	"encoding/json"
 	"sync"
 
 	"github.com/mavericks-engine/mavericks/internal/rollup"
@@ -44,7 +43,7 @@ func (s *storedReads) recorded(_ context.Context, metricID string) ([]map[string
 	if cs, ok := s.coords[metricID]; ok {
 		return cs, true, nil
 	}
-	cs, err := decodeKeys(values)
+	cs, err := keyCoordsOf(values)
 	if err != nil {
 		return nil, false, err
 	}
@@ -67,18 +66,4 @@ func recordedOf(metricID string, values map[string]float64) rollup.Recorded {
 	s := newStoredReads()
 	s.add(metricID, values)
 	return s.recorded
-}
-
-// decodeKeys turns dimKey keys back into the combos they encode (dimKey is
-// json.Marshal's output, so a decoded combo keys the same entry again).
-func decodeKeys(values map[string]float64) ([]map[string]string, error) {
-	cs := make([]map[string]string, 0, len(values))
-	for key := range values {
-		var c map[string]string
-		if err := json.Unmarshal([]byte(key), &c); err != nil {
-			return nil, err
-		}
-		cs = append(cs, c)
-	}
-	return cs, nil
 }

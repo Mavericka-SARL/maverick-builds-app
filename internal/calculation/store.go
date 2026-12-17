@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -42,6 +43,45 @@ func NewStoreOn(db dbx.DB) *Store {
 
 func (s *Store) Pool() *pgxpool.Pool { return s.pool }
 
+// q is what a statement of s runs on: the transaction of the pass ctx is in
+// while it has one open (passWrites), so the pass reads what it wrote; else
+// s.db.
+// WriteBehind is InTx for a write the caller need not wait for: in a pass
+// writing in one transaction it is queued behind the pass
+// (passWrites.writeBehind), else it runs now.
+func (s *Store) WriteBehind(ctx context.Context, fn func(tx pgx.Tx) error) error {
+	if pw := passWritesOf(ctx, s.pool); pw != nil {
+		return pw.writeBehind(ctx, fn)
+	}
+	return s.InTx(ctx, fn)
+}
+
+// WriteCellsBehind queues metricID's write of cells behind the pass, with
+// the other metrics' (passWrites.writeCells); only where writesBehind.
+func (s *Store) WriteCellsBehind(ctx context.Context, metricID string, upd []CalcResultRow, del []string, ins []CalcResultRow, want int) {
+	passWritesOf(ctx, s.pool).writeCells(ctx, metricID, upd, del, ins, want)
+}
+
+// writesBehind reports whether WriteBehind queues on ctx.
+func (s *Store) writesBehind(ctx context.Context) bool {
+	return passWritesOf(ctx, s.pool) != nil && writesBehindOn.Load()
+}
+
+// touch records, in a pass writing in one transaction, that it writes
+// metricID's rows (passWrites.unsettled).
+func (s *Store) touch(ctx context.Context, metricID string) {
+	if pw := passWritesOf(ctx, s.pool); pw != nil {
+		pw.touch(metricID)
+	}
+}
+
+func (s *Store) q(ctx context.Context) dbx.DB {
+	if pw := passWritesOf(ctx, s.pool); pw != nil {
+		return passReader{pw: pw, fallback: s.db}
+	}
+	return s.db
+}
+
 // lockPasses holds revisionID's pass lock in the database until the
 // returned lock is released, waiting while another process holds it: the
 // pass queue and revisionLocks are per process, so two gateways
@@ -58,23 +98,33 @@ func (s *Store) Pool() *pgxpool.Pool { return s.pool }
 // network blip ends it while the pass runs on, and another gateway's pass
 // could then start beside it (2026-10-28). The connection is checked every
 // passLockPing; once a check fails the lock's lost channel closes.
+//
+// The connections are kept between passes (lockPool): each pass opened one,
+// a connection and a password exchange, 10–15 ms of a cost line's pass on
+// the copy through 0.6 ms round trips (2026-12-16). A lock is released by
+// ending its transaction; a connection whose check failed is closed.
 func (s *Store) lockPasses(ctx context.Context, revisionID string) (*passLock, error) {
-	conn, err := pgx.ConnectConfig(ctx, s.pool.Config().ConnConfig.Copy())
+	locks, err := s.lockPool(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("pass lock connection: %w", err)
 	}
-	closeConn := func() {
+	conn, err := locks.Acquire(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("pass lock connection: %w", err)
+	}
+	broken := func() {
 		closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 		defer cancel()
-		_ = conn.Close(closeCtx) // ends the transaction, and with it the lock
+		_ = conn.Conn().Close(closeCtx) // ends the transaction, and with it the lock
+		conn.Release()                  // a closed connection leaves the pool
 	}
 	tx, err := conn.Begin(ctx)
 	if err != nil {
-		closeConn()
+		broken()
 		return nil, fmt.Errorf("pass lock: %w", err)
 	}
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('calculation pass'), hashtext($1))`, revisionID); err != nil {
-		closeConn()
+		broken()
 		return nil, fmt.Errorf("pass lock: %w", err)
 	}
 	// The checks outlive the caller's request: they end with release.
@@ -108,9 +158,57 @@ func (s *Store) lockPasses(ctx context.Context, revisionID string) (*passLock, e
 	l.release = func() {
 		stopPing()
 		<-l.checked // the connection serves one caller at a time
-		closeConn()
+		if l.isLost() {
+			broken()
+			return
+		}
+		endCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		if err := tx.Rollback(endCtx); err != nil {
+			broken() // the lock went with the connection, or goes with it now
+			return
+		}
+		conn.Release()
 	}
 	return l, nil
+}
+
+// passLockConns bounds the connections one database's pass locks are held
+// on; one is kept idle at most passLockIdle, and idle ones are closed at the
+// next check (passLockCheck) — the tenant pools' rule (tenantdb.Router): a
+// visit's connections must not linger, since across many databases they add
+// up to the server's or PgBouncer's client limit. At 2 minutes (checked every
+// minute) the gateway package's tests, a database each, ran their server out
+// of connections (2026-12-16).
+const (
+	passLockConns = 32
+	passLockIdle  = 30 * time.Second
+	passLockCheck = 15 * time.Second
+)
+
+// lockPools are the pools of pass-lock connections, one a database
+// (connection string): a pass's lock is never on a connection of the pool
+// its statements use — a tenant pool holds five, and five revisions
+// recalculating at once would take them all and leave their passes none.
+var lockPools sync.Map
+
+func (s *Store) lockPool(ctx context.Context) (*pgxpool.Pool, error) {
+	key := s.pool.Config().ConnString()
+	if p, ok := lockPools.Load(key); ok {
+		return p.(*pgxpool.Pool), nil
+	}
+	cfg := s.pool.Config().Copy()
+	cfg.MaxConns, cfg.MinConns, cfg.MaxConnIdleTime, cfg.HealthCheckPeriod = passLockConns, 0, passLockIdle, passLockCheck
+	// No connection is made here (MinConns 0): the pool outlives ctx.
+	p, err := pgxpool.NewWithConfig(context.WithoutCancel(ctx), cfg)
+	if err != nil {
+		return nil, err
+	}
+	if prev, loaded := lockPools.LoadOrStore(key, p); loaded {
+		p.Close()
+		return prev.(*pgxpool.Pool), nil
+	}
+	return p, nil
 }
 
 // passLockPing is how often a held pass lock's connection is checked, and
@@ -141,7 +239,7 @@ func (s *Store) GetPartitionState(ctx context.Context, key string) (*calculation
 	var lastCalcAt *time.Time
 	var errMsg *string
 
-	err := s.db.QueryRow(ctx, `
+	err := s.q(ctx).QueryRow(ctx, `
 		SELECT status::text, last_calc_at, error
 		FROM runtime.metric_partition_state
 		WHERE partition_key = $1
@@ -171,7 +269,7 @@ func (s *Store) GetPartitionState(ctx context.Context, key string) (*calculation
 // MarkDirty marks the given partition keys as dirty.
 func (s *Store) MarkDirty(ctx context.Context, keys []string, modelID, metricID, revisionID, timePartition string) error {
 	for _, key := range keys {
-		_, err := s.db.Exec(ctx, `
+		_, err := s.q(ctx).Exec(ctx, `
 			INSERT INTO runtime.metric_partition_state
 			    (partition_key, model_id, metric_id, revision_id, time_partition, status)
 			VALUES ($1, $2::uuid, $3::uuid, $4::uuid, $5, 'dirty')
@@ -212,8 +310,15 @@ func (s *Store) MarkDirtyTx(ctx context.Context, tx pgx.Tx, keys []string, model
 // MarkCalculating is MarkDirty and ClaimForCalculation in one statement,
 // for a pass that holds its revision's lock (lockRevision): the partition
 // is created or set calculating. One round trip less per metric of a pass.
+//
+// In a pass writing in one transaction (passWrites) the state is written as
+// the pass commits, with the partition's last state.
 func (s *Store) MarkCalculating(ctx context.Context, key, modelID, metricID, revisionID, timePartition string) error {
-	_, err := s.db.Exec(ctx, `
+	if pw := passWritesOf(ctx, s.pool); pw != nil {
+		pw.mark(key, &partitionMark{modelID: modelID, metricID: metricID, revisionID: revisionID, timePartition: timePartition, status: "calculating"})
+		return nil
+	}
+	_, err := s.q(ctx).Exec(ctx, `
 		INSERT INTO runtime.metric_partition_state
 		    (partition_key, model_id, metric_id, revision_id, time_partition, status)
 		VALUES ($1, $2::uuid, $3::uuid, $4::uuid, $5, 'calculating')
@@ -228,7 +333,7 @@ func (s *Store) MarkCalculating(ctx context.Context, key, modelID, metricID, rev
 // ClaimForCalculation atomically transitions a partition from dirty → calculating.
 // Returns false if already claimed by another worker.
 func (s *Store) ClaimForCalculation(ctx context.Context, key string) (bool, error) {
-	tag, err := s.db.Exec(ctx, `
+	tag, err := s.q(ctx).Exec(ctx, `
 		UPDATE runtime.metric_partition_state
 		SET status = 'calculating', updated_at = now()
 		WHERE partition_key = $1 AND status = 'dirty'
@@ -238,7 +343,10 @@ func (s *Store) ClaimForCalculation(ctx context.Context, key string) (bool, erro
 
 // MarkClean marks a partition as successfully calculated.
 func (s *Store) MarkClean(ctx context.Context, key string) error {
-	_, err := s.db.Exec(ctx, `
+	if pw := passWritesOf(ctx, s.pool); pw != nil && pw.setStatus(key, "clean", "") {
+		return nil
+	}
+	_, err := s.q(ctx).Exec(ctx, `
 		UPDATE runtime.metric_partition_state
 		SET status = 'clean', last_calc_at = now(), error = NULL, updated_at = now()
 		WHERE partition_key = $1
@@ -248,7 +356,10 @@ func (s *Store) MarkClean(ctx context.Context, key string) error {
 
 // MarkError records a calculation failure for a partition.
 func (s *Store) MarkError(ctx context.Context, key, errMsg string) error {
-	_, err := s.db.Exec(ctx, `
+	if pw := passWritesOf(ctx, s.pool); pw != nil && pw.setStatus(key, "error", errMsg) {
+		return nil
+	}
+	_, err := s.q(ctx).Exec(ctx, `
 		UPDATE runtime.metric_partition_state
 		SET status = 'error', error = $2, updated_at = now()
 		WHERE partition_key = $1
@@ -295,7 +406,7 @@ type MetricDef struct {
 // dimension_def's genuine legacy/global-visibility case — mirrors
 // internal/query/chart.go's loadAllMetricDefs exactly.
 func (s *Store) LoadModelMetrics(ctx context.Context, modelID, revisionID string) (map[string]*MetricDef, error) {
-	rows, err := s.db.Query(ctx, `
+	rows, err := s.q(ctx).Query(ctx, `
 		SELECT id::text, name, COALESCE(formula,''), is_input, agg_rule,
 		       COALESCE(agg_numerator_metric_id::text,''), COALESCE(agg_denominator_metric_id::text,''),
 		       time_summary, COALESCE(picklist_dimension_id::text,''), format = 'text'
@@ -319,7 +430,7 @@ func (s *Store) LoadModelMetrics(ctx context.Context, modelID, revisionID string
 	}
 
 	// Load dependency edges
-	edgeRows, err := s.db.Query(ctx, `
+	edgeRows, err := s.q(ctx).Query(ctx, `
 		SELECT d.metric_id::text, d.depends_on_metric_id::text,
 		       d.min_time_offset, d.max_time_offset, d.unbounded_past, d.unbounded_future
 		FROM model.calc_dependency d
@@ -351,7 +462,7 @@ func (s *Store) GetCalcValue(ctx context.Context, modelID, revisionID, metricID 
 	dimJSON, _ := json.Marshal(dimMembers)
 
 	var value *float64
-	err := s.db.QueryRow(ctx, `
+	err := s.q(ctx).QueryRow(ctx, `
 		SELECT value FROM runtime.calc_result
 		WHERE model_id = $1 AND revision_id = $2::uuid
 		  AND metric_id = $3::uuid AND dim_members = $4
@@ -373,7 +484,7 @@ func (s *Store) GetCalcValue(ctx context.Context, modelID, revisionID, metricID 
 // global-visibility case (revision_id IS NULL) — mirrors chart.go's
 // loadAllDimensions exactly.
 func (s *Store) LoadDimIDToName(ctx context.Context, modelID, revisionID string) (map[string]string, error) {
-	rows, err := s.db.Query(ctx,
+	rows, err := s.q(ctx).Query(ctx,
 		`SELECT id::text, name FROM model.dimension_def WHERE model_id=$1::uuid AND (revision_id=$2::uuid OR revision_id IS NULL)`,
 		modelID, revisionID)
 	if err != nil {
@@ -426,7 +537,7 @@ type DimensionSchema struct {
 // revision's own rows and revision-less ones). Loaded once per
 // recalculation pass.
 func (s *Store) LoadDimensionSchema(ctx context.Context, modelID, revisionID string) (*DimensionSchema, error) {
-	rows, err := s.db.Query(ctx, `
+	rows, err := s.q(ctx).Query(ctx, `
 		SELECT d.id::text, d.revision_id IS NOT NULL, COALESCE(p.name,''), COALESCE(p.data_type,'')
 		FROM model.dimension_def d
 		LEFT JOIN model.dimension_property p ON p.dimension_id = d.id
@@ -471,7 +582,23 @@ func (s *Store) LoadDimensionSchema(ctx context.Context, modelID, revisionID str
 // and a computed value must exist regardless of who can currently see it —
 // exactly like fact_input itself is never access-filtered at write time.
 func (s *Store) LoadAllDimensions(ctx context.Context, modelID, revisionID string) (map[string]*rollup.Dimension, error) {
-	rows, err := s.db.Query(ctx, `
+	dims, err := s.loadDimensions(ctx, modelID, revisionID, nil)
+	if err != nil {
+		return nil, err
+	}
+	rules, err := LoadTotalRules(ctx, s.db, modelID, revisionID)
+	if err != nil {
+		return nil, err
+	}
+	rules.Apply(dims)
+	return dims, nil
+}
+
+// loadDimensions is LoadAllDimensions without the total rules, of the
+// dimensions only (every one when nil). A dimension with no member is in
+// neither.
+func (s *Store) loadDimensions(ctx context.Context, modelID, revisionID string, only []string) (map[string]*rollup.Dimension, error) {
+	rows, err := s.q(ctx).Query(ctx, `
 		SELECT d.id::text, COALESCE(d.parent_dimension_id::text,''),
 		       COALESCE(d.source_dimension_id::text,''), COALESCE(d.source_property,''),
 		       d.dimension_type = 'time', COALESCE(d.time_granularity,''), COALESCE(d.fiscal_year_start_month,0),
@@ -481,8 +608,9 @@ func (s *Store) LoadAllDimensions(ctx context.Context, modelID, revisionID strin
 		JOIN model.dimension_member m ON m.dimension_id = d.id
 		LEFT JOIN model.dimension_member pm ON pm.id = m.parent_member_id
 		WHERE d.model_id = $1::uuid AND (d.revision_id = $2::uuid OR d.revision_id IS NULL)
+		  AND ($3::uuid[] IS NULL OR d.id = ANY($3::uuid[]))
 		ORDER BY d.name, m.time_index NULLS LAST, m.sort_order, m.code
-	`, modelID, revisionID)
+	`, modelID, revisionID, only)
 	if err != nil {
 		return nil, err
 	}
@@ -515,10 +643,7 @@ func (s *Store) LoadAllDimensions(ctx context.Context, modelID, revisionID strin
 			dim.Calculated = append(dim.Calculated, rollup.CalculatedMember{Code: code, Formula: memberFormula})
 			continue
 		}
-		var props map[string]string
-		if len(properties) > 0 {
-			_ = json.Unmarshal(properties, &props)
-		}
+		props := rollup.DecodedProperties(properties) // decoded once while its text is unchanged
 		m := rollup.Member{ID: memberID, Code: code, ParentCode: parentCode, Properties: props, TimeIndex: timeIndex}
 		if periodStart != nil {
 			m.PeriodStart = periodStart.UTC()
@@ -531,11 +656,6 @@ func (s *Store) LoadAllDimensions(ctx context.Context, modelID, revisionID strin
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	rules, err := LoadTotalRules(ctx, s.db, modelID, revisionID)
-	if err != nil {
-		return nil, err
-	}
-	rules.Apply(dims)
 	return dims, nil
 }
 
@@ -587,7 +707,7 @@ func LoadTotalRules(ctx context.Context, q totalRulesQuerier, modelID, revisionI
 // grid_metric a bare UNIQUE(metric_id) constraint, so a metric belongs to at
 // most one grid. Mirrors chart.go's loadMetricDimensionIDs exactly.
 func (s *Store) LoadMetricDimensionIDs(ctx context.Context, modelID, revisionID string) (map[string][]string, error) {
-	rows, err := s.db.Query(ctx, `
+	rows, err := s.q(ctx).Query(ctx, `
 		SELECT gm.metric_id::text, gd.dimension_id::text
 		FROM model.grid_metric gm
 		JOIN model.grid_dimension gd ON gd.grid_id = gm.grid_id
@@ -815,13 +935,18 @@ func plainJSON(s string) bool {
 // nested loop rescanning every row of the metric per combo — 315ms instead
 // of 4ms for 504 combos, and a recalculation reads every input it needs
 // (actual-through-month in the CPG model: 4.4s → 0.8s, 2026-10-19).
-const inputValueMapSQL = `
+var inputValueMapSQL = inputValuesSQL("", "")
+
+// inputValuesSQL is inputValueMapSQL narrowed by covered, a filter of the
+// form-covered rows (fi), and rows, one of fact_input's rows.
+func inputValuesSQL(covered, rows string) string {
+	return fmt.Sprintf(`
 		WITH covered AS MATERIALIZED (
 			SELECT DISTINCT fi.dim_members
 			FROM runtime.fact_input fi
 			JOIN model.form_metric_mapping fmm ON fmm.id = fi.source_ref
 			WHERE fi.model_id=$1::uuid AND fi.revision_id=$2::uuid AND fi.metric_id=$3::uuid
-			  AND fmm.aggregation IN ('replace', 'last')
+			  AND fmm.aggregation IN ('replace', 'last')%[1]s
 		)
 		SELECT dim_members::text, SUM(value)::float8
 		FROM (
@@ -829,7 +954,7 @@ const inputValueMapSQL = `
 				SELECT DISTINCT ON (dim_members) dim_members, value
 				FROM runtime.fact_input
 				WHERE model_id=$1::uuid AND revision_id=$2::uuid AND metric_id=$3::uuid
-				  AND source_ref IS NULL
+				  AND source_ref IS NULL%[2]s
 				ORDER BY dim_members, entered_at DESC, id DESC
 			) direct
 			WHERE NOT EXISTS (SELECT 1 FROM covered c WHERE c.dim_members = direct.dim_members)
@@ -841,10 +966,16 @@ const inputValueMapSQL = `
 			UNION ALL
 			SELECT dim_members, value FROM runtime.fact_input
 			WHERE model_id=$1::uuid AND revision_id=$2::uuid AND metric_id=$3::uuid
-			  AND source_ref IS NOT NULL
+			  AND source_ref IS NOT NULL%[2]s
 		) fi
 		GROUP BY dim_members
-	`
+	`, covered, rows)
+}
+
+// inputValuesAtSQL is inputValueMapSQL at the keys $4 (dimKey) only.
+var inputValuesAtSQL = inputValuesSQL(
+	"\n\t\t\t  AND fi.dim_members IN (SELECT k::jsonb FROM unnest($4::text[]) AS u(k))",
+	"\n\t\t\t\t  AND dim_members IN (SELECT k::jsonb FROM unnest($4::text[]) AS u(k))")
 
 // LoadInputValueMap returns metricID's latest recorded value at every
 // dim_members combo it has ever been entered against (including '{}', a
@@ -864,7 +995,14 @@ const inputValueMapSQL = `
 // grid's own revenue−cost) once precomputed slice totals were compared
 // against the grid's scoped recompute.
 func (s *Store) LoadInputValueMap(ctx context.Context, modelID, revisionID, metricID string) (map[string]float64, error) {
-	rows, err := s.db.Query(ctx, inputValueMapSQL, modelID, revisionID, metricID)
+	rows, err := s.q(ctx).Query(ctx, inputValueMapSQL, modelID, revisionID, metricID)
+	return scanDimValueMap(rows, err)
+}
+
+// LoadInputValuesAt is LoadInputValueMap at keys (dimKey) only: the keys
+// with a value there.
+func (s *Store) LoadInputValuesAt(ctx context.Context, modelID, revisionID, metricID string, keys []string) (map[string]float64, error) {
+	rows, err := s.q(ctx).Query(ctx, inputValuesAtSQL, pgx.QueryExecModeCacheDescribe, modelID, revisionID, metricID, keys)
 	return scanDimValueMap(rows, err)
 }
 
@@ -873,7 +1011,7 @@ func (s *Store) LoadInputValueMap(ctx context.Context, modelID, revisionID, metr
 // records' texts when a table of records posts into it (migration 194,
 // writeguard.FedMetricsCTE's predicate), else its typed notes.
 func (s *Store) LoadInputTextMap(ctx context.Context, modelID, revisionID, metricID string) (map[string]string, error) {
-	rows, err := s.db.Query(ctx, `
+	rows, err := s.q(ctx).Query(ctx, `
 		SELECT DISTINCT ON (dim_members) dim_members::text, COALESCE(text_value, '')
 		FROM runtime.fact_input
 		WHERE model_id=$1::uuid AND revision_id=$2::uuid AND metric_id=$3::uuid
@@ -902,10 +1040,59 @@ func (s *Store) LoadInputTextMap(ctx context.Context, modelID, revisionID, metri
 	return out, rows.Err()
 }
 
+// LoadInputTextsAt is LoadInputTextMap at keys (dimKey) only.
+func (s *Store) LoadInputTextsAt(ctx context.Context, modelID, revisionID, metricID string, keys []string) (map[string]string, error) {
+	return textScanner(false)(s.q(ctx).Query(ctx, `
+		SELECT DISTINCT ON (dim_members) dim_members::text, COALESCE(text_value, '')
+		FROM runtime.fact_input
+		WHERE model_id=$1::uuid AND revision_id=$2::uuid AND metric_id=$3::uuid
+		  AND dim_members IN (SELECT k::jsonb FROM unnest($4::text[]) AS u(k))
+		  AND (source_ref IS NULL) = NOT EXISTS (
+			SELECT 1 FROM model.form_metric_mapping mm
+			WHERE mm.model_id = $1::uuid AND (mm.revision_id IS NULL OR mm.revision_id = $2::uuid)
+			  AND mm.target_metric_id = $3::uuid)
+		ORDER BY dim_members, entered_at DESC, id DESC
+	`, pgx.QueryExecModeCacheDescribe, modelID, revisionID, metricID, keys))
+}
+
+// LoadCalcTextsAt is LoadCalcTextMap at keys (dimKey) only.
+func (s *Store) LoadCalcTextsAt(ctx context.Context, modelID, revisionID, metricID string, keys []string) (map[string]string, error) {
+	return textScanner(true)(s.q(ctx).Query(ctx, `
+		SELECT dim_members::text, text_value FROM runtime.calc_result
+		WHERE model_id=$1::uuid AND revision_id=$2::uuid AND metric_id=$3::uuid AND text_value IS NOT NULL
+		  AND dim_members IN (SELECT k::jsonb FROM unnest($4::text[]) AS u(k))
+	`, pgx.QueryExecModeCacheDescribe, modelID, revisionID, metricID, keys))
+}
+
+// textScanner reads (dim_members, text) rows into texts by dimKey, an empty
+// text kept only with keepEmpty: as LoadCalcTextMap and LoadInputTextMap
+// read them.
+func textScanner(keepEmpty bool) func(pgx.Rows, error) (map[string]string, error) {
+	return func(rows pgx.Rows, err error) (map[string]string, error) { return scanTexts(keepEmpty, rows, err) }
+}
+
+func scanTexts(keepEmpty bool, rows pgx.Rows, err error) (map[string]string, error) {
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make(map[string]string)
+	for rows.Next() {
+		var raw, text string
+		if err := rows.Scan(&raw, &text); err != nil {
+			return nil, err
+		}
+		if k, ok := keyOf(raw); ok && (keepEmpty || text != "") {
+			out[k] = text
+		}
+	}
+	return out, rows.Err()
+}
+
 // LoadCalcTextMap is LoadInputTextMap for a calculated text: the text its
 // formula gave at every cell, keyed by dimKey.
 func (s *Store) LoadCalcTextMap(ctx context.Context, modelID, revisionID, metricID string) (map[string]string, error) {
-	rows, err := s.db.Query(ctx, `
+	rows, err := s.q(ctx).Query(ctx, `
 		SELECT dim_members::text, text_value FROM runtime.calc_result
 		WHERE model_id=$1::uuid AND revision_id=$2::uuid AND metric_id=$3::uuid AND text_value IS NOT NULL
 	`, modelID, revisionID, metricID)
@@ -934,7 +1121,7 @@ func (s *Store) LoadCalcValueMap(ctx context.Context, modelID, revisionID, metri
 }
 
 func (s *Store) loadCalcValueMap(ctx context.Context, modelID, revisionID, metricID string) (map[string]float64, error) {
-	out, dup, err := scanFirstDimValueMap(s.db.Query(ctx, `
+	out, dup, err := scanFirstDimValueMap(s.q(ctx).Query(ctx, `
 		SELECT dim_members::text, value
 		FROM runtime.calc_result
 		WHERE model_id=$1::uuid AND revision_id=$2::uuid AND metric_id=$3::uuid
@@ -942,7 +1129,7 @@ func (s *Store) loadCalcValueMap(ctx context.Context, modelID, revisionID, metri
 	if err != nil || !dup {
 		return out, err
 	}
-	rows, err := s.db.Query(ctx, `
+	rows, err := s.q(ctx).Query(ctx, `
 		SELECT DISTINCT ON (dim_members) dim_members::text, value
 		FROM runtime.calc_result
 		WHERE model_id=$1::uuid AND revision_id=$2::uuid AND metric_id=$3::uuid
@@ -955,7 +1142,7 @@ func (s *Store) loadCalcValueMap(ctx context.Context, modelID, revisionID, metri
 // there are; dup when a key holds more than one row (the caller reads the
 // whole metric instead).
 func (s *Store) LoadCalcValuesAt(ctx context.Context, modelID, revisionID, metricID string, keys []string) (map[string]float64, bool, error) {
-	return scanFirstDimValueMap(s.db.Query(ctx, `
+	return scanFirstDimValueMap(s.q(ctx).Query(ctx, `
 		SELECT dim_members::text, value
 		FROM runtime.calc_result
 		WHERE model_id=$1::uuid AND revision_id=$2::uuid AND metric_id=$3::uuid
@@ -1006,14 +1193,14 @@ func (s *Store) LoadCalcValueMapAmong(ctx context.Context, modelID, revisionID, 
 			n := len(args)
 			cond += fmt.Sprintf(" AND (NOT (dim_members ? $%d) OR dim_members->>$%d = ANY($%d))", n-1, n-1, n)
 		}
-		out, dup, err := scanFirstDimValueMap(s.db.Query(ctx, `
+		out, dup, err := scanFirstDimValueMap(s.q(ctx).Query(ctx, `
 			SELECT dim_members::text, value
 			FROM runtime.calc_result
 			WHERE model_id=$1::uuid AND revision_id=$2::uuid AND metric_id=$3::uuid AND dim_members @> $4::jsonb`+cond, args...))
 		if err != nil || !dup {
 			return out, err
 		}
-		rows, err := s.db.Query(ctx, `
+		rows, err := s.q(ctx).Query(ctx, `
 			SELECT DISTINCT ON (dim_members) dim_members::text, value
 			FROM runtime.calc_result
 			WHERE model_id=$1::uuid AND revision_id=$2::uuid AND metric_id=$3::uuid AND dim_members @> $4::jsonb`+cond+`
@@ -1045,7 +1232,7 @@ func (s *Store) LoadCalcTotals(ctx context.Context, modelID, revisionID string) 
 }
 
 func (s *Store) loadCalcTotals(ctx context.Context, modelID, revisionID string) (map[string]float64, error) {
-	rows, err := s.db.Query(ctx, `
+	rows, err := s.q(ctx).Query(ctx, `
 		SELECT DISTINCT ON (metric_id) metric_id::text, value
 		FROM runtime.calc_result
 		WHERE model_id=$1::uuid AND revision_id=$2::uuid AND dim_members = '{}'::jsonb
@@ -1081,7 +1268,7 @@ func (s *Store) LoadCalcSlice(ctx context.Context, modelID, revisionID, sliceJSO
 }
 
 func (s *Store) loadCalcSlice(ctx context.Context, modelID, revisionID, sliceJSON string) (map[string]float64, error) {
-	rows, err := s.db.Query(ctx, `
+	rows, err := s.q(ctx).Query(ctx, `
 		SELECT DISTINCT ON (metric_id) metric_id::text, value
 		FROM runtime.calc_result
 		WHERE model_id=$1::uuid AND revision_id=$2::uuid AND dim_members=$3::jsonb
@@ -1117,14 +1304,14 @@ func (s *Store) LoadAllCalcValueMapsScoped(ctx context.Context, modelID, revisio
 
 func (s *Store) loadAllCalcValueMapsScoped(ctx context.Context, modelID, revisionID, scopeSQL string, scopeArgs []any) (map[string]map[string]float64, error) {
 	args := append([]any{modelID, revisionID}, scopeArgs...)
-	out, dup, err := scanMetricDimValueMaps(s.db.Query(ctx, `
+	out, dup, err := scanMetricDimValueMaps(s.q(ctx).Query(ctx, `
 		SELECT metric_id::text, dim_members::text, value
 		FROM runtime.calc_result
 		WHERE model_id=$1::uuid AND revision_id=$2::uuid`+scopeSQL, args...))
 	if err != nil || !dup {
 		return out, err
 	}
-	out, _, err = scanMetricDimValueMaps(s.db.Query(ctx, `
+	out, _, err = scanMetricDimValueMaps(s.q(ctx).Query(ctx, `
 		SELECT DISTINCT ON (metric_id, dim_members) metric_id::text, dim_members::text, value
 		FROM runtime.calc_result
 		WHERE model_id=$1::uuid AND revision_id=$2::uuid`+scopeSQL+`
@@ -1143,7 +1330,7 @@ func (s *Store) loadAllCalcValueMapsScoped(ctx context.Context, modelID, revisio
 // first, as the plain reads do when they meet a second one, took the
 // database 981 ms for a portfolio grid's 366,849 leaves, against 215 ms.
 func (s *Store) LoadCalcSumsAt(ctx context.Context, modelID, revisionID string, metricIDs []string, dimID, top string, leaves []string) (map[string]map[string]float64, error) {
-	out, _, err := scanMetricDimValueMaps(s.db.Query(ctx, `
+	out, _, err := scanMetricDimValueMaps(s.q(ctx).Query(ctx, `
 		SELECT metric_id::text,
 		       CASE WHEN dim_members = '{}'::jsonb THEN '{}'
 		            ELSE ((dim_members - $4::text) || jsonb_build_object($4::text, $6::text))::text END,
@@ -1258,6 +1445,17 @@ type CalcResultRow struct {
 	// kept: a partial pass copied the row from what the metric held, so it
 	// is unchanged by construction (diffResults passes it by).
 	kept bool
+	// key is DimMembers' dimKey when the row was made knowing it ("": not
+	// known), so it is not encoded again (rowKey).
+	key string
+}
+
+// rowKey is r's dimKey.
+func rowKey(r CalcResultRow) string {
+	if r.key != "" {
+		return r.key
+	}
+	return dimKey(r.DimMembers)
 }
 
 // ReplaceResultsTx makes a metric's calc_result rows — its '{}' total and
@@ -1276,6 +1474,7 @@ type CalcResultRow struct {
 // calc_result was mostly rows nobody would read again: one tenant held
 // 260 MB for 200,000 live rows after 7.3 million deletes.
 func (s *Store) ReplaceResultsTx(ctx context.Context, tx pgx.Tx, modelID, revisionID, metricID string, rows []CalcResultRow) error {
+	s.touch(ctx, metricID)
 	if len(rows) >= copyRowsAt {
 		return replaceResultsByCopy(ctx, tx, modelID, revisionID, metricID, rowsSource(rows))
 	}
@@ -1362,6 +1561,7 @@ func (ss sources) Row(i int) (map[string]string, float64, *string) {
 // ReplaceResultSourceTx is ReplaceResultsTx for a result set read row by
 // row: always written through COPY.
 func (s *Store) ReplaceResultSourceTx(ctx context.Context, tx pgx.Tx, modelID, revisionID, metricID string, rows resultSource) error {
+	s.touch(ctx, metricID)
 	return replaceResultsByCopy(ctx, tx, modelID, revisionID, metricID, rows)
 }
 
@@ -1448,6 +1648,7 @@ func replaceResultsByCopy(ctx context.Context, tx pgx.Tx, modelID, revisionID, m
 // every row of the metric: the count was 91 ms of a 100,000-row metric's
 // write, on every driver change (2026-12-15).
 func (s *Store) ReplaceResultRowsTx(ctx context.Context, tx pgx.Tx, modelID, revisionID, metricID string, rows []CalcResultRow) (bool, error) {
+	s.touch(ctx, metricID)
 	if len(rows) == 0 {
 		return true, nil
 	}
@@ -1467,12 +1668,20 @@ func (s *Store) updateResultRowsTx(ctx context.Context, tx pgx.Tx, modelID, revi
 	for i, r := range rows {
 		keys[i], values[i], texts[i] = dimKey(r.DimMembers), r.Value, r.Text
 	}
+	// All or nothing: the rows are updated only when each key holds exactly
+	// one, so a write that finds other rows than the pass read changes
+	// nothing, and needs no transaction of its own to be undone in — a
+	// pass writes all its metrics in one (passWrites).
 	tag, err := tx.Exec(ctx, `
+		WITH n AS (SELECT * FROM unnest($4::text[], $5::numeric[], $6::text[]) AS n(d, v, t)),
+		     hit AS (SELECT count(*) AS rows_hit FROM runtime.calc_result r JOIN n ON r.dim_members = n.d::jsonb
+		             WHERE r.model_id = $1::uuid AND r.revision_id = $2::uuid AND r.metric_id = $3::uuid)
 		UPDATE runtime.calc_result c SET value = n.v, text_value = n.t
-		FROM unnest($4::text[], $5::numeric[], $6::text[]) AS n(d, v, t)
+		FROM n
 		WHERE c.model_id = $1::uuid AND c.revision_id = $2::uuid AND c.metric_id = $3::uuid
 		  AND c.dim_members = n.d::jsonb
-	`, pgx.QueryExecModeCacheDescribe, modelID, revisionID, metricID, keys, values, texts)
+		  AND (SELECT rows_hit FROM hit) = $7
+	`, pgx.QueryExecModeCacheDescribe, modelID, revisionID, metricID, keys, values, texts, int64(len(rows)))
 	if err != nil {
 		return false, err
 	}
@@ -1480,6 +1689,7 @@ func (s *Store) updateResultRowsTx(ctx context.Context, tx pgx.Tx, modelID, revi
 }
 
 func (s *Store) ApplyResultsDiffTx(ctx context.Context, tx pgx.Tx, modelID, revisionID, metricID string, del []string, ins []CalcResultRow, want int) (bool, error) {
+	s.touch(ctx, metricID)
 	// A key both deleted and inserted is a changed value: updated in place.
 	if len(del) > 0 && len(ins) > 0 {
 		gone := make(map[string]bool, len(del))
@@ -1547,7 +1757,7 @@ func (s *Store) ApplyResultsDiffTx(ctx context.Context, tx pgx.Tx, modelID, revi
 // timePartition (dirty, calculating, clean, error); a metric with no
 // partition there is absent.
 func (s *Store) LoadPartitionStatuses(ctx context.Context, modelID, revisionID, timePartition string) (map[string]string, error) {
-	rows, err := s.db.Query(ctx, `
+	rows, err := s.q(ctx).Query(ctx, `
 		SELECT metric_id::text, status FROM runtime.metric_partition_state
 		WHERE model_id = $1::uuid AND revision_id = $2::uuid AND time_partition = $3
 	`, modelID, revisionID, timePartition)
@@ -1570,11 +1780,15 @@ func (s *Store) LoadPartitionStatuses(ctx context.Context, modelID, revisionID, 
 // total included: the state of a metric whose every intersection has no
 // data (all of it deleted) — absent, never its last total.
 func (s *Store) ClearAllResults(ctx context.Context, modelID, revisionID, metricID string) error {
+	if pw := passWritesOf(ctx, s.pool); pw != nil {
+		return pw.write(ctx, func(tx pgx.Tx) error { return s.ClearAllResultsTx(ctx, tx, modelID, revisionID, metricID) })
+	}
 	return clearResults(ctx, s.pool, modelID, revisionID, metricID)
 }
 
 // ClearAllResultsTx is ClearAllResults inside tx.
 func (s *Store) ClearAllResultsTx(ctx context.Context, tx pgx.Tx, modelID, revisionID, metricID string) error {
+	s.touch(ctx, metricID)
 	return clearResults(ctx, tx, modelID, revisionID, metricID)
 }
 
@@ -1591,6 +1805,9 @@ func clearResults(ctx context.Context, w resultWriter, modelID, revisionID, metr
 // (ReplaceResultsTx), so a concurrent reader sees either the previous set
 // or the new one, and a failed write keeps the last good rows.
 func (s *Store) InTx(ctx context.Context, fn func(tx pgx.Tx) error) error {
+	if pw := passWritesOf(ctx, s.pool); pw != nil {
+		return pw.write(ctx, fn) // committed with the pass's other writes
+	}
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return err

@@ -61,6 +61,16 @@ func TestUnchangedReadAnswersNotModified(t *testing.T) {
 	// a full one. An answer still recalculating carries no tag, so the poll
 	// after it is worked out too; a 304 names a newer tag (the database's
 	// snapshot), which the console sends next (grid_change_scope.go).
+	// recalculating: the answer says a recalculation can still change it.
+	recalculating := func(a answer) bool {
+		var g struct {
+			RecalcPending bool `json:"recalc_pending"`
+		}
+		return json.Unmarshal(a.body, &g) == nil && g.RecalcPending
+	}
+	// settle polls until the answer stops changing and no recalculation can
+	// still change it: a 304 to an answer still recalculating is that same
+	// answer, still recalculating (gridTagRecalculating), not settled.
 	settle := func(label, persona, path string, last answer) answer {
 		t.Helper()
 		first := true
@@ -74,7 +84,11 @@ func TestUnchangedReadAnswersNotModified(t *testing.T) {
 					t.Fatalf("%s: a 304 without a tag", label)
 				}
 				last.tag = a.tag
-				return last
+				if !recalculating(last) {
+					return last
+				}
+				time.Sleep(150 * time.Millisecond)
+				continue
 			}
 			first = false
 			if a.tag != "" && a.tag == last.tag {
@@ -161,6 +175,10 @@ func TestUnchangedReadAnswersNotModified(t *testing.T) {
 	// An access rule: a business user's poll, then UK hidden from them.
 	wide := "/api/grid?revision_id=" + d.revID + "&grid_def_id=" + d.gridID
 	rep := get(d.westRep, wide, "")
+	for i := 0; i < 80 && recalculating(rep); i++ {
+		time.Sleep(150 * time.Millisecond)
+		rep = get(d.westRep, wide, "")
+	}
 	if !strings.Contains(string(rep.body), `"UK"`) {
 		t.Fatalf("before the rule the business user's answer has no UK")
 	}

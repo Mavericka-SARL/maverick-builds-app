@@ -174,14 +174,19 @@ func (h *handler) gridPinned(w http.ResponseWriter, r *http.Request, depth int) 
 		dimIDs = append(dimIDs, id)
 	}
 	sort.Strings(dimIDs)
-	var calcDim, calcCode, text string
-	for _, id := range dimIDs {
-		var f string
-		if h.db.QueryRow(ctx, `SELECT COALESCE(btrim(formula),'') FROM model.dimension_member WHERE dimension_id::text=$1 AND code=$2`, id, pinned[id]).Scan(&f) == nil && f != "" {
-			calcDim, calcCode, text = id, pinned[id], f
-			break
-		}
+	// The first pinned member, by dimension ID, that is calculated: one
+	// statement for every pinned dimension (a KPI tile pins two).
+	codes0 := make([]string, len(dimIDs))
+	for i, id := range dimIDs {
+		codes0[i] = pinned[id]
 	}
+	var calcDim, calcCode, text string
+	_ = h.db.QueryRow(ctx, `
+		SELECT p.dim, p.code, btrim(m.formula)
+		FROM unnest($1::text[], $2::text[]) WITH ORDINALITY AS p(dim, code, n)
+		JOIN model.dimension_member m ON m.dimension_id::text = p.dim AND m.code = p.code
+		WHERE COALESCE(btrim(m.formula), '') <> ''
+		ORDER BY p.n LIMIT 1`, dimIDs, codes0).Scan(&calcDim, &calcCode, &text)
 	if text == "" {
 		h.grid(w, r)
 		return

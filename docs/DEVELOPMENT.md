@@ -185,6 +185,20 @@ documents have their own variables; the complete list, with defaults, is the
 `mavericks-config` ConfigMap in `deploy/k8s/base/configmap.yaml` and the
 Compose `.env` described in [SELF_HOSTING.md](SELF_HOSTING.md).
 
+Several gateway replicas share a revision's recalculations when
+`INTERNAL_PORT` is set (the Kubernetes base sets 8091): the gateway owning a
+revision runs its passes, from what it holds in memory, and the others send
+theirs to it on that internal listener (`internal/gateway/pass_owner.go`,
+`runtime.revision_owner`). Each gateway advertises `INTERNAL_ADDR`, by default
+`POD_IP` and the port, under `GATEWAY_ID` (default `POD_NAME` or the host
+name), and the calls carry `GATEWAY_INTERNAL_TOKEN`, by default derived from
+`SECRETS_ENCRYPTION_KEY`, which every gateway holds. The listener must be
+reachable by the other gateways only: the base NetworkPolicy admits gateway
+pods on 8091 and publishes it in no Service. Unset, every pass runs on the
+gateway that was asked for it, as with one gateway. A slow pass is logged with
+where its time went when it takes `CALC_SLOW_PASS_LOG` (a duration, default
+5s; 0 logs every pass).
+
 Frontend variables include:
 
 - `VITE_DEV_MODE`

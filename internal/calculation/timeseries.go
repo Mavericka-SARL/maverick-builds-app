@@ -266,6 +266,13 @@ type tsEvaluator struct {
 	// only ever reading it at t-1). A pinned-leaf Resolve is one map lookup,
 	// so the recurrence path simply re-resolves.
 	varsMemo map[string]boundValues
+	// depMemo caches each dependency's value per cell of its own dimensions
+	// (the coordinate reduced to them, rollup.NormalizeCombo), alongside
+	// varsMemo and never without it: a value on no month is read once, not
+	// at each period. A cost line's phasing (clf) resolved its start, end and
+	// amount again for each of its 60 months × 7 cases, most of its 40 ms
+	// in a cost line's pass (2026-12-16).
+	depMemo map[string]depValue
 	// plain holds the UPPER-CASE names the formula reads as plain values;
 	// a dependency read only as a LOOKUP / *IFS / *VALUE source is never
 	// bound. nil (a formula that does not parse) binds every dependency.
@@ -302,7 +309,7 @@ func (s *Scheduler) newTSEvaluator(
 		fetch:  make(map[string]rollup.RawValue, len(def.DependsOnID)),
 		stored: newStoredReads(),
 		rows:   map[string]*exactSource{},
-		memo:   map[memoKey]formula.Value{}, varsMemo: map[string]boundValues{},
+		memo:   map[memoKey]formula.Value{}, varsMemo: map[string]boundValues{}, depMemo: map[string]depValue{},
 	}
 	env := newEvalEnv(s, modelID, revisionID, allDims, metricDimIDs, dimIDToName, meta, allDefs)
 	for _, depID := range def.DependsOnID {
@@ -379,7 +386,7 @@ func (e *tsEvaluator) vars(combo map[string]string) (map[string]formula.Value, m
 			if e.plain != nil && !e.plain[strings.ToUpper(depDef.Name)] {
 				continue // read only through LOOKUP / *IFS / *VALUE
 			}
-			v, found, err := resolveDependency(e.ctx, e.allDims, depDef, e.metricDims[depID], combo, e.fetch[depID], e.rows[depID], e.stored)
+			v, found, err := e.resolve(depDef, combo)
 			if err != nil {
 				return nil, nil, nil, fmt.Errorf("resolve %s: %w", depDef.Name, err)
 			}
@@ -406,6 +413,37 @@ func (e *tsEvaluator) vars(combo map[string]string) (map[string]formula.Value, m
 		}
 	}
 	return vars, bound.blank, values, nil
+}
+
+// depValue is a dependency's value at one cell of its own dimensions, and
+// whether it holds one there.
+type depValue struct {
+	v     float64
+	found bool
+}
+
+// resolve is dep's value at combo (resolveDependency), once per cell of
+// dep's own dimensions while the coordinates' values are memoized
+// (varsMemo): resolveDependency reads dep at combo reduced to them
+// (rollup.NormalizeCombo) and nothing else of combo, so two coordinates
+// reduced alike read one value.
+func (e *tsEvaluator) resolve(dep *MetricDef, combo map[string]string) (float64, bool, error) {
+	if e.varsMemo == nil {
+		return resolveDependency(e.ctx, e.allDims, dep, e.metricDims[dep.ID], combo, e.fetch[dep.ID], e.rows[dep.ID], e.stored)
+	}
+	norm, err := rollup.NormalizeCombo(e.allDims, e.metricDims[dep.ID], combo, nil)
+	if err != nil {
+		return resolveDependency(e.ctx, e.allDims, dep, e.metricDims[dep.ID], combo, e.fetch[dep.ID], e.rows[dep.ID], e.stored)
+	}
+	k := dep.ID + "\x00" + dimKey(norm)
+	if r, ok := e.depMemo[k]; ok {
+		return r.v, r.found, nil
+	}
+	v, found, err := resolveDependency(e.ctx, e.allDims, dep, e.metricDims[dep.ID], combo, e.fetch[dep.ID], e.rows[dep.ID], e.stored)
+	if err == nil {
+		e.depMemo[k] = depValue{v, found}
+	}
+	return v, found, err
 }
 
 // boundValues are a coordinate's resolved dependency values, and the names
@@ -676,10 +714,14 @@ func (e *tsEvaluator) evalLeaves(order []int, ov overlay, res *tsResults) {
 					combo[k] = val
 				}
 				combo[e.axis.dim.ID] = e.axis.periods[pos].Code
-				if v, ok := e.held.old[dimKey(combo)]; ok {
-					res.leaf = append(res.leaf, CalcResultRow{DimMembers: combo, Value: v})
+				k := dimKey(combo)
+				if v, ok := e.held.old[k]; ok {
+					// Unchanged by construction, as on the scalar path: the
+					// difference written passes it by (diffResults).
+					res.leaf = append(res.leaf, CalcResultRow{DimMembers: combo, Value: v, kept: true, key: k})
+					e.held.keep(k)
 					if ov != nil {
-						ov[e.def.ID][dimKey(combo)] = v
+						ov[e.def.ID][k] = v
 					}
 				}
 				continue
@@ -1089,7 +1131,7 @@ func (s *Scheduler) executeTimeSeries(
 	// its leaves: its region's cells, and the totals above them by the
 	// difference (by_difference.go).
 	timeID := axis.dim.ID
-	if done, err := s.writeByDifference(ctx, def, modelID, revisionID, metricDimIDs[def.ID], allDims, dimIDToName, axis, inc,
+	if done, err := s.writeByDifference(ctx, def, modelID, revisionID, metricDimIDs[def.ID], allDims, dimIDToName, axis, true, inc,
 		func(combo map[string]string) (float64, bool, error) {
 			pos, ok := axis.index[combo[timeID]]
 			if !ok {
@@ -1245,25 +1287,25 @@ func (s *Scheduler) executeRecurrence(
 		e.finish(&results[i])
 	}
 
-	tx, err := s.store.Pool().Begin(ctx)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback(context.WithoutCancel(ctx)) //nolint:errcheck
+	// The recurrence's members are written together, in the pass's
+	// transaction when it writes in one (Store.InTx).
 	written := make([][]CalcResultRow, len(evals))
-	for i, e := range evals {
-		if len(results[i].leaf) == 0 {
-			if err := s.store.ClearAllResultsTx(ctx, tx, modelID, revisionID, e.def.ID); err != nil {
+	if err := s.store.InTx(ctx, func(tx pgx.Tx) error {
+		for i, e := range evals {
+			if len(results[i].leaf) == 0 {
+				if err := s.store.ClearAllResultsTx(ctx, tx, modelID, revisionID, e.def.ID); err != nil {
+					return err
+				}
+				incs[e.def.ID].cleared(metricDimIDs[e.def.ID], allDims)
+				continue
+			}
+			var err error
+			if written[i], err = s.persistTimeSeries(ctx, tx, e.def, modelID, revisionID, partitionKey, &results[i], incs[e.def.ID], metricDimIDs[e.def.ID], allDims); err != nil {
 				return err
 			}
-			incs[e.def.ID].cleared(metricDimIDs[e.def.ID], allDims)
-			continue
 		}
-		if written[i], err = s.persistTimeSeries(ctx, tx, e.def, modelID, revisionID, partitionKey, &results[i], incs[e.def.ID], metricDimIDs[e.def.ID], allDims); err != nil {
-			return err
-		}
-	}
-	if err := tx.Commit(ctx); err != nil {
+		return nil
+	}); err != nil {
 		for _, id := range comp.Members {
 			if inc := incs[id]; inc != nil {
 				inc.out = nil // rolled back: nothing changed

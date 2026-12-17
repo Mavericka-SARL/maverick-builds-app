@@ -8,6 +8,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/mavericks-engine/mavericks/internal/readmem"
 )
 
 // A workflow instance locks the crossing of its "Dimension member" fields,
@@ -416,7 +418,46 @@ type LockMetric struct{ ID, Name string }
 // (WorkflowLockReasonForMetrics): for each metric, the newest instance of
 // each member scope that covers it decides, and only locked ones are
 // returned.
+//
+// A read keeps them in memory (internal/readmem) while the model's
+// definitions and workflows are unchanged and no member was added, deleted,
+// renamed or moved: 17 statements of a dashboard's KPI read (2026-12-16).
 func WorkflowLockScopes(ctx context.Context, pool ReadDB, modelID string, metrics []LockMetric) ([]LockScope, error) {
+	args := make([]string, 0, 2*len(metrics)+1)
+	args = append(args, DecidingRun(ctx))
+	for _, m := range metrics {
+		args = append(args, m.ID, m.Name)
+	}
+	return readmem.Shape(ctx, pool, modelID, nil, "workflow lock scopes", args, func() ([]LockScope, error) {
+		return workflowLockScopes(ctx, pool, modelID, metrics)
+	}, cloneLockScopes)
+}
+
+func cloneLockScopes(in []LockScope) []LockScope {
+	if in == nil {
+		return nil
+	}
+	out := make([]LockScope, len(in))
+	for i, s := range in {
+		out[i] = LockScope{MetricIDs: slices.Clone(s.MetricIDs), Reason: s.Reason}
+		if s.Fields != nil {
+			out[i].Fields = make([]map[string][]string, len(s.Fields))
+			for j, f := range s.Fields {
+				if f == nil {
+					continue
+				}
+				c := make(map[string][]string, len(f))
+				for k, v := range f {
+					c[k] = slices.Clone(v)
+				}
+				out[i].Fields[j] = c
+			}
+		}
+	}
+	return out
+}
+
+func workflowLockScopes(ctx context.Context, pool ReadDB, modelID string, metrics []LockMetric) ([]LockScope, error) {
 	locks, err := loadWorkflowLocks(ctx, pool, modelID)
 	if err != nil || len(locks) == 0 {
 		return nil, err

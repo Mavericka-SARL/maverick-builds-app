@@ -67,6 +67,20 @@ const (
 type cfg struct {
 	config.BaseConfig `mapstructure:",squash"`
 	HTTPPort          int `mapstructure:"HTTP_PORT"`
+	// INTERNAL_PORT is the internal listener other gateways send a
+	// revision's passes to when this one owns it (gateway.PassOwners); 0:
+	// none, and every pass runs where it is asked for. Never exposed outside
+	// the cluster.
+	InternalPort int `mapstructure:"INTERNAL_PORT"`
+	// INTERNAL_ADDR is the address other gateways reach that listener at;
+	// empty: POD_IP (or the host name) and INTERNAL_PORT.
+	InternalAddr string `mapstructure:"INTERNAL_ADDR"`
+	// GATEWAY_ID names this gateway in a revision's ownership; empty:
+	// POD_NAME, or the host name.
+	GatewayID string `mapstructure:"GATEWAY_ID"`
+	// GATEWAY_INTERNAL_TOKEN is the token gateways call each other with;
+	// empty: derived from SECRETS_ENCRYPTION_KEY (gateway.InternalToken).
+	GatewayInternalToken string `mapstructure:"GATEWAY_INTERNAL_TOKEN"`
 	// HTTPHost is the address the gateway listens on. Empty: every interface,
 	// except in DEV_MODE, where it is 127.0.0.1 (listenHost).
 	HTTPHost       string `mapstructure:"HTTP_HOST"`
@@ -579,6 +593,10 @@ func main() {
 		startBackground(schedCtx, pool, "", log, workerID, wake.Timer{})
 	}
 
+	// One gateway owns a revision's passes, the others send theirs to it
+	// (gateway.PassOwners), when the internal listener is configured.
+	owners, internalSrv := startPassOwners(schedCtx, c, pool, router, devMode, log)
+
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGTERM, syscall.SIGINT)
 
@@ -591,10 +609,59 @@ func main() {
 
 	<-stop
 	log.Info().Msg("shutting down gateway")
+	if owners != nil {
+		// The next pass of each revision this gateway owned is claimed at
+		// once by another, instead of after the lease.
+		releaseCtx, cancelRelease := context.WithTimeout(context.Background(), 5*time.Second)
+		owners.Release(releaseCtx)
+		cancelRelease()
+	}
 	cancelScheduler()
+	if internalSrv != nil {
+		_ = internalSrv.Shutdown(context.Background())
+	}
 	if err := srv.Shutdown(context.Background()); err != nil {
 		log.Error().Err(err).Msg("shutdown error")
 	}
+}
+
+// startPassOwners starts the internal listener and the ownership router
+// when INTERNAL_PORT is set and the gateways share a token; nil, nil
+// otherwise (every pass runs where it is asked for, as on one gateway).
+func startPassOwners(ctx context.Context, c cfg, pool *pgxpool.Pool, router *tenantdb.Router, devMode bool, log zerolog.Logger) (*gateway.PassOwners, *http.Server) {
+	if c.InternalPort <= 0 {
+		return nil, nil
+	}
+	token := gateway.InternalToken(c.GatewayInternalToken, os.Getenv("SECRETS_ENCRYPTION_KEY"))
+	if token == "" {
+		log.Warn().Msg("INTERNAL_PORT is set but no token is (GATEWAY_INTERNAL_TOKEN or SECRETS_ENCRYPTION_KEY): passes run where they are asked for")
+		return nil, nil
+	}
+	host, _ := os.Hostname()
+	id := firstNonEmptyString(c.GatewayID, os.Getenv("POD_NAME"), host)
+	addr := c.InternalAddr
+	if addr == "" {
+		addr = net.JoinHostPort(firstNonEmptyString(os.Getenv("POD_IP"), host), strconv.Itoa(c.InternalPort))
+	}
+	owners := gateway.NewPassOwners(id, addr, token, pool, router, log)
+	srv := &http.Server{
+		Addr:              net.JoinHostPort(listenHost("", devMode), strconv.Itoa(c.InternalPort)),
+		Handler:           owners.InternalHandler(),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       60 * time.Second,
+		WriteTimeout:      calculation.RecalcTimeout + time.Minute, // the answer waits for the pass
+		IdleTimeout:       120 * time.Second,
+	}
+	go func() {
+		log.Info().Str("address", srv.Addr).Str("advertised", addr).Str("gateway", id).Msg("internal listener for passes sent by other gateways")
+		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			log.Error().Err(err).Msg("internal listener stopped: passes run where they are asked for")
+			calculation.SetPassRouter(nil)
+		}
+	}()
+	go owners.Renew(ctx)
+	calculation.SetPassRouter(owners)
+	return owners, srv
 }
 
 func firstNonEmptyString(vals ...string) string {

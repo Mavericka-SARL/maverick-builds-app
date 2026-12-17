@@ -91,8 +91,10 @@ func TestAPassPublishesItsPlanOnItsRequest(t *testing.T) {
 		t.Fatalf("margin planned at %v (all %v), want FR/P2", box, all)
 	}
 	// Every region: the box does not bound region (or the plan does not know
-	// share yet, or plans every cell).
-	if box, all := at("share", shareID); !all && len(box[regionID]) != 0 {
+	// share yet, or plans every cell) — or, published once share has run
+	// (the plan is published off the components' way, 2026-12-16), names what
+	// it changed: every leaf region, which reaches a read of any region.
+	if box, all := at("share", shareID); !all && len(box[regionID]) != 0 && !slices.Equal(box[regionID], []string{"DE", "FR", "US"}) {
 		t.Fatalf("share (a LOOKUP of the world total) planned at regions %v, want every region: %s", box[regionID], raw)
 	}
 	if box, _ := at("revenue", revenueID); !slices.Equal(box[productID], []string{"P2"}) {

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mavericks-engine/mavericks/internal/readmem"
 	"github.com/mavericks-engine/mavericks/pkg/dbx"
 )
 
@@ -437,23 +439,37 @@ const formDefColumns = `id::text, model_id::text, name, label, fields, own_recor
 	EXISTS (SELECT 1 FROM model.form_def k WHERE k.model_id = form_def.model_id AND k.keeps_dimension_id IS NOT NULL),
 	member_label_with_code, delete_access, delete_roles, record_scope, existing_codes, editor_field, editor_roles`
 
+// Kept in memory for reads (internal/readmem): a records read loaded its
+// table's definitions 25 times (2026-12-16). Each caller gets its own, the
+// fields decoded afresh.
 func (s *Store) GetForm(ctx context.Context, formID string) (*FormDef, error) {
-	var f FormDef
-	var fieldsJSON []byte
-
-	err := s.db.QueryRow(ctx, `
-		SELECT `+formDefColumns+`
-		FROM model.form_def WHERE id = $1::uuid
-	`, formID).Scan(&f.ID, &f.ModelID, &f.Name, &f.Label, &fieldsJSON, &f.OwnRecordsOnly, &f.KeepsDimensionID, &f.MemberLabelField, &f.MemberRootLabel, &f.EditAccess, &f.CreateRoles, &f.CreatedAt, &f.ModelKeeps, &f.MemberLabelWithCode, &f.DeleteAccess, &f.DeleteRoles, &f.RecordScope, &f.ExistingCodes, &f.EditorField, &f.EditorRoles)
+	row, err := readmem.DefsFound(ctx, s.db, "form def", []string{formID}, func() (formDefRow, string, error) {
+		var row formDefRow
+		f := &row.def
+		err := s.db.QueryRow(ctx, `
+			SELECT `+formDefColumns+`
+			FROM model.form_def WHERE id = $1::uuid
+		`, formID).Scan(&f.ID, &f.ModelID, &f.Name, &f.Label, &row.fields, &f.OwnRecordsOnly, &f.KeepsDimensionID, &f.MemberLabelField, &f.MemberRootLabel, &f.EditAccess, &f.CreateRoles, &f.CreatedAt, &f.ModelKeeps, &f.MemberLabelWithCode, &f.DeleteAccess, &f.DeleteRoles, &f.RecordScope, &f.ExistingCodes, &f.EditorField, &f.EditorRoles)
+		return row, f.ModelID, err
+	}, nil)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, fmt.Errorf("form %s not found", formID)
 	}
 	if err != nil {
 		return nil, err
 	}
-
-	_ = json.Unmarshal(fieldsJSON, &f.Fields)
+	f := row.def
+	f.CreateRoles = slices.Clone(f.CreateRoles)
+	f.DeleteRoles = slices.Clone(f.DeleteRoles)
+	f.EditorRoles = slices.Clone(f.EditorRoles)
+	_ = json.Unmarshal(row.fields, &f.Fields)
 	return &f, nil
+}
+
+// formDefRow is a table's definition as read, its fields still encoded.
+type formDefRow struct {
+	def    FormDef
+	fields []byte
 }
 
 // ListForms lists a revision's forms plus revision-global (NULL revision)

@@ -2,11 +2,14 @@ package calculation
 
 import (
 	"context"
+	"sort"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // InputValueMapSQL lets the external tests explain LoadInputValueMap's plan.
-const InputValueMapSQL = inputValueMapSQL
+var InputValueMapSQL = inputValueMapSQL
 
 // SetCopyRowsAt makes result sets of n rows or more go through COPY, until
 // the returned func restores the default.
@@ -68,4 +71,39 @@ func RenewHeldNow() { renewHeldNow() }
 // nil.
 func HeldCopy(s *Scheduler, modelID, revisionID, metricID string) map[string]float64 {
 	return s.earlierPassValues(context.Background(), modelID, revisionID, metricID, true)
+}
+
+// EdgesByDifference is how many metrics were written by the difference at
+// their rows' edge periods (edgeOverTime) so far.
+func EdgesByDifference() int64 { return edgesByDifference.Load() }
+
+// UpdateResultsBehind updates each metric's rows (metric ID → rows at cells
+// it holds) as a pass's writes behind it do, then runs then in the same
+// transaction after them, and commits.
+func UpdateResultsBehind(ctx context.Context, s *Store, modelID, revisionID string, rows map[string][]CalcResultRow, then func(pgx.Tx) error) error {
+	pw := newPassWrites(s.pool, modelID, revisionID)
+	ids := make([]string, 0, len(rows))
+	for id := range rows {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		pw.writeCells(ctx, id, rows[id], nil, nil, -1)
+	}
+	if then != nil {
+		if err := pw.writeBehind(ctx, then); err != nil {
+			return err
+		}
+	}
+	return pw.commit(ctx)
+}
+
+// ValueLogScope is the runtime.value_change scope an update of rows logs
+// for one metric (nil: the metric whole).
+func ValueLogScope(rows []CalcResultRow) *string {
+	l := &valueLog{}
+	for _, r := range rows {
+		l.add(membersOf(r))
+	}
+	return l.scope()
 }

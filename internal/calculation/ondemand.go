@@ -232,7 +232,11 @@ func (env *evalEnv) cellEvaluator(ctx context.Context, def *MetricDef) (cellEval
 	if err != nil {
 		return nil, err
 	}
+	cells := passTimingFrom(ctx).cellCounter(def.Name)
 	return func(combo map[string]string) (float64, bool, error) {
+		if cells != nil {
+			cells.Add(1)
+		}
 		v, noData, err := evalValue(combo)
 		if err != nil {
 			return 0, noData, err

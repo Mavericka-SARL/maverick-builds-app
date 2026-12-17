@@ -1146,7 +1146,7 @@ func (h *handler) loadScopedReadsServing(
 	only map[string]bool, serveAll, pinRows bool, among map[string][]string, whole map[string]bool,
 ) (*scopedReads, error) {
 	store := calculation.NewStore(h.db.For(ctx))
-	schema, err := store.LoadDimensionSchema(ctx, modelID, revisionID)
+	schema, err := h.keptDimensionSchema(ctx, modelID, revisionID)
 	if err != nil {
 		return nil, err
 	}
