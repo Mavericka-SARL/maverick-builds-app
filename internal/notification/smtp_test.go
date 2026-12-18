@@ -99,7 +99,7 @@ func TestSMTPMailerWire(t *testing.T) {
 				"MAIL FROM:<no-reply@example.test>",
 				"RCPT TO:<ann@example.test>",
 				"From: \"Acme Planning\" <no-reply@example.test>",
-				"To: Ann Lee <ann@example.test>",
+				"To: \"Ann Lee\" <ann@example.test>",
 				"Subject: Budget due",
 				"Content-Type: text/plain; charset=UTF-8",
 				"\r\n\r\nPlease review.",

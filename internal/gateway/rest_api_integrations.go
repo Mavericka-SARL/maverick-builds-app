@@ -859,8 +859,9 @@ func (h *handler) integrationConnectionOAuth(w http.ResponseWriter, r *http.Requ
 			ReturnTo string `json:"return_to"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
-		// return_to is a console path, never a foreign URL.
-		if body.ReturnTo == "" || !strings.HasPrefix(body.ReturnTo, "/") || strings.HasPrefix(body.ReturnTo, "//") {
+		// return_to is a console path, never a foreign URL: browsers read
+		// "/\host" as "//host".
+		if !strings.HasPrefix(body.ReturnTo, "/") || strings.HasPrefix(body.ReturnTo, "//") || strings.ContainsAny(body.ReturnTo, "\\\r\n") {
 			body.ReturnTo = "/"
 		}
 		authURL, err := st.StartOAuth(ctx, appID, id, act.UserID, h.oauthRedirectURI(r), body.ReturnTo, h.integrationAllowInsecure())

@@ -11,10 +11,12 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/mail"
 	"net/smtp"
 	"net/url"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/rs/zerolog"
 
@@ -183,28 +185,7 @@ func (m *SMTPMailer) Send(ctx context.Context, to, displayName, subject, body st
 // white-labelled tenant's mail arrives as "Acme Planning <relay address>".
 func (m *SMTPMailer) SendAs(ctx context.Context, fromName, to, displayName, subject, body string) error {
 	addr := fmt.Sprintf("%s:%d", m.Cfg.Host, m.Cfg.Port)
-	recipient := to
-	if displayName != "" {
-		recipient = fmt.Sprintf("%s <%s>", displayName, to)
-	}
-	// The From header always carries a display name: the tenant's own when
-	// white-labelled, the platform's otherwise — a bare address is what a
-	// mail client shows as the sender, and it reads like a machine.
-	if fromName == "" {
-		fromName = PlatformName
-	}
-	from := fmt.Sprintf("%q <%s>", strings.ReplaceAll(fromName, "\n", " "), m.Cfg.From)
-	msg := strings.Join([]string{
-		"From: " + from,
-		"To: " + recipient,
-		"Subject: " + strings.ReplaceAll(subject, "\n", " "),
-		"MIME-Version: 1.0",
-		"Content-Type: text/plain; charset=UTF-8",
-		"Date: " + time.Now().Format(time.RFC1123Z),
-		"",
-		body,
-	}, "\r\n")
-
+	msg := m.message(fromName, to, displayName, subject, body)
 	var auth smtp.Auth
 	if m.Cfg.Username != "" {
 		auth = smtp.PlainAuth("", m.Cfg.Username, m.Cfg.Password, m.Cfg.Host)
@@ -225,6 +206,38 @@ func (m *SMTPMailer) SendAs(ctx context.Context, fromName, to, displayName, subj
 	case <-ctx.Done():
 		return ctx.Err()
 	}
+}
+
+// headerText is s on one line. Names and subjects are people's own words: a
+// line break in one would end the header and start another, or the body.
+func headerText(s string) string {
+	return strings.Join(strings.FieldsFunc(s, unicode.IsControl), " ")
+}
+
+// message is the mail as it goes to the relay. net/smtp itself refuses a line
+// break in the two addresses.
+func (m *SMTPMailer) message(fromName, to, displayName, subject, body string) string {
+	recipient := to
+	if name := headerText(displayName); name != "" {
+		recipient = (&mail.Address{Name: name, Address: to}).String()
+	}
+	// The From header always carries a display name: the tenant's own when
+	// white-labelled, the platform's otherwise — a bare address is what a
+	// mail client shows as the sender, and it reads like a machine.
+	if fromName == "" {
+		fromName = PlatformName
+	}
+	from := fmt.Sprintf("%q <%s>", headerText(fromName), m.Cfg.From)
+	return strings.Join([]string{
+		"From: " + from,
+		"To: " + recipient,
+		"Subject: " + headerText(subject),
+		"MIME-Version: 1.0",
+		"Content-Type: text/plain; charset=UTF-8",
+		"Date: " + time.Now().Format(time.RFC1123Z),
+		"",
+		body,
+	}, "\r\n")
 }
 
 // sendImplicitTLS is smtp.SendMail over a connection that is TLS from the
