@@ -6,10 +6,13 @@
 #   INTEGRATION_CRED_KEY    REST connector credentials, OAuth tokens and
 #                           tenants' Google service accounts — mandatory,
 #                           there is no plaintext fallback
-#   SECRETS_ENCRYPTION_KEY  AI provider keys (internal/secretbox); without
-#                           it they are stored in plaintext
+#   SECRETS_ENCRYPTION_KEY  AI provider keys (internal/secretbox); the
+#                           gateway does not start without it
+#   TOKEN_HASH_KEY          the hashes of API and SCIM tokens
+#                           (internal/tokenhash); the gateway does not start
+#                           without it, and a new value ends every token
 #
-# These two keys are the deployment's most consequential secrets: every
+# The first two keys are the deployment's most consequential secrets: every
 # credential a tenant ever stored is sealed under them, and a deployment
 # rebuilt with fresh keys cannot open any of it. That is why they are sealed
 # into the private overlay like the database password rather than created
@@ -25,13 +28,16 @@
 # Usage — a NEW deployment generates the keys here, once:
 #   INTEGRATION_CRED_KEY="$(openssl rand -base64 48)" \
 #   SECRETS_ENCRYPTION_KEY="$(openssl rand -base64 48)" \
+#   TOKEN_HASH_KEY="$(openssl rand -base64 48)" \
 #   bash scripts/seal-integration-secret.sh
 #
 # An EXISTING deployment whose Secret was created by hand seals the values
 # it already runs with — never new ones:
 #   INTEGRATION_CRED_KEY="$(kubectl -n mavericks get secret mavericks-integration -o jsonpath='{.data.INTEGRATION_CRED_KEY}' | base64 -d)" \
 #   SECRETS_ENCRYPTION_KEY="$(kubectl -n mavericks get secret mavericks-integration -o jsonpath='{.data.SECRETS_ENCRYPTION_KEY}' | base64 -d)" \
+#   TOKEN_HASH_KEY="$(kubectl -n mavericks get secret mavericks-integration -o jsonpath='{.data.TOKEN_HASH_KEY}' | base64 -d)" \
 #   bash scripts/seal-integration-secret.sh
+# (a Secret from before 2026-12-18 has no TOKEN_HASH_KEY: generate that one)
 # and, before applying, lets the controller adopt the hand-made Secret
 # (it refuses to overwrite one it does not own):
 #   kubectl -n mavericks annotate secret mavericks-integration sealedsecrets.bitnami.com/managed=true
@@ -56,6 +62,7 @@ read -r -p "Is that the cluster these keys are for? [y/N] " ok
 # Read from the environment, never from arguments (visible in ps).
 : "${INTEGRATION_CRED_KEY:?missing required env var: INTEGRATION_CRED_KEY}"
 : "${SECRETS_ENCRYPTION_KEY:?missing required env var: SECRETS_ENCRYPTION_KEY}"
+: "${TOKEN_HASH_KEY:?missing required env var: TOKEN_HASH_KEY}"
 
 # A key that already seals data on this cluster must be the one sealed here:
 # refuse to overwrite a live Secret with different values.
@@ -74,6 +81,7 @@ kubectl create secret generic "$NAME" \
   --namespace "$NS" \
   --dry-run=client -o yaml \
   --from-literal=INTEGRATION_CRED_KEY="$INTEGRATION_CRED_KEY" \
+  --from-literal=TOKEN_HASH_KEY="$TOKEN_HASH_KEY" \
   --from-literal=SECRETS_ENCRYPTION_KEY="$SECRETS_ENCRYPTION_KEY" \
 | kubeseal --format yaml > "$OUT"
 

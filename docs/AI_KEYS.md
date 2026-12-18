@@ -72,8 +72,10 @@ Both tables hold the key AES-256-GCM encrypted under
 two keys in the `mavericks-integration` Secret, sealed with
 `scripts/seal-integration-secret.sh` (see
 [SELF_HOSTING.md, Step 4 — Create the secrets](SELF_HOSTING.md#step-4--create-the-secrets)).
-Without it set, values are written in plaintext and a previously encrypted
-value cannot be read back — set it before storing any key.
+Outside `DEV_MODE` the gateway does not start without it, or with one shorter
+than 32 characters. Keys stored before it was set are encrypted at the next
+start. It cannot be changed afterwards without entering every key again: a
+value encrypted under another key cannot be read back.
 
 Neither key is ever returned by the API. `has_key` says whether one exists;
 an empty `api_key` on update keeps the stored one, so a form that never

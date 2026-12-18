@@ -75,7 +75,8 @@ RUN chmod +x /usr/local/bin/pg-backup.sh /usr/local/bin/pg-restore.sh \
     # curl is the watchdog's SMTP client: it is the one thing in this image
     # that has to reach a mail relay, and adding a Go binary or a Python
     # runtime for six lines of message would be worse.
-    && apk add --no-cache curl
+    # age encrypts the dumps (BACKUP_AGE_RECIPIENT) and opens them for a restore.
+    && apk add --no-cache curl age
 
 # uid 70 matches infra/postgres.yaml's own runAsUser/runAsGroup (the
 # postgres user baked into this same base image) — not the 65534 +

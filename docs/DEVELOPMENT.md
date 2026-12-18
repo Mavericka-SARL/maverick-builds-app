@@ -6,7 +6,7 @@
 
 | Tool | Version/source |
 |---|---|
-| Go | `go 1.26.9` in `go.mod` |
+| Go | `go 1.26.12` in `go.mod` |
 | Node.js | 24 in CI |
 | npm dependencies | `web/package-lock.json` |
 | PostgreSQL | 16 in the Docker development stack |
@@ -101,7 +101,13 @@ go build ./...
 go test ./...
 go test -race -coverprofile=coverage.out ./...
 golangci-lint run ./...
+make vuln   # known vulnerabilities in the Go and npm packages that ship
 ```
+
+CI runs the same vulnerability checks: `Go vulnerabilities` fails on an advisory
+the code reaches, `npm audit` on a high or critical one in what the console
+ships. The fix is nearly always a newer Go or package. CodeQL analyses the Go
+and TypeScript code on the public repository.
 
 Gateway tests that use Testcontainers require a working Docker daemon. Package
 tests with local SQL fixtures do not all require an external `DATABASE_URL`.
@@ -180,7 +186,8 @@ exports nothing. With
 `DEV_MODE=false` the gateway needs `KEYCLOAK_URL`, `KEYCLOAK_REALM` and
 `KEYCLOAK_ISSUER` (the issuer the tokens carry, when it differs from the URL
 the gateway fetches keys from) and exits if it cannot build its JWKS
-validator. Tenant databases, MinIO, the licence, SMTP, sign-up and the legal
+validator; it also needs `SECRETS_ENCRYPTION_KEY` and `TOKEN_HASH_KEY` (API and
+SCIM token hashes, `internal/tokenhash`), 32 characters or more each. Tenant databases, MinIO, the licence, SMTP, sign-up and the legal
 documents have their own variables; the complete list, with defaults, is the
 `mavericks-config` ConfigMap in `deploy/k8s/base/configmap.yaml` and the
 Compose `.env` described in [SELF_HOSTING.md](SELF_HOSTING.md).
@@ -214,11 +221,11 @@ The HTTP AI assistant can use a per-user key or a platform fallback:
 - `DEEPSEEK_API_KEY`
 - `SECRETS_ENCRYPTION_KEY` (the older name `AI_KEY_ENCRYPTION_SECRET` still works)
 
-Per-user and per-tenant keys are AES-256-GCM encrypted only when
-`SECRETS_ENCRYPTION_KEY` is set (`internal/secretbox`); without it, the
-store retains a legacy plaintext path. Treat that variable as mandatory
-outside disposable local development, together with `INTEGRATION_CRED_KEY`,
-which seals connector credentials and has no plaintext fallback at all
+Per-user and per-tenant keys are AES-256-GCM encrypted under
+`SECRETS_ENCRYPTION_KEY` (`internal/secretbox`), 32 characters or more. With
+`DEV_MODE=false` the gateway exits without it; with `DEV_MODE=true` and no
+key they are stored in plaintext. `INTEGRATION_CRED_KEY` seals connector
+credentials and has no plaintext fallback at all
 (see [SELF_HOSTING.md](SELF_HOSTING.md#step-4--create-the-secrets)).
 
 `AI_MAX_CALLS_PER_DAY` (default 1000, per user, UTC day) is the default

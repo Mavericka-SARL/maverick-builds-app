@@ -57,7 +57,9 @@ spec:
             # both mount the same secret. Was missing here until 2026-09-21:
             # every credentialed REST connection failed to save in production
             # with "refusing to handle connector credentials". optional so a
-            # dev cluster boots without it and those operations fail loudly.
+            # cluster in DEV_MODE boots without it; any other gateway logs
+            # that SECRETS_ENCRYPTION_KEY or TOKEN_HASH_KEY (API and SCIM
+            # token hashes) is missing and stops.
             - secretRef:
                 name: mavericks-integration
                 optional: true

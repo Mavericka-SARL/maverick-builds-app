@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/mavericks-engine/mavericks/internal/testdb"
+	"github.com/mavericks-engine/mavericks/internal/tokenhash"
 	migrationfs "github.com/mavericks-engine/mavericks/migrations"
 	"github.com/mavericks-engine/mavericks/pkg/logger"
 )
@@ -203,7 +204,7 @@ func TestTenantAdminRevokesAPersonsTokenInASharedDatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 	tok := q(`INSERT INTO platform.api_token (keycloak_sub, name, token_hash, hint, access, expires_at)
-		VALUES ('shared-bu', 'sheet', $1, $2, 'read', now() + interval '30 days') RETURNING id::text`, hashAPIToken(raw), hint)
+		VALUES ('shared-bu', 'sheet', $1, $2, 'read', now() + interval '30 days') RETURNING id::text`, tokenhash.Hash(raw), hint)
 	srv := httptest.NewServer(NewHandler(logger.New("test"), pool, nil))
 	t.Cleanup(srv.Close)
 	send := func(method, path, persona, token string) (int, string) {

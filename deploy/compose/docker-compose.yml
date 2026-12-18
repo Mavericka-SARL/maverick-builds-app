@@ -115,6 +115,8 @@ services:
     environment:
       <<: *app-env
       DEV_MODE: "false"
+      TOKEN_HASH_KEY: ${TOKEN_HASH_KEY:?run ./setup.sh env to generate TOKEN_HASH_KEY}
+      LEGACY_TOKEN_HASHES: ${LEGACY_TOKEN_HASHES:-accept}
       GRID_READ_CONCURRENCY: ${GRID_READ_CONCURRENCY:-}
       HEAVY_WORK_CONCURRENCY: ${HEAVY_WORK_CONCURRENCY:-}
       TENANT_WORK_SHARE: ${TENANT_WORK_SHARE:-}
@@ -257,6 +259,7 @@ services:
       BACKUP_REGION: ${BACKUP_REGION:-}
       BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
       BACKUP_HOUR: ${BACKUP_HOUR:-3}
+      BACKUP_AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT:-}
       # After each run, check it left a plausible dump and e-mail if not. A
       # new deployment's dump is a few hundred kilobytes, hence the floor.
       ALERT_EMAIL: ${ALERT_EMAIL:-}

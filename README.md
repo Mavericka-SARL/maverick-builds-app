@@ -135,7 +135,7 @@ other program; see [Runtime topology](ARCHITECTURE.md#runtime-topology).
 
 ### Prerequisites
 
-- Go 1.26.9, matching `go.mod`
+- Go 1.26.12, matching `go.mod`
 - Node.js 24, matching CI
 - Docker with Compose v2
 - npm

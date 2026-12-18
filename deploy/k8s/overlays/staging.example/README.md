@@ -47,7 +47,8 @@ network-policy patches with the namespace changed.
      --from-literal=KEYCLOAK_ADMIN_CLIENT_SECRET="pending"
    kubectl -n mavericks-staging create secret generic mavericks-integration \
      --from-literal=INTEGRATION_CRED_KEY="$(openssl rand -base64 48)" \
-     --from-literal=SECRETS_ENCRYPTION_KEY="$(openssl rand -base64 48)"
+     --from-literal=SECRETS_ENCRYPTION_KEY="$(openssl rand -base64 48)" \
+     --from-literal=TOKEN_HASH_KEY="$(openssl rand -base64 48)"
    ```
 
    `mavericks-integration` is the one to think twice about even on staging:

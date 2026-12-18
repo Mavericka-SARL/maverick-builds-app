@@ -16,9 +16,7 @@ package gateway
 import (
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -33,6 +31,8 @@ import (
 
 	"github.com/mavericks-engine/mavericks/pkg/auditlog"
 	"github.com/mavericks-engine/mavericks/pkg/tenantdb"
+
+	"github.com/mavericks-engine/mavericks/internal/tokenhash"
 )
 
 const (
@@ -72,11 +72,6 @@ func withAPIToken(ctx context.Context, t *apiTokenUse) context.Context {
 func apiTokenOf(ctx context.Context) (*apiTokenUse, bool) {
 	t, ok := ctx.Value(apiTokenKey{}).(*apiTokenUse)
 	return t, ok && t != nil
-}
-
-func hashAPIToken(raw string) string {
-	sum := sha256.Sum256([]byte(raw))
-	return hex.EncodeToString(sum[:])
 }
 
 // newAPIToken is a token (256 random bits) and its hint, the part a list
@@ -142,17 +137,29 @@ func (h *handler) apiTokenAuth(next http.Handler) http.Handler {
 	})
 }
 
-// lookupAPIToken is the live token raw names: not revoked, not expired.
+// lookupAPIToken is the live token raw names: not revoked, not expired. One
+// still stored under the unkeyed hash is rewritten to the keyed one
+// (tokenhash).
 func (h *handler) lookupAPIToken(ctx context.Context, raw string) (*apiTokenUse, error) {
 	var t apiTokenUse
+	var stored string
+	want := tokenhash.Hash(raw)
 	err := h.db.Control().QueryRow(ctx, `
-		SELECT t.id::text, t.name, t.keycloak_sub, t.access,
+		SELECT t.id::text, t.name, t.keycloak_sub, t.access, t.token_hash,
 		       ARRAY(SELECT b.customer_id::text FROM platform.api_token_tenant_block b WHERE b.token_id = t.id)
 		FROM platform.api_token t
-		WHERE t.token_hash = $1 AND t.revoked_at IS NULL AND t.expires_at > now()`,
-		hashAPIToken(raw)).Scan(&t.ID, &t.Name, &t.Subject, &t.Access, &t.Blocked)
+		WHERE t.token_hash = ANY($1) AND t.revoked_at IS NULL AND t.expires_at > now()
+		ORDER BY t.token_hash = $2 DESC
+		LIMIT 1`,
+		tokenhash.Candidates(raw), want).Scan(&t.ID, &t.Name, &t.Subject, &t.Access, &stored, &t.Blocked)
 	if err != nil {
 		return nil, err
+	}
+	if stored != want {
+		if _, err := h.db.Control().Exec(ctx, `UPDATE platform.api_token SET token_hash = $1 WHERE id = $2::uuid AND token_hash = $3`,
+			want, t.ID, stored); err != nil {
+			h.log.Warn().Err(err).Str("token_id", t.ID).Msg("the API token's hash could not be renewed — tried again at its next use")
+		}
 	}
 	return &t, nil
 }
@@ -299,7 +306,7 @@ func (h *handler) createAPIToken(w http.ResponseWriter, r *http.Request) {
 		INSERT INTO platform.api_token (keycloak_sub, name, token_hash, hint, access, expires_at)
 		VALUES ($1, $2, $3, $4, $5, now() + make_interval(days => $6))
 		RETURNING id::text, name, hint, access, created_at, expires_at`,
-		sub, body.Name, hashAPIToken(raw), hint, body.Access, body.ExpiresInDays,
+		sub, body.Name, tokenhash.Hash(raw), hint, body.Access, body.ExpiresInDays,
 	).Scan(&t.ID, &t.Name, &t.Hint, &t.Access, &t.CreatedAt, &t.ExpiresAt); err != nil {
 		jsonErr(w, err, http.StatusInternalServerError)
 		return

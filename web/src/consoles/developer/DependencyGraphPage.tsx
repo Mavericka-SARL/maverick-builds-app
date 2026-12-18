@@ -52,7 +52,7 @@ function ModelMap({ model, grids, dims, revisionId }: { model: DevModel; grids: 
       <p className="mvx-admin-muted" style={{ margin: "0 0 12px" }}>
         The model as it is in this revision: its dimensions, the grids they shape with the metrics each holds, and the dashboards that show those grids.
       </p>
-      <ArchitectureScheme target={target} />
+      <ArchitectureScheme target={target} tools />
     </div>
   );
 }

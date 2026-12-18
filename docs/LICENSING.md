@@ -145,7 +145,7 @@ Verification happens in `pkg/license`:
 dates — and refuses a key that is not genuine or has already expired, saying
 why. A good key is in force at once, with no restart: on every gateway of
 the deployment within a minute, and at every later start. It is kept in the
-platform's database, encrypted when `SECRETS_ENCRYPTION_KEY` is set. **Remove
+platform's database, encrypted under `SECRETS_ENCRYPTION_KEY`. **Remove
 key** on the same page takes it away; installing another key replaces it.
 
 **In the server's configuration**, for whoever runs the servers. A key set

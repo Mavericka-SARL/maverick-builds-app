@@ -26,7 +26,9 @@ import (
 	"github.com/mavericks-engine/mavericks/internal/identity"
 	"github.com/mavericks-engine/mavericks/internal/notification"
 	"github.com/mavericks-engine/mavericks/internal/plan"
+	"github.com/mavericks-engine/mavericks/internal/secretbox"
 	"github.com/mavericks-engine/mavericks/internal/startersync"
+	"github.com/mavericks-engine/mavericks/internal/tokenhash"
 	"github.com/mavericks-engine/mavericks/internal/workflow"
 	"github.com/rs/zerolog"
 
@@ -236,6 +238,19 @@ func main() {
 		log.Info().Str("endpoint", c.OTelEndpoint).Msg("OpenTelemetry initialised")
 	}
 
+	// Outside DEV_MODE the secrets people store are encrypted, or the gateway
+	// does not run. Checked before the database is touched, so a deployment
+	// that is refused has not been migrated either.
+	devMode := os.Getenv("DEV_MODE") == "true"
+	if err := secretbox.CheckKey(devMode); err != nil {
+		log.Fatal().Err(err).Msg("refusing to start: no usable key for stored secrets")
+		os.Exit(1)
+	}
+	if err := tokenhash.CheckConfig(devMode); err != nil {
+		log.Fatal().Err(err).Msg("refusing to start: no usable key for API token hashes")
+		os.Exit(1)
+	}
+
 	pool, err := db.Connect(ctx, c.DatabaseURL)
 	if err != nil {
 		log.Fatal().Err(err).Msg("failed to connect to database")
@@ -264,7 +279,6 @@ func main() {
 	// X-Dev-User persona auth (see internal/gateway/handler.go), so refusing
 	// to start here is what actually enforces that — a silently-nil
 	// validator in a running process would just mean every request 401s.
-	devMode := os.Getenv("DEV_MODE") == "true"
 	var jwks *identity.JWKSValidator
 	if devMode {
 		log.Warn().Msg("DEV_MODE=true: JWKS validation disabled, X-Dev-User persona auth is active")
@@ -334,6 +348,13 @@ func main() {
 		log.Info().Int("tenants", len(tenants)).Msg("dedicated tenant databases enabled")
 	} else {
 		log.Info().Msg("shared tenant database (TENANT_DB_MODE=dedicated gives each tenant its own)")
+	}
+
+	// Secrets stored before the deployment had a key are encrypted now.
+	if n, err := gateway.EncryptStoredSecrets(ctx, pool, router); err != nil {
+		log.Error().Err(err).Int("encrypted", n).Msg("some stored secrets could not be encrypted — tried again at the next start")
+	} else if n > 0 {
+		log.Warn().Int("encrypted", n).Msg("secrets stored unencrypted were encrypted; older database backups still hold them in the clear, so replace them at their provider")
 	}
 
 	mailer := notification.NewMailer(notification.SMTPConfig{

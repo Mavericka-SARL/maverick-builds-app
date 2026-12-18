@@ -55,6 +55,8 @@ test("a clicked box keeps its links lit, and the scheme opens full screen", asyn
   const quota = box(inline, "grid:quota").first();
   const executive = box(inline, "page:executive dashboard").first();
   await expect(account).toBeVisible({ timeout: 10_000 });
+  // The Model Map's toolbar (model-map-toolbar.spec.ts) is not the plan's.
+  await expect(page.getByPlaceholder("Find on the map…")).toHaveCount(0);
 
   // Held: the pointer goes to another box and the held box's links stay lit.
   await account.click();

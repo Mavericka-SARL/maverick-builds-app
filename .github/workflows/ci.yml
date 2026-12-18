@@ -77,6 +77,7 @@ jobs:
       go: ${{ steps.filter.outputs.go }}
       web: ${{ steps.filter.outputs.web }}
       docs: ${{ steps.filter.outputs.docs }}
+      backup: ${{ steps.filter.outputs.backup }}
       tested: ${{ steps.prior.outputs.tested }}
     steps:
       - uses: actions/checkout@v6
@@ -118,7 +119,7 @@ jobs:
             echo "tested=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          gates='["Go lint","Go test","Go build (all services)","ogen generate (verify no drift)","Proto lint","ESLint","TypeScript type check","Frontend build","Playwright e2e (smoke 1/2)","Playwright e2e (smoke 2/2)","Playwright e2e (real Keycloak login)"]'
+          gates='["Go lint","Go test","Go build (all services)","Go vulnerabilities","ogen generate (verify no drift)","Proto lint","ESLint","TypeScript type check","npm audit","Frontend build","Playwright e2e (smoke 1/2)","Playwright e2e (smoke 2/2)","Playwright e2e (real Keycloak login)"]'
           if ! jobs=$(api "repos/$REPO/actions/runs/$run/jobs?per_page=100") \
             || ! missing=$(jq -r --argjson gates "$gates" \
                 '[.jobs[] | select(.conclusion == "success") | .name] as $ok | $gates - $ok | join(", ")' <<<"$jobs"); then
@@ -138,6 +139,7 @@ jobs:
             echo "go=false"   >> "$GITHUB_OUTPUT"
             echo "web=false"  >> "$GITHUB_OUTPUT"
             echo "docs=false" >> "$GITHUB_OUTPUT"
+            echo "backup=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           if [ "${{ github.event_name }}" = "pull_request" ]; then
@@ -151,6 +153,7 @@ jobs:
             echo "no usable diff base — running everything" >&2
             echo "go=true"  >> "$GITHUB_OUTPUT"
             echo "web=true" >> "$GITHUB_OUTPUT"
+            echo "backup=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           files=$(git diff --name-only "$base" "${{ github.sha }}")
@@ -178,6 +181,13 @@ jobs:
             echo "web=true" >> "$GITHUB_OUTPUT"
           else
             echo "web=false" >> "$GITHUB_OUTPUT"
+          fi
+          # The backup image builds two tools from source, so its round trip
+          # runs only when the image or its scripts change.
+          if echo "$files" | grep -qE '^deploy/docker/pg-backup/|^\.github/workflows/'; then
+            echo "backup=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "backup=false" >> "$GITHUB_OUTPUT"
           fi
           # A workflow edit can change any gate, so re-run all of them.
           if echo "$files" | grep -qE '^\.github/workflows/'; then
@@ -364,6 +374,29 @@ jobs:
           cache: ${{ !vars.RUNNER_LABEL }}
       - run: go build ./...
 
+  # Known vulnerabilities in the Go standard library and the modules, failing
+  # only on those the code reaches. The fix is nearly always a newer Go or
+  # module in go.mod. Image publishing does not wait for this job: an advisory
+  # published today must not hold back a release that fixes something else.
+  go-vuln:
+    name: Go vulnerabilities
+    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-24.04' }}
+    timeout-minutes: 15
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          # Only on GitHub's runners, as in go-build.
+          cache: ${{ !vars.RUNNER_LABEL }}
+      # The tool is pinned; the vulnerability database it reads is always
+      # today's.
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+
   # ── OpenAPI ─────────────────────────────────────────────────────────────────────
 
   ogen-generate:
@@ -412,6 +445,23 @@ jobs:
       - name: Run buf lint
         run: buf lint --error-format github-actions
 
+  # ── Backups ───────────────────────────────────────────────────────────────────
+
+  # Dumps a database with the backup image, encrypted and not, restores it and
+  # compares the rows. The first run on a runner builds the image and MinIO
+  # from source; later ones find the layers.
+  backup-roundtrip:
+    name: Backup round trip
+    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-24.04' }}
+    timeout-minutes: 40
+    needs: changes
+    if: needs.changes.outputs.backup == 'true'
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+      - run: bash deploy/docker/pg-backup/roundtrip-test.sh
+
   # ── Frontend ──────────────────────────────────────────────────────────────────
 
   web-lint:
@@ -451,6 +501,28 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci
       - run: npx tsc -b --noEmit
+
+  # Known vulnerabilities, high and critical, in what the console ships.
+  # Build and test tools are left out (--omit=dev): Dependabot updates those.
+  # It reads the lock file only, so nothing is installed.
+  web-audit:
+    name: npm audit
+    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-24.04' }}
+    timeout-minutes: 5
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - run: npm audit --package-lock-only --omit=dev --audit-level=high
 
   web-e2e:
     name: Playwright e2e (smoke ${{ matrix.shard }}/2)

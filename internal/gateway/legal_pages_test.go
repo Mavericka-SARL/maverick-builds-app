@@ -7,7 +7,9 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -122,6 +124,35 @@ func TestPrivacyDocument(t *testing.T) {
 	text = docText(privacyDocument(cfg, "maverickbuilds.app", false))
 	mustNotContain(t, text, "9. Where it is processed", "which hosts the servers")
 	mustContain(t, text, "the e-mail relay that delivers invitations")
+}
+
+// The notice says what Keycloak records about sign-ins and for how long; the
+// realm a new install starts with is where both are set.
+func TestPrivacyDocumentNamesTheSignInRecords(t *testing.T) {
+	raw, err := os.ReadFile("../../deploy/compose/keycloak/mavericks-realm.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var realm struct {
+		EventsEnabled     bool     `json:"eventsEnabled"`
+		EventsExpiration  int      `json:"eventsExpiration"`
+		EnabledEventTypes []string `json:"enabledEventTypes"`
+	}
+	if err := json.Unmarshal(raw, &realm); err != nil {
+		t.Fatal(err)
+	}
+	if !realm.EventsEnabled || realm.EventsExpiration != 90*24*60*60 {
+		t.Errorf("the realm keeps sign-in events %d seconds (enabled: %v); the notice says ninety days", realm.EventsExpiration, realm.EventsEnabled)
+	}
+	for _, e := range []string{"LOGIN", "LOGIN_ERROR", "UPDATE_PASSWORD", "UPDATE_TOTP", "REMOVE_TOTP"} {
+		if !slices.Contains(realm.EnabledEventTypes, e) {
+			t.Errorf("the notice names what %s records, and the realm does not record it", e)
+		}
+	}
+	mustContain(t, docText(privacyDocument(acmeLegal, "maverickbuilds.app", false)),
+		"a record of sign-ins, failed sign-ins and changes to your password or two-step sign-in, with the time and your IP address",
+		"the request log, the sign-in records and the audit record let us investigate",
+		"Sign-in records: ninety days, after which they are deleted.")
 }
 
 func TestPlanAllowanceProse(t *testing.T) {

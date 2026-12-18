@@ -4,7 +4,7 @@ PATH  := $(shell brew --prefix 2>/dev/null || echo /usr/local)/bin:$(PATH)
 COMPOSE := docker compose -f deploy/docker/docker-compose.dev.yml
 SERVICES := gateway integration
 
-.PHONY: proto oas gen build test lint clean dev-up dev-down dev-admin dev-logs obs-up obs-down demo $(SERVICES:%=build-%)
+.PHONY: proto oas gen build test lint vuln clean dev-up dev-down dev-admin dev-logs obs-up obs-down demo $(SERVICES:%=build-%)
 
 # ── Protobuf ───────────────────────────────────────────────────────────────────
 
@@ -41,6 +41,11 @@ test:
 
 lint:
 	golangci-lint run ./...
+
+# Known vulnerabilities in what ships, as CI checks them (go-vuln, web-audit).
+vuln:
+	go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+	cd web && npm audit --package-lock-only --omit=dev --audit-level=high
 
 $(SERVICES:%=build-%):
 	go build -o bin/$(@:build-%=%) ./cmd/$(@:build-%=%)

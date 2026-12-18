@@ -42,6 +42,9 @@ kind: Ingress
 metadata:
   name: mavericks
   namespace: mavericks
+  annotations:
+    # The middlewares of this namespace (base/ingress.yaml).
+    traefik.ingress.kubernetes.io/router.middlewares: mavericks-staging-hsts@kubernetescrd
 spec:
   tls:
     - hosts: [staging.example.com]
@@ -169,6 +172,9 @@ kind: Ingress
 metadata:
   name: mavericks-auth-reset
   namespace: mavericks
+  annotations:
+    # The middlewares of this namespace (base/ingress.yaml).
+    traefik.ingress.kubernetes.io/router.middlewares: mavericks-staging-reset-password-ratelimit@kubernetescrd,mavericks-staging-hsts@kubernetescrd
 spec:
   tls:
     - hosts: [auth-staging.example.com]

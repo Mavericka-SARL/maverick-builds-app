@@ -1,0 +1,40 @@
+# Optional: encrypt what WAL-G uploads (base backups and WAL segments) to a PGP
+# public key. The cluster holds only that one, so neither it nor the bucket can
+# read a backup. Make the pair on your own computer:
+#
+#   gpg --batch --passphrase '' --quick-gen-key mavericks-backups rsa3072 encrypt never
+#   gpg --armor --export mavericks-backups > walg-public.asc
+#   gpg --armor --export-secret-keys mavericks-backups > walg-private.asc
+#   kubectl -n mavericks create secret generic mavericks-walg --from-file=WALG_PGP_KEY=walg-public.asc
+#
+# Keep walg-private.asc in a password manager, nowhere near the cluster, and
+# list this file under `patches:` in kustomization.yaml. Applying it restarts
+# PostgreSQL once, and a new base backup starts with it: the encrypted history
+# begins there. To recover (infra/postgres.yaml), give the recovering pod the
+# PRIVATE key as WALG_PGP_KEY; for a backup from before this change, none.
+#
+# Not WALG_LIBSODIUM_KEY: this WAL-G is built without libsodium, and with that
+# variable set it refuses to archive at all.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  namespace: mavericks
+spec:
+  template:
+    spec:
+      containers:
+        - name: postgres
+          env:
+            - name: WALG_PGP_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: mavericks-walg
+                  key: WALG_PGP_KEY
+        - name: wal-g-basebackup
+          env:
+            - name: WALG_PGP_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: mavericks-walg
+                  key: WALG_PGP_KEY

@@ -44,7 +44,7 @@ export default defineConfig({
       reuseExistingServer: !process.env.CI,
       // `go run` compiles first: a cold module cache on CI takes a while.
       timeout: 180_000,
-      env: { DEV_MODE: "false", HTTP_PORT: gatewayPort },
+      env: { DEV_MODE: "false", HTTP_PORT: gatewayPort, SECRETS_ENCRYPTION_KEY: "for-this-test-run-only-0123456789abcdef", TOKEN_HASH_KEY: "for-this-test-run-only-fedcba9876543210" },
     },
     {
       command: `VITE_DEV_MODE=false npm run dev -- --port ${webPort} --strictPort`,

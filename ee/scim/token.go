@@ -12,9 +12,7 @@ package scim
 import (
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/base64"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"strings"
@@ -22,6 +20,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/mavericks-engine/mavericks/internal/tokenhash"
 )
 
 // tokenPrefix marks a SCIM bearer token. The tenant id follows it in the
@@ -41,10 +41,7 @@ func NewToken(customerID string) (plain, hash string, err error) {
 }
 
 // HashToken is what the database stores and compares.
-func HashToken(plain string) string {
-	sum := sha256.Sum256([]byte(plain))
-	return hex.EncodeToString(sum[:])
-}
+func HashToken(plain string) string { return tokenhash.Hash(plain) }
 
 // ParseToken recovers the tenant a token belongs to; ok is false for
 // anything that is not shaped like a SCIM token.
@@ -144,16 +141,17 @@ func (s *TokenStore) Revoke(ctx context.Context, customerID, id string) error {
 	return nil
 }
 
-// Verify authenticates a presented token and records its use.
+// Verify authenticates a presented token and records its use. One still
+// stored under the unkeyed hash is rewritten to the keyed one (tokenhash).
 func (s *TokenStore) Verify(ctx context.Context, plain string) (Token, error) {
 	var t Token
 	err := s.pool.QueryRow(ctx, `
-		UPDATE identity.scim_token SET last_used_at = now()
-		WHERE token_hash = $1 AND revoked_at IS NULL
+		UPDATE identity.scim_token SET last_used_at = now(), token_hash = $1
+		WHERE token_hash = ANY($3) AND revoked_at IS NULL
 		  -- The token names its tenant in its prefix; the row must agree.
 		  AND (customer_id IS NULL OR customer_id = $2::uuid)
 		RETURNING id::text, name, default_role::text, COALESCE(workspace_id::text,''), created_at, last_used_at
-	`, HashToken(plain), tokenCustomer(plain)).Scan(&t.ID, &t.Name, &t.DefaultRole, &t.WorkspaceID, &t.CreatedAt, &t.LastUsedAt)
+	`, HashToken(plain), tokenCustomer(plain), tokenhash.Candidates(plain)).Scan(&t.ID, &t.Name, &t.DefaultRole, &t.WorkspaceID, &t.CreatedAt, &t.LastUsedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Token{}, ErrBadToken
 	}

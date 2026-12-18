@@ -406,8 +406,8 @@ tools; validation tools; and proposal confirmation.
 
 Provider keys use AES-256-GCM (`internal/secretbox`) when
 `SECRETS_ENCRYPTION_KEY` (or the legacy `AI_KEY_ENCRYPTION_SECRET`) is set. The
-store preserves legacy plaintext behavior when it is absent, so deployed
-environments must configure that secret before accepting user keys.
+gateway requires it outside `DEV_MODE` and, at start, encrypts values stored
+before it was set; only a development stack keeps them in plaintext.
 
 AI write proposals execute against an isolated draft revision. A developer must
 promote or discard that draft; the assistant does not write directly into the

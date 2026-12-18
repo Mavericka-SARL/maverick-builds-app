@@ -1,8 +1,10 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Maximize2, X as XIcon } from "lucide-react";
 import type { AITargetModel, AITaskPlan } from "../../api/client";
 import { Button, Txt } from "../../ui";
+import { GraphToolbar, type GraphFindItem } from "./GraphToolbar";
+import { clampZoom, useWheelZoom } from "./graphZoom";
 
 // The plan for approval and its architecture (owner, 2026-11-13): the
 // developer approves the whole plan — its stages and the model it builds:
@@ -52,11 +54,15 @@ const sidebarEdge = () => document.querySelector(".mvx-app-shell__sidebar")?.get
 /** The architecture drawn: dimensions → grids → dashboards. A click holds a
  *  box's links lit (owner, 2026-11-16: following a line took the pointer off
  *  the box, and its links went dark), and Full screen opens the scheme beside
- *  the left panel, as a dashboard widget does; the held box stays held. */
-export function ArchitectureScheme({ target }: { target: AITargetModel }) {
+ *  the left panel, as a dashboard widget does; the held box stays held.
+ *  `tools` adds the metric graph's toolbar — find, centre, zoom, only what the
+ *  held box is joined to — on Developer › Model Map (owner, 2026-12-18); the
+ *  AI Developer's plan draws the scheme without it. */
+export function ArchitectureScheme({ target, tools = false }: { target: AITargetModel; tools?: boolean }) {
   const arch = useMemo(() => readArchitecture(target), [target]);
   const [held, setHeld] = useState<string | null>(null);
   const [full, setFull] = useState<{ left: number } | null>(null);
+  const [focus, setFocus] = useState(false);
   const bar = useRef<HTMLDivElement>(null);
   const close = useRef<HTMLButtonElement>(null);
   const isFull = full !== null;
@@ -64,12 +70,9 @@ export function ArchitectureScheme({ target }: { target: AITargetModel }) {
     if (!isFull) return;
     const toolbar = bar.current;
     close.current?.focus();
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setFull(null); };
     const onResize = () => setFull({ left: sidebarEdge() });
-    window.addEventListener("keydown", onKey);
     window.addEventListener("resize", onResize);
     return () => {
-      window.removeEventListener("keydown", onKey);
       window.removeEventListener("resize", onResize);
       toolbar?.querySelector<HTMLButtonElement>("[data-scheme-expand]")?.focus();
     };
@@ -79,21 +82,44 @@ export function ArchitectureScheme({ target }: { target: AITargetModel }) {
     ...arch.dims.map(d => `dim:${d.key}`), ...arch.grids.map(g => `grid:${g.key}`), ...arch.pages.map(p => `page:${p.key}`),
   ]), [arch]);
   const hold = held && ids.has(held) ? held : null;
+  const focused = tools && focus && hold !== null;
+  const onHold = (id: string | null) => { setHeld(id); if (!id) setFocus(false); };
+  // Escape first shows the whole map again, then closes the full screen.
+  useEffect(() => {
+    if (!isFull && !focused) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (focused) setFocus(false); else setFull(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isFull, focused]);
 
   if (arch.grids.length === 0 && arch.pages.length === 0) {
     return <div className="mvx-admin-muted"><Txt>{"No model map recorded yet."}</Txt></div>;
   }
-  const hint = hold
+  const hint = focused
+    ? "Only the selected box and what it is joined to. Esc shows the whole map."
+    : hold
     ? "Its links stay lit: click the box again, or an empty space, to let go."
     : "Click a box to keep its links lit while you follow them.";
+  const lead = <span className="mvx-admin-muted" style={{ flex: 1, fontSize: 11 }}><Txt>{hint}</Txt></span>;
+  const trail = (
+    <Button size="sm" variant="ghost" data-scheme-expand icon={<Maximize2 size={13} />}
+      onClick={() => setFull({ left: sidebarEdge() })}>Full screen</Button>
+  );
   return (
     <>
-      <div ref={bar} style={{ display: "flex", alignItems: "center", gap: 8, margin: "0 0 6px" }}>
-        <span className="mvx-admin-muted" style={{ flex: 1, fontSize: 11 }}><Txt>{hint}</Txt></span>
-        <Button size="sm" variant="ghost" data-scheme-expand icon={<Maximize2 size={13} />}
-          onClick={() => setFull({ left: sidebarEdge() })}>Full screen</Button>
+      <div ref={bar}>
+        {tools ? (
+          <SchemeBody arch={arch} held={hold} onHold={onHold} tools={{ focused, onFocus: setFocus, full: false, lead, trail }} />
+        ) : (
+          <>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, margin: "0 0 6px" }}>{lead}{trail}</div>
+            <SchemeBody arch={arch} held={hold} onHold={onHold} />
+          </>
+        )}
       </div>
-      <SchemeBody arch={arch} held={hold} onHold={setHeld} />
       {full && createPortal(
         <div className="mvx-dash-full" style={{ left: full.left }} role="dialog" aria-modal aria-label="Model Map">
           <div className="mvx-dash-full__head">
@@ -105,7 +131,7 @@ export function ArchitectureScheme({ target }: { target: AITargetModel }) {
             </button>
           </div>
           <div className="mvx-dash-full__body">
-            <SchemeBody arch={arch} held={hold} onHold={setHeld} />
+            <SchemeBody arch={arch} held={hold} onHold={onHold} tools={tools ? { focused, onFocus: setFocus, full: true } : undefined} />
           </div>
         </div>,
         document.body,
@@ -114,9 +140,22 @@ export function ArchitectureScheme({ target }: { target: AITargetModel }) {
   );
 }
 
+type SchemeTools = {
+  /** Only the held box and what it is joined to are drawn. */
+  focused: boolean;
+  onFocus: (on: boolean) => void;
+  full: boolean;
+  lead?: ReactNode;
+  trail?: ReactNode;
+};
+type SchemeFind = GraphFindItem & { id: string; metric?: string };
+
 /** The three columns and their lines. The pointed-at box lights what it is
- *  joined to; a held box keeps that lit wherever the pointer goes. */
-function SchemeBody({ arch, held, onHold }: { arch: Arch; held: string | null; onHold: (id: string | null) => void }) {
+ *  joined to; a held box keeps that lit wherever the pointer goes. With
+ *  `tools`, under the toolbar and in a frame of its own that scrolls and zooms. */
+function SchemeBody({ arch, held, onHold, tools }: {
+  arch: Arch; held: string | null; onHold: (id: string | null) => void; tools?: SchemeTools;
+}) {
   const [hover, setHover] = useState<string | null>(null);
   const [allMetrics, setAllMetrics] = useState<Record<string, boolean>>({});
   const box = useRef<HTMLDivElement>(null);
@@ -124,18 +163,32 @@ function SchemeBody({ arch, held, onHold }: { arch: Arch; held: string | null; o
   const [lines, setLines] = useState<Line[]>([]);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [narrow, setNarrow] = useState(false);
+  const scroll = useRef<HTMLDivElement>(null);
+  const [found, setFound] = useState<{ id: string; metric: string } | null>(null);
+  const focused = !!tools?.focused;
+  const inFull = !!tools?.full;
+  const shownFor = focused ? held : null;
+  // The zoom belongs to what is shown — the whole map, or one box and what it
+  // is joined to: another view starts at 100%.
+  const [view, setView] = useState<{ of: string | null; zoom: number }>({ of: null, zoom: 1 });
+  const zoom = view.of === shownFor ? view.zoom : 1;
+  const setZoom = (z: number) => setView({ of: shownFor, zoom: z });
+  const zoomBy = (factor: number) => setView(v => ({ of: shownFor, zoom: clampZoom((v.of === shownFor ? v.zoom : 1) * factor) }));
+  useWheelZoom(scroll, zoomBy);
 
   useLayoutEffect(() => {
     const root = box.current;
     if (!root) return;
     const measure = () => {
       const r = root.getBoundingClientRect();
-      setNarrow(r.width < 720);
+      // Boxes are measured as drawn; the lines are in the scheme's own size.
+      const scale = r.width / root.offsetWidth || 1;
+      setNarrow(root.offsetWidth < 720);
       const at = (id: string, side: "l" | "r") => {
         const e = els.current.get(id);
         if (!e) return null;
         const b = e.getBoundingClientRect();
-        return { x: (side === "r" ? b.right : b.left) - r.left, y: b.top + Math.min(b.height / 2, 18) - r.top };
+        return { x: ((side === "r" ? b.right : b.left) - r.left) / scale, y: (b.top - r.top) / scale + Math.min(b.height / scale / 2, 18) };
       };
       const out: Line[] = [];
       const join = (from: string, to: string) => {
@@ -147,13 +200,23 @@ function SchemeBody({ arch, held, onHold }: { arch: Arch; held: string | null; o
       for (const g of arch.grids) for (const d of g.dims) join(`dim:${d}`, `grid:${g.key}`);
       for (const p of arch.pages) for (const g of p.grids) join(`grid:${g}`, `page:${p.key}`);
       setLines(out);
-      setSize({ w: root.scrollWidth, h: root.scrollHeight });
+      setSize({ w: root.offsetWidth, h: root.offsetHeight });
     };
     const frame = requestAnimationFrame(measure);
     const ro = new ResizeObserver(() => requestAnimationFrame(measure));
     ro.observe(root);
     return () => { cancelAnimationFrame(frame); ro.disconnect(); };
-  }, [arch, allMetrics]);
+  }, [arch, allMetrics, shownFor]);
+
+  // Into the focus view from its top, small enough to see at once but never
+  // too small to read.
+  useLayoutEffect(() => {
+    const el = scroll.current, root = box.current;
+    if (!el || !root || !shownFor) return;
+    const room = inFull ? el.clientHeight : parseFloat(getComputedStyle(el).maxHeight) || el.clientHeight;
+    setView({ of: shownFor, zoom: Math.min(1, Math.max(0.5, room / root.offsetHeight)) });
+    el.scrollTo({ left: 0, top: 0 });
+  }, [shownFor, inFull]);
 
   // What the held, else the pointed-at, box is joined to.
   const focus = held ?? hover;
@@ -178,7 +241,43 @@ function SchemeBody({ arch, held, onHold }: { arch: Arch; held: string | null; o
 
   const faded = (id: string) => (related && !related.has(id) ? 0.35 : 1);
   const reg = (id: string) => (e: HTMLElement | null) => { if (e) els.current.set(id, e); else els.current.delete(id); };
-  const toggle = (id: string) => onHold(held === id ? null : id);
+  // In the focus view a click moves the focus to that box.
+  const toggle = (id: string) => onHold(held === id && !focused ? null : id);
+  const shown = (id: string) => !focused || !!related?.has(id);
+  const count = (all: string[]) => (focused ? `${all.filter(shown).length} of ${all.length}` : `${all.length}`);
+
+  // The box in the middle of the frame; one taller than the frame, from its top.
+  const centerOn = (id: string, atZoom: number) => {
+    const el = scroll.current, root = box.current, e = els.current.get(id);
+    if (!el || !root || !e) return;
+    const r = root.getBoundingClientRect(), b = e.getBoundingClientRect();
+    const by = atZoom / (r.width / root.offsetWidth || 1);
+    const [x, y, w, h] = [(b.left - r.left) * by, (b.top - r.top) * by, b.width * by, b.height * by];
+    el.scrollTo({
+      left: x + w / 2 - el.clientWidth / 2,
+      top: h > el.clientHeight ? y - 8 : y + h / 2 - el.clientHeight / 2,
+      behavior: "smooth",
+    });
+  };
+  const jumpTo = (id: string) => {
+    if (held !== id) onHold(id);
+    if (focused) return;
+    const z = Math.max(zoom, 1);
+    setZoom(z);
+    // A frame later the zoom and an opened metric list are laid out.
+    requestAnimationFrame(() => centerOn(id, z));
+  };
+  const findable = useMemo<SchemeFind[]>(() => [
+    ...arch.dims.map(d => ({ key: `dim:${d.key}`, id: `dim:${d.key}`, label: d.name, kind: "dimension" })),
+    ...arch.grids.map(g => ({ key: `grid:${g.key}`, id: `grid:${g.key}`, label: g.name, kind: "grid" })),
+    ...arch.pages.map(p => ({ key: `page:${p.key}`, id: `page:${p.key}`, label: p.name, kind: "dashboard" })),
+    ...arch.grids.flatMap(g => g.metrics.map(m => ({ key: `metric:${g.key}:${m}`, id: `grid:${g.key}`, label: m, kind: `metric on ${g.name}`, metric: m }))),
+  ], [arch]);
+  const onFind = (item: SchemeFind) => {
+    setFound(item.metric ? { id: item.id, metric: item.metric } : null);
+    if (item.metric) setAllMetrics(s => ({ ...s, [item.id.slice("grid:".length)]: true }));
+    jumpTo(item.id);
+  };
   const point = (id: string) => ({
     ref: reg(id), role: "button", tabIndex: 0, "aria-pressed": held === id, "data-scheme-box": id,
     onMouseEnter: () => setHover(id), onMouseLeave: () => setHover(null),
@@ -194,10 +293,13 @@ function SchemeBody({ arch, held, onHold }: { arch: Arch; held: string | null; o
   const gridName = (key: string) => arch.grids.find(g => g.key === key)?.name ?? key;
   const dimName = (key: string) => arch.dims.find(d => d.key === key)?.name ?? key;
 
-  return (
+  const scheme = (
     // A click on an empty space lets the held box go.
     <div ref={box} onClick={() => onHold(null)} style={{ position: "relative", display: "grid", gap: narrow ? 16 : "0 56px",
-      gridTemplateColumns: narrow ? "1fr" : "minmax(140px, 1fr) minmax(240px, 1.8fr) minmax(160px, 1fr)" }}>
+      gridTemplateColumns: narrow ? "1fr" : "minmax(140px, 1fr) minmax(240px, 1.8fr) minmax(160px, 1fr)",
+      // Zoomed, the scheme keeps the frame's width as its own and is scaled
+      // whole, so nothing in it wraps differently.
+      ...(zoom === 1 ? null : { width: `${100 / zoom}%`, transform: `scale(${zoom})`, transformOrigin: "0 0" }) }}>
       {!narrow && (
         <svg aria-hidden width={size.w} height={size.h} style={{ position: "absolute", inset: 0, pointerEvents: "none" }}>
           {lines.map(l => {
@@ -208,9 +310,9 @@ function SchemeBody({ arch, held, onHold }: { arch: Arch; held: string | null; o
         </svg>
       )}
       <div>
-        <p style={head}><Txt>{`Dimensions (${arch.dims.length})`}</Txt></p>
+        <p style={head}><Txt>{`Dimensions (${count(arch.dims.map(d => `dim:${d.key}`))})`}</Txt></p>
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-          {arch.dims.map(d => (
+          {arch.dims.filter(d => shown(`dim:${d.key}`)).map(d => (
             <div key={d.key} {...point(`dim:${d.key}`)} style={boxStyle(`dim:${d.key}`)}>
               <strong><Txt>{d.name}</Txt></strong>
               {d.members && <div className="mvx-admin-muted" style={{ fontSize: 11 }}><Txt>{d.members}</Txt></div>}
@@ -220,10 +322,11 @@ function SchemeBody({ arch, held, onHold }: { arch: Arch; held: string | null; o
         </div>
       </div>
       <div>
-        <p style={head}><Txt>{`Grids and metrics (${arch.grids.length})`}</Txt></p>
+        <p style={head}><Txt>{`Grids and metrics (${count(arch.grids.map(g => `grid:${g.key}`))})`}</Txt></p>
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-          {arch.grids.map(g => {
+          {arch.grids.filter(g => shown(`grid:${g.key}`)).map(g => {
             const all = !!allMetrics[g.key];
+            const hit = held === `grid:${g.key}` && found?.id === held ? found.metric : null;
             return (
               <div key={g.key} {...point(`grid:${g.key}`)} style={boxStyle(`grid:${g.key}`)}>
                 <div style={{ display: "flex", gap: 8 }}>
@@ -235,7 +338,16 @@ function SchemeBody({ arch, held, onHold }: { arch: Arch; held: string | null; o
                 </div>
                 {g.metrics.length > 0 && (
                   <div style={{ fontSize: 11, marginTop: 2 }}>
-                    <Txt>{(all ? g.metrics : g.metrics.slice(0, 6)).join(", ")}</Txt>
+                    {hit && all
+                      ? g.metrics.map((m, i) => (
+                        <span key={m}>
+                          {i > 0 && <Txt>{", "}</Txt>}
+                          {m === hit
+                            ? <strong data-scheme-found style={{ color: "var(--color-brand-600)" }}><Txt>{m}</Txt></strong>
+                            : <Txt>{m}</Txt>}
+                        </span>
+                      ))
+                      : <Txt>{(all ? g.metrics : g.metrics.slice(0, 6)).join(", ")}</Txt>}
                     {g.metrics.length > 6 && (
                       <button type="button" className="mvx-link-button" style={{ marginLeft: 6, fontSize: 11 }}
                         onClick={e => { e.stopPropagation(); setAllMetrics(s => ({ ...s, [g.key]: !all })); }}
@@ -251,9 +363,9 @@ function SchemeBody({ arch, held, onHold }: { arch: Arch; held: string | null; o
         </div>
       </div>
       <div>
-        <p style={head}><Txt>{`Dashboards (${arch.pages.length})`}</Txt></p>
+        <p style={head}><Txt>{`Dashboards (${count(arch.pages.map(p => `page:${p.key}`))})`}</Txt></p>
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-          {arch.pages.map(p => (
+          {arch.pages.filter(p => shown(`page:${p.key}`)).map(p => (
             <div key={p.key} {...point(`page:${p.key}`)} style={boxStyle(`page:${p.key}`)}>
               <strong><Txt>{p.name}</Txt></strong>
               {p.audience && <span className="mvx-admin-muted" style={{ fontSize: 11 }}><Txt>{` · ${p.audience}`}</Txt></span>}
@@ -263,6 +375,33 @@ function SchemeBody({ arch, held, onHold }: { arch: Arch; held: string | null; o
             </div>
           ))}
         </div>
+      </div>
+    </div>
+  );
+  if (!tools) return scheme;
+  return (
+    <div style={inFull ? { display: "flex", flexDirection: "column", height: "100%" } : undefined}>
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "flex-end", gap: 8, margin: "0 0 8px" }}>
+        {tools.lead}
+        <GraphToolbar<SchemeFind>
+          placeholder="Find on the map…"
+          items={findable}
+          onFind={onFind}
+          zoom={zoom}
+          onZoomBy={zoomBy}
+          center={{ title: held ? "Center the selected box" : "Select a box first", run: held ? () => jumpTo(held) : null }}
+          expand={{
+            label: held ? (focused ? "Show the whole map" : "Show only what the selected box is joined to") : "Reset zoom",
+            title: held ? (focused ? "Back to the whole map (Esc)" : "Only this box and what it is joined to") : "Reset zoom",
+            pressed: focused,
+            run: () => (held ? tools.onFocus(!focused) : setZoom(1)),
+          }}
+        />
+        {tools.trail}
+      </div>
+      <div ref={scroll} data-scheme-frame onClick={() => onHold(null)}
+        style={{ overflow: "auto", padding: 3, ...(inFull ? { flex: "1 1 auto", minHeight: 0 } : { maxHeight: "calc(100vh - 290px)" }) }}>
+        <div style={zoom === 1 ? undefined : { width: `${zoom * 100}%`, height: size.h * zoom }}>{scheme}</div>
       </div>
     </div>
   );

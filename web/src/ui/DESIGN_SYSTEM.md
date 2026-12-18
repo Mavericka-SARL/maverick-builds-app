@@ -137,7 +137,8 @@ The target UI proposal of 2026-12-16 is adopted (its drawings left the repositor
   browser), as "Hide the sessions panel" folds the Sessions column. The scheme of the
   model a plan builds is the **Model Map**; Developer › Model Map ("Dependency Graph" until
   2026-12-17) draws the model as it is in the same scheme on its Map tab, the metric graph
-  on its Metric dependencies tab.
+  on its Metric dependencies tab. Both tabs have one toolbar (`GraphToolbar`, owner
+  2026-12-18): find, centre the selection, zoom, and only what the selection connects to.
 - Sidebar order and names (owner, 2026-12-17): Developer opens with **Models** (the revision
   tree, "Developer Models" before), then AI Developer; the User group opens with **My models**
   (Business Admin's model list for someone without the user role too), then Dashboards. The

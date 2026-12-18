@@ -27,6 +27,11 @@
 #                          adds the identity provider's database, which holds
 #                          every sign-in account and is otherwise only in the
 #                          WAL-G stream.
+#   BACKUP_AGE_RECIPIENT   an age public key (age1...). Every dump is encrypted
+#                          to it before it is uploaded, as <name>.dump.age, and
+#                          only the private key opens it; this server has no
+#                          copy of that one. Unset, dumps are uploaded as they
+#                          are.
 #
 # Usage:
 #   pg-backup.sh
@@ -44,6 +49,21 @@ log() { echo "[pg-backup] $(date -u +%Y-%m-%dT%H:%M:%SZ) $*"; }
 
 timestamp="$(date -u +%Y%m%dT%H%M%SZ)"
 BACKUP_DATABASES="${BACKUP_DATABASES:-}"
+BACKUP_AGE_RECIPIENT="${BACKUP_AGE_RECIPIENT:-}"
+
+# Whatever ends the run, no dump is left behind in the container.
+umask 077
+workdir="$(mktemp -d)"
+trap 'rm -rf "$workdir"' EXIT
+
+if [ -z "$BACKUP_AGE_RECIPIENT" ]; then
+  log "dumps are not encrypted (BACKUP_AGE_RECIPIENT is not set)"
+elif printf x | age -r "$BACKUP_AGE_RECIPIENT" >/dev/null 2>&1; then
+  log "dumps are encrypted to ${BACKUP_AGE_RECIPIENT:0:24}..."
+else
+  log "BACKUP_AGE_RECIPIENT is not an age public key (age1...): nothing was dumped" >&2
+  exit 1
+fi
 
 log "configuring mc alias"
 mc alias set backupminio "$MINIO_URL" "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null
@@ -71,11 +91,22 @@ dump_one() {
   # assigns any of them, so "${db}" in a second assignment reads an unset
   # variable and `set -u` aborts the run.
   local db="$1"
-  local file="/tmp/backup-${db}-${timestamp}.dump"
+  local file="${workdir}/backup-${db}-${timestamp}.dump"
+  local checksum=()
   log "dumping ${db} (custom format)"
   pg_dump -Fc --no-owner --no-acl "$(dsn_for "$db")" -f "$file"
+  if [ -n "$BACKUP_AGE_RECIPIENT" ]; then
+    # Nobody but the key's holder can read the dump once it is encrypted, the
+    # watchdog included. So it is read to the end here, and the watchdog
+    # compares the stored object with this checksum.
+    pg_restore --file=/dev/null "$file"
+    age -r "$BACKUP_AGE_RECIPIENT" -o "${file}.age" "$file"
+    rm -f "$file"
+    file="${file}.age"
+    checksum=(--attr "sha256=$(sha256sum "$file" | cut -d' ' -f1)")
+  fi
   log "uploading $(basename "$file")"
-  mc cp "$file" "backupminio/${BACKUP_BUCKET}/pg/$(basename "$file")"
+  mc cp ${checksum[@]+"${checksum[@]}"} "$file" "backupminio/${BACKUP_BUCKET}/pg/$(basename "$file")"
   rm -f "$file"
 }
 

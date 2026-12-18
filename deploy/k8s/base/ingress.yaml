@@ -61,6 +61,10 @@ metadata:
     # path is served. Without this line the console answered plain HTTP with
     # 200 instead of redirecting (found rehearsing the move off ingress-nginx).
     traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    # <namespace>-<middleware>@kubernetescrd. An overlay with a namespace of
+    # its own sets this again (overlays/staging.example/staging.yaml): Traefik
+    # serves no route whose middleware it cannot find.
+    traefik.ingress.kubernetes.io/router.middlewares: mavericks-hsts@kubernetescrd
 spec:
   ingressClassName: traefik
   tls:
@@ -123,6 +127,23 @@ spec:
                 port:
                   number: 8080
 ---
+# HSTS: a browser that has been here uses HTTPS from then on, for a year, on
+# the console's host and the sign-in host. It replaces the header Keycloak
+# sends for itself. stsIncludeSubdomains and stsPreload are left out, because
+# the domain may serve other hosts (docs/SELF_HOSTING.md, "HTTPS only").
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: hsts
+  namespace: mavericks
+  labels:
+    app.kubernetes.io/name: mavericks
+    app.kubernetes.io/component: ingress
+    app.kubernetes.io/part-of: mavericks-engine
+spec:
+  headers:
+    stsSeconds: 31536000
+---
 # "Forgot password?" mails a reset link to whatever registered address is
 # typed, and Keycloak does not limit how often (resetPasswordAllowed, turned
 # on by scripts/keycloak-smtp-setup.sh). Without a limit anyone could fill a
@@ -162,8 +183,7 @@ metadata:
     app.kubernetes.io/part-of: mavericks-engine
   annotations:
     traefik.ingress.kubernetes.io/router.entrypoints: websecure
-    # <namespace>-<middleware>@kubernetescrd
-    traefik.ingress.kubernetes.io/router.middlewares: mavericks-reset-password-ratelimit@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: mavericks-reset-password-ratelimit@kubernetescrd,mavericks-hsts@kubernetescrd
 spec:
   ingressClassName: traefik
   tls:

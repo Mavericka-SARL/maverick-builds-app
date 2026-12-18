@@ -266,14 +266,14 @@ func privacyDocument(l LegalConfig, product string, chatConnector bool) legalDoc
 				points(
 					"Account data — your name, your work e-mail address, the workspace you belong to and what you are allowed to do in it. You give us this when you sign up, or your administrator does when they invite you.",
 					"Your content — the models, numbers, comments, files and configuration your organisation puts into the service. This is yours; we hold it to run the service for you. It may contain personal data about other people, and where it does your organisation decides what goes in and we act on its instructions.",
-					"Technical records — a log of requests to the service including your IP address, the time and what was called; an audit record of which account created, changed or deleted what and when; and delivery records for e-mail we send you.",
+					"Technical records — a log of requests to the service including your IP address, the time and what was called; a record of sign-ins, failed sign-ins and changes to your password or two-step sign-in, with the time and your IP address; an audit record of which account created, changed or deleted what and when; and delivery records for e-mail we send you.",
 				),
 				para("We do not ask for payment card details."),
 			}},
 			{"3. Why we hold it, and on what basis", []legalBlock{
 				points(
 					"To provide the service you or your organisation asked for — signing you in, showing you your workspace, sending invitations and notifications. This is necessary to perform our contract with you.",
-					"To keep the service secure and accountable — the request log and the audit record let us investigate a problem or a misuse and show who changed what. This is our legitimate interest, and for many of our customers a requirement they must meet themselves.",
+					"To keep the service secure and accountable — the request log, the sign-in records and the audit record let us investigate a problem or a misuse and show who changed what. This is our legitimate interest, and for many of our customers a requirement they must meet themselves.",
 					"To communicate with you about the service — a change to these documents, a security notice, a workspace that has reached its limit. This is necessary for the contract, and these are not marketing messages.",
 				),
 				para("We do not profile you, we do not advertise to you, and we do not sell or rent personal data to anyone."),
@@ -294,6 +294,7 @@ func privacyDocument(l LegalConfig, product string, chatConnector bool) legalDoc
 					"Backups: rolling, kept for fourteen days, after which they are destroyed. A deletion reaches the backups within that window.",
 					"The audit record: for the period your organisation configures, or otherwise the deployment's default, since it exists for your accountability as much as ours.",
 					"Request logs: kept short-term for security and operational diagnosis, then discarded.",
+					"Sign-in records: ninety days, after which they are deleted.",
 				),
 			}},
 			{"8. Your rights", paras(

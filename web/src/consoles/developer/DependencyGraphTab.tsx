@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Crosshair, ZoomIn, ZoomOut, Maximize } from "lucide-react";
 import type { DevModel, DevMetric, DevDimension, GridDef } from "../../api/client";
-import { IconButton, SearchInput } from "../../ui";
+import { GraphToolbar } from "./GraphToolbar";
+import { clampZoom, useWheelZoom } from "./graphZoom";
 
 const NODE_W = 180;
 const NODE_H = 84;
@@ -9,9 +9,6 @@ const COL_GAP = 220;
 const ROW_GAP = 72;
 const PAD = 24;
 
-const ZOOM_MIN = 0.25;
-const ZOOM_MAX = 2.5;
-const ZOOM_STEP = 1.2;
 // The focus view: a metric, what it reads and what reads it, readable on one
 // screen — columns of at most FOCUS_ROWS, closer together than the full graph.
 const FOCUS_ROWS = 6;
@@ -26,7 +23,6 @@ export function DepGraph({ model, grids, dims }: { model: DevModel; grids: GridD
   const [zoom, setZoom] = useState(1);
   const [selected, setSelected] = useState<string | null>(null);
   const [focus, setFocus] = useState(false);
-  const [search, setSearch] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const dimNameById = new Map(dims.map((d) => [d.id, d.name]));
@@ -148,7 +144,6 @@ export function DepGraph({ model, grids, dims }: { model: DevModel; grids: GridD
     return set;
   }, [selected, model.metrics]);
 
-  const clampZoom = (z: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));
   const zoomBy = (factor: number) => setZoom((z) => clampZoom(z * factor));
 
   // Scroll the viewport so the named node sits centered, at the current
@@ -181,11 +176,6 @@ export function DepGraph({ model, grids, dims }: { model: DevModel; grids: GridD
     requestAnimationFrame(() => el?.scrollTo({ left: 0, top: 0 }));
   };
 
-  const searchMatches = search.trim()
-    ? model.metrics.filter(m =>
-        m.label.toLowerCase().includes(search.trim().toLowerCase()) ||
-        m.name.toLowerCase().includes(search.trim().toLowerCase()))
-    : [];
   const jumpTo = (name: string) => {
     setSelected(name);
     if (focus) { showFocus(name); return; }
@@ -197,22 +187,7 @@ export function DepGraph({ model, grids, dims }: { model: DevModel; grids: GridD
     requestAnimationFrame(() => centerOn(name, targetZoom));
   };
 
-  // Ctrl+wheel (and trackpad pinch, which browsers report the same way)
-  // zooms; a plain wheel keeps scrolling. Attached natively because React
-  // registers onWheel as passive, so preventDefault there cannot stop the
-  // browser's own page zoom.
-  useEffect(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    const onWheel = (e: WheelEvent) => {
-      if (!e.ctrlKey && !e.metaKey) return;
-      e.preventDefault();
-      zoomBy(e.deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP);
-    };
-    el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- zoomBy only wraps a setState updater
-  }, []);
+  useWheelZoom(scrollRef, zoomBy);
 
   // Escape leaves the focus view.
   useEffect(() => {
@@ -224,57 +199,21 @@ export function DepGraph({ model, grids, dims }: { model: DevModel; grids: GridD
 
   return (
     <div style={{ position: "relative" }}>
-      <div style={{ position: "relative", width: "fit-content", marginLeft: "auto", marginBottom: 8, zIndex: 5, display: "flex", gap: 4, alignItems: "center", background: "var(--color-surface)", border: "1px solid var(--color-border)", borderRadius: "var(--radius-button)", padding: 3 }}>
-        <div style={{ position: "relative" }}>
-          <SearchInput
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Find metric…"
-            width={170}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && searchMatches.length > 0) {
-                jumpTo(searchMatches[0].name);
-                setSearch("");
-              }
-              if (e.key === "Escape") setSearch("");
-            }}
-          />
-          {searchMatches.length > 0 && (
-            <div style={{ position: "absolute", top: "100%", left: 0, marginTop: 4, minWidth: 220, maxHeight: 240, overflowY: "auto", background: "var(--color-surface)", border: "1px solid var(--color-border)", borderRadius: "var(--radius-button)", boxShadow: "var(--shadow-popover)", zIndex: 6 }}>
-              {searchMatches.slice(0, 12).map(m => (
-                <button
-                  key={m.name}
-                  type="button"
-                  style={{ display: "block", width: "100%", textAlign: "left", padding: "6px 10px", border: "none", background: "transparent", cursor: "pointer", fontSize: 12, fontFamily: "inherit" }}
-                  onClick={() => { jumpTo(m.name); setSearch(""); }}
-                >
-                  {m.label} <span className="mvx-admin-muted">({m.is_input ? "input" : "calc"})</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-        <IconButton
-          aria-label="Zoom to selection"
-          title={selected ? "Center the selected metric" : "Select a metric first"}
-          disabled={!selected}
-          onClick={() => selected && jumpTo(selected)}
-        >
-          <Crosshair size={15} />
-        </IconButton>
-        <IconButton aria-label="Zoom out" title="Zoom out" onClick={() => zoomBy(1 / ZOOM_STEP)}><ZoomOut size={15} /></IconButton>
-        <span style={{ alignSelf: "center", fontSize: 11, minWidth: 38, textAlign: "center", color: "var(--color-text-muted)", fontVariantNumeric: "tabular-nums" }}>
-          {Math.round(zoom * 100)}%
-        </span>
-        <IconButton aria-label="Zoom in" title="Zoom in" onClick={() => zoomBy(ZOOM_STEP)}><ZoomIn size={15} /></IconButton>
-        <IconButton
-          aria-label={selected ? (focus ? "Show the whole graph" : "Show only what connects to the selected metric") : "Reset zoom"}
-          title={selected ? (focus ? "Back to the whole graph (Esc)" : "Only this metric, what it reads and what reads it, on one screen") : "Reset zoom"}
-          aria-pressed={focus || undefined}
-          onClick={() => (selected ? showFocus(focus ? null : selected) : setZoom(1))}
-        >
-          <Maximize size={15} />
-        </IconButton>
+      <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 8 }}>
+        <GraphToolbar
+          placeholder="Find metric…"
+          items={model.metrics.map(m => ({ key: m.name, label: m.label, also: m.name, kind: m.is_input ? "input" : "calc" }))}
+          onFind={(m) => jumpTo(m.key)}
+          zoom={zoom}
+          onZoomBy={zoomBy}
+          center={{ title: selected ? "Center the selected metric" : "Select a metric first", run: selected ? () => jumpTo(selected) : null }}
+          expand={{
+            label: selected ? (focus ? "Show the whole graph" : "Show only what connects to the selected metric") : "Reset zoom",
+            title: selected ? (focus ? "Back to the whole graph (Esc)" : "Only this metric, what it reads and what reads it, on one screen") : "Reset zoom",
+            pressed: focus,
+            run: () => (selected ? showFocus(focus ? null : selected) : setZoom(1)),
+          }}
+        />
       </div>
       <div ref={scrollRef} style={{ overflow: "auto", maxHeight: "calc(100vh - 220px)" }}>
         <svg

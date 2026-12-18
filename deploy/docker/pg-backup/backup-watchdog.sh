@@ -139,8 +139,8 @@ recent_objects() {
   mc ls "backupminio/${BACKUP_BUCKET}/pg/" 2>/dev/null | sort | tail -5 || true
 }
 
-listing="$(mc find "backupminio/${BACKUP_BUCKET}/pg/" --name "backup-${BACKUP_DB}-*.dump" \
-  --newer-than "${BACKUP_MAX_AGE_HOURS}h" --larger "${BACKUP_MIN_SIZE}" 2>/dev/null | sort || true)"
+listing="$(mc find "backupminio/${BACKUP_BUCKET}/pg/" --name "backup-${BACKUP_DB}-*.dump*" \
+  --newer-than "${BACKUP_MAX_AGE_HOURS}h" --larger "${BACKUP_MIN_SIZE}" 2>/dev/null | grep -E '\.dump(\.age)?$' | sort || true)"
 count="$(printf '%s' "$listing" | grep -c . || true)"
 if [ "$count" -eq 0 ]; then
   alert "[mavericks] no database backup in the last ${BACKUP_MAX_AGE_HOURS} hours" "\
@@ -162,8 +162,35 @@ fi
 
 # A present, non-empty object can still be a truncated or corrupt archive.
 # Read the newest one end to end, streamed (nothing lands on disk): pg_restore
-# walks every entry and fails on an archive that ends early.
+# walks every entry and fails on an archive that ends early. An encrypted one
+# cannot be read here: pg-backup.sh read it before encrypting, and stored the
+# checksum the object must still have.
 latest="$(printf '%s\n' "$listing" | tail -1)"
+if [ "${latest%.age}" != "$latest" ]; then
+  expected="$(mc stat --json "$latest" 2>/dev/null | tr '[:upper:]' '[:lower:]' | tr -d ' \n' \
+    | sed -nE 's/.*"x-amz-meta-sha256":"([0-9a-f]{64})".*/\1/p' || true)"
+  stored="$(mc cat "$latest" 2>/dev/null | sha256sum | cut -d' ' -f1 || true)"
+  if [ -z "$expected" ] || [ "$expected" != "$stored" ]; then
+    alert "[mavericks] the latest database backup is damaged" "\
+The newest ${BACKUP_DB} dump is not the file that was uploaded, so it would
+not restore.
+
+  ${latest}
+
+  checksum at upload: ${expected:-none recorded}
+  checksum now:       ${stored}
+
+The most recent objects in the bucket:
+$(recent_objects)
+
+Run a fresh backup by hand and check its log:
+  kubectl -n mavericks create job --from=cronjob/postgres-backup backup-manual-\$(date +%s)"
+    exit 1
+  fi
+  log "ok: ${count} ${BACKUP_DB} backup(s) within the window; the newest is encrypted and is the file that was uploaded"
+  printf '%s\n' "$listing" | sed 's/^/  /'
+  exit 0
+fi
 if ! verified="$( { mc cat "$latest" | pg_restore --file=/dev/null; } 2>&1)"; then
   alert "[mavericks] the latest database backup cannot be read" "\
 The newest ${BACKUP_DB} dump exists but pg_restore cannot read it through,

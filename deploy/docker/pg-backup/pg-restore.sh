@@ -22,6 +22,9 @@
 #                          default: the database RESTORE_DATABASE_URL names
 #   RESTORE_MAINTENANCE_DB the database to connect to while the target is
 #                          dropped and created; default: postgres
+#   BACKUP_AGE_IDENTITY_FILE a file holding the age private key, for an
+#                          encrypted dump (<name>.dump.age). Give it to the
+#                          container for the restore only
 #   CONFIRM_RESTORE         must be "yes" or this refuses to run
 #
 # Usage:
@@ -32,7 +35,7 @@
 #   pg-restore.sh backup-mavericks-20260811T030000Z.dump
 #
 # "latest" is the newest dump OF ONE DATABASE. pg-backup.sh writes one object
-# per database (backup-<database>-<timestamp>.dump), and the newest object
+# per database (backup-<database>-<timestamp>.dump, or .dump.age), and the newest object
 # overall is usually another database's: names sort by database first, so
 # with BACKUP_DATABASES=all it was a tenant_* dump, which was then restored
 # over the control-plane database.
@@ -73,7 +76,7 @@ if [ "$target" = "latest" ]; then
   log "resolving the latest backup of ${source_db} under pg/"
   # Within one database the timestamp is the only varying part of the name,
   # so a lexical sort is a chronological one.
-  object="$(mc find "backupminio/${BACKUP_BUCKET}/pg/" --name "backup-${source_db}-*.dump" | sort | tail -1)"
+  object="$(mc find "backupminio/${BACKUP_BUCKET}/pg/" --name "backup-${source_db}-*.dump*" | grep -E '\.dump(\.age)?$' | sort | tail -1 || true)"
   if [ -z "$object" ]; then
     echo "no backups of ${source_db} found under backupminio/${BACKUP_BUCKET}/pg/" >&2
     exit 1
@@ -82,10 +85,30 @@ else
   object="backupminio/${BACKUP_BUCKET}/pg/${target}"
 fi
 
-dump_file="/tmp/$(basename "$object")"
-trap 'rm -f "$dump_file"' EXIT
+case "$object" in
+  *.age)
+    if [ ! -r "${BACKUP_AGE_IDENTITY_FILE:-}" ]; then
+      echo "$(basename "$object") is encrypted: set BACKUP_AGE_IDENTITY_FILE to a file holding its private key. Nothing was changed." >&2
+      exit 1
+    fi ;;
+esac
+
+umask 077
+workdir="$(mktemp -d)"
+trap 'rm -rf "$workdir"' EXIT
+dump_file="${workdir}/$(basename "$object")"
 log "downloading ${object} to ${dump_file}"
 mc cp "$object" "$dump_file"
+case "$object" in
+  *.age)
+    log "decrypting"
+    if ! age -d -i "$BACKUP_AGE_IDENTITY_FILE" -o "${dump_file%.age}" "$dump_file"; then
+      echo "the private key does not open $(basename "$object"), or the file is damaged. Nothing was changed." >&2
+      exit 1
+    fi
+    rm -f "$dump_file"
+    dump_file="${dump_file%.age}" ;;
+esac
 
 # Read the whole archive's table of contents before anything is dropped: a
 # truncated or foreign file fails here, with the database still intact.

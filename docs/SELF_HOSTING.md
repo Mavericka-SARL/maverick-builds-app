@@ -241,7 +241,7 @@ Certificates cannot be issued until they do.
 ```bash
 git clone https://github.com/Mavericka-SARL/maverick-builds-app.git maverickbuilds
 cd maverickbuilds
-git checkout 2026.12.17.3          # a release: the newest is on the Releases page
+git checkout 2026.12.18          # a release: the newest is on the Releases page
 cd deploy/compose
 ```
 
@@ -337,7 +337,8 @@ On Kubernetes, set `TEMPORARY_PASSWORDS: "true"` in `site.yaml`'s
 password and the two keys (`INTEGRATION_CRED_KEY`, `SECRETS_ENCRYPTION_KEY`)
 that tenants' stored credentials are encrypted under. A backup restored
 without them opens, but every stored connector password and API key in it is
-unreadable.
+unreadable. Without its `TOKEN_HASH_KEY`, every API and SCIM token has to be
+made again.
 
 ### Step 4 — Start
 
@@ -352,7 +353,7 @@ checked out:
 
 ```bash
 COMPOSE_FILE=docker-compose.yml:docker-compose.release.yml
-MAVERICKS_RELEASE=2026.12.17.3
+MAVERICKS_RELEASE=2026.12.18
 ```
 
 To run changes of your own instead, remove both lines and build from
@@ -377,7 +378,8 @@ This, in order:
 2. gives the gateway the Keycloak service account it creates users with, and
    stores that account's secret in `.env`;
 3. turns on brute-force protection for Keycloak's administrator realm (the
-   platform's own realm has it from the start);
+   platform's own realm has it from the start), and gives a platform realm from
+   an earlier release the [sign-in defaults](#sign-in-policy) of a new one;
 4. configures Keycloak's e-mail from your `SMTP_*` settings, for invitations
    and password resets;
 5. restarts the gateway with the new secret.
@@ -516,6 +518,19 @@ console creates both.
 
 All commands run in `deploy/compose/`.
 
+### HTTPS only
+
+The console and the sign-in host tell browsers to use HTTPS for the next year
+(`Strict-Transport-Security`), so a typed `http://` address never goes out
+unencrypted again. Once a browser has seen it, that host must keep a valid
+certificate. A `*.localhost` trial does not send it.
+
+It covers these two hosts only. When every host under your domain is on HTTPS,
+you can extend it: `"max-age=31536000; includeSubDomains"` in the `Caddyfile`, or
+`stsIncludeSubdomains: true` on the `hsts` Middleware in your Kubernetes overlay.
+Add `preload` only if you mean to submit the domain to browsers' built-in list,
+which takes months to leave.
+
 ### Backups
 
 Every day at `BACKUP_HOUR` (UTC, 3:00 by default) the `backup` container
@@ -570,10 +585,25 @@ The `disk-watchdog` service mails the same address when the database
 volume passes 80% (90% critical), so it is grown before Postgres stops:
 `docker compose up -d disk-watchdog`.
 
+**Encrypt them.** Without this, whoever can read the bucket can read the data:
+
+```bash
+./setup.sh backup-key
+```
+
+It makes a key pair, puts the public key in `.env` and shows the private key
+**once**. Put that in your password manager: the server does not keep it, so
+neither the server nor the bucket can read a backup, and without it nobody can
+restore one. Each dump is read through before it is encrypted, and the check
+after every run compares the stored file with the one that was uploaded. Dumps
+from before stay as they are until `BACKUP_RETENTION_DAYS` removes them; delete
+them from the bucket if they should not.
+
 Keep these outside the dumps as well:
 
 - **`.env`** — see step 3.
-- Nothing else is needed. Certificates are issued again by themselves, and
+- **The backups' private key**, if you encrypt them.
+- Nothing more is needed. Certificates are issued again by themselves, and
   the model packages in MinIO can be exported again.
 
 ### Restoring
@@ -589,6 +619,10 @@ platform, its tenants and the sign-in accounts come back from the same moment
 — and starts the stack again. Everything written after the run is gone,
 including users invited since.
 
+For an encrypted run it first asks for the private key and tries it on one dump,
+before anything stops. To read the key from a file instead, put
+`BACKUP_KEY_FILE=/path/to/key` in front of the command.
+
 Restore once before you need to: take a backup, add something (a tenant, a
 user), restore, and check that the addition is gone and that everyone from
 before can still sign in. A backup that has never been restored is a hope.
@@ -601,13 +635,19 @@ restore.
 
 ```bash
 docker compose exec backup backup-schedule.sh now   # a restore point
-git fetch --tags && git checkout <new release>       # e.g. 2026.12.17.3
+git fetch --tags && git checkout <new release>       # e.g. 2026.12.18
+./setup.sh env                                       # generates keys a release added
 # published images: set MAVERICKS_RELEASE=<new release> in .env, then
 docker compose pull && docker compose up -d
 # built from source instead:
 #   docker compose up -d --build
 ./setup.sh check
 ```
+
+**Sign-in defaults (2026.12.18).** Run `./setup.sh keycloak`
+once after the upgrade: it gives your realm the [password policy and sign-in
+records](#sign-in-policy) a new install has. Nobody is signed out, and a shorter
+password works until its owner changes it.
 
 From a release before 2026.10.26.1, also run once (the realm file is read only
 on first start, so an existing realm keeps Keycloak's own invitation mail
@@ -619,6 +659,26 @@ KEYCLOAK_ADMIN_PASSWORD="$(grep '^KEYCLOAK_ADMIN_PASSWORD=' .env | cut -d= -f2-)
   bash ../../scripts/keycloak-invitation-mail.sh
 ```
 
+**API tokens are hashed under a key (2026.12.18).** The
+gateway needs `TOKEN_HASH_KEY`, so that writing to the database is not enough
+to make a working API or SCIM token. `./setup.sh env` generates it; until then
+`docker compose` says it is missing. Add it to the copy of `.env` in your
+password manager. Existing tokens keep working, and each is stored under the
+key the first time it is used.
+
+- Set `LEGACY_TOKEN_HASHES=refuse` in `.env` once the tokens you need have been
+  used: the protection is complete only then. The release after that refuses by
+  default, and a token not used in between has to be made again.
+- Going back to an earlier release, tokens used or made since the upgrade do
+  not work there and have to be made again.
+
+**The encryption key is required (2026.12.18).** The
+gateway no longer starts without `SECRETS_ENCRYPTION_KEY`, or with one shorter
+than 32 characters. `./setup.sh` has always generated a longer one, so there is
+nothing to do unless you wrote your own. To replace a short key, set a new one
+(`openssl rand -hex 32`), restart, and enter the AI provider keys and the
+license key in the console again: they cannot be read under the new key.
+
 **The database's image (2026.11.10.2).** The `postgres` service runs the
 release's `postgres-walg` image — PostgreSQL 16 as before, with pg_repack
 and wal-g — instead of `postgres:16-alpine`, for the weekly rewrite
@@ -629,6 +689,10 @@ recreates the container, so the database restarts once.
 rewrites tables on Sundays: free space is reused, and after each dump its
 log names the tables worth a rewrite, which `docker compose exec backup
 pg-repack.sh` does by hand (see Backups).
+
+**Encrypted backups (2026.12.18).** Optional:
+`./setup.sh backup-key`, see [Backups](#backups). Until you run it, dumps are made
+as before, and `./setup.sh check` says they are not encrypted.
 
 **Calculated results by revision (2026.11.11).** The gateway's first
 start copies every calculated result into one table part per revision
@@ -725,6 +789,26 @@ network.
 `./setup.sh check` then also checks that the connector refuses an anonymous
 call. To turn it off again, set `MCP_ENABLED=false` in `.env` and run
 `docker compose up -d gateway`.
+
+### Sign-in policy
+
+A new install starts with these, in Keycloak's `mavericks` realm:
+
+- **Passwords** have at least 12 characters, are not the user name or the e-mail
+  address, and are not one of the last three. Ten wrong ones lock the account
+  for up to 15 minutes.
+- **Two-step sign-in** with an authenticator app is available to everyone and
+  required of nobody. Each person sets it up on their account page,
+  `https://auth.mavericks.example.com/realms/mavericks/account`, under
+  **Account security › Signing in**. Recommend it to everyone with an
+  administrator role.
+- **Sign-ins**, failed ones, password and two-step changes, and what
+  administrators change in Keycloak are recorded for 90 days: **Events** in
+  Keycloak's admin console. Sign-in records hold the IP address: the built-in
+  privacy notice names them, and one of your own should too.
+
+To change any of it, use Keycloak's admin console; `./setup.sh keycloak` keeps a
+password policy and event settings you have made yourself.
 
 ### Keycloak's admin console
 
@@ -865,7 +949,7 @@ of your own. Then edit it:
    appear several times and must agree everywhere), the storage class, the
    SMTP relay and sender, and the address the backup watchdog alerts.
 2. **`kustomization.yaml`** — its `images:` block pins every image to the
-   release `2026.12.17.3`; set the release you deploy, or, if you built your
+   release `2026.12.18`; set the release you deploy, or, if you built your
    own images, replace the block with the one `build-images.sh` printed.
 3. **Object storage.** By default MinIO runs in the cluster and holds the
    backups and WAL archive. To keep them outside the cluster, as you should in
@@ -895,7 +979,8 @@ kubectl -n mavericks create secret generic mavericks-secrets \
 
 kubectl -n mavericks create secret generic mavericks-integration \
   --from-literal=INTEGRATION_CRED_KEY="$(openssl rand -hex 32)" \
-  --from-literal=SECRETS_ENCRYPTION_KEY="$(openssl rand -hex 32)"
+  --from-literal=SECRETS_ENCRYPTION_KEY="$(openssl rand -hex 32)" \
+  --from-literal=TOKEN_HASH_KEY="$(openssl rand -hex 32)"
 
 # Only for a relay that needs a user name and password:
 kubectl -n mavericks create secret generic mavericks-smtp \
@@ -905,9 +990,9 @@ kubectl -n mavericks create secret generic mavericks-smtp \
 Then read them back and **store every value in a password manager**
 (`kubectl -n mavericks get secret mavericks-secrets -o yaml`, values are
 base64). The same warning as for Compose applies: backups are only readable
-with `POSTGRES_PASSWORD`, and tenants' stored credentials only with the two
-keys in `mavericks-integration`. Never regenerate those two on a running
-deployment.
+with `POSTGRES_PASSWORD`, and tenants' stored credentials only with the first
+two keys in `mavericks-integration`; a new `TOKEN_HASH_KEY` ends every API and
+SCIM token. Never regenerate the three on a running deployment.
 
 If you keep your overlay in git and want the secrets there too, seal them
 with [sealed-secrets](https://github.com/bitnami-labs/sealed-secrets) instead:
@@ -965,8 +1050,10 @@ SMTP_HOST=smtp.example.com SMTP_PORT=587 SMTP_USER=... SMTP_PASSWORD=... \
 SMTP_FROM=no-reply@example.com SMTP_TEST_TO=you@example.com \
   bash scripts/keycloak-smtp-setup.sh
 
-# 3. Brute-force protection for the administrator realm.
+# 3. Brute-force protection for the administrator realm, and for a platform
+#    realm from an earlier release the sign-in defaults of a new one.
 bash scripts/keycloak-master-hardening.sh
+bash scripts/keycloak-realm-hardening.sh
 
 # 4. The invitation mail's words: the email theme and the account
 #    attributes it reads. A realm from before 2026.10.26.1 needs this once on
@@ -1040,9 +1127,26 @@ Two mechanisms, both writing to the object storage configured in step 3:
   kubectl -n mavericks logs -f job/backup-now      # ends with "backup complete"
   ```
 
+**Encrypt both.** Without this, whoever can read the bucket can read the data.
+
+For the dumps, make a key pair with the backup image, put the public key in
+`mavericks-config` as `BACKUP_AGE_RECIPIENT`, and apply the overlay:
+
+```bash
+docker run --rm --entrypoint age-keygen \
+  ghcr.io/mavericka-sarl/mavericks/postgres-backup:<your release> > backup-key.txt
+grep 'public key' backup-key.txt      # age1...: the value of BACKUP_AGE_RECIPIENT
+```
+
+For WAL-G, follow `overlays/prod.example/walg-encryption.yaml`, which uses a PGP
+key. Store both private keys in your password manager and delete the files: the
+cluster has only the public ones, and without the private keys nobody can restore
+a backup. Backups from before stay as they are until retention removes them.
+
 The `postgres-backup-watchdog` CronJob checks every morning that a dump of the
 control database newer than 26 hours exists and that `pg_restore` reads it
-through to the end, and e-mails `ALERT_EMAIL` when either is not so. Prove it once:
+through to the end, and e-mails `ALERT_EMAIL` when either is not so. An encrypted
+dump it cannot read: it compares the checksum taken at upload. Prove it once:
 `kubectl -n mavericks create job --from=cronjob/postgres-backup-watchdog watchdog-now`,
 then `kubectl -n mavericks logs job/watchdog-now` ends with `ok:`.
 
@@ -1061,16 +1165,19 @@ To grow the volume, patch the claim, not the StatefulSet, whose
 
 To restore dumps: stop everything that writes, restore each database, and
 start again. `pg-restore.sh` drops the database and loads the dump into an
-empty one; `latest` is the newest dump of the database the URL names:
+empty one; `latest` is the newest dump of the database the URL names. If the
+dumps are encrypted, give the pod their private key for the time of the restore:
+`kubectl -n mavericks create secret generic backup-restore-key --from-file=key=backup-key.txt`
+before, and `kubectl -n mavericks delete secret backup-restore-key` after.
 
 ```bash
-IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2026.12.17.3     # the one your overlay runs
+IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2026.12.18     # the one your overlay runs
 kubectl -n mavericks scale deployment --replicas=0 \
   -l 'app.kubernetes.io/component in (api-gateway,service,identity)'
 for db in mavericks keycloak; do          # and each tenant_… database, if dedicated
   kubectl -n mavericks run pg-restore --rm -i --restart=Never --image=$IMG \
     --labels=app=postgres-backup,app.kubernetes.io/part-of=mavericks-engine,app.kubernetes.io/managed-by=kustomize \
-    --overrides='{"spec":{"containers":[{"name":"pg-restore","image":"'$IMG'","command":["pg-restore.sh","latest"],"env":[{"name":"RESTORE_DATABASE_URL","value":"postgres://mavericks:$(POSTGRES_PASSWORD)@postgres:5432/'$db'?sslmode=disable"},{"name":"CONFIRM_RESTORE","value":"yes"}],"envFrom":[{"configMapRef":{"name":"mavericks-config"}},{"secretRef":{"name":"mavericks-secrets"}}]}]}}'
+    --overrides='{"spec":{"containers":[{"name":"pg-restore","image":"'$IMG'","command":["pg-restore.sh","latest"],"volumeMounts":[{"name":"key","mountPath":"/run/backup-key","readOnly":true}],"env":[{"name":"BACKUP_AGE_IDENTITY_FILE","value":"/run/backup-key/key"},{"name":"RESTORE_DATABASE_URL","value":"postgres://mavericks:$(POSTGRES_PASSWORD)@postgres:5432/'$db'?sslmode=disable"},{"name":"CONFIRM_RESTORE","value":"yes"}],"envFrom":[{"configMapRef":{"name":"mavericks-config"}},{"secretRef":{"name":"mavericks-secrets"}}]}],"volumes":[{"name":"key","secret":{"secretName":"backup-restore-key","optional":true}}]}}'
 done
 kubectl apply -k deploy/k8s/overlays/prod      # restores the replica counts
 ```
@@ -1095,12 +1202,54 @@ a restore.
 Never deploy `latest`: a pod that restarts for any reason pulls whatever was
 pushed last.
 
+**API tokens are hashed under a key (2026.12.18).** The
+gateway needs `TOKEN_HASH_KEY`, so that writing to the database is not enough
+to make a working API or SCIM token. Add it before you upgrade, and store it in
+your password manager:
+
+```bash
+kubectl -n mavericks patch secret mavericks-integration \
+  -p "{\"stringData\":{\"TOKEN_HASH_KEY\":\"$(openssl rand -hex 32)\"}}"
+```
+
+(With sealed secrets, seal the Secret again instead:
+`scripts/seal-integration-secret.sh`.) Existing tokens keep working, and each is
+stored under the key the first time it is used. Set
+`LEGACY_TOKEN_HASHES: "refuse"` in `mavericks-config` once the tokens you need
+have been used: the protection is complete only then. The release after that
+refuses by default, and a token not used in between has to be made again. Going
+back to an earlier release, tokens used or made since the upgrade do not work
+there.
+
+**The encryption key is required (2026.12.18).** The
+gateway no longer starts without `SECRETS_ENCRYPTION_KEY` in the
+`mavericks-integration` Secret, or with one shorter than 32 characters
+([Step 4](#step-4--create-the-secrets)). Check before you upgrade; this prints
+the length only:
+
+```bash
+kubectl -n mavericks get secret mavericks-integration \
+  -o jsonpath='{.data.SECRETS_ENCRYPTION_KEY}' | base64 -d | wc -c
+```
+
+If there was none, add it: the first start encrypts the AI provider keys and
+the license key already stored and logs how many. Backups taken before that
+still hold them unencrypted, so replace those keys at their provider. To
+replace a short key, set a new one and enter those values in the console
+again: they cannot be read under the new key.
+
 **Weekly rewrite (2026.11.10.2).** The `postgres-repack` CronJob (Sundays at
 04:00, after the dump) rewrites the tables deletes left mostly empty with
 pg_repack, online; the `postgres` StatefulSet's `postgres-walg` image
 carries the extension, so the release's image must reach the database pod:
 `kubectl rollout restart statefulset/postgres` once, a short restart.
 Until it has, each run logs that the server has no pg_repack and skips.
+
+**HTTPS only (2026.12.18).** The console's and the sign-in
+host's routes now use a Traefik Middleware, `hsts`. An overlay with a namespace
+other than `mavericks` has to name it on both Ingresses, as
+`overlays/staging.example/staging.yaml` does, **before** you apply the release:
+Traefik serves no route whose middleware it cannot find.
 
 **No scheduled rewrite (2026.11.11.1).** The `postgres-repack` CronJob is
 suspended: free space is reused, and `pg-repack.sh --report` names the
@@ -1117,6 +1266,12 @@ release's gateway Deployment adds a `startupProbe` that allows 20 minutes;
 apply the manifests with the image, or a long copy outlasts the liveness
 probe and is killed and started again. During the copy the database needs
 free disk about the size of `runtime.calc_result` with its indexes.
+
+**Sign-in defaults (2026.12.18).** Run
+`scripts/keycloak-realm-hardening.sh` once, with the variables of
+[Step 6](#step-6--finish-setting-up-sign-in): it gives your realm the [password
+policy and sign-in records](#sign-in-policy) a new install has. Nobody is signed
+out, and a shorter password works until its owner changes it.
 
 **Stored deployment packages.** A model exported as a deployment package
 (an export removed in 2026.10.12) left a copy of its definitions and, by
@@ -1152,11 +1307,15 @@ kubectl -n mavericks get deploy,statefulset        # gateway, integration, web, 
       manager, and nowhere in git unless sealed.
 - [ ] Backups go to storage outside the server or cluster, and a restore has
       been tested.
+- [ ] Backups are encrypted ([Backups](#backups)), and their private key is in a
+      password manager and not on the server.
 - [ ] Keycloak's `/admin` is restricted to your administrators' addresses, or
       at least the `admin` password is long and stored safely.
 - [ ] The first administrator's password was changed from anything shared
       during setup, on Keycloak's account page:
       `https://auth.mavericks.example.com/realms/mavericks/account`.
+- [ ] Everyone with an administrator role has set up two-step sign-in on that
+      page ([Sign-in policy](#sign-in-policy)).
 - [ ] You know which revision you run, and you upgrade deliberately.
 - [ ] Public sign-up stays off unless you mean to offer the platform to
       strangers — and then your terms and privacy notice are published.
