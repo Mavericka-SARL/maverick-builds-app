@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/mavericks-engine/mavericks/internal/aiassistant"
 	"github.com/mavericks-engine/mavericks/internal/aiassistant/providers"
@@ -239,6 +240,66 @@ func TestMemory_CompactNow(t *testing.T) {
 	}
 	if pr := p.lastPrompt(); !strings.Contains(pr, "SUMMARY: the earlier conversation") {
 		t.Error("the summary is not in the prompt after compaction")
+	}
+}
+
+// One question answered from a dozen long reads (a large model's metrics and
+// dashboards) filled the memory past its capacity, and Compact now found
+// "nothing to compact": the last two turns stay whole (owner, 2026-12-17).
+// Compacting now sends the long results of the answered questions
+// shortened, and says so; what was asked and answered stays.
+func TestMemory_CompactShortensTheResultsOfAnsweredQuestions(t *testing.T) {
+	p := &recordingProvider{reply: "This model plans a portfolio."}
+	env := newAITurnEnv(t, p)
+	ctx := context.Background()
+	if status, _ := env.send("Explain this model"); status != http.StatusOK {
+		t.Fatal("send")
+	}
+	call := []providers.ToolCall{{ID: "c1", Name: "list_metrics", Arguments: json.RawMessage(`{}`)}}
+	if _, err := env.chat.SaveMessage(ctx, env.session, "assistant", "", call, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.chat.SaveMessage(ctx, env.session, "tool", strings.Repeat("metric row with its formula; ", 21000), nil, "c1", "list_metrics"); err != nil {
+		t.Fatal(err)
+	}
+	memory := func() aiassistant.MemoryStatus {
+		status, body := env.get("/api/ai/sessions/" + env.session + "/memory")
+		if status != http.StatusOK {
+			t.Fatalf("memory: %d %s", status, body)
+		}
+		var st aiassistant.MemoryStatus
+		if err := json.Unmarshal([]byte(body), &st); err != nil {
+			t.Fatal(err)
+		}
+		return st
+	}
+	if st := memory(); st.Percent < 100 {
+		t.Fatalf("set-up: memory %d%%, want over capacity", st.Percent)
+	}
+	status, body := env.post("/api/ai/sessions/"+env.session+"/memory/compact", nil)
+	if status != http.StatusOK || !strings.Contains(body, "1 long tool result of the questions answered so far was shortened") {
+		t.Fatalf("compact: %d %s", status, body)
+	}
+	if st := memory(); st.Percent >= aiassistant.CompactAtPercent {
+		t.Errorf("memory after compaction: %d%%, want under %d%%", st.Percent, aiassistant.CompactAtPercent)
+	}
+	// The question and its answer stay whole.
+	msgs, _ := env.chat.ListMessages(ctx, env.session)
+	mem, _ := env.chat.Memory(ctx, env.session)
+	sent, _ := aiassistant.ShortenResults(msgs, *mem.ResultsShortenedUpTo)
+	var said []string
+	for _, m := range sent {
+		if m.Role == "user" || (m.Role == "assistant" && m.Content != "") {
+			said = append(said, m.Content)
+		}
+	}
+	if joined := strings.Join(said, "|"); !strings.Contains(joined, "Explain this model") || !strings.Contains(joined, "This model plans a portfolio.") {
+		t.Errorf("the conversation lost what was said: %q", joined)
+	}
+	// A result after the cut-off — the next question's reads — is sent whole.
+	late := aiassistant.ChatMessage{Role: "tool", Content: strings.Repeat("x", 5000), CreatedAt: mem.ResultsShortenedUpTo.Add(time.Second)}
+	if out, n := aiassistant.ShortenResults([]aiassistant.ChatMessage{late}, *mem.ResultsShortenedUpTo); n != 0 || len(out[0].Content) != 5000 {
+		t.Error("a result after the cut-off was shortened")
 	}
 }
 

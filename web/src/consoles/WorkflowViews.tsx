@@ -29,7 +29,8 @@ export function WorkflowViews({ view, onView, inbox, history }: {
   return (
     <div className="mvx-admin-stack">
       <Tabs<WorkflowView>
-        tabs={[{ id: "inbox", label: "Inbox", count: tasks.length }, { id: "history", label: "History" }]}
+        // The count only when something waits: a highlighted 0 read as an alert (owner, 2026-12-17).
+        tabs={[{ id: "inbox", label: "Inbox", count: tasks.length || undefined }, { id: "history", label: "History" }]}
         active={view}
         onChange={onView}
       />

@@ -395,9 +395,9 @@ export function WorkflowInbox() {
   if (tasks.length === 0) {
     return (
       <div className="mvx-admin-stack">
-        <StartWorkflowSection />
         {done && <p className="mvx-queue__done" role="status">{done}</p>}
         <EmptyState label="No pending tasks. You're all caught up." />
+        <StartWorkflowSection />
       </div>
     );
   }
@@ -449,8 +449,9 @@ export function WorkflowInbox() {
   const canSubmit = !!t && (!t.required_comment || commentVal.trim().length > 0);
 
   return (
+    // The tasks waiting for the person first, the workflows they may start
+    // after them (owner, 2026-12-17: tasks first).
     <div className="mvx-admin-stack">
-      <StartWorkflowSection />
       <Toolbar>
         <ToolbarGroup>
           <SearchInput placeholder={TASK_SEARCH_PLACEHOLDER} value={query} onChange={(e) => setQuery(e.target.value)} width={340} aria-label="Search tasks" />
@@ -554,6 +555,7 @@ export function WorkflowInbox() {
           {drawerOpen && <div className="mvx-queue__backdrop" aria-hidden="true" onClick={closeDrawer} />}
         </div>
       )}
+      <StartWorkflowSection />
     </div>
   );
 }

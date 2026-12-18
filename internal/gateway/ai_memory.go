@@ -305,7 +305,11 @@ func (h *handler) settledAt(ctx context.Context, sessionID string) time.Time {
 // sentHistory is the conversation as a turn sends it: after the memory's
 // summary, settled, its long tool results clipped.
 func (h *handler) sentHistory(ctx context.Context, sessionID string, history []aiassistant.ChatMessage, mem *aiassistant.SessionMemory) []aiassistant.ChatMessage {
-	return aiassistant.CompactHistory(aiassistant.SettleHistory(mem.SinceSummary(history), h.settledAt(ctx, sessionID)))
+	out := aiassistant.CompactHistory(aiassistant.SettleHistory(mem.SinceSummary(history), h.settledAt(ctx, sessionID)))
+	if mem.ResultsShortenedUpTo != nil {
+		out, _ = aiassistant.ShortenResults(out, *mem.ResultsShortenedUpTo)
+	}
+	return out
 }
 
 // memoryStatus is how full the session's memory is.
@@ -386,7 +390,39 @@ func (h *handler) compactMemory(ctx context.Context, store *aiassistant.ChatStor
 	}); err != nil {
 		return "", err
 	}
-	if summary == "" && shortened == 0 {
+	// Still full — the turns kept whole hold the bulk, as when one question
+	// was answered from a dozen long reads — or the developer asked: the long
+	// tool results of the turns answered so far are sent shortened from now
+	// on. The AI reads again what it needs; what was said stays whole.
+	results := 0
+	if mid := h.memoryStatus(ctx, store, sessionID); force || mid.Percent >= aiassistant.CompactAtPercent {
+		var last time.Time
+		for _, m := range history {
+			if m.CreatedAt.After(last) {
+				last = m.CreatedAt
+			}
+		}
+		if !last.IsZero() {
+			cut := last.Add(time.Microsecond)
+			if fresh, err := store.Memory(ctx, sessionID); err == nil {
+				_, results = aiassistant.ShortenResults(h.sentHistory(ctx, sessionID, history, fresh), cut)
+			}
+			if results > 0 {
+				if _, err := store.UpdateMemory(ctx, sessionID, func(m *aiassistant.SessionMemory) error {
+					m.ResultsShortenedUpTo = &cut
+					if summary == "" && shortened == 0 {
+						now := time.Now().UTC()
+						m.Compactions++
+						m.CompactedAt = &now
+					}
+					return nil
+				}); err != nil {
+					return "", err
+				}
+			}
+		}
+	}
+	if summary == "" && shortened == 0 && results == 0 {
 		if force {
 			return fmt.Sprintf("🧠 Memory is %d%% full; there is nothing to compact yet — the conversation is short and every part of the attachments I read is still needed.", before.Percent), nil
 		}
@@ -405,6 +441,9 @@ func (h *handler) compactMemory(ctx context.Context, store *aiassistant.ChatStor
 	}
 	if shortened > 0 {
 		fmt.Fprintf(&b, " %d sheet reads that no open stage needs were shortened.", shortened)
+	}
+	if results > 0 {
+		fmt.Fprintf(&b, " %d long tool result%s of the questions answered so far %s shortened: I read again what I need.", results, plural(results), map[bool]string{true: "was", false: "were"}[results == 1])
 	}
 	b.WriteString(" The plan, its decisions, the attachments' analyses and my notes stay whole. ")
 	fmt.Fprintf(&b, "Memory is now %d%% full — we go on in this session.", after.Percent)

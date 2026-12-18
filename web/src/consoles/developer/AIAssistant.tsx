@@ -1170,6 +1170,8 @@ export function AIAssistant({ revisionId, revisionName, onSelectRevision }: {
   const [memory, setMemory] = useState<AIMemoryStatus | null>(null);
   const [showMemory, setShowMemory] = useState(false);
   const [compacting, setCompacting] = useState(false);
+  // What Compact now did, said in the memory panel where it was clicked.
+  const [compactNote, setCompactNote] = useState<{ text: string; failed: boolean } | null>(null);
   const [showAttachPlan, setShowAttachPlan] = useState(false);
   const [approvingPlan, setApprovingPlan] = useState(false);
   const [attachingPlan, setAttachingPlan] = useState(false);
@@ -1740,12 +1742,14 @@ export function AIAssistant({ revisionId, revisionName, onSelectRevision }: {
     if (!sessionId) return;
     setCompacting(true);
     setError(null);
+    setCompactNote(null);
     try {
       const resp = await api.aiCompactMemory(sessionId);
       setMemory(resp.memory);
       setMessages(resp.messages ?? []);
+      setCompactNote(resp.note ? { text: resp.note.replace(/^🧠\s*/, ""), failed: false } : null);
     } catch (e) {
-      setError((e as Error).message);
+      setCompactNote({ text: `Not compacted: ${(e as Error).message}`, failed: true });
     } finally {
       setCompacting(false);
     }
@@ -2062,7 +2066,7 @@ export function AIAssistant({ revisionId, revisionName, onSelectRevision }: {
           </div>
         )}
 
-        {sessionId && showMemory && memory && <MemoryPanel memory={memory} busy={compacting} onCompact={() => { void compactMemory(); }} />}
+        {sessionId && showMemory && memory && <MemoryPanel memory={memory} busy={compacting} note={compactNote} onCompact={() => { void compactMemory(); }} />}
         {sessionId && showAttachPlan && (
           <AttachPlanPanel sessionId={sessionId} hasPlan={(taskPlan?.stages?.length ?? 0) > 0} busy={attachingPlan}
             onAttach={(ref, files) => { void attachPlan(ref, files); }} onClose={() => setShowAttachPlan(false)} />

@@ -37,7 +37,7 @@ export function MemoryGauge({ memory, open, onToggle }: { memory: AIMemoryStatus
 }
 
 /** What the memory holds, and Compact now. */
-export function MemoryPanel({ memory, busy, onCompact }: { memory: AIMemoryStatus; busy: boolean; onCompact: () => void }) {
+export function MemoryPanel({ memory, busy, note, onCompact }: { memory: AIMemoryStatus; busy: boolean; note?: { text: string; failed: boolean } | null; onCompact: () => void }) {
   const [showSummary, setShowSummary] = useState(false);
   const row = { margin: "4px 0 0" } as const;
   return (
@@ -51,6 +51,11 @@ export function MemoryPanel({ memory, busy, onCompact }: { memory: AIMemoryStatu
           Compact now
         </Button>
       </div>
+      {note && (
+        <p className={note.failed ? "mvx-admin-error" : undefined} role={note.failed ? "alert" : "status"} style={{ ...row, fontWeight: 500 }}>
+          <Txt>{note.text}</Txt>
+        </p>
+      )}
       <div className="mvx-admin-muted" style={row}>
         <Txt>{`Conversation ${fmtK(memory.conversation_tokens)} · attachment analyses ${fmtK(memory.attachment_tokens)} · notes ${fmtK(memory.notes_tokens)} · summary ${fmtK(memory.summary_tokens)}. `}</Txt>
         <Txt>{`Compacted automatically at ${memory.compact_at_percent}%`}</Txt>

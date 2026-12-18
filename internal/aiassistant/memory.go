@@ -80,7 +80,36 @@ type SessionMemory struct {
 	SummaryUpTo *time.Time `json:"summary_up_to,omitempty"`
 	Compactions int        `json:"compactions,omitempty"`
 	CompactedAt *time.Time `json:"compacted_at,omitempty"`
+	// ResultsShortenedUpTo: the long tool results made before it are sent
+	// shortened, in every turn (ShortenResults) — set when a compaction
+	// leaves the memory still full, or the developer compacts it: one
+	// question answered from a dozen reads (a large model's metrics and
+	// dashboards) filled 152% of the memory, and the last two turns, kept
+	// whole, could not be summarized (2026-12-17).
+	ResultsShortenedUpTo *time.Time `json:"results_shortened_up_to,omitempty"`
 }
+
+// ShortenResults returns msgs with each tool result made before upTo and
+// longer than compactAbove shortened to its first compactKeep characters,
+// as CompactHistory shortens older turns' results, and how many it
+// shortened. What the AI and the developer wrote, and the tool calls, stay.
+func ShortenResults(msgs []ChatMessage, upTo time.Time) ([]ChatMessage, int) {
+	out := make([]ChatMessage, len(msgs))
+	copy(out, msgs)
+	n := 0
+	for i, m := range out {
+		if m.Role != "tool" || !m.CreatedAt.Before(upTo) || len(m.Content) <= compactAbove || strings.Contains(m.Content, shortenedMark) {
+			continue
+		}
+		m.Content = fmt.Sprintf("%s\n… (%s of %d characters, shortened — call the tool again if you need it)", clipRunes(m.Content, compactKeep), shortenedMark, len(m.Content))
+		out[i] = m
+		n++
+	}
+	return out, n
+}
+
+// shortenedMark names a result ShortenResults shortened, so it is not twice.
+const shortenedMark = "an earlier result"
 
 // Memory is sessionID's memory (empty, never nil, when it has none).
 func (s *ChatStore) Memory(ctx context.Context, sessionID string) (*SessionMemory, error) {

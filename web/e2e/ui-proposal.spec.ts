@@ -244,3 +244,55 @@ test("Developer › Model Map draws the model's dimensions, grids and dashboards
   await expect(page.getByPlaceholder("Find metric…")).toBeVisible();
 });
 
+
+// Compact now says what it did where it was clicked (owner, 2026-12-17:
+// "click does nothing" — its message went to the end of the chat).
+test("Compact now says in the memory panel what it compacted", async ({ page }) => {
+  await mockApi(page);
+  const SESSION_ID = "sess-mem";
+  const session = { id: SESSION_ID, app_id: "app-1", llm_provider: "openai", llm_model: "gpt-6.1-terra", created_at: "2026-12-17T09:00:00Z", title: "Memory test" };
+  const status = (percent: number) => ({ capacity_tokens: 120000, used_tokens: percent * 1200, percent, conversation_tokens: percent * 1200,
+    attachment_tokens: 0, notes_tokens: 0, summary_tokens: 0, attachments: [], reads: 0, notes: [], compactions: percent < 100 ? 1 : 0, compact_at_percent: 85 });
+  await page.route("**/api/ai/sessions", (route) => route.request().method() === "GET" ? route.fulfill(json([session])) : route.fallback());
+  await page.route("**/api/ai/settings", (route) => route.fulfill(json({ provider: "openai", model: "gpt-6.1-terra", has_key: true })));
+  await page.route(`**/api/ai/sessions/${SESSION_ID}`, (route) => route.fulfill(json({ session, messages: [], documents: [], memory: status(152) })));
+  await page.route(`**/api/ai/sessions/${SESSION_ID}/memory`, (route) => route.fulfill(json(status(152))));
+  await page.route(`**/api/ai/sessions/${SESSION_ID}/memory/compact`, (route) => route.fulfill(json({ memory: status(9), messages: [],
+    note: "🧠 Memory compacted, as you asked: it was 152% full. 12 long tool results of the questions answered so far were shortened: I read again what I need. Memory is now 9% full — we go on in this session." })));
+  await page.route(`**/api/ai/sessions/${SESSION_ID}/proposals`, (route) => route.fulfill(json([])));
+  await page.route(`**/api/ai/sessions/${SESSION_ID}/workbook-map`, (route) => route.fulfill(json({ sheets: [], rows: [] })));
+  await loadAs(page, "developer");
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: "AI Developer" }).click();
+  await page.getByRole("button", { name: /Memory test/ }).first().click();
+  await page.getByRole("button", { name: /memory/i }).filter({ hasText: "152%" }).click();
+  await page.getByRole("button", { name: "Compact now" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "12 long tool results of the questions answered so far were shortened" })).toBeVisible();
+  await expect(page.getByText("Memory: 9% full", { exact: false })).toBeVisible();
+});
+
+// The Inbox: the tasks waiting for the person come first, the workflows
+// they may start after them; the tab counts only what waits (owner,
+// 2026-12-17: tasks first, no highlighted 0).
+test("the Inbox lists the waiting tasks before Start a workflow, and its tab shows no 0", async ({ page }) => {
+  await mockApi(page);
+  let tasks: unknown[] = [{ id: "t1", instance_id: "i1", step_def_id: "s1", step_name: "March close review", step_type: "approval", workflow_name: "Monthly close",
+    context: {}, status: "in_progress", created_at: "2026-12-14T08:00:00Z", required_comment: false, completion_label: "Complete" }];
+  await page.route("**/api/tasks", (route) => route.fulfill(json(tasks)));
+  await page.route("**/api/workflow/definitions", (route) => route.fulfill(json([
+    { id: "wf-1", name: "Portfolio watch", description: "Every Monday morning", trigger_event: "manual", may_start: true },
+  ])));
+  await loadAs(page, "dept_head");
+  await page.getByRole("button", { name: "Workflow", exact: true }).click();
+  const list = page.getByRole("list", { name: "Tasks" });
+  await expect(list.getByText("March close review")).toBeVisible({ timeout: 15_000 });
+  const start = page.getByText("Start a workflow", { exact: true });
+  expect((await list.boundingBox())!.y).toBeLessThan((await start.boundingBox())!.y);
+  await expect(page.locator(".mvx-tabs__count")).toHaveText("1");
+
+  tasks = [];
+  await page.reload();
+  await page.getByRole("button", { name: "Workflow", exact: true }).click();
+  await expect(page.getByText("No pending tasks. You're all caught up.")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("button", { name: /^Inbox/ })).toBeVisible();
+  await expect(page.locator(".mvx-tabs__count")).toHaveCount(0);
+});

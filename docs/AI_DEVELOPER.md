@@ -472,8 +472,14 @@ conversation as sent (`MemoryStatus`; `AI_MEMORY_TOKENS`, 120,000 by
 default); at 85% the turn starts by compacting it (`compactMemory`): the
 conversation before the last two developer messages becomes a summary
 (`CompactMemoryPrompt`), reads of sheets no open stage needs are shortened,
-and the developer is told. `POST /api/ai/sessions/{id}/memory/compact`
-compacts at once; `GET …/memory` reports it.
+and the developer is told. When that is not enough — the last two messages are
+kept whole, so one long question can fill the memory on its own — the long tool
+results of every question answered so far are shortened too
+(`aiassistant.ShortenResults`, from the session's `results_shortened_up_to`):
+the question and the answer stay whole, and the AI calls a tool again if it
+needs a result back. `POST /api/ai/sessions/{id}/memory/compact` compacts at
+once and its note says what it did, shown in the memory panel;
+`GET …/memory` reports it.
 
 **A session carries its own work on** (`aiCreateSession`, `aiAttachPlan`,
 `EarlierSessions`; owner, 2026-11-13). A build runs in one session, its draft
