@@ -1,6 +1,6 @@
 import { useState, Suspense } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Boxes, Users, ScrollText, Server, KeyRound, Bell, Sparkles, Fingerprint, UserPlus, BarChart3, Palette, Layers, Link2, MessageSquare } from "lucide-react";
+import { Boxes, Users, ScrollText, Server, KeyRound, Bell, Sparkles, Fingerprint, UserPlus, BarChart3, Palette, Layers, Link2, MessageSquare, ShieldCheck } from "lucide-react";
 import { api } from "../../api/client";
 import { SettingsScopePicker, DEPLOYMENT_SCOPE } from "./SettingsScopePicker";
 import { UsersScopePicker } from "./UsersScopePicker";
@@ -8,20 +8,20 @@ import { ALL_PEOPLE, peopleIn } from "./people";
 import { computeAssignableRoles, canManageResourceAccess } from "../admin/roles";
 import { PageLayout, LoadingState, ErrorState } from "../../ui";
 import { tabId, localTab, sectionOf, type ConsoleSection, type SectionId, type SectionInput } from "../../router/sections";
-import { InfraNodesTab, LicenseTab, PlansTab, NotificationSettingsTab, ModelLinksTab, ChatConnectorSettingsTab, TenantAIKeysTab, SsoTab, ScimTab, UsageTab, BrandingTab, ApplicationsView, AuditView, UsersPanel } from "./screens";
+import { InfraNodesTab, SecurityCheckTab, LicenseTab, PlansTab, NotificationSettingsTab, ModelLinksTab, ChatConnectorSettingsTab, TenantAIKeysTab, SsoTab, ScimTab, UsageTab, BrandingTab, ApplicationsView, AuditView, UsersPanel } from "./screens";
 
 /** Tabs whose content is one tenant's (or the deployment's) settings. */
-const SCOPED_TABS = new Set<string>(["notifications", "chat-connector", "ai-keys", "sso", "scim", "branding", "audit"]);
+const SCOPED_TABS = new Set<string>(["security", "notifications", "chat-connector", "ai-keys", "sso", "scim", "branding", "audit"]);
 /** Of those, the ones with a deployment-wide row to inherit from. */
-const DEPLOYMENT_ROW_TABS = new Set<string>(["notifications", "ai-keys", "audit"]);
+const DEPLOYMENT_ROW_TABS = new Set<string>(["security", "notifications", "ai-keys", "audit"]);
 
 /** Identity and branding are always one tenant's: at platform scope they wait for a choice. */
 function tenantChosen(scope: "platform" | "tenant", settingsScope: string): boolean {
   return scope === "tenant" || settingsScope !== DEPLOYMENT_SCOPE;
 }
 
-type Tab = "applications" | "users" | "audit" | "usage" | "model-links" | "notifications" | "chat-connector" | "ai-keys" | "sso" | "scim" | "branding" | "plans" | "infra" | "license";
-const TAB_LABELS: Record<Tab, string> = { applications: "Applications", users: "Users", audit: "Audit Log", usage: "Usage", "model-links": "Model links", notifications: "Notification delivery", "chat-connector": "Chat connector", "ai-keys": "AI keys", sso: "Single sign-on", scim: "Provisioning (SCIM)", branding: "Branding", plans: "Editions", infra: "Infrastructure", license: "License" };
+type Tab = "applications" | "users" | "security" | "audit" | "usage" | "model-links" | "notifications" | "chat-connector" | "ai-keys" | "sso" | "scim" | "branding" | "plans" | "infra" | "license";
+const TAB_LABELS: Record<Tab, string> = { applications: "Applications", users: "Users", security: "Security check", audit: "Audit Log", usage: "Usage", "model-links": "Model links", notifications: "Notification delivery", "chat-connector": "Chat connector", "ai-keys": "AI keys", sso: "Single sign-on", scim: "Provisioning (SCIM)", branding: "Branding", plans: "Editions", infra: "Infrastructure", license: "License" };
 
 /**
  * The administration section of the console — Applications (models,
@@ -33,7 +33,7 @@ const TAB_LABELS: Record<Tab, string> = { applications: "Applications", users: "
  * a separate console put model export/import where they never looked
  * (reported live, 2026-09-10).
  */
-export function useAdminSection({ enabled, tab, scope }: SectionInput & { scope: "platform" | "tenant" }): ConsoleSection | null {
+export function useAdminSection({ enabled, tab, setTab, scope }: SectionInput & { scope: "platform" | "tenant" }): ConsoleSection | null {
   const section: SectionId = scope === "platform" ? "platform-admin" : "tenant-admin";
   const local = (sectionOf(tab) === section ? localTab(tab) : "") as Tab | "";
   const { data: me } = useQuery({ queryKey: ["admin-me"], queryFn: api.getAdminMe, enabled });
@@ -64,6 +64,9 @@ export function useAdminSection({ enabled, tab, scope }: SectionInput & { scope:
   const items = [
     { id: t("applications"), label: TAB_LABELS.applications, icon: <Boxes size={16} /> },
     { id: t("users"), label: TAB_LABELS.users, icon: <Users size={16} /> },
+    // What is open, unused or unconfirmed: the tenant's, and at the platform
+    // scope the installation's.
+    { id: t("security"), label: TAB_LABELS.security, icon: <ShieldCheck size={16} /> },
     { id: t("audit"), label: TAB_LABELS.audit, icon: <ScrollText size={16} /> },
     // Usage is per tenant: every tenant at the platform scope, one's own otherwise.
     { id: t("usage"), label: TAB_LABELS.usage, icon: <BarChart3 size={16} /> },
@@ -97,6 +100,11 @@ export function useAdminSection({ enabled, tab, scope }: SectionInput & { scope:
     // No identity item: the sidebar heading already names the console and the
     // account button carries the name and address.
     contextItems: [],
+    onNotificationNavigate: (resourceType) => {
+      if (resourceType !== "security_check") return false;
+      setTab(t("security"));
+      return true;
+    },
     render: (active) => {
       const cur = localTab(active) as Tab;
       const isLoading = cur === "applications" ? tenantsLoading : cur === "users" ? usersLoading : cur === "audit" ? auditLoading : false;
@@ -126,7 +134,8 @@ export function useAdminSection({ enabled, tab, scope }: SectionInput & { scope:
           )}
           {!isLoading && !error && cur === "audit" && audit && <AuditView events={audit} />}
           {scope === "platform" && SCOPED_TABS.has(cur) && (
-            <SettingsScopePicker tenants={tenants ?? []} value={settingsScope} onChange={setSettingsScope} deploymentRow={DEPLOYMENT_ROW_TABS.has(cur)} />
+            <SettingsScopePicker tenants={tenants ?? []} value={settingsScope} onChange={setSettingsScope} deploymentRow={DEPLOYMENT_ROW_TABS.has(cur)}
+              words={cur === "security" ? { label: "Checks of", description: "The installation's own checks, or one tenant's as its administrators see them.", deployment: "This installation" } : undefined} />
           )}
           {/* A tenant admin of several tenants, each with its own database,
               chooses whose settings and usage these tabs show (O236, O237);
@@ -134,6 +143,7 @@ export function useAdminSection({ enabled, tab, scope }: SectionInput & { scope:
           {scope === "tenant" && (SCOPED_TABS.has(cur) || cur === "usage") && administered.length > 1 && (
             <SettingsScopePicker tenants={administered} value={settingsScope || administered[0].id} onChange={setSettingsScope} deploymentRow={false} />
           )}
+          {cur === "security" && <SecurityCheckTab openTab={(id) => setTab(tabId(section, id))} />}
           {cur === "notifications" && <NotificationSettingsTab />}
           {cur === "chat-connector" && tenantChosen(scope, settingsScope) && <ChatConnectorSettingsTab />}
           {cur === "ai-keys" && <TenantAIKeysTab />}

@@ -267,6 +267,7 @@ it, switched off until a signed, offline license key switches it on; see
 - [Staging and load testing](docs/STAGING_AND_LOAD_TESTING.md)
 - [A database per tenant](docs/TENANT_DATABASES.md)
 - [Notifications and reminders](docs/NOTIFICATIONS.md)
+- [Security check](docs/SECURITY_CHECK.md)
 - [Web application](web/README.md)
 - [UI design system](web/src/ui/DESIGN_SYSTEM.md)
 

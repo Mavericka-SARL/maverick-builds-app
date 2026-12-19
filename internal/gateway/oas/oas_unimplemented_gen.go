@@ -274,6 +274,15 @@ func (UnimplementedHandler) ConfirmAiProposal(ctx context.Context, params Confir
 	return r, ht.ErrNotImplemented
 }
 
+// ConfirmSecurityCheck implements confirmSecurityCheck operation.
+//
+// Confirm something only a person can verify, with the day it was done; it counts until it expires.
+//
+// POST /api/admin/security-check/{key}/confirm
+func (UnimplementedHandler) ConfirmSecurityCheck(ctx context.Context, req *ConfirmSecurityCheckReq, params ConfirmSecurityCheckParams) (r ConfirmSecurityCheckRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ConvertModelPercentages implements convertModelPercentages operation.
 //
 // With dry_run true, answers what the conversion would do and changes nothing. Otherwise, in one
@@ -1522,6 +1531,16 @@ func (UnimplementedHandler) GetRecordHistory(ctx context.Context, params GetReco
 //
 // GET /api/records/{id}/related
 func (UnimplementedHandler) GetRelatedRecords(ctx context.Context, params GetRelatedRecordsParams) (r GetRelatedRecordsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// GetSecurityCheck implements getSecurityCheck operation.
+//
+// The Security check page — a tenant's checks for its administrators; without a named tenant, the
+// installation's for a platform administrator.
+//
+// GET /api/admin/security-check
+func (UnimplementedHandler) GetSecurityCheck(ctx context.Context) (r GetSecurityCheckRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

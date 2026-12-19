@@ -6949,6 +6949,37 @@ func (s *ConfirmAiProposalOK) SetSession(val OptAiSession) {
 
 func (*ConfirmAiProposalOK) confirmAiProposalRes() {}
 
+// ConfirmSecurityCheckForbidden is response for ConfirmSecurityCheck operation.
+type ConfirmSecurityCheckForbidden struct{}
+
+func (*ConfirmSecurityCheckForbidden) confirmSecurityCheckRes() {}
+
+type ConfirmSecurityCheckReq struct {
+	// The day it was done, YYYY-MM-DD; today when absent.
+	On   OptString `json:"on"`
+	Note OptString `json:"note"`
+}
+
+// GetOn returns the value of On.
+func (s *ConfirmSecurityCheckReq) GetOn() OptString {
+	return s.On
+}
+
+// GetNote returns the value of Note.
+func (s *ConfirmSecurityCheckReq) GetNote() OptString {
+	return s.Note
+}
+
+// SetOn sets the value of On.
+func (s *ConfirmSecurityCheckReq) SetOn(val OptString) {
+	s.On = val
+}
+
+// SetNote sets the value of Note.
+func (s *ConfirmSecurityCheckReq) SetNote(val OptString) {
+	s.Note = val
+}
+
 // Ref: #/components/schemas/ConnectorInfo
 type ConnectorInfo struct {
 	Enabled bool `json:"enabled"`
@@ -12607,6 +12638,7 @@ func (*Error) addGridDimensionRes()             {}
 func (*Error) addGridMetricRes()                {}
 func (*Error) approveAiPlanRes()                {}
 func (*Error) compactAiSessionMemoryRes()       {}
+func (*Error) confirmSecurityCheckRes()         {}
 func (*Error) convertModelPercentagesRes()      {}
 func (*Error) createAdminApplicationRes()       {}
 func (*Error) createAdminModelRes()             {}
@@ -17852,6 +17884,11 @@ func (s *GetRelatedRecordsOKRelatedItemTable) SetName(val OptString) {
 func (s *GetRelatedRecordsOKRelatedItemTable) SetLabel(val OptString) {
 	s.Label = val
 }
+
+// GetSecurityCheckForbidden is response for GetSecurityCheck operation.
+type GetSecurityCheckForbidden struct{}
+
+func (*GetSecurityCheckForbidden) getSecurityCheckRes() {}
 
 // GetSsoSettingsForbidden is response for GetSsoSettings operation.
 type GetSsoSettingsForbidden struct{}
@@ -34172,6 +34209,52 @@ func (o OptScatterChartDataContext) Or(d ScatterChartDataContext) ScatterChartDa
 	return d
 }
 
+// NewOptSecurityCheckRowConfirmation returns new OptSecurityCheckRowConfirmation with value set to v.
+func NewOptSecurityCheckRowConfirmation(v SecurityCheckRowConfirmation) OptSecurityCheckRowConfirmation {
+	return OptSecurityCheckRowConfirmation{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptSecurityCheckRowConfirmation is optional SecurityCheckRowConfirmation.
+type OptSecurityCheckRowConfirmation struct {
+	Value SecurityCheckRowConfirmation
+	Set   bool
+}
+
+// IsSet returns true if OptSecurityCheckRowConfirmation was set.
+func (o OptSecurityCheckRowConfirmation) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptSecurityCheckRowConfirmation) Reset() {
+	var v SecurityCheckRowConfirmation
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptSecurityCheckRowConfirmation) SetTo(v SecurityCheckRowConfirmation) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptSecurityCheckRowConfirmation) Get() (v SecurityCheckRowConfirmation, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptSecurityCheckRowConfirmation) Or(d SecurityCheckRowConfirmation) SecurityCheckRowConfirmation {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptSettingsScope returns new OptSettingsScope with value set to v.
 func NewOptSettingsScope(v SettingsScope) OptSettingsScope {
 	return OptSettingsScope{
@@ -40333,6 +40416,439 @@ func (s *ScimTokenDefaultRole) UnmarshalText(data []byte) error {
 		return nil
 	case ScimTokenDefaultRoleDeveloper:
 		*s = ScimTokenDefaultRoleDeveloper
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// Ref: #/components/schemas/SecurityCheckPage
+type SecurityCheckPage struct {
+	Scope     SecurityCheckPageScope `json:"scope"`
+	CheckedAt time.Time              `json:"checked_at"`
+	Checks    []SecurityCheckRow     `json:"checks"`
+	// Who runs the installation, where that is not the tenant: the hosted Playground.
+	ManagedBy             OptString   `json:"managed_by"`
+	InstallationCheckedAt OptDateTime `json:"installation_checked_at"`
+}
+
+// GetScope returns the value of Scope.
+func (s *SecurityCheckPage) GetScope() SecurityCheckPageScope {
+	return s.Scope
+}
+
+// GetCheckedAt returns the value of CheckedAt.
+func (s *SecurityCheckPage) GetCheckedAt() time.Time {
+	return s.CheckedAt
+}
+
+// GetChecks returns the value of Checks.
+func (s *SecurityCheckPage) GetChecks() []SecurityCheckRow {
+	return s.Checks
+}
+
+// GetManagedBy returns the value of ManagedBy.
+func (s *SecurityCheckPage) GetManagedBy() OptString {
+	return s.ManagedBy
+}
+
+// GetInstallationCheckedAt returns the value of InstallationCheckedAt.
+func (s *SecurityCheckPage) GetInstallationCheckedAt() OptDateTime {
+	return s.InstallationCheckedAt
+}
+
+// SetScope sets the value of Scope.
+func (s *SecurityCheckPage) SetScope(val SecurityCheckPageScope) {
+	s.Scope = val
+}
+
+// SetCheckedAt sets the value of CheckedAt.
+func (s *SecurityCheckPage) SetCheckedAt(val time.Time) {
+	s.CheckedAt = val
+}
+
+// SetChecks sets the value of Checks.
+func (s *SecurityCheckPage) SetChecks(val []SecurityCheckRow) {
+	s.Checks = val
+}
+
+// SetManagedBy sets the value of ManagedBy.
+func (s *SecurityCheckPage) SetManagedBy(val OptString) {
+	s.ManagedBy = val
+}
+
+// SetInstallationCheckedAt sets the value of InstallationCheckedAt.
+func (s *SecurityCheckPage) SetInstallationCheckedAt(val OptDateTime) {
+	s.InstallationCheckedAt = val
+}
+
+func (*SecurityCheckPage) confirmSecurityCheckRes() {}
+func (*SecurityCheckPage) getSecurityCheckRes()     {}
+
+type SecurityCheckPageScope string
+
+const (
+	SecurityCheckPageScopeTenant       SecurityCheckPageScope = "tenant"
+	SecurityCheckPageScopeInstallation SecurityCheckPageScope = "installation"
+)
+
+// AllValues returns all SecurityCheckPageScope values.
+func (SecurityCheckPageScope) AllValues() []SecurityCheckPageScope {
+	return []SecurityCheckPageScope{
+		SecurityCheckPageScopeTenant,
+		SecurityCheckPageScopeInstallation,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s SecurityCheckPageScope) MarshalText() ([]byte, error) {
+	switch s {
+	case SecurityCheckPageScopeTenant:
+		return []byte(s), nil
+	case SecurityCheckPageScopeInstallation:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *SecurityCheckPageScope) UnmarshalText(data []byte) error {
+	switch SecurityCheckPageScope(data) {
+	case SecurityCheckPageScopeTenant:
+		*s = SecurityCheckPageScopeTenant
+		return nil
+	case SecurityCheckPageScopeInstallation:
+		*s = SecurityCheckPageScopeInstallation
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// Ref: #/components/schemas/SecurityCheckRow
+type SecurityCheckRow struct {
+	Key          string                          `json:"key"`
+	Title        string                          `json:"title"`
+	Risk         SecurityCheckRowRisk            `json:"risk"`
+	Status       SecurityCheckRowStatus          `json:"status"`
+	Found        string                          `json:"found"`
+	Fix          OptString                       `json:"fix"`
+	Items        []SecurityCheckRowItemsItem     `json:"items"`
+	More         OptInt                          `json:"more"`
+	Link         OptString                       `json:"link"`
+	Doc          OptString                       `json:"doc"`
+	ConfirmDays  OptInt                          `json:"confirm_days"`
+	ConfirmText  OptString                       `json:"confirm_text"`
+	Confirmation OptSecurityCheckRowConfirmation `json:"confirmation"`
+}
+
+// GetKey returns the value of Key.
+func (s *SecurityCheckRow) GetKey() string {
+	return s.Key
+}
+
+// GetTitle returns the value of Title.
+func (s *SecurityCheckRow) GetTitle() string {
+	return s.Title
+}
+
+// GetRisk returns the value of Risk.
+func (s *SecurityCheckRow) GetRisk() SecurityCheckRowRisk {
+	return s.Risk
+}
+
+// GetStatus returns the value of Status.
+func (s *SecurityCheckRow) GetStatus() SecurityCheckRowStatus {
+	return s.Status
+}
+
+// GetFound returns the value of Found.
+func (s *SecurityCheckRow) GetFound() string {
+	return s.Found
+}
+
+// GetFix returns the value of Fix.
+func (s *SecurityCheckRow) GetFix() OptString {
+	return s.Fix
+}
+
+// GetItems returns the value of Items.
+func (s *SecurityCheckRow) GetItems() []SecurityCheckRowItemsItem {
+	return s.Items
+}
+
+// GetMore returns the value of More.
+func (s *SecurityCheckRow) GetMore() OptInt {
+	return s.More
+}
+
+// GetLink returns the value of Link.
+func (s *SecurityCheckRow) GetLink() OptString {
+	return s.Link
+}
+
+// GetDoc returns the value of Doc.
+func (s *SecurityCheckRow) GetDoc() OptString {
+	return s.Doc
+}
+
+// GetConfirmDays returns the value of ConfirmDays.
+func (s *SecurityCheckRow) GetConfirmDays() OptInt {
+	return s.ConfirmDays
+}
+
+// GetConfirmText returns the value of ConfirmText.
+func (s *SecurityCheckRow) GetConfirmText() OptString {
+	return s.ConfirmText
+}
+
+// GetConfirmation returns the value of Confirmation.
+func (s *SecurityCheckRow) GetConfirmation() OptSecurityCheckRowConfirmation {
+	return s.Confirmation
+}
+
+// SetKey sets the value of Key.
+func (s *SecurityCheckRow) SetKey(val string) {
+	s.Key = val
+}
+
+// SetTitle sets the value of Title.
+func (s *SecurityCheckRow) SetTitle(val string) {
+	s.Title = val
+}
+
+// SetRisk sets the value of Risk.
+func (s *SecurityCheckRow) SetRisk(val SecurityCheckRowRisk) {
+	s.Risk = val
+}
+
+// SetStatus sets the value of Status.
+func (s *SecurityCheckRow) SetStatus(val SecurityCheckRowStatus) {
+	s.Status = val
+}
+
+// SetFound sets the value of Found.
+func (s *SecurityCheckRow) SetFound(val string) {
+	s.Found = val
+}
+
+// SetFix sets the value of Fix.
+func (s *SecurityCheckRow) SetFix(val OptString) {
+	s.Fix = val
+}
+
+// SetItems sets the value of Items.
+func (s *SecurityCheckRow) SetItems(val []SecurityCheckRowItemsItem) {
+	s.Items = val
+}
+
+// SetMore sets the value of More.
+func (s *SecurityCheckRow) SetMore(val OptInt) {
+	s.More = val
+}
+
+// SetLink sets the value of Link.
+func (s *SecurityCheckRow) SetLink(val OptString) {
+	s.Link = val
+}
+
+// SetDoc sets the value of Doc.
+func (s *SecurityCheckRow) SetDoc(val OptString) {
+	s.Doc = val
+}
+
+// SetConfirmDays sets the value of ConfirmDays.
+func (s *SecurityCheckRow) SetConfirmDays(val OptInt) {
+	s.ConfirmDays = val
+}
+
+// SetConfirmText sets the value of ConfirmText.
+func (s *SecurityCheckRow) SetConfirmText(val OptString) {
+	s.ConfirmText = val
+}
+
+// SetConfirmation sets the value of Confirmation.
+func (s *SecurityCheckRow) SetConfirmation(val OptSecurityCheckRowConfirmation) {
+	s.Confirmation = val
+}
+
+type SecurityCheckRowConfirmation struct {
+	By        OptString   `json:"by"`
+	On        OptString   `json:"on"`
+	Note      OptString   `json:"note"`
+	ExpiresAt OptDateTime `json:"expires_at"`
+}
+
+// GetBy returns the value of By.
+func (s *SecurityCheckRowConfirmation) GetBy() OptString {
+	return s.By
+}
+
+// GetOn returns the value of On.
+func (s *SecurityCheckRowConfirmation) GetOn() OptString {
+	return s.On
+}
+
+// GetNote returns the value of Note.
+func (s *SecurityCheckRowConfirmation) GetNote() OptString {
+	return s.Note
+}
+
+// GetExpiresAt returns the value of ExpiresAt.
+func (s *SecurityCheckRowConfirmation) GetExpiresAt() OptDateTime {
+	return s.ExpiresAt
+}
+
+// SetBy sets the value of By.
+func (s *SecurityCheckRowConfirmation) SetBy(val OptString) {
+	s.By = val
+}
+
+// SetOn sets the value of On.
+func (s *SecurityCheckRowConfirmation) SetOn(val OptString) {
+	s.On = val
+}
+
+// SetNote sets the value of Note.
+func (s *SecurityCheckRowConfirmation) SetNote(val OptString) {
+	s.Note = val
+}
+
+// SetExpiresAt sets the value of ExpiresAt.
+func (s *SecurityCheckRowConfirmation) SetExpiresAt(val OptDateTime) {
+	s.ExpiresAt = val
+}
+
+type SecurityCheckRowItemsItem struct {
+	Label  OptString `json:"label"`
+	Detail OptString `json:"detail"`
+}
+
+// GetLabel returns the value of Label.
+func (s *SecurityCheckRowItemsItem) GetLabel() OptString {
+	return s.Label
+}
+
+// GetDetail returns the value of Detail.
+func (s *SecurityCheckRowItemsItem) GetDetail() OptString {
+	return s.Detail
+}
+
+// SetLabel sets the value of Label.
+func (s *SecurityCheckRowItemsItem) SetLabel(val OptString) {
+	s.Label = val
+}
+
+// SetDetail sets the value of Detail.
+func (s *SecurityCheckRowItemsItem) SetDetail(val OptString) {
+	s.Detail = val
+}
+
+type SecurityCheckRowRisk string
+
+const (
+	SecurityCheckRowRiskHigh   SecurityCheckRowRisk = "high"
+	SecurityCheckRowRiskMedium SecurityCheckRowRisk = "medium"
+	SecurityCheckRowRiskLow    SecurityCheckRowRisk = "low"
+)
+
+// AllValues returns all SecurityCheckRowRisk values.
+func (SecurityCheckRowRisk) AllValues() []SecurityCheckRowRisk {
+	return []SecurityCheckRowRisk{
+		SecurityCheckRowRiskHigh,
+		SecurityCheckRowRiskMedium,
+		SecurityCheckRowRiskLow,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s SecurityCheckRowRisk) MarshalText() ([]byte, error) {
+	switch s {
+	case SecurityCheckRowRiskHigh:
+		return []byte(s), nil
+	case SecurityCheckRowRiskMedium:
+		return []byte(s), nil
+	case SecurityCheckRowRiskLow:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *SecurityCheckRowRisk) UnmarshalText(data []byte) error {
+	switch SecurityCheckRowRisk(data) {
+	case SecurityCheckRowRiskHigh:
+		*s = SecurityCheckRowRiskHigh
+		return nil
+	case SecurityCheckRowRiskMedium:
+		*s = SecurityCheckRowRiskMedium
+		return nil
+	case SecurityCheckRowRiskLow:
+		*s = SecurityCheckRowRiskLow
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+type SecurityCheckRowStatus string
+
+const (
+	SecurityCheckRowStatusPassed        SecurityCheckRowStatus = "passed"
+	SecurityCheckRowStatusAttention     SecurityCheckRowStatus = "attention"
+	SecurityCheckRowStatusFailed        SecurityCheckRowStatus = "failed"
+	SecurityCheckRowStatusConfirm       SecurityCheckRowStatus = "confirm"
+	SecurityCheckRowStatusNotApplicable SecurityCheckRowStatus = "not_applicable"
+)
+
+// AllValues returns all SecurityCheckRowStatus values.
+func (SecurityCheckRowStatus) AllValues() []SecurityCheckRowStatus {
+	return []SecurityCheckRowStatus{
+		SecurityCheckRowStatusPassed,
+		SecurityCheckRowStatusAttention,
+		SecurityCheckRowStatusFailed,
+		SecurityCheckRowStatusConfirm,
+		SecurityCheckRowStatusNotApplicable,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s SecurityCheckRowStatus) MarshalText() ([]byte, error) {
+	switch s {
+	case SecurityCheckRowStatusPassed:
+		return []byte(s), nil
+	case SecurityCheckRowStatusAttention:
+		return []byte(s), nil
+	case SecurityCheckRowStatusFailed:
+		return []byte(s), nil
+	case SecurityCheckRowStatusConfirm:
+		return []byte(s), nil
+	case SecurityCheckRowStatusNotApplicable:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *SecurityCheckRowStatus) UnmarshalText(data []byte) error {
+	switch SecurityCheckRowStatus(data) {
+	case SecurityCheckRowStatusPassed:
+		*s = SecurityCheckRowStatusPassed
+		return nil
+	case SecurityCheckRowStatusAttention:
+		*s = SecurityCheckRowStatusAttention
+		return nil
+	case SecurityCheckRowStatusFailed:
+		*s = SecurityCheckRowStatusFailed
+		return nil
+	case SecurityCheckRowStatusConfirm:
+		*s = SecurityCheckRowStatusConfirm
+		return nil
+	case SecurityCheckRowStatusNotApplicable:
+		*s = SecurityCheckRowStatusNotApplicable
 		return nil
 	default:
 		return errors.Errorf("invalid value: %q", data)

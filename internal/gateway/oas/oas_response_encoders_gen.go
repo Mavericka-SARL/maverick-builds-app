@@ -1060,6 +1060,45 @@ func encodeConfirmAiProposalResponse(response ConfirmAiProposalRes, w http.Respo
 	}
 }
 
+func encodeConfirmSecurityCheckResponse(response ConfirmSecurityCheckRes, w http.ResponseWriter, span trace.Span) error {
+	switch response := response.(type) {
+	case *SecurityCheckPage:
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(200)
+		span.SetStatus(codes.Ok, http.StatusText(200))
+
+		e := new(jx.Encoder)
+		response.Encode(e)
+		if _, err := e.WriteTo(w); err != nil {
+			return errors.Wrap(err, "write")
+		}
+
+		return nil
+
+	case *Error:
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(400)
+		span.SetStatus(codes.Error, http.StatusText(400))
+
+		e := new(jx.Encoder)
+		response.Encode(e)
+		if _, err := e.WriteTo(w); err != nil {
+			return errors.Wrap(err, "write")
+		}
+
+		return nil
+
+	case *ConfirmSecurityCheckForbidden:
+		w.WriteHeader(403)
+		span.SetStatus(codes.Error, http.StatusText(403))
+
+		return nil
+
+	default:
+		return errors.Errorf("unexpected response type: %T", response)
+	}
+}
+
 func encodeConvertModelPercentagesResponse(response ConvertModelPercentagesRes, w http.ResponseWriter, span trace.Span) error {
 	switch response := response.(type) {
 	case *ConvertModelPercentagesOK:
@@ -5448,6 +5487,32 @@ func encodeGetRelatedRecordsResponse(response GetRelatedRecordsRes, w http.Respo
 		if _, err := e.WriteTo(w); err != nil {
 			return errors.Wrap(err, "write")
 		}
+
+		return nil
+
+	default:
+		return errors.Errorf("unexpected response type: %T", response)
+	}
+}
+
+func encodeGetSecurityCheckResponse(response GetSecurityCheckRes, w http.ResponseWriter, span trace.Span) error {
+	switch response := response.(type) {
+	case *SecurityCheckPage:
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(200)
+		span.SetStatus(codes.Ok, http.StatusText(200))
+
+		e := new(jx.Encoder)
+		response.Encode(e)
+		if _, err := e.WriteTo(w); err != nil {
+			return errors.Wrap(err, "write")
+		}
+
+		return nil
+
+	case *GetSecurityCheckForbidden:
+		w.WriteHeader(403)
+		span.SetStatus(codes.Error, http.StatusText(403))
 
 		return nil
 

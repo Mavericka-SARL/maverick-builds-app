@@ -194,6 +194,12 @@ type Handler interface {
 	//
 	// POST /api/ai/sessions/{id}/proposals/{pid}/confirm
 	ConfirmAiProposal(ctx context.Context, params ConfirmAiProposalParams) (ConfirmAiProposalRes, error)
+	// ConfirmSecurityCheck implements confirmSecurityCheck operation.
+	//
+	// Confirm something only a person can verify, with the day it was done; it counts until it expires.
+	//
+	// POST /api/admin/security-check/{key}/confirm
+	ConfirmSecurityCheck(ctx context.Context, req *ConfirmSecurityCheckReq, params ConfirmSecurityCheckParams) (ConfirmSecurityCheckRes, error)
 	// ConvertModelPercentages implements convertModelPercentages operation.
 	//
 	// With dry_run true, answers what the conversion would do and changes nothing. Otherwise, in one
@@ -1078,6 +1084,13 @@ type Handler interface {
 	//
 	// GET /api/records/{id}/related
 	GetRelatedRecords(ctx context.Context, params GetRelatedRecordsParams) (GetRelatedRecordsRes, error)
+	// GetSecurityCheck implements getSecurityCheck operation.
+	//
+	// The Security check page — a tenant's checks for its administrators; without a named tenant, the
+	// installation's for a platform administrator.
+	//
+	// GET /api/admin/security-check
+	GetSecurityCheck(ctx context.Context) (GetSecurityCheckRes, error)
 	// GetSignupOptions implements getSignupOptions operation.
 	//
 	// Whether public self-service sign-up is open on this deployment and on what terms (public; see

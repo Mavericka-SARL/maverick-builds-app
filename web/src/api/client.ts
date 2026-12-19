@@ -323,6 +323,35 @@ export interface CellHistoryEntry {
   delete_reason?: string;
 }
 
+/** One row of Admin › Security check (internal/securitycheck). */
+export interface SecurityCheckRow {
+  key: string;
+  title: string;
+  risk: "high" | "medium" | "low";
+  status: "passed" | "attention" | "failed" | "confirm" | "not_applicable";
+  found: string;
+  fix?: string;
+  items: { label: string; detail: string }[];
+  /** How many more there are than the items listed. */
+  more?: number;
+  /** The administration tab that fixes it. */
+  link?: string;
+  doc?: string;
+  /** For what only a person can verify: how long their word counts, and what it says. */
+  confirm_days?: number;
+  confirm_text?: string;
+  confirmation?: { by: string; on: string; note?: string; expires_at: string };
+}
+
+export interface SecurityCheckPage {
+  scope: "tenant" | "installation";
+  checked_at: string;
+  checks: SecurityCheckRow[];
+  /** Who runs the installation, on the hosted Playground. */
+  managed_by?: string;
+  installation_checked_at?: string;
+}
+
 /** Audit retention (enterprise `audit_export`): 0 keeps events forever. */
 export interface AuditSettings {
   retention_days: number;
@@ -3382,6 +3411,10 @@ export const api = {
   getConnectorSettings: () => apiFetch<ConnectorSettings>("/api/admin/connector-settings"),
   updateConnectorSettings: (body: { chat_writes: boolean }) =>
     apiFetch<ConnectorSettings>("/api/admin/connector-settings", { method: "PUT", body: JSON.stringify(body) }),
+  /** The Security check page: the checks run as it is asked. */
+  getSecurityCheck: () => apiFetch<SecurityCheckPage>("/api/admin/security-check"),
+  confirmSecurityCheck: (key: string, body: { on: string; note: string }) =>
+    apiFetch<SecurityCheckPage>(`/api/admin/security-check/${encodeURIComponent(key)}/confirm`, { method: "POST", body: JSON.stringify(body) }),
   getNotificationSettings: () => apiFetch<NotificationSettings>("/api/notifications/settings"),
   updateNotificationSettings: (body: NotificationSettings) =>
     apiFetch<NotificationSettings>("/api/notifications/settings", { method: "PUT", body: JSON.stringify(body) }),

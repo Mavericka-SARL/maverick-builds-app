@@ -85,6 +85,10 @@ type ConfirmAiProposalRes interface {
 	confirmAiProposalRes()
 }
 
+type ConfirmSecurityCheckRes interface {
+	confirmSecurityCheckRes()
+}
+
 type ConvertModelPercentagesRes interface {
 	convertModelPercentagesRes()
 }
@@ -467,6 +471,10 @@ type GetRecordHistoryRes interface {
 
 type GetRelatedRecordsRes interface {
 	getRelatedRecordsRes()
+}
+
+type GetSecurityCheckRes interface {
+	getSecurityCheckRes()
 }
 
 type GetSsoSettingsRes interface {

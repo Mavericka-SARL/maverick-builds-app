@@ -107,6 +107,46 @@ components:
           schema: { $ref: "#/components/schemas/Error" }
 
   schemas:
+    SecurityCheckPage:
+      type: object
+      required: [scope, checked_at, checks]
+      properties:
+        scope: { type: string, enum: [tenant, installation] }
+        checked_at: { type: string, format: date-time }
+        checks:
+          type: array
+          items: { $ref: "#/components/schemas/SecurityCheckRow" }
+        managed_by: { type: string, description: "Who runs the installation, where that is not the tenant: the hosted Playground" }
+        installation_checked_at: { type: string, format: date-time }
+    SecurityCheckRow:
+      type: object
+      required: [key, title, risk, status, found, items]
+      properties:
+        key: { type: string }
+        title: { type: string }
+        risk: { type: string, enum: [high, medium, low] }
+        status: { type: string, enum: [passed, attention, failed, confirm, not_applicable] }
+        found: { type: string }
+        fix: { type: string }
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              label: { type: string }
+              detail: { type: string }
+        more: { type: integer }
+        link: { type: string }
+        doc: { type: string }
+        confirm_days: { type: integer }
+        confirm_text: { type: string }
+        confirmation:
+          type: object
+          properties:
+            by: { type: string }
+            "on": { type: string }
+            note: { type: string }
+            expires_at: { type: string, format: date-time }
     PostingReport:
       type: object
       description: >-
@@ -3480,6 +3520,44 @@ paths:
         "403": { description: Forbidden }
         "409": { description: Name a tenant in the X-Tenant-Id header }
 
+  /api/admin/security-check:
+    get:
+      operationId: getSecurityCheck
+      summary: The Security check page — a tenant's checks for its administrators; without a named tenant, the installation's for a platform administrator
+      responses:
+        "200":
+          description: The checks, what needs doing first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SecurityCheckPage" }
+        "403": { description: Forbidden }
+  /api/admin/security-check/{key}/confirm:
+    post:
+      operationId: confirmSecurityCheck
+      summary: Confirm something only a person can verify, with the day it was done; it counts until it expires
+      parameters:
+        - { name: key, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                on: { type: string, description: "The day it was done, YYYY-MM-DD; today when absent" }
+                note: { type: string }
+      responses:
+        "200":
+          description: The checks, with the confirmation
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SecurityCheckPage" }
+        "400":
+          description: No such check, or not a day it can be confirmed for
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "403": { description: Forbidden }
   /api/notifications/settings:
     get:
       operationId: getNotificationSettings

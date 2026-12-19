@@ -1,0 +1,293 @@
+package gateway
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/rs/zerolog"
+
+	"github.com/mavericks-engine/mavericks/internal/notification"
+	"github.com/mavericks-engine/mavericks/internal/securitycheck"
+	"github.com/mavericks-engine/mavericks/pkg/keycloak"
+	"github.com/mavericks-engine/mavericks/pkg/wake"
+)
+
+// The watch over access (docs/SECURITY_CHECK.md): administrators hear of a new
+// administrator or developer and of a new API token within a minute or so,
+// and of a check that has just failed, at the latest a day later. It compares
+// what is there with what it saw before (platform.security_seen) instead of
+// being told by the routes that grant roles and make tokens: every way in is
+// covered, a row written straight into the database included.
+
+// Notification templates of the watch.
+const (
+	securityRoleTemplate   = "security_role_added"
+	securityTokenTemplate  = "security_api_token"
+	securityFailedTemplate = "security_check_failed"
+)
+
+// securityResource is what its notifications open: the Security check page.
+const securityResource = "security_check"
+
+const (
+	// SecurityWatchInterval is how often a database in use is looked at.
+	SecurityWatchInterval = time.Minute
+	// securityCheckEvery is how often the checks run by themselves.
+	securityCheckEvery = 24 * time.Hour
+)
+
+// SecurityWatchDeps is what the watch needs besides a tenant's database.
+type SecurityWatchDeps struct {
+	Control                   *pgxpool.Pool
+	Keycloak                  *keycloak.Client
+	Signup                    SignupConfig
+	MCP                       MCPConfig
+	TemporaryPasswords        bool
+	PublicURL, KeycloakPublic string
+}
+
+func (d SecurityWatchDeps) checker() *securityChecker {
+	return &securityChecker{control: d.Control, kc: d.Keycloak, signup: d.Signup, mcp: d.MCP, temporaryPasswords: d.TemporaryPasswords,
+		addresses: []string{d.PublicURL, d.KeycloakPublic}, probe: probeHTTPS}
+}
+
+// RunSecurityWatch watches one database until ctx ends: the tenant customerID's
+// own or, with "", the shared one with every tenant in it. Every replica runs
+// it; a row in security_seen is claimed by one.
+func RunSecurityWatch(ctx context.Context, db *pgxpool.Pool, customerID string, deps SecurityWatchDeps, log zerolog.Logger, gate wake.Gate) {
+	s := deps.checker()
+	for gate.Wait(ctx, SecurityWatchInterval) {
+		tenants := []string{customerID}
+		if customerID == "" {
+			rows, err := db.Query(ctx, `SELECT id::text FROM core.customer ORDER BY created_at`)
+			if err == nil {
+				tenants, err = pgx.CollectRows(rows, pgx.RowTo[string])
+			}
+			if err != nil {
+				log.Warn().Err(err).Msg("security watch: tenants not read")
+				continue
+			}
+		}
+		for _, t := range tenants {
+			if err := s.watchTenant(ctx, db, t, time.Now()); err != nil && ctx.Err() == nil {
+				log.Warn().Err(err).Str("tenant", t).Msg("security watch")
+			}
+		}
+	}
+}
+
+// RunInstallationSecurityWatch runs the installation's own checks every day.
+func RunInstallationSecurityWatch(ctx context.Context, deps SecurityWatchDeps, log zerolog.Logger) {
+	s := deps.checker()
+	gate := wake.Timer{}
+	for gate.Wait(ctx, SecurityWatchInterval) {
+		if err := s.dailyChecks(ctx, deps.Control, "", time.Now()); err != nil && ctx.Err() == nil {
+			log.Warn().Err(err).Msg("security watch: the installation")
+		}
+	}
+}
+
+// watchTenant tells the tenant's administrators what is new since the last
+// look, and runs the checks when a day has passed.
+func (s *securityChecker) watchTenant(ctx context.Context, db *pgxpool.Pool, tenant string, now time.Time) error {
+	rows, err := db.Query(ctx, securityPeopleSQL, tenant)
+	if err != nil {
+		return err
+	}
+	people, err := pgx.CollectRows(rows, scanSecurityPerson)
+	if err != nil {
+		return err
+	}
+	var first bool
+	if err := db.QueryRow(ctx, `SELECT NOT EXISTS (SELECT 1 FROM platform.security_seen WHERE customer_id = $1::uuid AND kind = 'start')`, tenant).Scan(&first); err != nil {
+		return err
+	}
+	roles, owners, tokens, err := s.accessNow(ctx, people)
+	if err != nil {
+		return err
+	}
+	newRoles, err := claimSeen(ctx, db, tenant, "role", roles)
+	if err != nil {
+		return err
+	}
+	newTokens, err := claimSeen(ctx, db, tenant, "token", tokens)
+	if err != nil {
+		return err
+	}
+	if first {
+		// What is there at the first look is nobody's news.
+		if _, err := claimSeen(ctx, db, tenant, "start", []string{"start"}); err != nil {
+			return err
+		}
+	} else {
+		var name string
+		if err := db.QueryRow(ctx, `SELECT name FROM core.customer WHERE id = $1::uuid`, tenant).Scan(&name); err != nil {
+			return err
+		}
+		name = oneLineName(name)
+		byID, bySub := map[string]securitycheck.Person{}, map[string]securitycheck.Person{}
+		for _, p := range people {
+			byID[p.ID], bySub[p.Sub] = p, p
+		}
+		for _, ref := range newRoles {
+			id, role, _ := strings.Cut(ref, " ")
+			p := byID[id]
+			word := "a developer"
+			if role == "tenant_admin" {
+				word = "an administrator"
+			}
+			tellAdmins(ctx, db, people, p.ID, "", securityRoleTemplate,
+				fmt.Sprintf("%s is now %s", personName(p), word),
+				fmt.Sprintf("%s (%s) was made %s of “%s”. If nobody meant to, take the role away in Users, and have every administrator change their password.", personName(p), p.Email, word, name))
+		}
+		for _, id := range newTokens {
+			p := bySub[owners[id].sub]
+			tellAdmins(ctx, db, people, "", p.ID, securityTokenTemplate,
+				fmt.Sprintf("New API token of %s", personName(p)),
+				fmt.Sprintf("The API token “%s” was made for %s (%s). It %s without signing in. If nobody meant to, revoke it in Users, in the person's menu.",
+					oneLineName(owners[id].name), personName(p), p.Email, map[bool]string{true: "reads and changes data as them", false: "reads data as them"}[owners[id].write]))
+		}
+	}
+	return s.dailyChecks(ctx, db, tenant, now)
+}
+
+func scanSecurityPerson(row pgx.CollectableRow) (p securitycheck.Person, err error) {
+	return p, row.Scan(&p.ID, &p.Sub, &p.Name, &p.Email, &p.Created, &p.LastSeen, &p.Admin, &p.Developer)
+}
+
+func personName(p securitycheck.Person) string {
+	if n := oneLineName(p.Name); n != "" {
+		return n
+	}
+	return p.Email
+}
+
+type tokenOwner struct {
+	sub, name string
+	write     bool
+}
+
+// accessNow is the administration roles people hold ("<user id> <role>") and
+// their live API tokens, by id.
+func (s *securityChecker) accessNow(ctx context.Context, people []securitycheck.Person) (roles []string, owners map[string]tokenOwner, tokens []string, err error) {
+	var subs []string
+	for _, p := range people {
+		subs = append(subs, p.Sub)
+		if p.Admin {
+			roles = append(roles, p.ID+" tenant_admin")
+		} else if p.Developer {
+			roles = append(roles, p.ID+" developer")
+		}
+	}
+	rows, err := s.control.Query(ctx, `SELECT id::text, keycloak_sub, name, access = 'write' FROM platform.api_token
+		WHERE keycloak_sub = ANY($1) AND revoked_at IS NULL AND expires_at > now()`, subs)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	defer rows.Close()
+	owners = map[string]tokenOwner{}
+	for rows.Next() {
+		var id string
+		var o tokenOwner
+		if err := rows.Scan(&id, &o.sub, &o.name, &o.write); err != nil {
+			return nil, nil, nil, err
+		}
+		owners[id] = o
+		tokens = append(tokens, id)
+	}
+	return roles, owners, tokens, rows.Err()
+}
+
+// claimSeen records refs and returns the ones no replica had recorded. A role
+// no longer held is forgotten, so giving it again is news again.
+func claimSeen(ctx context.Context, db *pgxpool.Pool, tenant, kind string, refs []string) ([]string, error) {
+	if refs == nil {
+		refs = []string{}
+	}
+	if _, err := db.Exec(ctx, `DELETE FROM platform.security_seen WHERE customer_id = $1::uuid AND kind = $2 AND ref <> ALL($3)`, tenant, kind, refs); err != nil {
+		return nil, err
+	}
+	rows, err := db.Query(ctx, `
+		INSERT INTO platform.security_seen (customer_id, kind, ref) SELECT $1::uuid, $2, unnest($3::text[])
+		ON CONFLICT DO NOTHING RETURNING ref`, tenant, kind, refs)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+// tellAdmins notifies the tenant's administrators but except, and also, too.
+func tellAdmins(ctx context.Context, db *pgxpool.Pool, people []securitycheck.Person, except, also, template, subject, message string) {
+	store := notification.NewStore(db)
+	for _, p := range people {
+		if (p.Admin && p.ID != except) || p.ID == also {
+			_, _ = store.Notify(ctx, p.ID, template, map[string]string{"subject": subject, "message": message}, securityResource, template)
+		}
+	}
+}
+
+// dailyChecks runs the checks of a tenant, or ("") of the installation, when
+// the last run is a day old, and tells about the ones that have just failed.
+func (s *securityChecker) dailyChecks(ctx context.Context, db *pgxpool.Pool, tenant string, now time.Time) error {
+	var due bool
+	if err := db.QueryRow(ctx, `SELECT COALESCE(max(checked_at) <= $2, true) FROM platform.security_result
+		WHERE customer_id IS NOT DISTINCT FROM NULLIF($1, '')::uuid`, tenant, now.Add(-securityCheckEvery)).Scan(&due); err != nil || !due {
+		return err
+	}
+	var checks []securitycheck.Check
+	var err error
+	if tenant == "" {
+		checks, err = s.installationChecks(ctx, now)
+	} else {
+		checks, err = s.tenantChecks(ctx, db, tenant, now)
+	}
+	if err != nil {
+		return err
+	}
+	return keepSecurityResults(ctx, db, tenant, checks, now)
+}
+
+// keepSecurityResults records the results and tells the administrators — of
+// the tenant or, with "", of the platform — about each check that failed now
+// and had not before.
+func keepSecurityResults(ctx context.Context, db *pgxpool.Pool, tenant string, checks []securitycheck.Check, now time.Time) error {
+	for _, c := range checks {
+		var failedNow bool
+		if err := db.QueryRow(ctx, `
+			INSERT INTO platform.security_result AS r (customer_id, check_key, status, checked_at, changed_at)
+			VALUES (NULLIF($1, '')::uuid, $2, $3, $4, $4)
+			ON CONFLICT (customer_id, check_key) DO UPDATE SET status = EXCLUDED.status, checked_at = EXCLUDED.checked_at,
+			    changed_at = CASE WHEN r.status = EXCLUDED.status THEN r.changed_at ELSE EXCLUDED.changed_at END
+			RETURNING r.status = 'failed' AND r.changed_at = r.checked_at`,
+			tenant, c.Key, string(c.Status), now.UTC().Truncate(time.Microsecond)).Scan(&failedNow); err != nil {
+			return err
+		}
+		if !failedNow {
+			continue
+		}
+		sql, args := `SELECT DISTINCT u.id::text FROM identity."user" u JOIN identity.role_assignment ra ON ra.user_id = u.id
+			WHERE ra.role = 'platform_admin' AND NOT u.stand_in`, []any{}
+		if tenant != "" {
+			sql, args = `SELECT id FROM (`+securityPeopleSQL+`) p (id, sub, name, email, created, seen, admin, developer) WHERE admin`, []any{tenant}
+		}
+		rows, err := db.Query(ctx, sql, args...)
+		if err != nil {
+			return err
+		}
+		ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return err
+		}
+		store := notification.NewStore(db)
+		for _, id := range ids {
+			_, _ = store.Notify(ctx, id, securityFailedTemplate, map[string]string{
+				"subject": "Security check failed: " + c.Title, "message": strings.TrimSpace(c.Found + " " + c.Fix),
+			}, securityResource, c.Key)
+		}
+	}
+	return nil
+}

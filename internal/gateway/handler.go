@@ -747,6 +747,11 @@ func (h *handler) registerRoutes(mux *http.ServeMux, routes *[]RouteInfo) {
 	// Whether a tenant's people may change grid data from a chat connection.
 	register("GET", "/api/admin/connector-settings", "admin", adm(h.connectorSettings))
 	register("PUT", "/api/admin/connector-settings", "admin", adm(h.connectorSettings))
+	// The Security check page (docs/SECURITY_CHECK.md): a tenant's checks for
+	// its administrators, the installation's for platform administrators.
+	register("GET", "/api/admin/security-check", "admin", adm(h.securityCheck))
+	register("POST", "/api/admin/security-check/{key}/confirm", "admin", adm(h.confirmSecurityCheck))
+
 	register("GET", "/api/notifications/settings", "admin", adm(h.notificationSettings))
 	register("PUT", "/api/notifications/settings", "admin", adm(h.notificationSettings))
 	register("DELETE", "/api/notifications/settings", "admin", adm(h.notificationSettings))

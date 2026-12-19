@@ -454,18 +454,20 @@ func main() {
 	// Retiring unused workspaces (internal/dormancy) deletes through the
 	// handler's one tenant deletion path.
 	tenantDeleter := gateway.NewTenantDeleter()
+	// Public sign-up, for the handler and for the Security check's watch.
+	signupCfg := gateway.SignupConfig{Enabled: c.SignupEnabled, ContactURL: c.PlanContactURL,
+		BackupRetentionDays: c.BackupRetentionDays, Playground: c.Playground,
+		DataCapacityMB: c.SignupDataCapacityMB}
 	// Compress: JSON answers gzipped for a client that accepts it
 	// (internal/gateway/compress.go).
 	handler := otelhttp.NewHandler(gateway.Compress(
 		gateway.NewHandlerWithDeps(log, pool, jwks, gateway.Deps{
-			Plans:         planEnforcer,
-			TenantDeleter: tenantDeleter,
-			Keycloak:      kc,
-			License:       lic,
-			Router:        router,
-			Signup: gateway.SignupConfig{Enabled: c.SignupEnabled, ContactURL: c.PlanContactURL,
-				BackupRetentionDays: c.BackupRetentionDays, Playground: c.Playground,
-				DataCapacityMB: c.SignupDataCapacityMB},
+			Plans:              planEnforcer,
+			TenantDeleter:      tenantDeleter,
+			Keycloak:           kc,
+			License:            lic,
+			Router:             router,
+			Signup:             signupCfg,
 			TemporaryPasswords: c.TemporaryPasswords,
 			ReconcileSoffice:   c.ReconcileSoffice,
 			Legal: gateway.LegalConfig{
@@ -534,6 +536,9 @@ func main() {
 	// database dbPool is ("" in shared mode). gate paces the loops: a plain
 	// timer for the shared database; with a database per tenant, a Waker's,
 	// so a quiet tenant's loops sleep instead of polling it.
+	securityWatch := gateway.SecurityWatchDeps{Control: pool, Keycloak: kc, Signup: signupCfg, MCP: mcpConfig(c, log), TemporaryPasswords: c.TemporaryPasswords,
+		PublicURL: c.ConsoleURL, KeycloakPublic: firstNonEmptyString(c.KeycloakIssuer, c.KeycloakURL)}
+	go gateway.RunInstallationSecurityWatch(schedCtx, securityWatch, log.With().Str("job", "security-watch").Logger())
 	startBackground := func(bgCtx context.Context, dbPool *pgxpool.Pool, customerID string, blog zerolog.Logger, id string, gate wake.Gate) {
 		go workflow.RunScheduler(bgCtx, workflow.NewStore(dbPool), blog,
 			schedulerPollInterval, schedulerMisfireThreshold, id, gate)
@@ -558,6 +563,8 @@ func main() {
 		// Plan limits: a tenant over its plan is marked read-only here,
 		// whichever path put it over (internal/plan).
 		go plan.RunSweep(bgCtx, dbPool, planEnforcer, planSweepInterval, blog, gate)
+		// Administrators hear of new access and of a check that failed.
+		go gateway.RunSecurityWatch(bgCtx, dbPool, customerID, securityWatch, blog, gate)
 		// The one-off passes below wait for the tenant's first visit, so a
 		// start spreads them out instead of opening every database at once.
 		once := func(pass func()) {

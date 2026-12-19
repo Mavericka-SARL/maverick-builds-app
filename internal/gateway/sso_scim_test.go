@@ -32,7 +32,9 @@ type fakeKCUser struct {
 	Enabled            bool
 	// HasPassword: the account completed its invitation.
 	HasPassword bool
-	Attributes  map[string][]string
+	// OTP: the account has an authenticator app.
+	OTP        bool
+	Attributes map[string][]string
 }
 
 type fakeBroker struct {
@@ -122,6 +124,9 @@ func newFakeBroker(t *testing.T) *fakeBroker {
 			creds := []map[string]string{}
 			if u, ok := f.users[sub]; ok && u.HasPassword {
 				creds = append(creds, map[string]string{"type": "password"})
+			}
+			if u, ok := f.users[sub]; ok && u.OTP {
+				creds = append(creds, map[string]string{"type": "otp"})
 			}
 			_ = json.NewEncoder(w).Encode(creds)
 		case tail == "consents" && r.Method == http.MethodGet:

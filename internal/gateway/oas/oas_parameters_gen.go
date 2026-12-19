@@ -1527,6 +1527,71 @@ func decodeConfirmAiProposalParams(args [2]string, argsEscaped bool, r *http.Req
 	return params, nil
 }
 
+// ConfirmSecurityCheckParams is parameters of confirmSecurityCheck operation.
+type ConfirmSecurityCheckParams struct {
+	Key string
+}
+
+func unpackConfirmSecurityCheckParams(packed middleware.Parameters) (params ConfirmSecurityCheckParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "key",
+			In:   "path",
+		}
+		params.Key = packed[key].(string)
+	}
+	return params
+}
+
+func decodeConfirmSecurityCheckParams(args [1]string, argsEscaped bool, r *http.Request) (params ConfirmSecurityCheckParams, _ error) {
+	// Decode path: key.
+	if err := func() error {
+		param := args[0]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[0])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "key",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.Key = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "key",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
 // ConvertModelPercentagesParams is parameters of convertModelPercentages operation.
 type ConvertModelPercentagesParams struct {
 	ID uuid.UUID

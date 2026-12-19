@@ -17,7 +17,7 @@ import { Field, InlineAlert, Select } from "../../ui";
  */
 
 /** Query keys of the tabs that show per-tenant settings. */
-const SCOPED_QUERY_KEYS = ["notification-settings", "audit-settings", "tenant-ai-settings", "sso-settings", "scim-tokens", "branding", "admin-audit", "usage", "connector-settings"];
+const SCOPED_QUERY_KEYS = ["security-check", "notification-settings", "audit-settings", "tenant-ai-settings", "sso-settings", "scim-tokens", "branding", "admin-audit", "usage", "connector-settings"];
 
 export const DEPLOYMENT_SCOPE = "";
 
@@ -26,12 +26,15 @@ export function SettingsScopePicker({
   value,
   onChange,
   deploymentRow,
+  words = {},
 }: {
   tenants: AdminTenant[];
   value: string;
   onChange: (tenantId: string) => void;
   /** Whether this setting has a deployment-wide row to offer. */
   deploymentRow: boolean;
+  /** Other words than a setting's: the Security check's rows are not settings. */
+  words?: { label?: string; description?: string; deployment?: string };
 }) {
   const qc = useQueryClient();
   // The choice lives in the API client for as long as the picker is on
@@ -48,9 +51,9 @@ export function SettingsScopePicker({
   const chosen = value === DEPLOYMENT_SCOPE ? (deploymentRow ? DEPLOYMENT_SCOPE : "") : value;
   return (
     <div style={{ marginBottom: 16, maxWidth: 420 }} data-testid="settings-scope">
-      <Field label="Settings of" description={deploymentRow ? "The deployment's own row is what a tenant inherits until it sets its own (enterprise)." : "This setting belongs to a tenant; choose one."}>
+      <Field label={words.label ?? "Settings of"} description={words.description ?? (deploymentRow ? "The deployment's own row is what a tenant inherits until it sets its own (enterprise)." : "This setting belongs to a tenant; choose one.")}>
         <Select value={chosen} onChange={(e) => onChange(e.target.value)} aria-label="Settings scope">
-          {deploymentRow ? <option value={DEPLOYMENT_SCOPE}>Deployment defaults</option> : <option value="" disabled>Choose a tenant…</option>}
+          {deploymentRow ? <option value={DEPLOYMENT_SCOPE}>{words.deployment ?? "Deployment defaults"}</option> : <option value="" disabled>Choose a tenant…</option>}
           {options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
         </Select>
       </Field>

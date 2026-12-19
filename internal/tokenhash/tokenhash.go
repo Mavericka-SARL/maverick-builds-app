@@ -67,11 +67,14 @@ func Hash(token string) string {
 // row found under another one is to be rewritten to Hash.
 func Candidates(token string) []string {
 	c := []string{Hash(token)}
-	if old := unkeyed(token); old != c[0] && os.Getenv(LegacyEnvVar) != "refuse" {
+	if old := unkeyed(token); old != c[0] && AcceptsUnkeyed() {
 		c = append(c, old)
 	}
 	return c
 }
+
+// AcceptsUnkeyed reports whether tokens stored before there was a key work.
+func AcceptsUnkeyed() bool { return os.Getenv(LegacyEnvVar) != "refuse" }
 
 func unkeyed(token string) string {
 	sum := sha256.Sum256([]byte(token))

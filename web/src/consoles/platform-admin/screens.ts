@@ -6,6 +6,7 @@ export const InfraNodesTab = lazy(() => import("./InfraNodesTab").then(m => ({ d
 export const LicenseTab = lazy(() => import("./LicenseTab").then(m => ({ default: m.LicenseTab })));
 export const PlansTab = lazy(() => import("./PlansTab").then(m => ({ default: m.PlansTab })));
 export const NotificationSettingsTab = lazy(() => import("../admin/NotificationSettingsTab").then(m => ({ default: m.NotificationSettingsTab })));
+export const SecurityCheckTab = lazy(() => import("../admin/SecurityCheckTab").then(m => ({ default: m.SecurityCheckTab })));
 export const ModelLinksTab = lazy(() => import("../admin/ModelLinksTab").then(m => ({ default: m.ModelLinksTab })));
 export const ChatConnectorSettingsTab = lazy(() => import("../admin/ChatConnectorSettingsTab").then(m => ({ default: m.ChatConnectorSettingsTab })));
 export const TenantAIKeysTab = lazy(() => import("../../ee/aikeys/TenantAIKeysTab").then(m => ({ default: m.TenantAIKeysTab })));

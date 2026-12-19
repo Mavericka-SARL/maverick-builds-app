@@ -77,7 +77,10 @@ const (
 	// Outbound notification delivery: which channels a tenant sends on, and
 	// an administrator proving the relay works by mailing themselves.
 	EventNotificationSettingsUpdated EventType = "notification.settings_updated"
-	EventNotificationTestSent        EventType = "notification.test_sent"
+	// EventSecurityCheckConfirmed: a person confirmed something on the
+	// Security check page that only a person can verify.
+	EventSecurityCheckConfirmed EventType = "security_check.confirmed"
+	EventNotificationTestSent   EventType = "notification.test_sent"
 	// Whether people may change grid data from a chat connection
 	// (ChatGPT, Claude) in a tenant.
 	EventConnectorSettingsUpdated EventType = "connector.settings_updated"

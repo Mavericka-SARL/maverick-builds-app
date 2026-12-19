@@ -103,6 +103,7 @@ platform administrator's audit export naming no tenant spans every database
 (`tenant_id` on each row); a paged pull names the tenant.
 | `/api/notifications`, `…/mark-read` | list and mark read (own notifications only) | authenticated |
 | `/api/notifications/settings*` | per-tenant e-mail delivery settings and a test send | `platform_admin` or `tenant_admin` |
+| `/api/admin/security-check*` | the Security check page: a tenant's checks, or without a named tenant the installation's; confirming one that only a person can verify ([SECURITY_CHECK.md](SECURITY_CHECK.md)) | `tenant_admin` (own tenant) or `platform_admin` |
 | `GET /api/workflow/definitions/{id}` | one published workflow with its steps (name, type, instructions, role names, deadlines, routing — never conditions or recipients) | authenticated + model access |
 | `GET /api/workflow/definitions/{id}/start-defaults` | the values its context variables default to (`values`), and the reason of each default that could not be worked out (`errors`); only for someone who may start it |
 | `/api/admin/connector-settings` | whether the tenant's people may change grid values and records from a chat connection (on by default) | `platform_admin` or `tenant_admin` |

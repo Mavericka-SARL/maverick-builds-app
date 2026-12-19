@@ -359,18 +359,25 @@ func (c *Client) MarkInvitation(ctx context.Context, sub string, inv Invitation)
 // HasPassword reports whether the account has a password: an account made
 // by an invitation has none until the invitation is completed.
 func (c *Client) HasPassword(ctx context.Context, sub string) (bool, error) {
+	types, err := c.CredentialTypes(ctx, sub)
+	return slices.Contains(types, "password"), err
+}
+
+// CredentialTypes is what the account can sign in with at Keycloak itself:
+// "password", "otp" (an authenticator app), "webauthn" (a passkey). Empty for
+// one that signs in through another identity provider only.
+func (c *Client) CredentialTypes(ctx context.Context, sub string) ([]string, error) {
 	var creds []struct {
 		Type string `json:"type"`
 	}
 	if _, err := c.do(ctx, http.MethodGet, "/users/"+url.PathEscape(sub)+"/credentials", nil, &creds); err != nil {
-		return false, err
+		return nil, err
 	}
+	types := make([]string, 0, len(creds))
 	for _, cr := range creds {
-		if cr.Type == "password" {
-			return true, nil
-		}
+		types = append(types, cr.Type)
 	}
-	return false, nil
+	return types, nil
 }
 
 // SetTemporaryPassword gives the account a password its owner must replace
