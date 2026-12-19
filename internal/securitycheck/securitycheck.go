@@ -264,7 +264,7 @@ func TwoStep(people []Person, how map[string]SignIn, external bool, conf *Confir
 		if without > 1 {
 			c.Found = plural(without, "person", "people") + " with administrator or developer access sign in with a password alone."
 		}
-		c.Fix = "Ask them to add an authenticator app on their account page: Account security, then Signing in."
+		c.Fix = "Ask them to turn it on: the account menu at the top right, then Password and two-step sign-in. It takes an authenticator app on a phone."
 	case unread > 0:
 		c.Status, c.Found = Attention, "The sign-in service did not answer for "+plural(unread, "person", "people")+"."
 		c.Fix = "Open this page again later. If it stays, the sign-in service needs a look."

@@ -25,7 +25,7 @@ Nobody else can open it. It is part of every edition.
 | Check | Points out |
 |---|---|
 | Administrator access | More than three administrators who are also more than one in five of the accounts; administrators and developers not here for 90 days; no administrator at all |
-| Two-step sign-in of administrators | Administrators and developers who sign in with a password alone. It is a recommendation: nobody is made to set it up. With single sign-on the second step is your identity provider's, and somebody confirms it is there (180 days) |
+| Two-step sign-in of administrators | Administrators and developers who sign in with a password alone. It is a recommendation: nobody is made to set it up. Each person turns it on for themselves, in the account menu under **Password and two-step sign-in**; **Your two-step sign-in** on this row leads there too. With single sign-on the second step is your identity provider's, and somebody confirms it is there (180 days) |
 | API tokens | Tokens not used for 90 days, and tokens valid for more than 90 days |
 | Who can join without an invitation | Single sign-on that makes accounts for a public e-mail domain such as gmail.com (failed), or with more than a business user's access |
 | Inactive accounts | Accounts not used for 90 days, and invitations not accepted for 30 |

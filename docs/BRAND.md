@@ -25,19 +25,23 @@ font server, and a self-hosted deployment should not depend on one.
 - **Keycloak's login** — `deploy/docker/config/keycloak/themes/maverickbuilds/`,
   a theme that inherits every template and message from the stock login
   theme and adds a stylesheet (`brand.css`), a small script (`brand.js`), the
-  wordmark and a favicon. The same files are embedded in the `keycloak-theme`
+  wordmark and a favicon. Its `account/` part does the same for the page where
+  people change their password and set up two-step sign-in: it turns on the dark
+  look Keycloak's account console brings and sets the colours. The same files are embedded in the `keycloak-theme`
   ConfigMap in `deploy/k8s/base/infra/keycloak.yaml`, because a ConfigMap
   cannot reference a directory; `TestKeycloakThemeMatchesTheManifest` fails if
   the text files drift (the favicon is binary and is not compared).
 
-A realm uses the theme when its `loginTheme` is `maverickbuilds`. The realm
-import sets that for a fresh install; an existing realm is switched in the
-admin console, or with
+A realm uses the theme when its `loginTheme` and `accountTheme` are
+`maverickbuilds`. The realm import sets both for a fresh install.
+`scripts/keycloak-realm-hardening.sh` sets the account theme of an existing
+realm whose sign-in page uses ours; the rest is switched in the admin console,
+or with
 
 ```bash
 curl -X PUT -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   "$KEYCLOAK_URL/admin/realms/mavericks" \
-  -d '{"realm":"mavericks","loginTheme":"maverickbuilds","displayName":"maverickbuilds.app"}'
+  -d '{"realm":"mavericks","loginTheme":"maverickbuilds","accountTheme":"maverickbuilds","displayName":"maverickbuilds.app"}'
 ```
 
 The realm's `displayName` is what the login page prints above the form, so it
@@ -50,5 +54,6 @@ open-source deployment must not wear someone else's mark. A deployment that
 licenses white-labelling sets its name, tagline, logo and colour under
 **Tenant admin › Branding** (`docs/WHITE_LABEL.md`), and the public pages use it —
 the logo replaces the wordmark, the product name replaces "maverickbuilds.app".
-Keycloak's page is separate: point its realm at a theme of your own, or
-override `--mvx-accent` in a copy of `brand.css`.
+Keycloak's pages are separate: point its realm at themes of your own, or
+override `--mvx-accent` in a copy of each `brand.css`. The account page's "Back to …"
+already names the product of the tenant's brand.

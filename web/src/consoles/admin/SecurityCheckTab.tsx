@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import { api, type SecurityCheckPage, type SecurityCheckRow } from "../../api/client";
+import { useAuth } from "../../auth/useAuth";
 import { Button, Card, Dialog, ErrorState, Field, InlineAlert, LoadingState, StatusBadge, TextInput, Txt } from "../../ui";
 import type { DesignTone } from "../../ui/types";
 
@@ -15,6 +16,8 @@ const STATUS: Record<SecurityCheckRow["status"], { label: string; tone: DesignTo
 const RISK: Record<SecurityCheckRow["risk"], string> = { high: "High risk", medium: "Medium risk", low: "Low risk" };
 /** The administration pages a check can lead to (the server names the tab). */
 const PAGES: Record<string, string> = { users: "Users", sso: "Single sign-on", "ai-keys": "AI keys", audit: "Audit Log" };
+/** Checks the reader can also put right for their own account, on the sign-in service's page. */
+const OWN_ACCOUNT: Record<string, string> = { two_step: "Your two-step sign-in" };
 const SHOWN = 5;
 
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
@@ -63,6 +66,8 @@ function CheckRow({ check: c, openTab, onConfirm }: { check: SecurityCheckRow; o
   const [all, setAll] = useState(false);
   const todo = c.status === "failed" || c.status === "attention" || c.status === "confirm";
   const page = c.link ? PAGES[c.link] : undefined;
+  const { signInSettings } = useAuth();
+  const own = todo && signInSettings ? OWN_ACCOUNT[c.key] : undefined;
   const items = all ? c.items : c.items.slice(0, SHOWN);
   const total = c.items.length + (c.more ?? 0);
   return (
@@ -91,12 +96,13 @@ function CheckRow({ check: c, openTab, onConfirm }: { check: SecurityCheckRow; o
         )}
         {all && !!c.more && <p className="mvx-admin-muted" style={{ margin: "4px 0 0" }}><Txt>{`and ${c.more} more`}</Txt></p>}
         {c.fix && <p style={{ margin: "8px 0 0" }}><strong>What to do:</strong> <Txt>{c.fix}</Txt></p>}
-        {((todo && !!page) || !!c.confirm_days) && (
+        {((todo && !!page) || !!own || !!c.confirm_days) && (
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
             {!!c.confirm_days && (c.status === "confirm"
               ? <Button size="sm" variant="primary" onClick={onConfirm}>Confirm…</Button>
               : c.confirmation && <Button size="sm" variant="ghost" onClick={onConfirm}>Confirm again…</Button>)}
             {todo && page && <Button size="sm" variant="secondary" onClick={() => openTab(c.link!)}><Txt>{`Open ${page}`}</Txt></Button>}
+            {own && <a className="mvx-button mvx-button--secondary mvx-button--sm" href={signInSettings} target="_blank" rel="noreferrer"><Txt>{own}</Txt></a>}
           </div>
         )}
       </section>

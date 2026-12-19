@@ -14,6 +14,13 @@
 #
 # Arguments go to every go test call. P (default 3) caps how many of the
 # other packages run at once; the gateway's parts run alongside them.
+#
+# The gateway's test binary is built once, before anything else, and every
+# part runs it. As three go test calls the parts linked the same binary three
+# times at once, beside the other packages' builds: with a cold build cache
+# that filled the runners' shared memory for ten minutes, and twice on
+# 2026-12-18 the type check beside it stalled past its limit. Built once, the
+# build's peak is half (1.9 GB against 3.8) and it is over sooner.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -25,12 +32,36 @@ parts=${GATEWAY_PARTS:-3}
 part() { echo "$tests" | awk -v k="$1" -v n="$parts" 'NR % n == k' | paste -sd'|' -; }
 others=$(go list ./... | grep -v '/internal/gateway$')
 
+# The parts run the binary themselves, so go test's -timeout is passed on.
+timeout=10m
+prev=
+for a in "$@"; do
+  case "$a" in -timeout=*) timeout=${a#-timeout=} ;; esac
+  [ "$prev" = -timeout ] && timeout=$a
+  prev=$a
+done
+work=$(mktemp -d "${TMPDIR:-/tmp}/go-test-split.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+go test -c "$@" -o "$work/gateway.test" "$pkg"
+
+# As go test does it: in the package's directory, quiet unless it fails.
+gateway_part() {
+  local n="part $(($1 + 1)) of $parts" start=$SECONDS
+  if (cd "$pkg" && "$work/gateway.test" -test.paniconexit0 -test.timeout="$timeout" -test.run "^($2)\$") > "$work/$1.log" 2>&1; then
+    echo "ok  	$pkg ($n)	$((SECONDS - start))s"
+  else
+    cat "$work/$1.log"
+    echo "FAIL	$pkg ($n)	$((SECONDS - start))s"
+    return 1
+  fi
+}
+
 go test -p "${P:-3}" "$@" $others &
 pids=($!)
 for k in $(seq 0 $((parts - 1))); do
   sel=$(part "$k")
   [ -n "$sel" ] || continue
-  go test "$@" -run "^(${sel})\$" "$pkg" &
+  gateway_part "$k" "$sel" &
   pids+=($!)
 done
 

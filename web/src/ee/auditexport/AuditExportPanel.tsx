@@ -16,9 +16,11 @@ import { downloadBlob } from "../../consoles/business/blobUtils";
  */
 export function AuditExportPanel() {
   return (
-    <FeatureGate feature="audit_export">
-      <Panel />
-    </FeatureGate>
+    <div style={{ marginBottom: 16 }}>
+      <FeatureGate feature="audit_export">
+        <Panel />
+      </FeatureGate>
+    </div>
   );
 }
 
@@ -49,7 +51,7 @@ function Panel() {
   });
 
   return (
-    <div className="mvx-admin-stack" data-testid="audit-export" style={{ marginBottom: 16 }}>
+    <div className="mvx-admin-stack" data-testid="audit-export">
       <Card>
         <div style={{ fontWeight: 700, marginBottom: 4 }}>Export</div>
         <p className="mvx-admin-muted" style={{ marginTop: 0 }}>

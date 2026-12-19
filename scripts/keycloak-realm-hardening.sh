@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # Give an existing platform realm the sign-in defaults a new install has: a
-# password policy, two-step sign-in (OTP) people may set up, and a record of
-# sign-ins and administrator changes.
+# password policy, two-step sign-in (OTP) people may set up, a record of
+# sign-ins and administrator changes, and the page where people set up the
+# second step in the look of the sign-in page.
 #
 # Keycloak reads the realm file only when it creates the realm, so an install
 # from before these defaults keeps what it had until this runs. The values come
 # from that same file (deploy/compose/keycloak/mavericks-realm.json). What an
 # administrator has already configured is kept: a password policy that exists,
-# and events that are already recorded. Idempotent.
+# events that are already recorded, and an account or sign-in theme of your own.
+# Idempotent.
 #
 #   KEYCLOAK_URL=https://auth.example.com \
 #   KEYCLOAK_ADMIN_PASSWORD=... \
@@ -55,6 +57,12 @@ else:
     take("adminEventsEnabled", "adminEventsDetailsEnabled")
     # The whole map: Keycloak drops the attributes an update leaves out.
     out["attributes"] = {**now.get("attributes", {}), **want["attributes"]}
+if now.get("accountTheme"):
+    say("account page theme kept: " + now["accountTheme"])
+elif now.get("loginTheme") != want["loginTheme"]:
+    say("the sign-in page has a theme of its own (" + str(now.get("loginTheme")) + "): the account page is left as it is")
+else:
+    take("accountTheme")
 print(json.dumps(out))' "$DEFAULTS")"
 [ "$CHANGES" = "{}" ] || api -o /dev/null -X PUT "$BASE" -d "$CHANGES"
 

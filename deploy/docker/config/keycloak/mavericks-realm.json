@@ -2,6 +2,7 @@
   "realm": "mavericks",
   "displayName": "maverickbuilds.app",
   "loginTheme": "maverickbuilds",
+  "accountTheme": "maverickbuilds",
   "emailTheme": "maverickbuilds",
   "components": {
     "org.keycloak.userprofile.UserProfileProvider": [
@@ -78,7 +79,7 @@
       "enabled": true,
       "emailVerified": true,
       "credentials": [{ "type": "password", "value": "mavericks", "temporary": false }],
-      "realmRoles": ["platform_admin"]
+      "realmRoles": ["default-roles-mavericks", "platform_admin"]
     },
     {
       "username": "sam",
@@ -88,7 +89,7 @@
       "enabled": true,
       "emailVerified": true,
       "credentials": [{ "type": "password", "value": "mavericks", "temporary": false }],
-      "realmRoles": ["developer"]
+      "realmRoles": ["default-roles-mavericks", "developer"]
     },
     {
       "username": "jordan",
@@ -98,7 +99,7 @@
       "enabled": true,
       "emailVerified": true,
       "credentials": [{ "type": "password", "value": "mavericks", "temporary": false }],
-      "realmRoles": ["business_admin"]
+      "realmRoles": ["default-roles-mavericks", "business_admin"]
     },
     {
       "username": "alex",
@@ -108,7 +109,7 @@
       "enabled": true,
       "emailVerified": true,
       "credentials": [{ "type": "password", "value": "mavericks", "temporary": false }],
-      "realmRoles": ["business_user"]
+      "realmRoles": ["default-roles-mavericks", "business_user"]
     }
   ]
 }

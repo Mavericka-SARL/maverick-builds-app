@@ -3,6 +3,7 @@
   "enabled": true,
   "registrationAllowed": false,
   "loginTheme": "maverickbuilds",
+  "accountTheme": "maverickbuilds",
   "emailTheme": "maverickbuilds",
   "components": {
     "org.keycloak.userprofile.UserProfileProvider": [

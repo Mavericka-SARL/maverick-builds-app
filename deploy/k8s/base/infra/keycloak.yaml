@@ -58,6 +58,7 @@ data:
       "enabled": true,
       "registrationAllowed": false,
       "loginTheme": "maverickbuilds",
+      "accountTheme": "maverickbuilds",
       "emailTheme": "maverickbuilds",
       "components": {
         "org.keycloak.userprofile.UserProfileProvider": [
@@ -149,18 +150,21 @@ data:
     }
 
 ---
-# The sign-in page in the product's colours, and the invitation mail in its
-# words. The login theme inherits every template from Keycloak's own and adds
-# one stylesheet and the invitation link's first page's words; the email
-# theme replaces only the invitation (execute-actions) mail. The source of
+# The sign-in page and the account page (password, two-step sign-in) in the
+# product's colours, and the invitation mail in its words. The login theme
+# inherits every template from Keycloak's own and adds one stylesheet and the
+# invitation link's first page's words; the account theme adds a stylesheet
+# and turns on Keycloak's own dark look; the email theme replaces only the
+# invitation (execute-actions) mail. The source of
 # truth is deploy/docker/config/keycloak/themes/maverickbuilds/ — edit there
 # and copy the files here (they are small and change rarely; a ConfigMap
 # cannot reference a directory). deploy/k8s/base/infra/keycloak_theme_test.go
 # fails if the two drift.
 #
-# A realm uses them when its loginTheme and emailTheme are "maverickbuilds";
-# realm.json sets both on first import, and an existing realm is switched in
-# the admin console or with a PUT to /admin/realms/<realm>. The invitation
+# A realm uses them when its loginTheme, accountTheme and emailTheme are
+# "maverickbuilds"; realm.json sets them on first import, and an existing realm
+# is switched in the admin console or with a PUT to /admin/realms/<realm>
+# (scripts/keycloak-realm-hardening.sh sets the account theme). The invitation
 # mail reads the mvx_invitation, mvx_invited_by and mvx_workspace attributes,
 # which realm.json declares in the user profile (administrators only); an
 # existing realm needs them declared too (PUT /admin/realms/<realm>/users/profile),
@@ -199,7 +203,7 @@ data:
     # way that must reach people who have already been here.
     parent=keycloak
     import=common/keycloak
-    styles=css/login.css css/brand.css?v=5
+    styles=css/login.css css/brand.css?v=6
     scripts=js/brand.js
   brand.css: |
     /*
@@ -437,6 +441,36 @@ data:
       text-decoration: none !important;
     }
 
+    /* Cancel is a submit button too, so the accent above reached it: "Confirm
+       deletion" and "Cancel" looked alike. */
+    input[type="submit"].btn-default,
+    button.btn-default {
+      background: transparent !important;
+      border: 1px solid var(--mvx-line-strong) !important;
+      color: var(--mvx-text) !important;
+      font-weight: 600 !important;
+    }
+    input[type="submit"].btn-default:hover,
+    button.btn-default:hover {
+      background: rgba(255, 255, 255, 0.06) !important;
+    }
+
+    /* Setting up two-step sign-in: the steps, which the stock page dims, and the
+       question before an authenticator is removed. */
+    #kc-totp-settings,
+    #kc-totp-settings p,
+    #kc-totp-settings li,
+    #kc-delete-text {
+      color: var(--mvx-muted) !important;
+      font-family: var(--mvx-font) !important;
+    }
+    #kc-totp-secret-key {
+      color: var(--mvx-text) !important;
+    }
+    #kc-delete-text {
+      margin-bottom: 1.25rem !important;
+    }
+
     /* "Or sign in with" (the realm's Google provider: scripts/keycloak-google-
        setup.sh): a divider as quiet as the form's own lines, and Google's
        coloured "G" beside its name instead of the stock grey glyph. */
@@ -585,6 +619,195 @@ data:
     emailInstruction=Enter the e-mail address you sign in with. We will send you a link to choose a new password.
     emailSentMessage=If an account uses that address, a link to choose a new password is on its way.
     backToLogin=&laquo; Back to sign in
+  account-theme.properties: |
+    # The page where people change their password and set up two-step sign-in, in
+    # the sign-in page's colours. As with the login theme, only the paint changes:
+    # every page and behaviour is Keycloak's own account console.
+    #
+    # The wordmark and the tab icon are the login theme's, reached by address, so
+    # there is one copy of each. ?v= on the stylesheet: see login/theme.properties.
+    parent=keycloak.v3
+    title=Your account
+    description=Your password, two-step sign-in and where you are signed in
+    logo=../../login/maverickbuilds/img/wordmark.svg
+    favIcon=/../../login/maverickbuilds/img/favicon.ico
+    favIconType=image/x-icon
+    styles=css/brand.css?v=1
+    scripts=js/brand.js?v=1
+  account-brand.css: |
+    /*
+     * The account page in the sign-in page's colours (login/resources/css/brand.css):
+     * near-black ground, warm accent, heavy headline. Keep the two in step — people
+     * go from one to the other in a click.
+     *
+     * It sits on the dark look the account console brings (js/brand.js turns it on),
+     * so most of this sets the variables that look is made of. Every rule asks for
+     * that look: without it nothing here applies. PatternFly 4 names (Keycloak 24);
+     * where a later Keycloak has others, that element keeps the stock dark look.
+     */
+
+    :root.pf-theme-dark {
+      --mvx-bg: #0a0a0a;
+      --mvx-raised: #141414;
+      --mvx-line: #262626;
+      --mvx-line-strong: #3a3a3a;
+      --mvx-text: #ffffff;
+      --mvx-muted: #b4b4b4;
+      --mvx-quiet: #7c7c7c;
+      --mvx-accent: #eeb900;
+      --mvx-accent-hover: #ffc915;
+      --mvx-ink: #0a0a0a;
+      --mvx-danger: #ff6b6b;
+      --mvx-font: "Avenir Next", Avenir, "Segoe UI Variable Display", "Segoe UI",
+        system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+
+      --pf-global--FontFamily--sans-serif: var(--mvx-font);
+      --pf-global--FontFamily--heading--sans-serif: var(--mvx-font);
+      --pf-global--FontFamily--text: var(--mvx-font);
+      --pf-global--FontFamily--heading: var(--mvx-font);
+
+      --pf-global--BackgroundColor--100: transparent;
+      --pf-global--BackgroundColor--200: var(--mvx-raised);
+      --pf-global--BackgroundColor--300: var(--mvx-raised);
+      --pf-global--BackgroundColor--400: var(--mvx-line);
+      --pf-global--BackgroundColor--light-100: transparent;
+      --pf-global--BackgroundColor--light-200: var(--mvx-raised);
+      --pf-global--BackgroundColor--light-300: transparent;
+      --pf-global--BackgroundColor--dark-100: transparent;
+      --pf-global--BackgroundColor--dark-200: var(--mvx-line);
+      --pf-global--BackgroundColor--dark-300: transparent;
+      --pf-global--BackgroundColor--dark-400: rgba(255, 255, 255, 0.06);
+
+      --pf-global--Color--100: var(--mvx-text);
+      --pf-global--Color--200: var(--mvx-muted);
+      --pf-global--BorderColor--100: var(--mvx-line);
+      --pf-global--BorderColor--200: var(--mvx-line-strong);
+      --pf-global--BorderColor--300: var(--mvx-line);
+
+      --pf-global--primary-color--100: var(--mvx-accent);
+      --pf-global--primary-color--200: var(--mvx-accent-hover);
+      --pf-global--active-color--100: var(--mvx-accent);
+      --pf-global--active-color--400: var(--mvx-accent);
+      --pf-global--link--Color: var(--mvx-accent);
+      --pf-global--link--Color--hover: var(--mvx-accent-hover);
+      --pf-global--link--Color--light: var(--mvx-accent);
+      --pf-global--link--Color--light--hover: var(--mvx-accent-hover);
+      --pf-global--danger-color--100: var(--mvx-danger);
+      --pf-global--BorderRadius--sm: 0.5rem;
+    }
+
+    /* The ground, with the sign-in page's warm glow; everything on it is clear. */
+    :root.pf-theme-dark body {
+      background-color: var(--mvx-bg);
+      background-image:
+        radial-gradient(60rem 40rem at 12% -10%, rgba(238, 185, 0, 0.14), transparent 60%),
+        radial-gradient(45rem 30rem at 100% 0%, rgba(238, 185, 0, 0.05), transparent 55%);
+      background-attachment: fixed;
+      color: var(--mvx-text);
+      font-family: var(--mvx-font);
+    }
+    :root.pf-theme-dark .keycloak__loading-container {
+      background-color: transparent;
+    }
+
+    /* Menus and windows lie over the page, so they are not clear. */
+    :root.pf-theme-dark .pf-c-dropdown__menu,
+    :root.pf-theme-dark .pf-c-options-menu__menu,
+    :root.pf-theme-dark .pf-c-select__menu,
+    :root.pf-theme-dark .pf-c-modal-box {
+      background-color: var(--mvx-raised);
+      border: 1px solid var(--mvx-line-strong);
+      border-radius: 0.5rem;
+    }
+    :root.pf-theme-dark .pf-c-dropdown__menu-item:hover,
+    :root.pf-theme-dark .pf-c-select__menu-item:hover {
+      background-color: rgba(255, 255, 255, 0.06);
+    }
+
+    /* The head of the page belongs to the same ground. On a phone the menu slides
+       over the page. */
+    :root.pf-theme-dark .pf-c-page__header {
+      background-color: transparent;
+      border-bottom: 1px solid var(--mvx-line);
+    }
+    :root.pf-theme-dark .pf-c-page__header a {
+      color: var(--mvx-accent);
+    }
+    :root.pf-theme-dark .pf-c-page__header a:hover {
+      color: var(--mvx-accent-hover);
+    }
+    @media (max-width: 1199px) {
+      :root.pf-theme-dark .pf-c-page__sidebar {
+        background-color: var(--mvx-raised);
+      }
+    }
+
+    :root.pf-theme-dark .pf-c-title {
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+
+    /* The one action that matters in the accent; the others outlined, as a
+       second choice is on the sign-in page. */
+    :root.pf-theme-dark .pf-c-button.pf-m-primary {
+      background-color: var(--mvx-accent);
+      color: var(--mvx-ink);
+      font-weight: 700;
+    }
+    :root.pf-theme-dark .pf-c-button.pf-m-primary:hover,
+    :root.pf-theme-dark .pf-c-button.pf-m-primary:focus {
+      background-color: var(--mvx-accent-hover);
+    }
+    :root.pf-theme-dark .pf-c-button.pf-m-secondary {
+      color: var(--mvx-text);
+      font-weight: 600;
+      --pf-c-button--after--BorderColor: var(--mvx-line-strong);
+    }
+    :root.pf-theme-dark .pf-c-button.pf-m-secondary:hover,
+    :root.pf-theme-dark .pf-c-button.pf-m-secondary:focus {
+      background-color: rgba(255, 255, 255, 0.06);
+      --pf-c-button--after--BorderColor: var(--mvx-quiet);
+    }
+    :root.pf-theme-dark .pf-c-button.pf-m-link {
+      color: var(--mvx-accent);
+    }
+    :root.pf-theme-dark .pf-c-button.pf-m-link:hover,
+    :root.pf-theme-dark .pf-c-button.pf-m-link:focus {
+      color: var(--mvx-accent-hover);
+    }
+    :root.pf-theme-dark .pf-c-button:focus-visible,
+    :root.pf-theme-dark .pf-c-nav__link:focus-visible {
+      outline: 2px solid var(--mvx-accent);
+      outline-offset: 2px;
+    }
+
+    /* Fields as on the sign-in page; a read-only one is quieter. */
+    :root.pf-theme-dark .pf-c-form-control {
+      background-color: var(--mvx-raised);
+      border: 1px solid var(--mvx-line-strong);
+      border-radius: 0.5rem;
+      color: var(--mvx-text);
+    }
+    :root.pf-theme-dark .pf-c-form-control:focus {
+      border-color: var(--mvx-accent);
+      box-shadow: 0 0 0 3px rgba(238, 185, 0, 0.18);
+      outline: none;
+    }
+    :root.pf-theme-dark .pf-c-form-control[readonly],
+    :root.pf-theme-dark .pf-c-form-control:disabled {
+      background-color: transparent;
+      border-color: var(--mvx-line);
+      color: var(--mvx-muted);
+    }
+    :root.pf-theme-dark .pf-c-form-control[aria-invalid="true"] {
+      border-color: var(--mvx-danger);
+    }
+  account-brand.js: |
+    // The account console ships a dark look and nothing that turns it on. The
+    // sign-in page is dark for everyone, so this page is too; css/brand.css then
+    // puts the product's colours over it, and only over it. With this script
+    // blocked the page is Keycloak's own light one, whole and readable.
+    document.documentElement.classList.add("pf-theme-dark");
   email-theme.properties: |
     # The invitation mail — Keycloak's execute-actions mail, which is how every
     # account here gets its first password — says who it is from and what it is
@@ -1295,7 +1518,7 @@ spec:
               mountPath: /opt/keycloak/data/import
               readOnly: true
             # subPath, because the files belong in different directories of
-            # the theme (login and email) and a ConfigMap key cannot contain
+            # the theme (login, account and email) and a ConfigMap key cannot contain
             # a slash.
             - name: login-theme
               mountPath: /opt/keycloak/themes/maverickbuilds/login/theme.properties
@@ -1320,6 +1543,18 @@ spec:
             - name: login-theme
               mountPath: /opt/keycloak/themes/maverickbuilds/login/messages/messages_en.properties
               subPath: login-messages_en.properties
+              readOnly: true
+            - name: login-theme
+              mountPath: /opt/keycloak/themes/maverickbuilds/account/theme.properties
+              subPath: account-theme.properties
+              readOnly: true
+            - name: login-theme
+              mountPath: /opt/keycloak/themes/maverickbuilds/account/resources/css/brand.css
+              subPath: account-brand.css
+              readOnly: true
+            - name: login-theme
+              mountPath: /opt/keycloak/themes/maverickbuilds/account/resources/js/brand.js
+              subPath: account-brand.js
               readOnly: true
             - name: login-theme
               mountPath: /opt/keycloak/themes/maverickbuilds/email/theme.properties

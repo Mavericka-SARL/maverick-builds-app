@@ -379,6 +379,7 @@
   border-radius: var(--radius-button);
   font-family: var(--font-sans);
   font-weight: 600;
+  text-decoration: none; /* a link can look like a button */
   white-space: nowrap;
   cursor: pointer;
   transition: background var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast), box-shadow var(--motion-fast), opacity var(--motion-fast);
@@ -1469,6 +1470,21 @@
   padding: 7px 10px;
   min-height: var(--table-row-height-compact);
 }
+
+/* An opened row's details, across the table, in as many lines as they need. */
+.mvx-table .mvx-table__expanded td {
+  background: var(--color-surface-subtle);
+}
+.mvx-audit-details {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 3px 16px;
+  margin: 2px 0;
+  font-size: 12px;
+}
+.mvx-audit-details > div { display: contents; }
+.mvx-audit-details dt { color: var(--color-text-muted); }
+.mvx-audit-details dd { margin: 0; font-family: var(--font-mono); overflow-wrap: anywhere; }
 
 .mvx-table__empty,
 .mvx-table__loading {
@@ -3034,8 +3050,8 @@ td[data-sel] .mvx-cell-input { background: transparent; }
 .mvx-user-menu__popover {
   position: fixed;
   z-index: 60;
-  width: 232px;
-  min-width: 232px;
+  width: 248px;
+  min-width: 248px;
   padding: 6px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-panel);
@@ -3104,6 +3120,7 @@ td[data-sel] .mvx-cell-input { background: transparent; }
   color: var(--color-text);
   font-size: 13px;
   text-align: left;
+  text-decoration: none;
   cursor: pointer;
 }
 

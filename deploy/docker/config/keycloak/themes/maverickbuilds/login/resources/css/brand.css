@@ -233,6 +233,36 @@ input[type="submit"]:hover,
   text-decoration: none !important;
 }
 
+/* Cancel is a submit button too, so the accent above reached it: "Confirm
+   deletion" and "Cancel" looked alike. */
+input[type="submit"].btn-default,
+button.btn-default {
+  background: transparent !important;
+  border: 1px solid var(--mvx-line-strong) !important;
+  color: var(--mvx-text) !important;
+  font-weight: 600 !important;
+}
+input[type="submit"].btn-default:hover,
+button.btn-default:hover {
+  background: rgba(255, 255, 255, 0.06) !important;
+}
+
+/* Setting up two-step sign-in: the steps, which the stock page dims, and the
+   question before an authenticator is removed. */
+#kc-totp-settings,
+#kc-totp-settings p,
+#kc-totp-settings li,
+#kc-delete-text {
+  color: var(--mvx-muted) !important;
+  font-family: var(--mvx-font) !important;
+}
+#kc-totp-secret-key {
+  color: var(--mvx-text) !important;
+}
+#kc-delete-text {
+  margin-bottom: 1.25rem !important;
+}
+
 /* "Or sign in with" (the realm's Google provider: scripts/keycloak-google-
    setup.sh): a divider as quiet as the form's own lines, and Google's
    coloured "G" beside its name instead of the stock grey glyph. */

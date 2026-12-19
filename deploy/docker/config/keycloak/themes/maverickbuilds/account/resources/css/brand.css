@@ -1,0 +1,167 @@
+/*
+ * The account page in the sign-in page's colours (login/resources/css/brand.css):
+ * near-black ground, warm accent, heavy headline. Keep the two in step — people
+ * go from one to the other in a click.
+ *
+ * It sits on the dark look the account console brings (js/brand.js turns it on),
+ * so most of this sets the variables that look is made of. Every rule asks for
+ * that look: without it nothing here applies. PatternFly 4 names (Keycloak 24);
+ * where a later Keycloak has others, that element keeps the stock dark look.
+ */
+
+:root.pf-theme-dark {
+  --mvx-bg: #0a0a0a;
+  --mvx-raised: #141414;
+  --mvx-line: #262626;
+  --mvx-line-strong: #3a3a3a;
+  --mvx-text: #ffffff;
+  --mvx-muted: #b4b4b4;
+  --mvx-quiet: #7c7c7c;
+  --mvx-accent: #eeb900;
+  --mvx-accent-hover: #ffc915;
+  --mvx-ink: #0a0a0a;
+  --mvx-danger: #ff6b6b;
+  --mvx-font: "Avenir Next", Avenir, "Segoe UI Variable Display", "Segoe UI",
+    system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+
+  --pf-global--FontFamily--sans-serif: var(--mvx-font);
+  --pf-global--FontFamily--heading--sans-serif: var(--mvx-font);
+  --pf-global--FontFamily--text: var(--mvx-font);
+  --pf-global--FontFamily--heading: var(--mvx-font);
+
+  --pf-global--BackgroundColor--100: transparent;
+  --pf-global--BackgroundColor--200: var(--mvx-raised);
+  --pf-global--BackgroundColor--300: var(--mvx-raised);
+  --pf-global--BackgroundColor--400: var(--mvx-line);
+  --pf-global--BackgroundColor--light-100: transparent;
+  --pf-global--BackgroundColor--light-200: var(--mvx-raised);
+  --pf-global--BackgroundColor--light-300: transparent;
+  --pf-global--BackgroundColor--dark-100: transparent;
+  --pf-global--BackgroundColor--dark-200: var(--mvx-line);
+  --pf-global--BackgroundColor--dark-300: transparent;
+  --pf-global--BackgroundColor--dark-400: rgba(255, 255, 255, 0.06);
+
+  --pf-global--Color--100: var(--mvx-text);
+  --pf-global--Color--200: var(--mvx-muted);
+  --pf-global--BorderColor--100: var(--mvx-line);
+  --pf-global--BorderColor--200: var(--mvx-line-strong);
+  --pf-global--BorderColor--300: var(--mvx-line);
+
+  --pf-global--primary-color--100: var(--mvx-accent);
+  --pf-global--primary-color--200: var(--mvx-accent-hover);
+  --pf-global--active-color--100: var(--mvx-accent);
+  --pf-global--active-color--400: var(--mvx-accent);
+  --pf-global--link--Color: var(--mvx-accent);
+  --pf-global--link--Color--hover: var(--mvx-accent-hover);
+  --pf-global--link--Color--light: var(--mvx-accent);
+  --pf-global--link--Color--light--hover: var(--mvx-accent-hover);
+  --pf-global--danger-color--100: var(--mvx-danger);
+  --pf-global--BorderRadius--sm: 0.5rem;
+}
+
+/* The ground, with the sign-in page's warm glow; everything on it is clear. */
+:root.pf-theme-dark body {
+  background-color: var(--mvx-bg);
+  background-image:
+    radial-gradient(60rem 40rem at 12% -10%, rgba(238, 185, 0, 0.14), transparent 60%),
+    radial-gradient(45rem 30rem at 100% 0%, rgba(238, 185, 0, 0.05), transparent 55%);
+  background-attachment: fixed;
+  color: var(--mvx-text);
+  font-family: var(--mvx-font);
+}
+:root.pf-theme-dark .keycloak__loading-container {
+  background-color: transparent;
+}
+
+/* Menus and windows lie over the page, so they are not clear. */
+:root.pf-theme-dark .pf-c-dropdown__menu,
+:root.pf-theme-dark .pf-c-options-menu__menu,
+:root.pf-theme-dark .pf-c-select__menu,
+:root.pf-theme-dark .pf-c-modal-box {
+  background-color: var(--mvx-raised);
+  border: 1px solid var(--mvx-line-strong);
+  border-radius: 0.5rem;
+}
+:root.pf-theme-dark .pf-c-dropdown__menu-item:hover,
+:root.pf-theme-dark .pf-c-select__menu-item:hover {
+  background-color: rgba(255, 255, 255, 0.06);
+}
+
+/* The head of the page belongs to the same ground. On a phone the menu slides
+   over the page. */
+:root.pf-theme-dark .pf-c-page__header {
+  background-color: transparent;
+  border-bottom: 1px solid var(--mvx-line);
+}
+:root.pf-theme-dark .pf-c-page__header a {
+  color: var(--mvx-accent);
+}
+:root.pf-theme-dark .pf-c-page__header a:hover {
+  color: var(--mvx-accent-hover);
+}
+@media (max-width: 1199px) {
+  :root.pf-theme-dark .pf-c-page__sidebar {
+    background-color: var(--mvx-raised);
+  }
+}
+
+:root.pf-theme-dark .pf-c-title {
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+/* The one action that matters in the accent; the others outlined, as a
+   second choice is on the sign-in page. */
+:root.pf-theme-dark .pf-c-button.pf-m-primary {
+  background-color: var(--mvx-accent);
+  color: var(--mvx-ink);
+  font-weight: 700;
+}
+:root.pf-theme-dark .pf-c-button.pf-m-primary:hover,
+:root.pf-theme-dark .pf-c-button.pf-m-primary:focus {
+  background-color: var(--mvx-accent-hover);
+}
+:root.pf-theme-dark .pf-c-button.pf-m-secondary {
+  color: var(--mvx-text);
+  font-weight: 600;
+  --pf-c-button--after--BorderColor: var(--mvx-line-strong);
+}
+:root.pf-theme-dark .pf-c-button.pf-m-secondary:hover,
+:root.pf-theme-dark .pf-c-button.pf-m-secondary:focus {
+  background-color: rgba(255, 255, 255, 0.06);
+  --pf-c-button--after--BorderColor: var(--mvx-quiet);
+}
+:root.pf-theme-dark .pf-c-button.pf-m-link {
+  color: var(--mvx-accent);
+}
+:root.pf-theme-dark .pf-c-button.pf-m-link:hover,
+:root.pf-theme-dark .pf-c-button.pf-m-link:focus {
+  color: var(--mvx-accent-hover);
+}
+:root.pf-theme-dark .pf-c-button:focus-visible,
+:root.pf-theme-dark .pf-c-nav__link:focus-visible {
+  outline: 2px solid var(--mvx-accent);
+  outline-offset: 2px;
+}
+
+/* Fields as on the sign-in page; a read-only one is quieter. */
+:root.pf-theme-dark .pf-c-form-control {
+  background-color: var(--mvx-raised);
+  border: 1px solid var(--mvx-line-strong);
+  border-radius: 0.5rem;
+  color: var(--mvx-text);
+}
+:root.pf-theme-dark .pf-c-form-control:focus {
+  border-color: var(--mvx-accent);
+  box-shadow: 0 0 0 3px rgba(238, 185, 0, 0.18);
+  outline: none;
+}
+:root.pf-theme-dark .pf-c-form-control[readonly],
+:root.pf-theme-dark .pf-c-form-control:disabled {
+  background-color: transparent;
+  border-color: var(--mvx-line);
+  color: var(--mvx-muted);
+}
+:root.pf-theme-dark .pf-c-form-control[aria-invalid="true"] {
+  border-color: var(--mvx-danger);
+}

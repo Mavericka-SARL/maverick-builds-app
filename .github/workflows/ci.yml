@@ -219,6 +219,25 @@ jobs:
           go test -count=1 -run 'TestFormulasManualIndexMatchesEngine' ./internal/formula
           go test -count=1 -run 'TestPackagesCarryTheirGuides' ./internal/starter
 
+  # What the public snapshot may not carry (names of people and companies,
+  # addresses of our servers, binaries) is refused by scripts/export-public.sh.
+  # That runs at the end of a release, so on 2026-12-18 a company name in a
+  # test was found only after the deploy. The same check on every change finds
+  # it in the pull request. The public repository has neither the script nor
+  # the lists.
+  public-snapshot:
+    name: Public snapshot check
+    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-24.04' }}
+    timeout-minutes: 10
+    if: ${{ github.event.repository.private }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Look for what may not be published
+        run: scripts/export-public.sh --scan --out "$RUNNER_TEMP/public-snapshot"
+      - name: Remove the snapshot
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/public-snapshot"
+
   go-lint:
     name: Go lint
     runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-24.04' }}

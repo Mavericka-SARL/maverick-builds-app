@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { KeyRound, LogOut, MessageSquare } from "lucide-react";
+import { KeyRound, LogOut, MessageSquare, ShieldCheck } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { RoleBadge, Txt } from "../ui";
 import { useAuth } from "../auth/useAuth";
@@ -50,7 +50,7 @@ function initialsOf(name: string, email: string): string {
 }
 
 export function UserMenu() {
-  const { logout } = useAuth();
+  const { logout, signInSettings } = useAuth();
   const { data: me } = useQuery({ queryKey: ["me"], queryFn: api.getMe });
   const license = useLicense();
   const [theme, setTheme] = useThemePreference();
@@ -67,7 +67,7 @@ export function UserMenu() {
     if (!t) return;
     // Right-aligned to the trigger, clamped so a narrow viewport cannot push
     // the panel off the left edge.
-    setStyle({ top: t.bottom + 6, left: Math.max(8, t.right - 232) });
+    setStyle({ top: t.bottom + 6, left: Math.max(8, t.right - 248) });
   }, []);
 
   useLayoutEffect(() => {
@@ -188,6 +188,20 @@ export function UserMenu() {
             <KeyRound size={14} aria-hidden="true" />
             API tokens
           </button>
+          {/* A tab of its own: this one may hold unsaved entries. */}
+          {signInSettings && (
+            <a
+              role="menuitem"
+              className="mvx-user-menu__action"
+              href={signInSettings}
+              target="_blank"
+              rel="noreferrer"
+              onClick={() => setOpen(false)}
+            >
+              <ShieldCheck size={14} aria-hidden="true" />
+              Password and two-step sign-in
+            </a>
+          )}
           <button
             type="button"
             role="menuitem"

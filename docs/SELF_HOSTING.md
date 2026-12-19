@@ -241,7 +241,7 @@ Certificates cannot be issued until they do.
 ```bash
 git clone https://github.com/Mavericka-SARL/maverick-builds-app.git maverickbuilds
 cd maverickbuilds
-git checkout 2026.12.18.2          # a release: the newest is on the Releases page
+git checkout 2026.12.19          # a release: the newest is on the Releases page
 cd deploy/compose
 ```
 
@@ -353,7 +353,7 @@ checked out:
 
 ```bash
 COMPOSE_FILE=docker-compose.yml:docker-compose.release.yml
-MAVERICKS_RELEASE=2026.12.18.2
+MAVERICKS_RELEASE=2026.12.19
 ```
 
 To run changes of your own instead, remove both lines and build from
@@ -635,7 +635,7 @@ restore.
 
 ```bash
 docker compose exec backup backup-schedule.sh now   # a restore point
-git fetch --tags && git checkout <new release>       # e.g. 2026.12.18.2
+git fetch --tags && git checkout <new release>       # e.g. 2026.12.19
 ./setup.sh env                                       # generates keys a release added
 # published images: set MAVERICKS_RELEASE=<new release> in .env, then
 docker compose pull && docker compose up -d
@@ -643,6 +643,11 @@ docker compose pull && docker compose up -d
 #   docker compose up -d --build
 ./setup.sh check
 ```
+
+**The account page (2026.12.19).** Run `./setup.sh keycloak` once
+after the upgrade to give the page where people change their password and set up
+two-step sign-in the look of the sign-in page. Nobody is signed out. A sign-in or
+account theme of your own is left as it is.
 
 **Sign-in defaults (2026.12.18).** Run `./setup.sh keycloak`
 once after the upgrade: it gives your realm the [password policy and sign-in
@@ -667,7 +672,7 @@ password manager. Existing tokens keep working, and each is stored under the
 key the first time it is used.
 
 - Set `LEGACY_TOKEN_HASHES=refuse` in `.env` once the tokens you need have been
-  used: the protection is complete only then. The release after that refuses by
+  used: the protection is complete only then. A later release refuses by
   default, and a token not used in between has to be made again.
 - Going back to an earlier release, tokens used or made since the upgrade do
   not work there and have to be made again.
@@ -798,10 +803,14 @@ A new install starts with these, in Keycloak's `mavericks` realm:
   address, and are not one of the last three. Ten wrong ones lock the account
   for up to 15 minutes.
 - **Two-step sign-in** with an authenticator app is available to everyone and
-  required of nobody. Each person sets it up on their account page,
-  `https://auth.mavericks.example.com/realms/mavericks/account`, under
-  **Account security › Signing in**. Recommend it to everyone with an
-  administrator role.
+  required of nobody. Each person sets it up for themselves: the account menu at
+  the top right of the console, then **Password and two-step sign-in**. That opens
+  their account page in Keycloak, where they also change their password. Recommend
+  it to everyone with an administrator role. It is asked for with a password: for
+  people who sign in with Google or a company account, the second step is set up
+  there. Nobody can set it up for someone else; when a phone is lost, remove the
+  authenticator under **Users › the person › Credentials** in Keycloak's admin
+  console.
 - **Sign-ins**, failed ones, password and two-step changes, and what
   administrators change in Keycloak are recorded for 90 days: **Events** in
   Keycloak's admin console. Sign-in records hold the IP address: the built-in
@@ -949,7 +958,7 @@ of your own. Then edit it:
    appear several times and must agree everywhere), the storage class, the
    SMTP relay and sender, and the address the backup watchdog alerts.
 2. **`kustomization.yaml`** — its `images:` block pins every image to the
-   release `2026.12.18.2`; set the release you deploy, or, if you built your
+   release `2026.12.19`; set the release you deploy, or, if you built your
    own images, replace the block with the one `build-images.sh` printed.
 3. **Object storage.** By default MinIO runs in the cluster and holds the
    backups and WAL archive. To keep them outside the cluster, as you should in
@@ -1171,7 +1180,7 @@ dumps are encrypted, give the pod their private key for the time of the restore:
 before, and `kubectl -n mavericks delete secret backup-restore-key` after.
 
 ```bash
-IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2026.12.18.2     # the one your overlay runs
+IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2026.12.19     # the one your overlay runs
 kubectl -n mavericks scale deployment --replicas=0 \
   -l 'app.kubernetes.io/component in (api-gateway,service,identity)'
 for db in mavericks keycloak; do          # and each tenant_… database, if dedicated
@@ -1267,6 +1276,13 @@ apply the manifests with the image, or a long copy outlasts the liveness
 probe and is killed and started again. During the copy the database needs
 free disk about the size of `runtime.calc_result` with its indexes.
 
+**The account page (2026.12.19).** The release adds theme files to
+the `keycloak` Deployment, so applying it restarts Keycloak: sign-in is away for
+about a minute, and people sign in again. Then run
+`scripts/keycloak-realm-hardening.sh`, with the variables of
+[Step 6](#step-6--finish-setting-up-sign-in): it gives the page where people change
+their password and set up two-step sign-in the look of the sign-in page.
+
 **Sign-in defaults (2026.12.18).** Run
 `scripts/keycloak-realm-hardening.sh` once, with the variables of
 [Step 6](#step-6--finish-setting-up-sign-in): it gives your realm the [password
@@ -1316,10 +1332,9 @@ certificates, sign-up, API tokens and unused accounts
 - [ ] Keycloak's `/admin` is restricted to your administrators' addresses, or
       at least the `admin` password is long and stored safely.
 - [ ] The first administrator's password was changed from anything shared
-      during setup, on Keycloak's account page:
-      `https://auth.mavericks.example.com/realms/mavericks/account`.
-- [ ] Everyone with an administrator role has set up two-step sign-in on that
-      page ([Sign-in policy](#sign-in-policy)).
+      during setup: the account menu, then **Password and two-step sign-in**.
+- [ ] Everyone with an administrator role has set up two-step sign-in in the
+      same place ([Sign-in policy](#sign-in-policy)).
 - [ ] You know which revision you run, and you upgrade deliberately.
 - [ ] Public sign-up stays off unless you mean to offer the platform to
       strangers — and then your terms and privacy notice are published.

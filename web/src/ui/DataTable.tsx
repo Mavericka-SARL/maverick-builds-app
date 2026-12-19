@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import type React from "react";
 
 export interface DataTableColumn<T> {
@@ -18,6 +19,8 @@ interface DataTableProps<T> {
   emptyDescription?: React.ReactNode;
   onRowClick?: (row: T) => void;
   actions?: (row: T) => React.ReactNode;
+  /** What an opened row shows beneath it, across the whole table; nothing for a closed one. */
+  expanded?: (row: T) => React.ReactNode;
   density?: "default" | "compact";
   className?: string;
 }
@@ -31,6 +34,7 @@ export function DataTable<T>({
   emptyDescription,
   onRowClick,
   actions,
+  expanded,
   density = "default",
   className,
 }: DataTableProps<T>) {
@@ -71,20 +75,25 @@ export function DataTable<T>({
               </td>
             </tr>
           )}
-          {!loading && rows.map((row) => (
-            <tr
-              key={getRowKey(row)}
-              onClick={onRowClick ? () => onRowClick(row) : undefined}
-              style={onRowClick ? { cursor: "pointer" } : undefined}
-            >
-              {columns.map((column) => (
-                <td key={column.id} style={{ textAlign: column.align }} className={column.className}>
-                  {column.cell(row)}
-                </td>
-              ))}
-              {actions && <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>{actions(row)}</td>}
-            </tr>
-          ))}
+          {!loading && rows.map((row) => {
+            const more = expanded?.(row);
+            return (
+              <Fragment key={getRowKey(row)}>
+                <tr
+                  onClick={onRowClick ? () => onRowClick(row) : undefined}
+                  style={onRowClick ? { cursor: "pointer" } : undefined}
+                >
+                  {columns.map((column) => (
+                    <td key={column.id} style={{ textAlign: column.align }} className={column.className}>
+                      {column.cell(row)}
+                    </td>
+                  ))}
+                  {actions && <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>{actions(row)}</td>}
+                </tr>
+                {more && <tr className="mvx-table__expanded"><td colSpan={colSpan}>{more}</td></tr>}
+              </Fragment>
+            );
+          })}
         </tbody>
       </table>
     </div>

@@ -65,7 +65,7 @@ x86-64 and ARM, no build:
 ```bash
 git clone https://github.com/Mavericka-SARL/maverick-builds-app.git maverickbuilds
 cd maverickbuilds
-git checkout 2026.11.25.1          # a release: the newest is on the Releases page
+git checkout 2026.12.19          # a release: the newest is on the Releases page
 cd deploy/compose
 ./setup.sh env                     # creates .env with random secrets; set the host names in it
 docker compose pull

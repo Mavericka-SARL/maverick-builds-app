@@ -8,6 +8,7 @@ import { downloadJSON } from "../../api/download";
 import { accessRemovalNotice } from "../admin/accessRemoval";
 import { forgetOpenTab } from "../../router/sections";
 import { DetailsEditor } from "../DetailsEditor";
+import { AuditDetails } from "./AuditDetails";
 import { CopyField } from "../../shell/ChatConnectorDialog";
 import {
   Button,
@@ -910,21 +911,15 @@ const AUDIT_COLUMNS: DataTableColumn<AdminAuditEvent>[] = [
   {
     id: "actor",
     header: "Actor",
-    cell: (e) => (
-      <>
-        <div style={{ fontWeight: 500 }}>{e.actor_name}</div>
-        {e.actor_role && <div className="mvx-admin-muted">{e.actor_role}</div>}
-      </>
-    ),
+    cell: (e) => <span style={{ fontWeight: 500 }}>{e.actor_name}</span>,
   },
   {
     id: "resource",
     header: "Resource",
     cell: (e) => e.resource_type ? (
-      <>
-        <span>{e.resource_type}</span>
-        <div className="mvx-admin-mono mvx-admin-muted">{e.resource_id.slice(0, 8)}</div>
-      </>
+      <span style={{ whiteSpace: "nowrap" }}>
+        {e.resource_type} <span className="mvx-admin-mono mvx-admin-muted">{e.resource_id.slice(0, 8)}</span>
+      </span>
     ) : "—",
   },
   {
@@ -937,19 +932,27 @@ const AUDIT_COLUMNS: DataTableColumn<AdminAuditEvent>[] = [
     header: "Revision",
     cell: (e) => e.revision_name ? <StatusBadge tone="draft">{e.revision_name}</StatusBadge> : "—",
   },
-  {
-    id: "details",
-    header: "Details",
-    cell: (e) => (
-      <span className="mvx-admin-mono mvx-admin-muted" style={{ maxWidth: 280, wordBreak: "break-all", display: "inline-block" }}>
-        {e.metadata && Object.keys(e.metadata).length > 0 ? JSON.stringify(e.metadata) : "—"}
-      </span>
-    ),
-  },
 ];
 
 export function AuditView({ events }: { events: AdminAuditEvent[] }) {
   const [filter, setFilter] = useState("");
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const toggle = (id: string) => setOpen((was) => {
+    const now = new Set(was);
+    if (!now.delete(id)) now.add(id);
+    return now;
+  });
+  // One line for each event; its role, ids and data open beneath it.
+  const details: DataTableColumn<AdminAuditEvent> = {
+    id: "details",
+    header: "Details",
+    cell: (e) => (
+      <button type="button" className="mvx-link-button" aria-expanded={open.has(e.id)} onClick={() => toggle(e.id)}>
+        <Txt>{open.has(e.id) ? "Hide" : "Show"}</Txt>
+      </button>
+    ),
+  };
+  const columns = new Set(events.map((e) => e.tenant_id ?? "")).size > 1 ? AUDIT_COLUMNS : AUDIT_COLUMNS.filter((c) => c.id !== "tenant");
   const filtered = filter
     ? events.filter((e) =>
         e.event_type.includes(filter) || e.category.includes(filter) ||
@@ -975,9 +978,10 @@ export function AuditView({ events }: { events: AdminAuditEvent[] }) {
         </ToolbarGroup>
       </Toolbar>
       <DataTable
-        columns={new Set(events.map((e) => e.tenant_id ?? "")).size > 1 ? AUDIT_COLUMNS : AUDIT_COLUMNS.filter((c) => c.id !== "tenant")}
+        columns={[...columns, details]}
         rows={filtered}
         getRowKey={(e) => e.id}
+        expanded={(e) => open.has(e.id) && <AuditDetails event={e} />}
         density="compact"
         emptyTitle="No events match the filter."
       />

@@ -9,7 +9,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// The Keycloak theme (login and email) exists twice on purpose: as files under
+// The Keycloak theme (login, account and email) exists twice on purpose: as files under
 // deploy/docker/config/keycloak/themes/maverickbuilds/, which both
 // compose stacks mount so the theme can be worked on and seen, and inlined in
 // the keycloak-theme ConfigMap here, which is the only way the cluster can
@@ -49,6 +49,9 @@ func TestKeycloakThemeConfigMapMatchesTheFiles(t *testing.T) {
 		"wordmark.svg":                  "login/resources/img/wordmark.svg",
 		"brand.js":                      "login/resources/js/brand.js",
 		"login-messages_en.properties":  "login/messages/messages_en.properties",
+		"account-theme.properties":      "account/theme.properties",
+		"account-brand.css":             "account/resources/css/brand.css",
+		"account-brand.js":              "account/resources/js/brand.js",
 		"email-theme.properties":        "email/theme.properties",
 		"email-messages_en.properties":  "email/messages/messages_en.properties",
 		"email-executeActions-html.ftl": "email/html/executeActions.ftl",
