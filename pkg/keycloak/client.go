@@ -166,7 +166,21 @@ type result struct {
 // takes for a credential's label.
 type plainText string
 
+// A 401 is tried once more with a new token: what a token may do is fixed when
+// it is made, so one from before the account was given a permission (the admin
+// API's scope, after an upgrade) is refused until it expires, for minutes.
 func (c *Client) do(ctx context.Context, method, path string, body, out any) (result, error) {
+	res, err := c.doOnce(ctx, method, path, body, out)
+	if res.StatusCode == http.StatusUnauthorized {
+		c.mu.Lock()
+		c.token = ""
+		c.mu.Unlock()
+		res, err = c.doOnce(ctx, method, path, body, out)
+	}
+	return res, err
+}
+
+func (c *Client) doOnce(ctx context.Context, method, path string, body, out any) (result, error) {
 	tok, err := c.accessToken(ctx)
 	if err != nil {
 		return result{}, err
@@ -207,7 +221,13 @@ func (c *Client) do(ctx context.Context, method, path string, body, out any) (re
 	if resp.StatusCode >= 300 {
 		buf := new(bytes.Buffer)
 		_, _ = buf.ReadFrom(resp.Body)
-		return res, fmt.Errorf("%s %s: %s: %s", method, path, resp.Status, strings.TrimSpace(buf.String()))
+		hint := ""
+		if resp.StatusCode == http.StatusUnauthorized && c.adminUser == "" {
+			// A fresh token refused: since 26.8.2 the admin API takes only tokens
+			// with its own scope, which an upgraded realm's client lacks.
+			hint = " (after an upgrade to Keycloak 26, run ./setup.sh keycloak, or scripts/keycloak-provisioning-setup.sh, once)"
+		}
+		return res, fmt.Errorf("%s %s: %s: %s%s", method, path, resp.Status, strings.TrimSpace(buf.String()), hint)
 	}
 	if out != nil {
 		if err := json.NewDecoder(resp.Body).Decode(out); err != nil {

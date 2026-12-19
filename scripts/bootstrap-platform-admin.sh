@@ -83,8 +83,14 @@ else
 fi
 
 log "setting the password"
-curl -sf -o /dev/null -X PUT "${API}/users/${SUB}/reset-password" -H "Authorization: Bearer $T" -H "Content-Type: application/json" \
-  -d "$(python3 -c 'import sys,json; print(json.dumps({"type": "password", "value": sys.argv[1], "temporary": False}))' "$PASSWORD")"
+ANSWER="$(curl -s -w '\n%{http_code}' -X PUT "${API}/users/${SUB}/reset-password" -H "Authorization: Bearer $T" -H "Content-Type: application/json" \
+  -d "$(python3 -c 'import sys,json; print(json.dumps({"type": "password", "value": sys.argv[1], "temporary": False}))' "$PASSWORD")")"
+case "$ANSWER" in
+  *$'\n'2??) ;;
+  # Run again with the same password: the rules refuse one of the last three.
+  *PasswordHistory*) log "this password is, or was lately, the account's own: left as it is" ;;
+  *) log "Keycloak refused the password: ${ANSWER%$'\n'*}"; exit 1 ;;
+esac
 
 for role in $(echo "$ROLES" | tr ',' ' '); do
   ROLE_JSON="$(curl -sf -H "Authorization: Bearer $T" "${API}/roles/${role}")"

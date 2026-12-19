@@ -63,7 +63,7 @@
   "clients": [
     {
       "clientId": "mavericks-web",
-      "name": "Mavericks Console",
+      "name": "maverickbuilds.app",
       "enabled": true,
       "protocol": "openid-connect",
       "publicClient": true,

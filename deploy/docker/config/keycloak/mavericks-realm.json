@@ -33,7 +33,7 @@
   "clients": [
     {
       "clientId": "mavericks-web",
-      "name": "Mavericks Web App",
+      "name": "maverickbuilds.app",
       "description": "React SPA — public OIDC client with PKCE",
       "enabled": true,
       "publicClient": true,

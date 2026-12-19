@@ -6,7 +6,7 @@
 > (cell writes); 2026-10-02 for the rest (shared and dedicated
 > tenant databases);
 > `MAVERICKS_KEYCLOAK_IT=1 go test ./internal/gateway -run TestConnectorClientsAgainstKeycloak`
-> (Keycloak 24, both hosts' sign-in flows); the in-chat view in Chromium with a
+> (Keycloak 24, and 26 on 2026-12-19, both hosts' sign-in flows); the in-chat view in Chromium with a
 > simulated host. **Live on the hosted service** (app.maverickbuilds.app): the
 > metadata, the 401 challenge and both hosts' sign-in pages checked from the
 > internet. **Not yet verified inside ChatGPT or Claude themselves.**

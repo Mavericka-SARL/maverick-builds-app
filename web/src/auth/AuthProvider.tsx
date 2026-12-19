@@ -153,7 +153,6 @@ function SignIn({ onPassword, google }: { onPassword: () => void; google: boolea
 }
 
 function ProdAuthProvider({ children }: { children: ReactNode }) {
-  const brand = useBrand();
   const [authenticated, setAuthenticated] = useState(false);
   const [token, setToken] = useState<string | undefined>();
   const [userRoles, setUserRoles] = useState<string[]>([]);
@@ -280,7 +279,7 @@ function ProdAuthProvider({ children }: { children: ReactNode }) {
         persona: "prod",
         setPersona: () => {},
         logout: () => keycloak.logout(),
-        signInSettings: signInSettingsUrl(brand.name),
+        signInSettings: signInSettingsUrl(),
       }}
     >
       {children}

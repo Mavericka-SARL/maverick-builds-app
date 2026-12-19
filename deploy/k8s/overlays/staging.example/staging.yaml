@@ -77,15 +77,13 @@ spec:
 
 ---
 # Keycloak on Postgres, behind the staging hostname (same reasoning as the
-# production overlay: KC_HOSTNAME is a bare host on Keycloak 24).
+# production overlay: KC_HOSTNAME is the whole address).
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: keycloak
   namespace: mavericks
 spec:
-  strategy:
-    type: RollingUpdate
   template:
     spec:
       containers:
@@ -109,13 +107,9 @@ spec:
             - name: KC_DB_POOL_MAX_SIZE
               value: "20"
             - name: KC_HOSTNAME
-              value: "auth-staging.example.com"
+              value: "https://auth-staging.example.com"
             - name: KC_HOSTNAME_STRICT
               value: "true"
-            - name: KC_HOSTNAME_STRICT_HTTPS
-              value: "true"
-            - name: KC_PROXY
-              value: "edge"
 
 ---
 # A smaller database volume, and WAL-G shipping to a staging prefix — never

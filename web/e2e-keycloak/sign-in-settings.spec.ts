@@ -47,7 +47,7 @@ test("the Security check leads administrators to their own two-step sign-in", as
   await page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: "Security check", exact: true }).click();
   const check = page.getByRole("region", { name: "Two-step sign-in of administrators" });
   const link = check.getByRole("link", { name: "Your two-step sign-in" });
-  await expect(link).toHaveAttribute("href", /\/realms\/mavericks\/account\?.*#\/account-security\/signing-in$/);
+  await expect(link).toHaveAttribute("href", /\/realms\/mavericks\/account\/account-security\/signing-in\?/);
   if (process.env.SHOTS) {
     await page.screenshot({ path: `${process.env.SHOTS}/security-check-own.png` });
     await page.getByRole("button", { name: /^Account/ }).click();

@@ -10,14 +10,12 @@ const keycloak = new Keycloak({
 /**
  * The page of the sign-in service where a person changes their own password
  * and sets up or removes two-step sign-in. It shows what is set already and
- * leads back here, under the name given ("Back to …"). The part after # is the
- * route of Keycloak 24's account console; a later one that does not know it
- * opens its first page.
+ * leads back here ("Back to …", with the name of our client in the realm). The
+ * path is the route of Keycloak 26's account console.
  */
-export function signInSettingsUrl(name: string): string {
+export function signInSettingsUrl(): string {
   const url = new URL(keycloak.createAccountUrl({ redirectUri: window.location.origin + "/" }));
-  url.searchParams.set("referrer", name);
-  url.hash = "/account-security/signing-in";
+  url.pathname = url.pathname.replace(/\/$/, "") + "/account-security/signing-in";
   return url.href;
 }
 

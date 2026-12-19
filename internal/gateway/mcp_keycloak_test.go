@@ -38,7 +38,7 @@ import (
 	"github.com/mavericks-engine/mavericks/pkg/logger"
 )
 
-const keycloakImage = "quay.io/keycloak/keycloak:24.0"
+const keycloakImage = "quay.io/keycloak/keycloak:26.8.3"
 
 func startKeycloak(t *testing.T) string {
 	t.Helper()
@@ -53,7 +53,7 @@ func startKeycloak(t *testing.T) string {
 	c, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
 		ContainerRequest: testcontainers.ContainerRequest{
 			Image:        keycloakImage,
-			Env:          map[string]string{"KEYCLOAK_ADMIN": "admin", "KEYCLOAK_ADMIN_PASSWORD": "admin"},
+			Env:          map[string]string{"KC_BOOTSTRAP_ADMIN_USERNAME": "admin", "KC_BOOTSTRAP_ADMIN_PASSWORD": "admin"},
 			Cmd:          []string{"start-dev", "--import-realm"},
 			ExposedPorts: []string{"8080/tcp"},
 			Files:        []testcontainers.ContainerFile{{HostFilePath: realm, ContainerFilePath: "/opt/keycloak/data/import/mavericks-realm.json", FileMode: 0o644}},

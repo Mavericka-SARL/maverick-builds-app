@@ -1,6 +1,15 @@
 #!/usr/bin/env bash
 # Set up and check the Compose stack. docs/SELF_HOSTING.md walks through it.
 #
+#   ./setup.sh install                      start here: choose the simple setup
+#                                           or the full installation
+#   ./setup.sh simple                       the simple setup: a few questions,
+#                                           then everything below up to `check`
+#   ./setup.sh upgrade                      after checking out a newer release:
+#                                           a backup, then every step to it
+#
+# The full installation, step by step:
+#
 #   ./setup.sh env                          create .env; generate every secret
 #   ./setup.sh keycloak                     after `docker compose up -d`: the
 #                                           provisioning account, the console's
@@ -38,13 +47,29 @@ log() { echo "==> $*" >&2; }
 die() { echo "error: $*" >&2; exit 1; }
 
 # The value of KEY in .env, as Compose reads it: everything after the first
-# "=", with one pair of surrounding quotes removed.
+# "=". In quotes, what is between them; without, up to a comment (a space and
+# a #) and without the spaces around it.
 env_get() {
   [ -f "$ENV_FILE" ] || return 0
   local v
   v="$(sed -n "s/^$1=//p" "$ENV_FILE" | tail -1)"
-  v="${v%\"}"; v="${v#\"}"; v="${v%\'}"; v="${v#\'}"
+  v="${v#"${v%%[![:space:]]*}"}"
+  case "$v" in
+    \"*) v="${v#\"}"; v="${v%%\"*}" ;;
+    \'*) v="${v#\'}"; v="${v%%\'*}" ;;
+    \#*) v="" ;;
+    *)   v="${v%%[[:space:]]#*}"; v="${v%"${v##*[![:space:]]}"}" ;;
+  esac
   printf '%s' "$v"
+}
+
+# Compose reads $NAME in a value as another setting, and drops it when there is
+# none: a relay password with a $ arrives shortened, and only the mail fails.
+warn_dollar() {
+  local key
+  for key in $(sed -n "s/^\([A-Z0-9_]*\)=[^'].*[$].*/\1/p; s/^\([A-Z0-9_]*\)=[$].*/\1/p" "$ENV_FILE" | sort -u); do
+    log "warning: $key in .env has a \$ in it. Put the value in single quotes ($key='...'), or Compose drops the part after it"
+  done
 }
 
 # Replace KEY's line in .env, or append one. awk rather than sed -i, which
@@ -93,6 +118,18 @@ proxy_curl_opts() {
   printf '%s' "${SETUP_CURL_OPTS:-$opts}"
 }
 
+# The same for Keycloak's admin API: through the entrance the proxy keeps for
+# this script on the server's loopback address, because KEYCLOAK_ADMIN_FROM may
+# close the public one to the server itself.
+admin_curl_opts() {
+  if [ -n "${SETUP_CURL_OPTS:-}" ]; then printf '%s' "$SETUP_CURL_OPTS"; return; fi
+  local auth opts
+  auth="$(env_get AUTH_HOST)"
+  opts="--connect-to ${auth}:443:127.0.0.1:18443"
+  [ "$(env_get CADDY_CERTS)" = "local_certs" ] && opts="$opts -k"
+  printf '%s' "$opts"
+}
+
 cmd_env() {
   if [ -f "$ENV_FILE" ]; then
     log ".env exists; filling in only the secrets that are still empty"
@@ -120,20 +157,294 @@ cmd_env() {
 Next:
   1. Edit $ENV_FILE: CONSOLE_HOST, AUTH_HOST and the SMTP_* lines at least,
      before the first start. To try it on this computer alone:
-     mavericks.localhost, auth.mavericks.localhost and CADDY_CERTS=local_certs.
+     mavericks.localhost, auth.mavericks.localhost, CADDY_CERTS=local_certs and
+     TEMPORARY_PASSWORDS=true.
   2. Save a copy of it in a password manager — backups are useless without it.
-  3. docker compose up -d --build
+  3. docker compose pull && docker compose up -d
   4. ./setup.sh keycloak
+  5. ./setup.sh admin you@example.com "Your Name"
+  6. ./setup.sh check
 EOF
+}
+
+# ── The simple setup ────────────────────────────────────────────────────────
+# One question after another, then every step of the full installation that a
+# first use needs. It leaves out what matters once other people rely on the
+# platform (docs/SELF_HOSTING.md, "From simple to full"): e-mail, backups kept
+# elsewhere and encrypted, two-step sign-in, a closed Keycloak admin console.
+# What costs nobody anything stays: HTTPS, random secrets, the password rules.
+
+# ask VARIABLE "Question" "default": the environment's value when it is set
+# (for an installation without a terminal), else the answer.
+ask() {
+  local answer="${!1:-}"
+  if [ -z "$answer" ]; then
+    [ -t 0 ] || die "there is no terminal to ask in: set $1 ($2)"
+    if [ -n "${3:-}" ]; then read -r -p "$2 [$3]: " answer; else read -r -p "$2: " answer; fi
+    answer="${answer:-${3:-}}"
+  fi
+  printf -v "$1" '%s' "$answer"
+}
+
+need_machine() {
+  local tool version memory port where
+  for tool in docker curl openssl python3; do
+    command -v "$tool" > /dev/null 2>&1 || die "$tool is missing (docs/SELF_HOSTING.md, Requirements)"
+  done
+  if ! docker info > /dev/null 2>&1; then
+    case "$(docker info 2>&1 || true)" in
+      *ermission\ denied*) die "your user may not use Docker. Run: sudo usermod -aG docker \$USER   then log out, log in again, and repeat this command" ;;
+    esac
+    if [ "$(uname -s)" = Linux ] && ! grep -qi microsoft /proc/version 2> /dev/null; then
+      die "Docker does not answer. Start it: sudo systemctl start docker"
+    fi
+    die "Docker does not answer. Open Docker Desktop, wait until it says it is running, and repeat this command"
+  fi
+  version="$(docker compose version --short 2> /dev/null | sed 's/^v//')"
+  [ -n "$version" ] || die "the Docker Compose plugin is missing: 'docker compose version' must answer"
+  if [ "$(printf '%s\n2.24\n' "$version" | sort -t. -k1,1n -k2,2n | head -1)" != "2.24" ]; then
+    die "Docker Compose $version is too old: 2.24 or later is needed"
+  fi
+  # A second copy of the code shares the first one's containers and volumes (the
+  # project is called mavericks in both): new secrets here would lock the
+  # platform out of the database that is already there.
+  if [ ! -f "$ENV_FILE" ] && [ -n "$(docker volume ls -q --filter name='^mavericks_postgres')" ]; then
+    where="$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' \
+      "$(docker ps -aq --filter label=com.docker.compose.project=mavericks | head -1)" 2> /dev/null || true)"
+    die "this machine has an installation already${where:+, set up in $where}. Use that folder. If its .env is lost, restore .env from your password manager: new secrets cannot open the database that is there"
+  fi
+  memory="$(docker info --format '{{.MemTotal}}' 2> /dev/null || echo 0)"
+  if [ "${memory:-0}" -gt 0 ] && [ "$memory" -lt 3700000000 ]; then
+    log "warning: Docker has $((memory / 1000000)) MB of memory, and the platform needs 4 GB (Docker Desktop: Settings › Resources)"
+  fi
+  if [ -z "$(docker compose ps -q proxy 2> /dev/null)" ]; then
+    for port in 80 443 18443; do
+      if (exec 3<> "/dev/tcp/127.0.0.1/$port") 2> /dev/null; then
+        die "port $port is in use by another program on this machine. Stop it first: the platform needs 80, 443 and, on this machine only, 18443"
+      fi
+    done
+  fi
+}
+
+cmd_install() {
+  if [ -n "$(env_get CONSOLE_HOST)" ]; then
+    die "this folder is set up already, for https://$(env_get CONSOLE_HOST). Check it with ./setup.sh check; to change it, see docs/SELF_HOSTING.md, Changing settings"
+  fi
+  cat >&2 <<'EOF'
+How do you want to install the platform?
+
+  1  Simple   One command and a few questions, ready in minutes. To try it, or
+              for a small team on one server. People get their first password
+              from you, and backups stay on this machine.
+  2  Full     Step by step, for a company that relies on it: e-mail
+              invitations, encrypted backups kept elsewhere, two-step sign-in
+              and a security checklist. Under an hour.
+
+You can start with 1 and add the rest later; nothing is installed twice.
+EOF
+  ask INSTALL_KIND "1 or 2" 1
+  case "$INSTALL_KIND" in
+    1|simple) cmd_simple ;;
+    2|full)
+      cmd_env
+      log "the steps in full: docs/SELF_HOSTING.md, \"Full installation\", from Step 3 on" ;;
+    *) die "answer 1 or 2" ;;
+  esac
+}
+
+cmd_simple() {
+  local console auth certs where again
+  need_machine
+
+  console="$(env_get CONSOLE_HOST)"
+  if [ -n "$console" ]; then
+    auth="$(env_get AUTH_HOST)"; certs="$(env_get CADDY_CERTS)"
+    log "going on with the host names in .env: $console and $auth"
+  else
+    cat >&2 <<'EOF'
+
+Where will people open it?
+
+  1  Only on this computer
+  2  From other computers, under a name of your own (two DNS names that point here)
+EOF
+    ask INSTALL_WHERE "1 or 2" 1
+    where="$INSTALL_WHERE"
+    case "$where" in
+      1|computer)
+        console=mavericks.localhost; auth=auth.mavericks.localhost; certs=local_certs ;;
+      2|server)
+        ask CONSOLE_HOST "Name of the console, e.g. planning.yourcompany.com" ""
+        console="$CONSOLE_HOST"
+        ask AUTH_HOST "Name of the sign-in page" "auth.$console"
+        auth="$AUTH_HOST"
+        ask INSTALL_PUBLIC "Can the internet reach this server on ports 80 and 443? y or n" y
+        case "$INSTALL_PUBLIC" in
+          y|Y|yes) certs="" ;;
+          n|N|no)  certs=local_certs ;;
+          *) die "answer y or n" ;;
+        esac ;;
+      *) die "answer 1 or 2" ;;
+    esac
+  fi
+  for again in "$console" "$auth"; do
+    case "$again" in
+      ""|*://*|*/*|*:*|*' '*) die "a host name is needed, without https:// or a path, not: '$again'" ;;
+      example.com|*.example.com|*.yourcompany.com) die "$again is the example: use your own name" ;;
+    esac
+    if [ -z "$certs" ] && ! python3 -c 'import socket, sys; socket.getaddrinfo(sys.argv[1], 443)' "$again" 2> /dev/null; then
+      die "$again has no DNS record yet. Create one that points at this server, wait until it answers, and run this again: without it there is no certificate"
+    fi
+  done
+  [ "$console" != "$auth" ] || die "the console and the sign-in page need two different names"
+
+  echo >&2
+  ask ADMIN_EMAIL "Your e-mail address (you sign in with it)" ""
+  case "$ADMIN_EMAIL" in *' '*|*"'"*|"") die "that is not an e-mail address" ;; ?*@?*.?*) ;; *) die "that is not an e-mail address: $ADMIN_EMAIL" ;; esac
+  ask ADMIN_NAME "Your first and last name" ""
+  [ -n "$ADMIN_NAME" ] || die "a name is needed"
+  if [ -z "${ADMIN_PASSWORD:-}" ]; then
+    [ -t 0 ] || die "there is no terminal to ask in: set ADMIN_PASSWORD (12 characters or more)"
+    while :; do
+      read -r -s -p "Choose a password, 12 characters or more: " ADMIN_PASSWORD; echo >&2
+      if [ "${#ADMIN_PASSWORD}" -lt 12 ]; then echo "  Too short." >&2; continue; fi
+      if [ "$ADMIN_PASSWORD" = "$ADMIN_EMAIL" ]; then echo "  Not your e-mail address, please." >&2; continue; fi
+      read -r -s -p "The same again: " again; echo >&2
+      [ "$ADMIN_PASSWORD" = "$again" ] && break
+      echo "  The two differ." >&2
+    done
+  fi
+  [ "${#ADMIN_PASSWORD}" -ge 12 ] || die "the password needs 12 characters or more"
+  [ "$ADMIN_PASSWORD" != "$ADMIN_EMAIL" ] || die "the password cannot be the e-mail address"
+
+  echo >&2
+  log "1 of 5: settings and random secrets (.env)"
+  cmd_env 2> /dev/null
+  env_set CONSOLE_HOST "$console"; env_set AUTH_HOST "$auth"; env_set CADDY_CERTS "$certs"
+  [ -n "$(env_get SMTP_HOST)" ] || env_set TEMPORARY_PASSWORDS true
+  # Set above for this run, or by whoever runs it: .env is what counts from here.
+  unset CONSOLE_HOST AUTH_HOST
+  log "2 of 5: downloading the platform (about 1 GB the first time)"
+  download simple
+  log "3 of 5: starting it"
+  docker compose up -d --quiet-pull 2>&1 | grep -iE 'error|failed' >&2 || true
+  [ -n "$(docker compose ps -q gateway)" ] || die "it did not start — see 'docker compose ps' and 'docker compose logs'"
+  log "4 of 5: sign-in, and your account (a minute or two)"
+  quietly keycloak
+  ADMIN_PASSWORD="$ADMIN_PASSWORD" quietly admin "$ADMIN_EMAIL" "$ADMIN_NAME"
+  log "5 of 5: checking"
+  local i
+  for i in $(seq 1 60); do bash "$HERE/setup.sh" check > /dev/null 2>&1 && break; sleep 3; done
+  bash "$HERE/setup.sh" check >&2 || die "not everything answers yet (above). Wait a minute and run ./setup.sh check again"
+
+  cat >&2 <<EOF
+
+Ready: https://${console}
+Sign in as ${ADMIN_EMAIL} with the password you chose. Then:
+  1. Applications › New tenant: give your organisation's name.
+  2. Users › Invite user: the console shows a first password for you to hand over.
+EOF
+  if [ "$certs" = local_certs ]; then
+    docker compose cp proxy:/data/caddy/pki/authorities/local/root.crt "$HERE/root.crt" > /dev/null 2>&1 || true
+    cat >&2 <<EOF
+
+The browser warns about the certificate the first time, because this machine
+made it itself. Choose "Advanced", then go on to the page; or trust it for good:
+  $(trust_command)
+EOF
+  fi
+  cat >&2 <<EOF
+
+Keep a copy of $ENV_FILE in a password manager: without
+it a backup cannot be used. Before other people rely on the platform, go through
+"From simple to full" in docs/SELF_HOSTING.md.
+EOF
+}
+
+# The images, tried three times: one dropped connection is not the end of it.
+download() { # the command to run again
+  local attempt
+  for attempt in 1 2 3; do
+    docker compose pull -q && return 0
+    [ "$attempt" = 3 ] || { log "the download was interrupted; trying again"; sleep 5; }
+  done
+  die "the download did not finish. Check the internet connection and run ./setup.sh $1 again: what is here already is kept"
+}
+
+# From one release to the next, in the order that cannot be got wrong: the
+# secrets the release added (its files refuse every command without them), the
+# backup while the old version still runs, the images the checked-out release
+# names, and the sign-in service's own step.
+cmd_upgrade() {
+  need_env
+  need_hosts
+  local from to i
+  from="$(env_get MAVERICKS_RELEASE)"
+  to="$(sed -n 's/^MAVERICKS_RELEASE=//p' "$HERE/.env.example" | head -1)"
+  log "1 of 5: settings the release added"
+  cmd_env 2> /dev/null
+  [ -n "$(docker compose ps -q postgres)" ] || die "the platform is not running here. Start it (docker compose up -d), then upgrade: the backup needs it"
+  if [ -n "$from" ]; then
+    if [ "$from" = "$to" ]; then
+      log "this is ${to} already; going through the steps again"
+    elif ! python3 -c 'import sys; n = lambda v: [int(x) for x in v.split(".")]; sys.exit(n(sys.argv[1]) > n(sys.argv[2]))' "$from" "$to" 2> /dev/null; then
+      die "the code here is release ${to}, older than the ${from} that runs. Check out a newer one. To go back, restore the backup made before the upgrade (docs/SELF_HOSTING.md, Restoring)"
+    else
+      log "from ${from} to ${to}"
+    fi
+  fi
+  log "2 of 5: a backup, to come back to"
+  docker compose exec -T backup backup-schedule.sh now > /dev/null 2>&1 < /dev/null \
+    || die "the backup failed, so the old release goes on running. See: docker compose logs backup"
+  if [ -n "$from" ]; then
+    env_set MAVERICKS_RELEASE "$to"
+    log "3 of 5: downloading ${to}"
+    download upgrade
+    log "4 of 5: starting it"
+    docker compose up -d --quiet-pull 2>&1 | grep -iE 'error|failed' >&2 || true
+  else
+    log "3 and 4 of 5: building from this source and starting it (several minutes)"
+    docker compose up -d --build
+  fi
+  quietly keycloak
+  log "5 of 5: checking"
+  for i in $(seq 1 60); do bash "$HERE/setup.sh" check > /dev/null 2>&1 && break; sleep 3; done
+  bash "$HERE/setup.sh" check >&2 || die "not everything answers yet (above). Wait a minute and run ./setup.sh check again"
+  log "done${from:+: this is ${to}}"
+}
+
+# Runs a step of this script and shows its output only when it fails. A process
+# of its own: inside an `if` the shell would go on after a step's own errors.
+quietly() {
+  local out
+  out="$(mktemp)"
+  if ! bash "$HERE/setup.sh" "$@" > "$out" 2>&1; then
+    cat "$out" >&2; rm -f "$out"
+    die "this step failed (above). Once it is put right, run the same command again: it goes on from here"
+  fi
+  rm -f "$out"
+}
+
+trust_command() {
+  case "$(uname -s)" in
+    Darwin) echo "sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain \"$HERE/root.crt\"" ;;
+    *)
+      if grep -qi microsoft /proc/version 2> /dev/null; then
+        echo "explorer.exe .   (then double-click root.crt: Install Certificate › Local Machine › Trusted Root Certification Authorities)"
+      else
+        echo "sudo cp \"$HERE/root.crt\" /usr/local/share/ca-certificates/caddy-local.crt && sudo update-ca-certificates"
+      fi ;;
+  esac
 }
 
 cmd_keycloak() {
   need_env
   need_hosts
+  warn_dollar
   local auth_host console_host curl_opts url secret
   auth_host="$(env_get AUTH_HOST)"
   console_host="$(env_get CONSOLE_HOST)"
-  curl_opts="$(proxy_curl_opts)"
+  curl_opts="$(admin_curl_opts)"
   url="https://${auth_host}"
 
   log "waiting for Keycloak at ${url}"
@@ -200,8 +511,17 @@ cmd_keycloak() {
       bash "$ROOT/scripts/keycloak-google-setup.sh"
   fi
 
+  # Recreated even when its settings are the same: the pass to Keycloak it
+  # holds may be from before its account was given more above.
   log "restarting the gateway with the new secret"
-  docker compose up -d gateway
+  docker compose up -d --force-recreate gateway
+  # Ready before this ends, so that the next step or a check finds it.
+  for i in $(seq 1 150); do
+    # shellcheck disable=SC2046
+    [ "$(curl -s $(proxy_curl_opts) -o /dev/null -w '%{http_code}' --max-time 5 "https://${console_host}/api/me" || true)" = 401 ] && break
+    [ "$i" = 150 ] && die "the gateway did not come back within five minutes — see 'docker compose logs gateway'"
+    sleep 2
+  done
   log "done — next: ./setup.sh admin you@example.com \"Your Name\" (sign in at https://${console_host})"
 }
 
@@ -217,10 +537,13 @@ cmd_admin() {
     [ "$password" = "$again" ] || die "the passwords differ"
   fi
   [ "${#password}" -ge 12 ] || die "use at least 12 characters"
+  # shellcheck disable=SC2046
+  curl -sf $(admin_curl_opts) -o /dev/null --max-time 15 "https://$(env_get AUTH_HOST)/realms/mavericks" \
+    || die "the sign-in service does not answer. Is everything running? See docker compose ps, then run ./setup.sh keycloak first"
 
   KEYCLOAK_URL="https://$(env_get AUTH_HOST)" \
   KEYCLOAK_ADMIN_PASSWORD="$(env_get KEYCLOAK_ADMIN_PASSWORD)" \
-  CURL_OPTS="$(proxy_curl_opts)" \
+  CURL_OPTS="$(admin_curl_opts)" \
   ADMIN_EMAIL="$email" ADMIN_PASSWORD="$password" ADMIN_NAME="$name" \
   PSQL="docker compose exec -T postgres psql -q -v ON_ERROR_STOP=1 -U mavericks -d mavericks" \
     bash "$ROOT/scripts/bootstrap-platform-admin.sh"
@@ -303,6 +626,18 @@ internet: the connector works only where both host names do.
 EOF
 }
 
+# Whether the gateway's service account gets into Keycloak's admin API: it
+# signs in and asks for one user, as the gateway does to add somebody.
+admin_api_answers() {
+  local opts token
+  opts="$(admin_curl_opts)"
+  # shellcheck disable=SC2086
+  token="$(curl -s $opts --max-time 15 "$1/realms/mavericks/protocol/openid-connect/token" -d grant_type=client_credentials -d client_id=mavericks-admin \
+    --data-urlencode "client_secret=$(env_get KEYCLOAK_ADMIN_CLIENT_SECRET)" | sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p')"
+  # shellcheck disable=SC2086
+  [ -n "$token" ] && [ "$(curl -s $opts -o /dev/null -w '%{http_code}' --max-time 15 -H "Authorization: Bearer $token" "$1/admin/realms/mavericks/users?max=1")" = 200 ]
+}
+
 cmd_check() {
   need_env
   need_hosts
@@ -346,8 +681,13 @@ cmd_check() {
   hsts "sign-in service" "$(env_get AUTH_HOST)" /realms/mavericks/.well-known/openid-configuration
 
   echo "Configuration:"
+  warn_dollar
   if [ -n "$(env_get KEYCLOAK_ADMIN_CLIENT_SECRET)" ]; then
-    echo "  ok    user provisioning configured"
+    if admin_api_answers "$auth"; then
+      echo "  ok    user provisioning configured"
+    else
+      echo "  FAIL  Keycloak refuses the gateway's account, so nobody can be added — run ./setup.sh keycloak (once after an upgrade to Keycloak 26)"; failed=1
+    fi
   else
     echo "  FAIL  KEYCLOAK_ADMIN_CLIENT_SECRET is empty — run ./setup.sh keycloak"; failed=1
   fi
@@ -488,6 +828,9 @@ cmd_restore() {
 }
 
 case "${1:-}" in
+  install)  cmd_install ;;
+  simple)   cmd_simple ;;
+  upgrade)  cmd_upgrade ;;
   env)      cmd_env ;;
   keycloak) cmd_keycloak ;;
   admin)    shift; cmd_admin "$@" ;;
@@ -495,5 +838,5 @@ case "${1:-}" in
   check)    cmd_check ;;
   backup-key) shift; cmd_backup_key "$@" ;;
   restore)  shift; cmd_restore "$@" ;;
-  *)        sed -n '2,29p' "$HERE/setup.sh" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *)        sed -n '2,39p' "$HERE/setup.sh" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

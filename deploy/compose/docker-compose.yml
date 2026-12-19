@@ -58,26 +58,31 @@ services:
       retries: 30
 
   keycloak:
-    image: quay.io/keycloak/keycloak:24.0
+    image: quay.io/keycloak/keycloak:26.8.3
     restart: unless-stopped
     logging: *logging
     command: ["start", "--import-realm"]
     environment:
-      KEYCLOAK_ADMIN: admin
-      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set KEYCLOAK_ADMIN_PASSWORD in .env}
+      # The first administrator, made when there is none yet.
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set KEYCLOAK_ADMIN_PASSWORD in .env}
       KC_DB: postgres
       KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
       KC_DB_USERNAME: mavericks
       KC_DB_PASSWORD: ${POSTGRES_PASSWORD}
       # Its pool counts against Postgres's max_connections beside the app's.
       KC_DB_POOL_MAX_SIZE: "20"
-      # A bare host name on Keycloak 24, never a URL. It must equal AUTH_HOST
-      # exactly, or sign-in redirects fail in a way that looks like a realm
-      # misconfiguration.
-      KC_HOSTNAME: ${AUTH_HOST:?set CONSOLE_HOST and AUTH_HOST in .env first (docs/SELF_HOSTING.md, Step 3)}
-      KC_HOSTNAME_STRICT: "true"
-      KC_HOSTNAME_STRICT_HTTPS: "true"
-      KC_PROXY: edge
+      # The whole address, with https: every link and every token names it. It
+      # must be AUTH_HOST exactly, or sign-in redirects fail in a way that looks
+      # like a realm misconfiguration.
+      KC_HOSTNAME: https://${AUTH_HOST:?set CONSOLE_HOST and AUTH_HOST in .env first (docs/SELF_HOSTING.md, Step 3)}
+      # Caddy ends the TLS and says who asked; Keycloak itself is reached inside
+      # this stack only.
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY_HEADERS: xforwarded
+      # One Keycloak, not a cluster: without this it looks for the others for
+      # twenty seconds at every restart. Sign-ins are kept in the database.
+      KC_CACHE: local
       KC_HEALTH_ENABLED: "true"
       # Read by the realm import below, for the console's redirect URIs.
       CONSOLE_HOST: ${CONSOLE_HOST:?set CONSOLE_HOST and AUTH_HOST in .env first (docs/SELF_HOSTING.md, Step 3)}
@@ -90,15 +95,17 @@ services:
       postgres:
         condition: service_healthy
     healthcheck:
-      # The image has no curl; bash's /dev/tcp is enough for one request.
+      # The image has no curl; bash's /dev/tcp is enough for one request. The
+      # status line decides: while it starts, Keycloak answers 503 with a body
+      # in which some parts are already UP.
       test:
         - CMD
         - bash
         - -c
         - >-
-          exec 3<>/dev/tcp/127.0.0.1/8080 &&
+          exec 3<>/dev/tcp/127.0.0.1/9000 &&
           printf 'GET /health/ready HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3 &&
-          grep -q UP <&3
+          grep -q '200 OK' <&3
       interval: 10s
       timeout: 5s
       retries: 30
@@ -283,10 +290,13 @@ services:
       - "80:80"
       - "443:443"
       - "443:443/udp"
+      # For setup.sh on this server alone (Caddyfile, at the end).
+      - "127.0.0.1:18443:18443"
     environment:
       CONSOLE_HOST: ${CONSOLE_HOST}
       AUTH_HOST: ${AUTH_HOST}
       CADDY_CERTS: ${CADDY_CERTS:-}
+      KEYCLOAK_ADMIN_FROM: "${KEYCLOAK_ADMIN_FROM:-0.0.0.0/0 ::/0}"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       # Certificates and the ACME account. Keep this volume: re-issuing on

@@ -6,6 +6,12 @@ for automatic HTTPS — from a release's published images, or built from this
 repository's source.
 
 ```bash
+./setup.sh install                       # asks: simple, or full
+```
+
+The full installation, step by step:
+
+```bash
 ./setup.sh env                           # .env with generated secrets
 $EDITOR .env                             # host names, e-mail relay, release
 docker compose pull && docker compose up -d   # published images (x86-64, ARM)

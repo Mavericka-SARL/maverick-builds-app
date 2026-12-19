@@ -1,4 +1,4 @@
-# Keycloak 24 — identity and access management (OIDC / OAuth2).
+# Keycloak 26 — identity and access management (OIDC / OAuth2).
 # start-dev mode uses an embedded H2 database; set KC_DB=postgres and
 # provide KC_DB_URL for production.  The realm.json ConfigMap is mounted
 # at /opt/keycloak/data/import/ so Keycloak auto-imports it on first boot.
@@ -118,7 +118,7 @@ data:
       "clients": [
         {
           "clientId": "mavericks-web",
-          "name": "Mavericks Console",
+          "name": "maverickbuilds.app",
           "enabled": true,
           "protocol": "openid-connect",
           "publicClient": true,
@@ -203,7 +203,7 @@ data:
     # way that must reach people who have already been here.
     parent=keycloak
     import=common/keycloak
-    styles=css/login.css css/brand.css?v=6
+    styles=css/login.css css/brand.css?v=7
     scripts=js/brand.js
   brand.css: |
     /*
@@ -215,7 +215,7 @@ data:
      * Only colours, type and spacing are touched. Every template, message and
      * flow stays the stock one, so a Keycloak upgrade cannot break sign-in here;
      * at worst a selector stops matching and that element returns to its default.
-     * Selectors are written for both the PatternFly 4 classes Keycloak 24 emits
+     * Selectors are written for both the PatternFly 4 classes Keycloak's `keycloak` theme emits
      * (.pf-c-*) and the older Bootstrap ones, so an upgrade in either direction
      * keeps working.
      */
@@ -418,6 +418,9 @@ data:
       border-top-left-radius: 0 !important;
       border-bottom-left-radius: 0 !important;
     }
+    .pf-c-input-group > .pf-c-button.pf-m-control::after {
+      border: 0 !important;
+    }
 
     /* Secondary actions — an identity provider, "try another way", cancel. */
     .pf-c-button.pf-m-secondary,
@@ -608,7 +611,7 @@ data:
     # ("Perform the following action(s): Update Password, Verify Email") read as
     # an administrator's errand.
     confirmExecutionOfActions=One step left to finish your account
-    proceedWithAction=Continue &raquo;
+    proceedWithAction=Continue »
     requiredAction.UPDATE_PASSWORD=choose your password
     requiredAction.VERIFY_EMAIL=confirm your e-mail address
 
@@ -618,7 +621,7 @@ data:
     emailForgotTitle=Forgot your password?
     emailInstruction=Enter the e-mail address you sign in with. We will send you a link to choose a new password.
     emailSentMessage=If an account uses that address, a link to choose a new password is on its way.
-    backToLogin=&laquo; Back to sign in
+    backToLogin=« Back to sign in
   account-theme.properties: |
     # The page where people change their password and set up two-step sign-in, in
     # the sign-in page's colours. As with the login theme, only the paint changes:
@@ -632,8 +635,11 @@ data:
     logo=../../login/maverickbuilds/img/wordmark.svg
     favIcon=/../../login/maverickbuilds/img/favicon.ico
     favIconType=image/x-icon
-    styles=css/brand.css?v=1
-    scripts=js/brand.js?v=1
+    styles=css/brand.css?v=2
+    scripts=js/brand.js?v=2
+    # The page is dark for everyone (js/brand.js): not light or dark after the
+    # visitor's computer, which is what this switches off.
+    darkMode=false
   account-brand.css: |
     /*
      * The account page in the sign-in page's colours (login/resources/css/brand.css):
@@ -642,11 +648,18 @@ data:
      *
      * It sits on the dark look the account console brings (js/brand.js turns it on),
      * so most of this sets the variables that look is made of. Every rule asks for
-     * that look: without it nothing here applies. PatternFly 4 names (Keycloak 24);
+     * that look: without it nothing here applies. PatternFly 5 names (Keycloak 26);
      * where a later Keycloak has others, that element keeps the stock dark look.
      */
 
-    :root.pf-theme-dark {
+    /* Before the script has run: no white flash on the way to a dark page. */
+    html,
+    .keycloak__loading-container {
+      background-color: #0a0a0a !important;
+      color: #b4b4b4 !important;
+    }
+
+    :root.pf-v5-theme-dark {
       --mvx-bg: #0a0a0a;
       --mvx-raised: #141414;
       --mvx-line: #262626;
@@ -661,43 +674,43 @@ data:
       --mvx-font: "Avenir Next", Avenir, "Segoe UI Variable Display", "Segoe UI",
         system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
 
-      --pf-global--FontFamily--sans-serif: var(--mvx-font);
-      --pf-global--FontFamily--heading--sans-serif: var(--mvx-font);
-      --pf-global--FontFamily--text: var(--mvx-font);
-      --pf-global--FontFamily--heading: var(--mvx-font);
+      --pf-v5-global--FontFamily--sans-serif: var(--mvx-font);
+      --pf-v5-global--FontFamily--heading--sans-serif: var(--mvx-font);
+      --pf-v5-global--FontFamily--text: var(--mvx-font);
+      --pf-v5-global--FontFamily--heading: var(--mvx-font);
 
-      --pf-global--BackgroundColor--100: transparent;
-      --pf-global--BackgroundColor--200: var(--mvx-raised);
-      --pf-global--BackgroundColor--300: var(--mvx-raised);
-      --pf-global--BackgroundColor--400: var(--mvx-line);
-      --pf-global--BackgroundColor--light-100: transparent;
-      --pf-global--BackgroundColor--light-200: var(--mvx-raised);
-      --pf-global--BackgroundColor--light-300: transparent;
-      --pf-global--BackgroundColor--dark-100: transparent;
-      --pf-global--BackgroundColor--dark-200: var(--mvx-line);
-      --pf-global--BackgroundColor--dark-300: transparent;
-      --pf-global--BackgroundColor--dark-400: rgba(255, 255, 255, 0.06);
+      --pf-v5-global--BackgroundColor--100: transparent;
+      --pf-v5-global--BackgroundColor--200: var(--mvx-raised);
+      --pf-v5-global--BackgroundColor--300: var(--mvx-raised);
+      --pf-v5-global--BackgroundColor--400: var(--mvx-line);
+      --pf-v5-global--BackgroundColor--light-100: transparent;
+      --pf-v5-global--BackgroundColor--light-200: var(--mvx-raised);
+      --pf-v5-global--BackgroundColor--light-300: transparent;
+      --pf-v5-global--BackgroundColor--dark-100: transparent;
+      --pf-v5-global--BackgroundColor--dark-200: var(--mvx-line);
+      --pf-v5-global--BackgroundColor--dark-300: transparent;
+      --pf-v5-global--BackgroundColor--dark-400: rgba(255, 255, 255, 0.06);
 
-      --pf-global--Color--100: var(--mvx-text);
-      --pf-global--Color--200: var(--mvx-muted);
-      --pf-global--BorderColor--100: var(--mvx-line);
-      --pf-global--BorderColor--200: var(--mvx-line-strong);
-      --pf-global--BorderColor--300: var(--mvx-line);
+      --pf-v5-global--Color--100: var(--mvx-text);
+      --pf-v5-global--Color--200: var(--mvx-muted);
+      --pf-v5-global--BorderColor--100: var(--mvx-line);
+      --pf-v5-global--BorderColor--200: var(--mvx-line-strong);
+      --pf-v5-global--BorderColor--300: var(--mvx-line);
 
-      --pf-global--primary-color--100: var(--mvx-accent);
-      --pf-global--primary-color--200: var(--mvx-accent-hover);
-      --pf-global--active-color--100: var(--mvx-accent);
-      --pf-global--active-color--400: var(--mvx-accent);
-      --pf-global--link--Color: var(--mvx-accent);
-      --pf-global--link--Color--hover: var(--mvx-accent-hover);
-      --pf-global--link--Color--light: var(--mvx-accent);
-      --pf-global--link--Color--light--hover: var(--mvx-accent-hover);
-      --pf-global--danger-color--100: var(--mvx-danger);
-      --pf-global--BorderRadius--sm: 0.5rem;
+      --pf-v5-global--primary-color--100: var(--mvx-accent);
+      --pf-v5-global--primary-color--200: var(--mvx-accent-hover);
+      --pf-v5-global--active-color--100: var(--mvx-accent);
+      --pf-v5-global--active-color--400: var(--mvx-accent);
+      --pf-v5-global--link--Color: var(--mvx-accent);
+      --pf-v5-global--link--Color--hover: var(--mvx-accent-hover);
+      --pf-v5-global--link--Color--light: var(--mvx-accent);
+      --pf-v5-global--link--Color--light--hover: var(--mvx-accent-hover);
+      --pf-v5-global--danger-color--100: var(--mvx-danger);
+      --pf-v5-global--BorderRadius--sm: 0.5rem;
     }
 
     /* The ground, with the sign-in page's warm glow; everything on it is clear. */
-    :root.pf-theme-dark body {
+    :root.pf-v5-theme-dark body {
       background-color: var(--mvx-bg);
       background-image:
         radial-gradient(60rem 40rem at 12% -10%, rgba(238, 185, 0, 0.14), transparent 60%),
@@ -706,108 +719,123 @@ data:
       color: var(--mvx-text);
       font-family: var(--mvx-font);
     }
-    :root.pf-theme-dark .keycloak__loading-container {
-      background-color: transparent;
-    }
 
     /* Menus and windows lie over the page, so they are not clear. */
-    :root.pf-theme-dark .pf-c-dropdown__menu,
-    :root.pf-theme-dark .pf-c-options-menu__menu,
-    :root.pf-theme-dark .pf-c-select__menu,
-    :root.pf-theme-dark .pf-c-modal-box {
+    :root.pf-v5-theme-dark .pf-v5-c-menu,
+    :root.pf-v5-theme-dark .pf-v5-c-modal-box {
       background-color: var(--mvx-raised);
       border: 1px solid var(--mvx-line-strong);
       border-radius: 0.5rem;
     }
-    :root.pf-theme-dark .pf-c-dropdown__menu-item:hover,
-    :root.pf-theme-dark .pf-c-select__menu-item:hover {
+    :root.pf-v5-theme-dark .pf-v5-c-menu__item:hover,
+    :root.pf-v5-theme-dark .pf-v5-c-menu__list-item:hover {
       background-color: rgba(255, 255, 255, 0.06);
     }
 
     /* The head of the page belongs to the same ground. On a phone the menu slides
        over the page. */
-    :root.pf-theme-dark .pf-c-page__header {
+    :root.pf-v5-theme-dark .pf-v5-c-masthead {
+      --pf-v5-c-masthead--BackgroundColor: transparent;
       background-color: transparent;
       border-bottom: 1px solid var(--mvx-line);
     }
-    :root.pf-theme-dark .pf-c-page__header a {
+    :root.pf-v5-theme-dark .pf-v5-c-masthead .pf-v5-c-toolbar {
+      --pf-v5-c-toolbar--BackgroundColor: transparent;
+      background-color: transparent;
+    }
+    :root.pf-v5-theme-dark .pf-v5-c-masthead .pf-v5-c-menu-toggle {
+      background-color: transparent;
+      border: 1px solid var(--mvx-line-strong);
+      border-radius: 0.5rem;
+    }
+    :root.pf-v5-theme-dark .pf-v5-c-masthead .pf-v5-c-menu-toggle::before,
+    :root.pf-v5-theme-dark .pf-v5-c-masthead .pf-v5-c-menu-toggle::after {
+      border: 0;
+    }
+    :root.pf-v5-theme-dark .pf-v5-c-masthead a {
       color: var(--mvx-accent);
     }
-    :root.pf-theme-dark .pf-c-page__header a:hover {
+    :root.pf-v5-theme-dark .pf-v5-c-masthead a:hover {
       color: var(--mvx-accent-hover);
     }
     @media (max-width: 1199px) {
-      :root.pf-theme-dark .pf-c-page__sidebar {
+      :root.pf-v5-theme-dark .pf-v5-c-page__sidebar {
         background-color: var(--mvx-raised);
       }
     }
 
-    :root.pf-theme-dark .pf-c-title {
+    :root.pf-v5-theme-dark .pf-v5-c-title {
       font-weight: 800;
       letter-spacing: -0.02em;
     }
 
     /* The one action that matters in the accent; the others outlined, as a
        second choice is on the sign-in page. */
-    :root.pf-theme-dark .pf-c-button.pf-m-primary {
+    :root.pf-v5-theme-dark .pf-v5-c-button.pf-m-primary {
       background-color: var(--mvx-accent);
       color: var(--mvx-ink);
       font-weight: 700;
     }
-    :root.pf-theme-dark .pf-c-button.pf-m-primary:hover,
-    :root.pf-theme-dark .pf-c-button.pf-m-primary:focus {
+    :root.pf-v5-theme-dark .pf-v5-c-button.pf-m-primary:hover,
+    :root.pf-v5-theme-dark .pf-v5-c-button.pf-m-primary:focus {
       background-color: var(--mvx-accent-hover);
     }
-    :root.pf-theme-dark .pf-c-button.pf-m-secondary {
+    :root.pf-v5-theme-dark .pf-v5-c-button.pf-m-secondary {
       color: var(--mvx-text);
       font-weight: 600;
-      --pf-c-button--after--BorderColor: var(--mvx-line-strong);
+      --pf-v5-c-button--after--BorderColor: var(--mvx-line-strong);
     }
-    :root.pf-theme-dark .pf-c-button.pf-m-secondary:hover,
-    :root.pf-theme-dark .pf-c-button.pf-m-secondary:focus {
+    :root.pf-v5-theme-dark .pf-v5-c-button.pf-m-secondary:hover,
+    :root.pf-v5-theme-dark .pf-v5-c-button.pf-m-secondary:focus {
       background-color: rgba(255, 255, 255, 0.06);
-      --pf-c-button--after--BorderColor: var(--mvx-quiet);
+      --pf-v5-c-button--after--BorderColor: var(--mvx-quiet);
     }
-    :root.pf-theme-dark .pf-c-button.pf-m-link {
+    :root.pf-v5-theme-dark .pf-v5-c-button.pf-m-link {
       color: var(--mvx-accent);
     }
-    :root.pf-theme-dark .pf-c-button.pf-m-link:hover,
-    :root.pf-theme-dark .pf-c-button.pf-m-link:focus {
+    :root.pf-v5-theme-dark .pf-v5-c-button.pf-m-link:hover,
+    :root.pf-v5-theme-dark .pf-v5-c-button.pf-m-link:focus {
       color: var(--mvx-accent-hover);
     }
-    :root.pf-theme-dark .pf-c-button:focus-visible,
-    :root.pf-theme-dark .pf-c-nav__link:focus-visible {
+    :root.pf-v5-theme-dark .pf-v5-c-button:focus-visible,
+    :root.pf-v5-theme-dark .pf-v5-c-nav__link:focus-visible {
       outline: 2px solid var(--mvx-accent);
       outline-offset: 2px;
     }
 
-    /* Fields as on the sign-in page; a read-only one is quieter. */
-    :root.pf-theme-dark .pf-c-form-control {
+    /* Fields as on the sign-in page; a read-only one is quieter. The field is a box
+       around the input, with its lower edge drawn apart. */
+    :root.pf-v5-theme-dark .pf-v5-c-form-control {
+      --pf-v5-c-form-control--BackgroundColor: var(--mvx-raised);
       background-color: var(--mvx-raised);
       border: 1px solid var(--mvx-line-strong);
       border-radius: 0.5rem;
       color: var(--mvx-text);
     }
-    :root.pf-theme-dark .pf-c-form-control:focus {
+    :root.pf-v5-theme-dark .pf-v5-c-form-control::before,
+    :root.pf-v5-theme-dark .pf-v5-c-form-control::after {
+      border: 0;
+    }
+    :root.pf-v5-theme-dark .pf-v5-c-form-control:focus-within {
       border-color: var(--mvx-accent);
       box-shadow: 0 0 0 3px rgba(238, 185, 0, 0.18);
+    }
+    :root.pf-v5-theme-dark .pf-v5-c-form-control > :is(input, textarea, select):focus {
       outline: none;
     }
-    :root.pf-theme-dark .pf-c-form-control[readonly],
-    :root.pf-theme-dark .pf-c-form-control:disabled {
+    :root.pf-v5-theme-dark .pf-v5-c-form-control.pf-m-readonly,
+    :root.pf-v5-theme-dark .pf-v5-c-form-control.pf-m-disabled {
       background-color: transparent;
       border-color: var(--mvx-line);
       color: var(--mvx-muted);
     }
-    :root.pf-theme-dark .pf-c-form-control[aria-invalid="true"] {
+    :root.pf-v5-theme-dark .pf-v5-c-form-control.pf-m-error {
       border-color: var(--mvx-danger);
     }
   account-brand.js: |
-    // The account console ships a dark look and nothing that turns it on. The
-    // sign-in page is dark for everyone, so this page is too; css/brand.css then
-    // puts the product's colours over it, and only over it. With this script
-    // blocked the page is Keycloak's own light one, whole and readable.
-    document.documentElement.classList.add("pf-theme-dark");
+    // The account console brings a dark look. The sign-in page is dark for everyone,
+    // so this page is too; css/brand.css then puts the product's colours over it.
+    document.documentElement.classList.add("pf-v5-theme-dark");
   email-theme.properties: |
     # The invitation mail — Keycloak's execute-actions mail, which is how every
     # account here gets its first password — says who it is from and what it is
@@ -1458,8 +1486,9 @@ spec:
     matchLabels:
       app: keycloak
   strategy:
-    # Recreate avoids split-brain with the embedded dev database.
-    # Switch to RollingUpdate once KC_DB=postgres is configured.
+    # One at a time: two versions of Keycloak must not share a database while
+    # one of them upgrades it. Sign-ins are kept there, so a restart signs
+    # nobody out.
     type: Recreate
   template:
     metadata:
@@ -1472,7 +1501,7 @@ spec:
       terminationGracePeriodSeconds: 60
       containers:
         - name: keycloak
-          image: quay.io/keycloak/keycloak:24.0
+          image: quay.io/keycloak/keycloak:26.8.3
           imagePullPolicy: IfNotPresent
           command:
             - /opt/keycloak/bin/kc.sh
@@ -1483,10 +1512,14 @@ spec:
             - name: http
               containerPort: 8080
               protocol: TCP
+            - name: management
+              containerPort: 9000
+              protocol: TCP
           env:
-            - name: KEYCLOAK_ADMIN
+            # The first administrator, made when there is none yet.
+            - name: KC_BOOTSTRAP_ADMIN_USERNAME
               value: "admin"
-            - name: KEYCLOAK_ADMIN_PASSWORD
+            - name: KC_BOOTSTRAP_ADMIN_PASSWORD
               valueFrom:
                 secretKeyRef:
                   name: mavericks-secrets
@@ -1498,8 +1531,19 @@ spec:
             # Hostname is required in production; set to your external FQDN.
             - name: KC_HOSTNAME_STRICT
               value: "false"
-            - name: KC_PROXY
-              value: "edge"
+            # The Ingress ends the TLS and says who asked.
+            - name: KC_HTTP_ENABLED
+              value: "true"
+            - name: KC_PROXY_HEADERS
+              value: "xforwarded"
+            # One replica, not a cluster: without this it looks for the others
+            # for twenty seconds at every restart. Sign-ins are kept in the
+            # database.
+            - name: KC_CACHE
+              value: "local"
+            # /health on the management port, for the probes below.
+            - name: KC_HEALTH_ENABLED
+              value: "true"
             # Theme resources are served under /resources/<server build>/,
             # a path that does not change when a theme file does, and the
             # default Cache-Control on them is 30 days: an edited stylesheet
@@ -1507,7 +1551,7 @@ spec:
             # (reported live, 2026-09-23 — the page kept its old head for
             # hours after the new one shipped). Five minutes instead; the
             # files are a few KB on a page nobody loads in a loop.
-            - name: KC_SPI_THEME_STATIC_MAX_AGE
+            - name: KC_SPI_THEME__STATIC_MAX_AGE
               value: "300"
             # The console's host name, for the realm import's redirect URIs
             # (first boot only). Overlays set their own.
@@ -1578,19 +1622,26 @@ spec:
               memory: "512Mi"
             limits:
               cpu: "1"
-              memory: "1Gi"
+              # Keycloak 26 takes 70% of it as heap and about 300 MB beside.
+              memory: "1536Mi"
+          # An upgrade changes the database before Keycloak is ready: twenty
+          # minutes, so that the liveness probe never kills it half way.
+          startupProbe:
+            httpGet:
+              path: /health/started
+              port: management
+            periodSeconds: 5
+            failureThreshold: 240
           readinessProbe:
             httpGet:
-              path: /realms/master
-              port: 8080
-            initialDelaySeconds: 30
-            periodSeconds: 15
-            failureThreshold: 5
+              path: /health/ready
+              port: management
+            periodSeconds: 10
+            failureThreshold: 3
           livenessProbe:
             httpGet:
-              path: /realms/master
-              port: 8080
-            initialDelaySeconds: 60
+              path: /health/live
+              port: management
             periodSeconds: 30
             failureThreshold: 3
       volumes:

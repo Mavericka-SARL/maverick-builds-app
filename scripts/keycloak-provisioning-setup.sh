@@ -9,7 +9,12 @@
 #   2. Its secret, which Keycloak generates. Putting a secret in git is exactly
 #      what sealed-secrets exists to avoid.
 #
-# Run once per cluster, after the realm exists. Idempotent.
+# And since 26.8.2 Keycloak's admin API refuses (401) a token without the
+# kc-admin-api scope. An upgrade gives it to Keycloak's own clients only, so
+# this one gets it here.
+#
+# Run once per installation, after the realm exists, and again after upgrading
+# to Keycloak 26. Idempotent.
 #
 #   KEYCLOAK_URL=https://auth.example.com \
 #   KEYCLOAK_ADMIN_PASSWORD=... \
@@ -91,6 +96,14 @@ curl -sf -o /dev/null -X POST "${API}/users/${SA_ID}/role-mappings/clients/${RM_
 GRANTED="$(curl -sf -H "Authorization: Bearer $T" "${API}/users/${SA_ID}/role-mappings/clients/${RM_ID}" \
   | python3 -c 'import sys,json; print(",".join(sorted(r["name"] for r in json.load(sys.stdin))))')"
 log "service account now holds: ${GRANTED}"
+
+# ── the admin API's own scope ─────────────────────────────────────────────
+SCOPE_ID="$(curl -sf -H "Authorization: Bearer $T" "${API}/client-scopes" \
+  | python3 -c 'import sys,json; print(next((s["id"] for s in json.load(sys.stdin) if s["name"] == "kc-admin-api"), ""))')"
+if [ -n "$SCOPE_ID" ]; then
+  curl -sf -o /dev/null -X PUT "${API}/clients/${UUID}/default-client-scopes/${SCOPE_ID}" -H "Authorization: Bearer $T"
+  log "the service account's tokens are made for the admin API (kc-admin-api)"
+fi
 
 # ── the secret ────────────────────────────────────────────────────────────
 SECRET="$(curl -sf -H "Authorization: Bearer $T" "${API}/clients/${UUID}/client-secret" \

@@ -381,3 +381,52 @@ func TestSplitDisplayName(t *testing.T) {
 		}
 	}
 }
+
+// After an upgrade to Keycloak 26 the gateway held a token from before its
+// account was given the admin API's scope, and nobody could be added until it
+// expired (2026-12-19). A refused token is replaced once, and only once.
+func TestARefusedTokenIsReplacedOnce(t *testing.T) {
+	for _, c := range []struct {
+		name            string
+		accepted        string // the token the admin API takes
+		issued, refused int
+		wantErr         string
+	}{
+		{"a token from before the permission", "token-2", 2, 1, ""},
+		{"an account without the permission", "none", 2, 2, "run ./setup.sh keycloak"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			issued, refused := 0, 0
+			mux := http.NewServeMux()
+			mux.HandleFunc("/realms/test/protocol/openid-connect/token", func(w http.ResponseWriter, _ *http.Request) {
+				issued++
+				_, _ = fmt.Fprintf(w, `{"access_token":"token-%d","expires_in":300}`, issued)
+			})
+			mux.HandleFunc("/admin/realms/test/users", func(w http.ResponseWriter, r *http.Request) {
+				if r.Header.Get("Authorization") != "Bearer "+c.accepted {
+					refused++
+					http.Error(w, `{"error":"HTTP 401 Unauthorized"}`, http.StatusUnauthorized)
+					return
+				}
+				var u User
+				if err := json.NewDecoder(r.Body).Decode(&u); err != nil || u.Email != "ana@example.com" {
+					t.Errorf("the repeated call lost its body: %v %q", err, u.Email)
+				}
+				w.Header().Set("Location", "http://"+r.Host+"/admin/realms/test/users/sub-1")
+				w.WriteHeader(http.StatusCreated)
+			})
+			srv := httptest.NewServer(mux)
+			defer srv.Close()
+			sub, err := New(srv.URL, "test", "mavericks-admin", "s3cret", "").CreateUser(context.Background(), "ana@example.com", "Ana", "Gómez")
+			if c.wantErr == "" && (err != nil || sub != "sub-1") {
+				t.Errorf("CreateUser = %q, %v", sub, err)
+			}
+			if c.wantErr != "" && (err == nil || !strings.Contains(err.Error(), c.wantErr)) {
+				t.Errorf("error = %v, want it to say %q", err, c.wantErr)
+			}
+			if issued != c.issued || refused != c.refused {
+				t.Errorf("%d tokens and %d refusals, want %d and %d", issued, refused, c.issued, c.refused)
+			}
+		})
+	}
+}

@@ -51,6 +51,11 @@ origin = "https://" + os.environ["CONSOLE_HOST"]
 want = {"redirectUris": [origin + "/*"], "webOrigins": [origin]}
 attrs = c.setdefault("attributes", {})
 changed = []
+# The name people read on their account page: "Back to ...". One an operator
+# has given is kept.
+if c.get("name") in (None, "", "Mavericks Console", "Mavericks Web App"):
+    changed.append("name: %s -> maverickbuilds.app" % c.get("name"))
+    c["name"] = "maverickbuilds.app"
 for key, value in want.items():
     if c.get(key) != value:
         changed.append("%s: %s -> %s" % (key, c.get(key), value))

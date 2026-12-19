@@ -1,0 +1,141 @@
+#!/usr/bin/env bash
+# Follow docs/SELF_HOSTING.md on this machine, with the commands taken from the
+# guide itself, and check that each part ends where the guide says it does:
+#
+#   the simple setup › from simple to full › the full installation › upgrading
+#
+#   scripts/test-self-hosting.sh            the committed state of this clone
+#   KEEP=1 scripts/test-self-hosting.sh     leave the last installation running
+#   FROM=2026.12.18.2 scripts/...           the published release to upgrade from
+#   PARTS=34 scripts/...                    only the full installation and upgrading
+#
+# It needs Docker, ports 80, 443 and 18443, and no installation of the platform
+# on this machine (it stops if there is one, and removes only its own). The
+# images are the published ones of the release the guide names. Two things
+# differ from a reader's installation: the code comes from this clone, and the
+# certificates are always Caddy's own, because Let's Encrypt cannot reach here.
+set -uo pipefail
+SRC="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"; GUIDE="$SRC/docs/SELF_HOSTING.md"
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/self-hosting.XXXXXX")"; FAILED=0; HERE=""
+ok() { echo "  ok    $1"; }
+bad() { echo "  FAIL  $1"; FAILED=1; }
+is() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1: got [$2], wanted [$3]"; fi; }
+remove() { [ -z "$HERE" ] || (cd "$HERE" && docker compose down -v --remove-orphans > /dev/null 2>&1); docker rm -f mvx-guide-mail > /dev/null 2>&1; }
+finish() { [ "${KEEP:-}" = 1 ] && { echo "left running in $HERE"; return; }; remove; rm -rf "$WORK"; }
+[ -z "$(docker volume ls -q --filter name='^mavericks_postgres')" ] || { echo "this machine has an installation already: nothing done"; exit 2; }
+trap finish EXIT
+
+# block HEADING N: the N-th bash block under the guide's heading.
+block() {
+  awk -v h="$1" -v n="$2" '$0 == h { f = 1; next } f && /^#+ / && !code { exit }
+    f && /^ *```bash/ { code = 1; if (++c == n) { p = 1; next } next } /^ *```/ { if (p) exit; code = 0 } p { sub(/^   /, ""); print }' "$GUIDE"
+}
+# follow NAME HEADING N [sed]: runs that block here, line by line, as a reader pastes it.
+follow() {
+  local text; text="$(block "$2" "$3" | sed -E "${4:-}")"
+  [ -n "$text" ] || { bad "$1: the guide has no such block ($2, $3)"; return 1; }
+  if bash -e -c "$text" > "$WORK/out" 2>&1 < /dev/null; then ok "$1"; else bad "$1"; tail -12 "$WORK/out" | sed 's/^/        /'; return 1; fi
+}
+setting() { if grep -q "^$1=" .env; then sed -i.old "s|^$1=.*|$1=$2|" .env && rm -f .env.old; else echo "$1=$2" >> .env; fi; }
+value() { sed -n "s/^$1=//p" .env | tail -1; }
+sql() { docker compose exec -T postgres psql -U mavericks -d mavericks -Atqc "$1" < /dev/null; }
+
+# api EMAIL PASSWORD METHOD PATH [JSON]: signs in through the sign-in page, as a
+# browser does, and calls the platform as that person. Prints status and body.
+api() {
+  CONSOLE="$(value CONSOLE_HOST)" AUTH="$(value AUTH_HOST)" python3 - "$@" 2> /dev/null <<'PY'
+import base64, hashlib, html, http.cookiejar, json, os, re, secrets, socket, ssl, sys, urllib.error, urllib.parse, urllib.request
+console, auth = os.environ["CONSOLE"], os.environ["AUTH"]; real = socket.getaddrinfo
+socket.getaddrinfo = lambda h, p, *a, **k: real("127.0.0.1" if h in (console, auth) else h, p, *a, **k)
+ctx = ssl.create_default_context(); ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE
+class Stay(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a): return None
+jar = http.cookiejar.CookieJar(); o = urllib.request.build_opener(urllib.request.HTTPSHandler(context=ctx), urllib.request.HTTPCookieProcessor(jar), Stay)
+def call(url, data=None, headers={}, method=None):
+    try: r = o.open(urllib.request.Request(url, data=data, headers=headers, method=method), timeout=60)
+    except urllib.error.HTTPError as e: r = e
+    return r.status, r.headers, r.read().decode(errors="replace")
+email, password, method, path = sys.argv[1:5]; body = sys.argv[5].encode() if len(sys.argv) > 5 else None
+proof = secrets.token_urlsafe(48); back = f"https://{console}/"
+q = dict(client_id="mavericks-web", redirect_uri=back, response_type="code", scope="openid", state="x", code_challenge_method="S256", code_challenge=base64.urlsafe_b64encode(hashlib.sha256(proof.encode()).digest()).rstrip(b"=").decode())
+base = f"https://{auth}/realms/mavericks/protocol/openid-connect"; s, _, page = call(f"{base}/auth?" + urllib.parse.urlencode(q))
+form = re.search(r'action="([^"]+)"', page)
+if not form: sys.exit(print("no sign-in page:", s))
+s, h, page = call(html.unescape(form[1]), urllib.parse.urlencode(dict(username=email, password=password)).encode())
+if s != 302 or "code=" not in h.get("Location", ""): sys.exit(print("refused" if "password-new" not in page and "UPDATE_PASSWORD" not in h.get("Location", "") else "must choose a password"))
+code = urllib.parse.parse_qs(urllib.parse.urlparse(h["Location"]).query)["code"][0]
+s, _, t = call(f"{base}/token", urllib.parse.urlencode(dict(grant_type="authorization_code", client_id="mavericks-web", redirect_uri=back, code=code, code_verifier=proof)).encode())
+s, _, out = call(f"https://{console}{path}", body, {"Authorization": "Bearer " + json.loads(t)["access_token"], "Content-Type": "application/json"}, method); print(s, out)
+PY
+}
+want() { [[ "${PARTS:-1234}" == *"$1"* ]]; }
+signs_in() { is "$1" "$(api "$2" "$3" GET /api/me | cut -c1-3)" 200; }
+
+ME=anna@northwind.test; PW=guide-Test-2026-anna
+if want 1; then
+echo "1. The simple setup"
+cd "$WORK" || exit 1; export INSTALL_KIND=1 INSTALL_WHERE=1 ADMIN_EMAIL=$ME ADMIN_NAME="Anna Berg" ADMIN_PASSWORD=$PW
+HERE="$WORK/maverickbuilds/deploy/compose"
+follow "the commands under \"2. Install\"" "### 2. Install" 1 "s#https://github.com/[^ ]+#$SRC#; s#^git checkout [^ ]+#git checkout -q $(git -C "$SRC" rev-parse HEAD)#" || { finish; exit 1; }
+unset INSTALL_KIND INSTALL_WHERE ADMIN_EMAIL ADMIN_NAME ADMIN_PASSWORD; cd "$HERE" || exit 1
+grep -q "^Ready: https://mavericks.localhost" "$WORK/out" && ok "it ends with Ready: and the address" || bad "no Ready: line"
+is "nine containers run" "$(docker compose ps --status running -q | wc -l | tr -d ' ')" 9
+signs_in "the account it made signs in" $ME "$PW"
+is "a colleague added in the console gets a first password" "$(api $ME "$PW" POST /api/admin/users '{"email":"carl@northwind.test","first_name":"Carl","last_name":"Lund","role":"developer"}' | grep -c temporary_password)" 1
+is "git sees nothing it would stumble over at the next upgrade" "$(git status --porcelain)" ""
+
+fi; if want 2; then
+echo "2. From simple to full"
+setting CONSOLE_HOST plan.mvx.test; setting AUTH_HOST auth.plan.mvx.test
+follow "names of your own" "### From simple to full" 1
+signs_in "sign-in under the new name" $ME "$PW"
+docker run -d --name mvx-guide-mail --network mavericks_default --network-alias relay.mvx.test -e MP_SMTP_BIND_ADDR=0.0.0.0:25 axllent/mailpit > /dev/null 2>&1
+mails() { docker exec mvx-guide-mail wget -qO- http://127.0.0.1:8025/api/v1/messages | python3 -c 'import json,sys; print(" ".join(sorted({a["Address"] for m in json.load(sys.stdin)["messages"] for a in m["To"]})))'; }
+setting SMTP_HOST relay.mvx.test; setting SMTP_PORT 25; setting SMTP_FROM no-reply@mvx.test; setting TEMPORARY_PASSWORDS false
+follow "e-mail, with a test message" "### From simple to full" 2 "s#you@example.com#$ME#"
+is "the test message arrived" "$(mails)" "$ME"
+api $ME "$PW" POST /api/admin/users '{"email":"dora@northwind.test","first_name":"Dora","last_name":"Holm","role":"developer"}' > "$WORK/invite"; is "a new colleague is invited by e-mail" "$(cut -c1-3 "$WORK/invite") $(mails)" "200 $ME dora@northwind.test"
+follow "backups: take one now" "### Backups" 2
+follow "backups: encrypt them" "### Backups" 4
+grep -hoE '^AGE-SECRET-KEY-[A-Z0-9-]+' "$WORK/out" > "$WORK/key"; [ -s "$WORK/key" ] && ok "it shows the private key" || bad "no private key shown"
+follow "an encrypted backup, and the check lists it" "### Backups" 2
+before="$(sql 'SELECT count(*) FROM identity.user')"; api $ME "$PW" POST /api/admin/users '{"email":"late@northwind.test","first_name":"Late","last_name":"Comer","role":"developer"}' > /dev/null
+export BACKUP_KEY_FILE="$WORK/key" CONFIRM_RESTORE=yes
+follow "restoring: the list" "### Restoring" 1 '/latest/d'
+./setup.sh restore latest > "$WORK/out" 2>&1 < /dev/null && ok "restoring the latest run" || { bad "restoring"; tail -5 "$WORK/out"; }
+unset BACKUP_KEY_FILE CONFIRM_RESTORE; for _ in $(seq 1 60); do ./setup.sh check > /dev/null 2>&1 && break; sleep 2; done
+is "what came after the backup is gone" "$(sql 'SELECT count(*) FROM identity.user')" "$before"; signs_in "everyone from before signs in" $ME "$PW"
+setting KEYCLOAK_ADMIN_FROM "203.0.113.7 198.51.100.0/24"; docker compose up -d proxy > /dev/null 2>&1
+admin() { curl -sk -o /dev/null --max-time 10 -w '%{http_code}' --resolve "$(value AUTH_HOST):443:127.0.0.1" "https://$(value AUTH_HOST)/admin/master/console/"; }
+for _ in $(seq 1 40); do [ "$(admin)" = 403 ] && break; sleep .5; done; is "the admin console is closed to other addresses" "$(admin)" 403; signs_in "sign-in is not" $ME "$PW"
+./setup.sh keycloak > "$WORK/out" 2>&1 < /dev/null && ok "setup.sh still reaches it" || { bad "setup.sh keycloak with the admin console closed"; tail -4 "$WORK/out"; }
+./setup.sh check > "$WORK/out" 2>&1 < /dev/null; is "./setup.sh check finds nothing wrong" "$? $(grep -c FAIL "$WORK/out")" "0 0"
+
+fi; if want 3; then
+echo "3. The full installation"
+HERE="${HERE:-$WORK/maverickbuilds/deploy/compose}"; [ -d "$HERE" ] && remove; cd "$WORK" && rm -rf maverickbuilds
+follow "Step 2" "### Step 2 — Get the code" 1 "s#https://github.com/[^ ]+#$SRC#; s#^git checkout [^ ]+#git checkout -q $(git -C "$SRC" rev-parse HEAD)#"; cd "$HERE" || exit 1
+follow "Step 3" "### Step 3 — Configure" 1
+block "### Trying it on your own computer" 1 >> .env
+# The guide says to run it again when a download breaks off.
+(follow "Step 4" "### Step 4 — Start" 1) > "$WORK/step4" && cat "$WORK/step4" || { sleep 15; follow "Step 4, the second time" "### Step 4 — Start" 1; }; follow "Step 5" "### Step 5 — Finish setting up sign-in" 1
+export ADMIN_PASSWORD=$PW; follow "Step 6" "### Step 6 — Create the first administrator" 1 "s#you@example.com#$ME#"; unset ADMIN_PASSWORD
+for _ in $(seq 1 60); do ./setup.sh check > /dev/null 2>&1 && break; sleep 2; done
+follow "Step 7" "### Step 7 — Check" 1; signs_in "the administrator signs in" $ME "$PW"
+is "the tenant of Step 8" "$(api $ME "$PW" POST /api/admin/tenants '{"name":"Northwind Trading","getting_started":true,"join":true}' | cut -c1-3)" 200
+fi; if want 4; then
+FROM="${FROM:-2026.12.18.2}"
+echo "4. Upgrading from $FROM"
+HERE="${HERE:-$WORK/maverickbuilds/deploy/compose}"; [ -d "$HERE" ] && remove; cd "$WORK" && rm -rf maverickbuilds
+git clone -q https://github.com/Mavericka-SARL/maverick-builds-app.git maverickbuilds && cd maverickbuilds && git checkout -q "$FROM" && cd "$HERE" || { bad "the published $FROM"; exit 1; }
+./setup.sh env > /dev/null 2>&1; setting CONSOLE_HOST mavericks.localhost; setting AUTH_HOST auth.mavericks.localhost; setting CADDY_CERTS local_certs; setting TEMPORARY_PASSWORDS true
+docker compose pull -q > /dev/null 2>&1; docker compose up -d > "$WORK/out" 2>&1 && ./setup.sh keycloak >> "$WORK/out" 2>&1 && ADMIN_PASSWORD=$PW ./setup.sh admin $ME "Anna Berg" >> "$WORK/out" 2>&1 || { bad "installing $FROM"; tail -5 "$WORK/out"; exit 1; }
+signs_in "signs in on $FROM" $ME "$PW"; was="$(value MAVERICKS_RELEASE)"
+follow "the guide's commands" "### Upgrading" 1 "s#^git fetch --tags#git fetch -q $SRC HEAD#; s#^git checkout .*#git checkout -q FETCH_HEAD#"
+is "the images are the new release's" "$(docker inspect -f '{{.Config.Image}}' "$(docker compose ps -q gateway)" | sed 's/.*://')" "$(sed -n 's/^MAVERICKS_RELEASE=//p' .env.example)"
+[ "$was" != "$(value MAVERICKS_RELEASE)" ] && ok "from $was to $(value MAVERICKS_RELEASE)" || bad "still on $was"
+is "a backup was taken first" "$(./setup.sh restore 2> /dev/null < /dev/null | grep -cE '[0-9]{8}T[0-9]{6}Z')" 1
+signs_in "signs in afterwards, with the same password" $ME "$PW"
+is "and adds a colleague" "$(api $ME "$PW" POST /api/admin/users '{"email":"carl@northwind.test","first_name":"Carl","last_name":"Lund","role":"developer"}' | grep -c temporary_password)" 1
+fi
+echo; [ $FAILED = 0 ] && echo "The guide is right." || echo "The guide, or what it installs, is wrong (above)."; exit $FAILED

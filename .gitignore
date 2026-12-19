@@ -77,6 +77,8 @@ web/playwright-report/
 deploy/k8s/overlays/staging/
 # Every secret of a Compose deployment (deploy/compose/.env.example shows the shape).
 deploy/compose/.env
+# Caddy's own root certificate, copied out to be trusted by this computer.
+deploy/compose/root.crt
 
 # A file sync (iCloud Drive over ~/Documents) leaves "name 2.ext" copies when a
 # generator deletes and rewrites files (make oas --clean): 17 such copies of the

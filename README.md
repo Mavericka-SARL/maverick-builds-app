@@ -59,21 +59,22 @@ the Community Edition run for you, hosted in the EU, free up to 100 MB with
 no time limit. Start from your own spreadsheet, or import a ready-made model
 from [Discussions › Models](https://github.com/Mavericka-SARL/maverick-builds-app/discussions/categories/models).
 
-**2. Self-host it with Docker Compose.** One server, the published images for
-x86-64 and ARM, no build:
+**2. Self-host it.** One computer or server with Docker, the published images
+for x86-64 and ARM, no build:
 
 ```bash
 git clone https://github.com/Mavericka-SARL/maverick-builds-app.git maverickbuilds
 cd maverickbuilds
-git checkout 2026.12.19          # a release: the newest is on the Releases page
+git checkout 2026.12.19.1          # a release: the newest is on the Releases page
 cd deploy/compose
-./setup.sh env                     # creates .env with random secrets; set the host names in it
-docker compose pull
-docker compose up -d
+./setup.sh install
 ```
 
-[docs/SELF_HOSTING.md](docs/SELF_HOSTING.md) has the whole path: the settings
-to fill in, trying it on your own computer, Kubernetes, backups and upgrades.
+Choose **Simple** for a few questions and a running platform in minutes, or
+**Full** for a company that relies on it: e-mail invitations, encrypted backups
+kept elsewhere, a security checklist. You can start simple and add the rest later.
+[docs/SELF_HOSTING.md](docs/SELF_HOSTING.md) has both, Kubernetes, backups and
+upgrades.
 
 **3. Connect Claude or ChatGPT.** In the console, the account menu (top right)
 → **Connect ChatGPT or Claude** shows the connector URL and each host's

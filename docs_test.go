@@ -167,3 +167,33 @@ func TestManualLinksWithinThePageResolve(t *testing.T) {
 		}
 	}
 }
+
+// Whoever installs follows the README or the guide, and runs what .env and the
+// release file name. On 2026-12-19 the README still checked out a release of
+// November while everything else had moved on: a newcomer got an old platform
+// with known holes, from instructions that worked.
+func TestInstallInstructionsNameOneRelease(t *testing.T) {
+	const tag = `(2\d{3}\.\d{2}\.\d{2}(?:\.\d+)?)`
+	found := map[string][]string{}
+	for path, pattern := range map[string]string{
+		"README.md":                                 `(?m)^git checkout ` + tag,
+		"docs/SELF_HOSTING.md":                      `(?m)(?:^git checkout |MAVERICKS_RELEASE=|# e\.g\. )` + tag,
+		"deploy/compose/.env.example":               `(?m)^MAVERICKS_RELEASE=` + tag,
+		"deploy/compose/docker-compose.release.yml": `MAVERICKS_RELEASE(?:=|:-)` + tag,
+	} {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		all := regexp.MustCompile(pattern).FindAllStringSubmatch(string(raw), -1)
+		if len(all) == 0 {
+			t.Errorf("%s names no release any more: change this test with it", path)
+		}
+		for _, m := range all {
+			found[m[1]] = append(found[m[1]], path)
+		}
+	}
+	if len(found) > 1 {
+		t.Errorf("the install instructions name different releases: %v", found)
+	}
+}

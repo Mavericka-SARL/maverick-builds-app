@@ -124,12 +124,10 @@ spec:
             # PgBouncer's 70. Quarkus's default would allow 100 on its own.
             - name: KC_DB_POOL_MAX_SIZE
               value: "20"
-            # A bare host name on Keycloak 24, never a URL.
+            # The whole address, with https: every link and token names it.
             - name: KC_HOSTNAME
-              value: "auth.mavericks.example.com"               # CHANGE
+              value: "https://auth.mavericks.example.com"       # CHANGE
             - name: KC_HOSTNAME_STRICT
-              value: "true"
-            - name: KC_HOSTNAME_STRICT_HTTPS
               value: "true"
             # The realm import's redirect URIs, on first boot only.
             - name: CONSOLE_HOST

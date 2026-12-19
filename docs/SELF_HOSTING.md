@@ -18,20 +18,136 @@ building on it for clients or reselling it needs a Commercial License.
 The gated features' code is in every image and stays switched off without a
 key, as its [Enterprise Features License](../ee/LICENSE) permits.
 
-## Choose a path
+## Choose how to install
 
-| | [Docker Compose, one server](#install-on-one-server-with-docker-compose) | [Kubernetes](#install-on-kubernetes) |
-|---|---|---|
-| What runs | 9 containers: the gateway, the web console, the integration worker, PostgreSQL, Keycloak, MinIO, a nightly backup job, a disk-space watchdog, and Caddy for HTTPS | The gateway (two replicas), the web console and the integration worker, plus PostgreSQL with continuous WAL archiving, PgBouncer, Keycloak and MinIO |
-| Good for | One organisation, a team to a few hundred users; the simplest thing to keep running | Several nodes, rolling upgrades, point-in-time recovery |
-| You need | One Linux server and Docker, or a Windows computer with [WSL 2](#on-windows); to try it out, a [Mac](#on-macos) or any of these [on its own](#trying-it-on-your-own-computer) | A cluster with Traefik and cert-manager, and a container registry for images you build |
-| Time to first sign-in | Under an hour, most of it DNS and e-mail; the containers start in minutes from the published images | Half a day |
+| | [Simple setup](#simple-setup) | [Full installation](#full-installation-with-docker-compose) | [Kubernetes](#install-on-kubernetes) |
+|---|---|---|---|
+| For | Trying it, or a small team on one server | A company that relies on it: a team to a few hundred users, one server | Several nodes, rolling upgrades, point-in-time recovery |
+| How | One command and a few questions | Nine steps, each with a check | Your own overlay on our manifests |
+| People get in with | A first password you hand them | An invitation by e-mail | An invitation by e-mail |
+| Backups | Every day, on the same machine | Every day, encrypted, kept elsewhere | Continuous, kept elsewhere |
+| Time | Minutes | Under an hour, most of it DNS and e-mail | Half a day |
+
+**Start with the simple setup if you are not sure.** It is the same platform,
+and [what it leaves out](#from-simple-to-full) can be added later, in the same
+folder, without installing again.
+
+What is never left out: HTTPS, random secrets made for your installation, the
+password rules, a lock after ten wrong passwords, the record of sign-ins, and the
+console's [Security check](SECURITY_CHECK.md), which says what is still open.
+
+Both run 9 containers on one machine: the gateway, the web console, the
+integration worker, PostgreSQL, Keycloak, MinIO, a daily backup job, a disk-space
+watchdog, and Caddy for HTTPS.
 
 Every release publishes its images for x86-64 (amd64) and ARM (arm64), so
-no machine has to build anything; both paths run them. With changes of your
-own, the same containers are built from this repository's source. Both paths run the same code, the same database schema and the same
-sign-in service, so moving from one to the other later is a backup and a
-restore.
+no machine has to build anything. With changes of your own, the same containers are
+built from this repository's source. Docker Compose and Kubernetes run the same
+code, the same database schema and the same sign-in service, so moving from one to
+the other later is a backup and a restore.
+
+---
+
+## Simple setup
+
+### 1. What you need
+
+- A computer or a server with 4 GB of memory for Docker and 30 GB of free disk.
+  - **Linux:** [Docker Engine](https://docs.docker.com/engine/install/) with the
+    Compose plugin, 2.24 or later. Your user must be allowed to use it:
+    `sudo usermod -aG docker $USER`, then log out and in again.
+  - **Mac:** Docker Desktop: do the steps under [On macOS](#on-macos) first.
+  - **Windows:** WSL 2 and Docker Desktop: do the steps under
+    [On Windows](#on-windows) first, and run everything below in the **Ubuntu**
+    terminal.
+- `git`, `curl`, `openssl` and `python3`.
+- Ports 80 and 443 free on that machine: no other web server on it.
+- Only if people will open it from **other** computers: two DNS names that point
+  at the machine, for example `planning.yourcompany.com` and
+  `auth.planning.yourcompany.com`, and ports 80 and 443 open in its firewall.
+
+### 2. Install
+
+In a terminal on that machine:
+
+```bash
+git clone https://github.com/Mavericka-SARL/maverick-builds-app.git maverickbuilds
+cd maverickbuilds
+git checkout 2026.12.19.1          # a release: the newest is on the Releases page
+cd deploy/compose
+./setup.sh install
+```
+
+It asks:
+
+| Question | Answer |
+|---|---|
+| Simple or full | `1` |
+| Where will people open it | `1` for this computer only, or `2` for other computers too |
+| Names, and whether the internet reaches this server (only after `2`) | Your two DNS names. `y` gives you certificates every browser trusts. `n`, for a private network, makes certificates that browsers warn about |
+| Your e-mail address, name and a password | You sign in with these. The password needs 12 characters or more |
+
+Then it downloads the platform (about 1 GB), starts it, makes your account and
+checks that everything answers. It ends with `Ready:` and the address.
+
+If it stops, it says why. Put that right and run `./setup.sh simple`: it goes on
+from where it was.
+
+### 3. First steps
+
+1. Open the address it printed. If the machine made its own certificate, the browser
+   warns the first time. In Chrome and Edge choose **Advanced**, then **Proceed**; in
+   Firefox **Advanced**, then **Accept the Risk and Continue**; in Safari **Show
+   Details**, then **visit this website**. Your browser asks twice, because the
+   sign-in page has a name of its own. The last lines of the setup show the command
+   that ends the warnings.
+2. Sign in with your e-mail address and password.
+3. **Applications › New tenant**: enter your organisation's name and press
+   **Create tenant**. The console opens on the tour.
+4. **Users › Invite user**: enter the person's e-mail address, name and role, and
+   press **Create user**. The console shows their first password once. Hand it
+   over; they choose their own when they sign in.
+5. Put a copy of the file `.env` in your password manager. Without it a backup
+   cannot be used.
+
+[Step 8](#step-8--first-steps-in-the-console) says more about tenants and roles,
+[Operating a Compose deployment](#operating-a-compose-deployment) about backups,
+restoring and upgrades.
+
+### From simple to full
+
+| The simple setup leaves out | So until you add it |
+|---|---|
+| E-mail | Nobody is invited or reminded by e-mail, and a forgotten password is reset in [Keycloak's admin console](#keycloaks-admin-console) |
+| Backups kept elsewhere, and encrypted | A backup undoes a mistake. It does not survive the loss of the machine, and whoever can read its disk can read it |
+| Two-step sign-in | A password alone opens an administrator's account |
+| A closed admin console | Keycloak's admin console answers everybody who can reach the sign-in page, behind its password |
+
+Before other people rely on the platform, add them in this order, in
+`deploy/compose`:
+
+1. **Names of your own**, if it ran on `mavericks.localhost`: do
+   [Step 1](#step-1--prepare-the-server), then in `.env` set `CONSOLE_HOST` and
+   `AUTH_HOST` to the two names. If the internet reaches the server under them, also
+   empty the line `CADDY_CERTS=`, for certificates every browser trusts. Then run:
+
+   ```bash
+   docker compose up -d
+   ./setup.sh keycloak
+   ```
+
+2. **E-mail:** in `.env` set the `SMTP_*` lines ([Step 3](#step-3--configure)) and
+   `TEMPORARY_PASSWORDS=false`, and run the same two commands, the second with an
+   address that receives a test message:
+
+   ```bash
+   docker compose up -d
+   SMTP_TEST_TO=you@example.com ./setup.sh keycloak
+   ```
+
+3. **The rest** is [Step 9](#step-9--before-other-people-rely-on-it) of the full
+   installation: backups, two-step sign-in and the admin console.
+4. `./setup.sh check`
 
 ---
 
@@ -110,7 +226,7 @@ Let's Encrypt, reachable from the internet. Nothing else is published.
 
 ---
 
-## Install on one server with Docker Compose
+## Full installation with Docker Compose
 
 The stack lives in [`deploy/compose/`](../deploy/compose/):
 
@@ -129,8 +245,8 @@ The stack lives in [`deploy/compose/`](../deploy/compose/):
 ### On Windows
 
 The stack runs on Windows 10 (22H2) or 11 inside **WSL 2**, the Linux that
-ships with Windows. Do this first, then follow steps 2 to 8 **in the Ubuntu
-terminal**, never in PowerShell or Git Bash: `setup.sh` is a bash script that
+ships with Windows. Do this first, then follow the [simple setup](#simple-setup)
+or steps 2 to 9 **in the Ubuntu terminal**, never in PowerShell or Git Bash: `setup.sh` is a bash script that
 needs `python3`, and the containers are Linux containers either way.
 
 1. In PowerShell, as administrator, install WSL 2 with Ubuntu, and restart
@@ -147,9 +263,12 @@ needs `python3`, and the containers are Linux containers either way.
    integration**, turn on **Ubuntu**; in **Settings › General**, turn on
    **Start Docker Desktop when you sign in**, because the platform, and its
    nightly backup, run only while Docker Desktop does. Docker Desktop needs a
-   paid Docker subscription in larger companies; Docker Engine installed
-   inside Ubuntu, [as on Linux](https://docs.docker.com/engine/install/ubuntu/),
-   works as well.
+   paid Docker subscription in larger companies.
+
+   Docker Engine installed inside Ubuntu,
+   [as on Linux](https://docs.docker.com/engine/install/ubuntu/), runs the
+   platform too, but only while an Ubuntu window is open: half a minute after you
+   close the last one, Windows stops Ubuntu, and the platform with it.
 3. In the Ubuntu terminal, check that `docker compose version` and
    `python3 --version` both answer.
 4. Run `cd ~` before Step 2, so that the clone lives in Ubuntu's own file
@@ -168,8 +287,8 @@ computer](#trying-it-on-your-own-computer).
 
 A Mac runs the stack in Docker Desktop: right for trying the platform out
 and for building models on your own, not for serving a team (the platform
-stops whenever the Mac sleeps). Do this first, then follow steps 2 to 8 in
-**Terminal**:
+stops whenever the Mac sleeps). Do this first, then follow the
+[simple setup](#simple-setup) or steps 2 to 9 in **Terminal**:
 
 1. Install [Docker Desktop](https://docs.docker.com/desktop/setup/install/mac-install/).
    In **Settings › Resources**, give it at least 4 GB of memory. Docker
@@ -187,13 +306,15 @@ for the host names.
 ### Trying it on your own computer
 
 Without DNS names or open ports, the platform runs on the computer you
-install it on, for you alone. Skip Step 1, and in Step 3 set:
+install it on, for you alone. The [simple setup](#simple-setup) does that when you
+answer `1` to *Where will people open it*. By hand, skip Step 1, and in Step 3 set
+these, the last one unless you have an SMTP relay:
 
 ```bash
 CONSOLE_HOST=mavericks.localhost
 AUTH_HOST=auth.mavericks.localhost
 CADDY_CERTS=local_certs
-TEMPORARY_PASSWORDS=true     # unless you have an SMTP relay to set
+TEMPORARY_PASSWORDS=true
 ```
 
 Chrome, Edge and Safari send every name ending in `.localhost` to the
@@ -241,7 +362,7 @@ Certificates cannot be issued until they do.
 ```bash
 git clone https://github.com/Mavericka-SARL/maverick-builds-app.git maverickbuilds
 cd maverickbuilds
-git checkout 2026.12.19          # a release: the newest is on the Releases page
+git checkout 2026.12.19.1          # a release: the newest is on the Releases page
 cd deploy/compose
 ```
 
@@ -290,6 +411,10 @@ Two choices are easier to make now than later:
 `setup.sh` refuses the documentation's examples (`*.example.com`).
 Changing a name later is an edit and two commands ([Changing a host
 name](#changing-settings)).
+
+A value with a `$`, a `#` or a space in it, as relay passwords often have, goes in
+single quotes: `SMTP_PASSWORD='a$b'`. Without them Compose drops what follows the
+`$`, and the mail fails.
 
 No SMTP relay? Leave the `SMTP_*` lines empty and set
 `TEMPORARY_PASSWORDS=true` ([Adding users without an SMTP
@@ -347,13 +472,16 @@ docker compose pull
 docker compose up -d
 ```
 
+If the download stops with an error (`failed to resolve reference`, `EOF`), the
+connection broke off: run the two commands again. What is there already is kept.
+
 `.env` runs the release's published images, for x86-64 and ARM alike: it
 names them with two lines that `.env.example` sets for the release you
 checked out:
 
 ```bash
 COMPOSE_FILE=docker-compose.yml:docker-compose.release.yml
-MAVERICKS_RELEASE=2026.12.19
+MAVERICKS_RELEASE=2026.12.19.1
 ```
 
 To run changes of your own instead, remove both lines and build from
@@ -421,10 +549,13 @@ Through the proxy:
   ok    console
   ok    gateway (refuses an anonymous call)
   ok    sign-in service
+  ok    console: HSTS header present (max-age=31536000)
+  ok    sign-in service: HSTS header present (max-age=31536000)
 Configuration:
   ok    user provisioning configured
   ok    e-mail relay set (smtp.example.com)
 Backups:
+  warn  not encrypted: whoever can read the bucket can read them — run ./setup.sh backup-key
   none yet — the first runs at 3:00 UTC; take one now with:
         docker compose exec backup backup-schedule.sh now
 ```
@@ -511,6 +642,20 @@ built by hand needs `--build-context docs=docs --build-context legal=.` (see
 Create people through the console, not in Keycloak's own admin console: the
 platform keeps its own record of every user and their roles, and only the
 console creates both.
+
+### Step 9 — Before other people rely on it
+
+1. **Keep the backups elsewhere, and encrypt them:** set the `BACKUP_*` lines and
+   `ALERT_EMAIL`, take a backup, then run `./setup.sh backup-key`
+   ([Backups](#backups)).
+2. **Restore once**, while there is little to lose ([Restoring](#restoring)).
+3. **Two-step sign-in** for everyone with an administrator role: each person opens
+   the account menu at the top right, then **Password and two-step sign-in**.
+4. **Close Keycloak's admin console** to everybody but your administrators'
+   addresses: one line in `.env` ([how](#keycloaks-admin-console)).
+5. Open **Security check** in the console and work through what it lists.
+6. Go through the [Security checklist](#security-checklist) at the end of this
+   guide.
 
 ---
 
@@ -633,16 +778,44 @@ restore.
 
 ### Upgrading
 
+Take the newest release's name from the
+[Releases page](https://github.com/Mavericka-SARL/maverick-builds-app/releases),
+read its notes, and put it in the second command:
+
 ```bash
-docker compose exec backup backup-schedule.sh now   # a restore point
-git fetch --tags && git checkout <new release>       # e.g. 2026.12.19
-./setup.sh env                                       # generates keys a release added
-# published images: set MAVERICKS_RELEASE=<new release> in .env, then
-docker compose pull && docker compose up -d
-# built from source instead:
-#   docker compose up -d --build
-./setup.sh check
+git fetch --tags
+git checkout 2026.12.19.1
+./setup.sh upgrade
 ```
+
+It takes a backup, adds the settings the release brought, downloads and starts it,
+brings the sign-in service up to date and checks that everything answers. People
+are interrupted for a minute or two. If it stops, it says why: put that right and
+run `./setup.sh upgrade` again.
+
+Before 2026.12.19.1 there was no `upgrade` command: it comes with the release you
+check out, so it works from any earlier one too.
+
+The same by hand, if you want to see each step: `docker compose exec backup
+backup-schedule.sh now`, `git checkout`, `./setup.sh env`, the release's name in
+`MAVERICKS_RELEASE` in `.env`, `docker compose pull`, `docker compose up -d`,
+`./setup.sh keycloak`, `./setup.sh check`. An installation built from source has no
+`MAVERICKS_RELEASE`, and is built again with `docker compose up -d --build`.
+
+**The sign-in service is Keycloak 26 (2026.12.19.1).** The version before it,
+24, no longer gets security fixes. `./setup.sh upgrade` does everything it needs.
+(By hand, `./setup.sh keycloak` after the start is not optional this time: until then
+people sign in, but nobody can be added.)
+
+- People sign in once more after the upgrade. From then on a restart of the
+  sign-in service signs nobody out.
+- Passwords, two-step sign-in, sign-in providers and records are kept.
+- A relay on port 587 must offer STARTTLS. Keycloak used to fall back to sending
+  without encryption, and no longer does.
+- A sign-in theme of your own: look at its pages before you upgrade the real
+  installation. Keycloak's own pages changed.
+- To go back you need the backup the upgrade began with: Keycloak changes its
+  database, and version 24 cannot read it afterwards.
 
 **The account page (2026.12.19).** Run `./setup.sh keycloak` once
 after the upgrade to give the page where people change their password and set up
@@ -821,24 +994,37 @@ password policy and event settings you have made yourself.
 
 ### Keycloak's admin console
 
-`https://auth.mavericks.example.com/admin`, user `admin`, password
-`KEYCLOAK_ADMIN_PASSWORD` from `.env`. Use it to reset a password, to unlock
-an account that brute-force protection locked, or to change sign-in policy.
+`https://auth.mavericks.example.com/admin` (your sign-in host, then `/admin`), user
+`admin`, password `KEYCLOAK_ADMIN_PASSWORD` from `.env`. You need it to reset a
+password, to help someone who lost their phone, to unlock an account that too many
+wrong passwords locked, or to change the sign-in policy.
 
-It is reachable by anyone who can reach the sign-in host. If your
-administrators work from fixed addresses, restrict `/admin` to them in the
-`Caddyfile`:
+**A forgotten password**, when the platform sends no e-mail:
 
-```text
-{$AUTH_HOST} {
-	@admin {
-		path /admin*
-		not remote_ip 203.0.113.0/24
-	}
-	respond @admin 403
-	reverse_proxy keycloak:8080
-}
+1. Sign in there, press **Manage realms**, then **mavericks**.
+2. Press **Users**, then the person's e-mail address, then the **Credentials** tab.
+3. Press **Reset password**, type a new one twice (12 characters or more), leave
+   **Temporary** on, press **Save**, then **Reset password**.
+4. Hand it over. The person has to choose their own when they sign in.
+
+**A lost phone:** in the same place, delete the line **Otp**. The person signs in
+with the password alone and can set up a new phone.
+
+Until you say otherwise it answers everybody who can reach the sign-in host. If
+your administrators work from fixed addresses, name those in `.env`, separated by
+spaces, and apply it:
+
+```bash
+# in .env
+KEYCLOAK_ADMIN_FROM=203.0.113.7 198.51.100.0/24
+
+docker compose up -d proxy
 ```
+
+Everybody else then gets 403 there, and at the realm its administrators sign in
+to. Sign-in to the platform stays open, and `setup.sh` goes on working: it has an
+entrance of its own, on the server's loopback address. If you lock yourself out,
+empty the line and run the command again.
 
 ### Logs
 
@@ -958,7 +1144,7 @@ of your own. Then edit it:
    appear several times and must agree everywhere), the storage class, the
    SMTP relay and sender, and the address the backup watchdog alerts.
 2. **`kustomization.yaml`** — its `images:` block pins every image to the
-   release `2026.12.19`; set the release you deploy, or, if you built your
+   release `2026.12.19.1`; set the release you deploy, or, if you built your
    own images, replace the block with the one `build-images.sh` printed.
 3. **Object storage.** By default MinIO runs in the cluster and holds the
    backups and WAL archive. To keep them outside the cluster, as you should in
@@ -1180,7 +1366,7 @@ dumps are encrypted, give the pod their private key for the time of the restore:
 before, and `kubectl -n mavericks delete secret backup-restore-key` after.
 
 ```bash
-IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2026.12.19     # the one your overlay runs
+IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2026.12.19.1     # the one your overlay runs
 kubectl -n mavericks scale deployment --replicas=0 \
   -l 'app.kubernetes.io/component in (api-gateway,service,identity)'
 for db in mavericks keycloak; do          # and each tenant_… database, if dedicated
@@ -1276,6 +1462,30 @@ apply the manifests with the image, or a long copy outlasts the liveness
 probe and is killed and started again. During the copy the database needs
 free disk about the size of `runtime.calc_result` with its indexes.
 
+**The sign-in service is Keycloak 26 (2026.12.19.1).** The version before it,
+24, no longer gets security fixes. Take a backup first: Keycloak changes its
+database, and version 24 cannot read it afterwards. Then:
+
+1. In your overlay's `keycloak` Deployment, give `KC_HOSTNAME` the whole address
+   (`https://auth.<domain>`), and remove `KC_HOSTNAME_STRICT_HTTPS`, `KC_PROXY` and
+   `strategy: RollingUpdate` if they are there: two versions must not share one
+   database.
+2. Apply the release. Sign-in is away while Keycloak upgrades its database, about a
+   minute, and people sign in once more. From then on a restart signs nobody out.
+3. Run, with the variables of [Step 6](#step-6--finish-setting-up-sign-in):
+
+   ```bash
+   bash scripts/keycloak-provisioning-setup.sh
+   CONSOLE_HOST=mavericks.example.com bash scripts/keycloak-console-client.sh
+   ```
+
+   Until then nobody can be added: Keycloak now asks the gateway's account for a
+   permission that only the first script gives it. The secret it prints is the one
+   you have.
+
+A relay on port 587 must offer STARTTLS: Keycloak used to fall back to sending
+without encryption, and no longer does.
+
 **The account page (2026.12.19).** The release adds theme files to
 the `keycloak` Deployment, so applying it restarts Keycloak: sign-in is away for
 about a minute, and people sign in again. Then run
@@ -1329,8 +1539,9 @@ certificates, sign-up, API tokens and unused accounts
       been tested.
 - [ ] Backups are encrypted ([Backups](#backups)), and their private key is in a
       password manager and not on the server.
-- [ ] Keycloak's `/admin` is restricted to your administrators' addresses, or
-      at least the `admin` password is long and stored safely.
+- [ ] Keycloak's `/admin` is restricted to your administrators' addresses
+      ([how](#keycloaks-admin-console)), or at least the `admin` password is long
+      and stored safely.
 - [ ] The first administrator's password was changed from anything shared
       during setup: the account menu, then **Password and two-step sign-in**.
 - [ ] Everyone with an administrator role has set up two-step sign-in in the

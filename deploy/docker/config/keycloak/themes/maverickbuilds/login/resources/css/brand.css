@@ -7,7 +7,7 @@
  * Only colours, type and spacing are touched. Every template, message and
  * flow stays the stock one, so a Keycloak upgrade cannot break sign-in here;
  * at worst a selector stops matching and that element returns to its default.
- * Selectors are written for both the PatternFly 4 classes Keycloak 24 emits
+ * Selectors are written for both the PatternFly 4 classes Keycloak's `keycloak` theme emits
  * (.pf-c-*) and the older Bootstrap ones, so an upgrade in either direction
  * keeps working.
  */
@@ -209,6 +209,9 @@ input[type="submit"]:hover,
 .pf-c-input-group > .pf-c-button.pf-m-control {
   border-top-left-radius: 0 !important;
   border-bottom-left-radius: 0 !important;
+}
+.pf-c-input-group > .pf-c-button.pf-m-control::after {
+  border: 0 !important;
 }
 
 /* Secondary actions — an identity provider, "try another way", cancel. */
