@@ -464,8 +464,9 @@ cmd_keycloak() {
   url="https://${auth_host}"
   if admin_is_local; then admin_url="$LOCAL_ADMIN"; fi
 
-  # With the host names and KEYCLOAK_ADMIN_FROM as .env has them now.
-  docker compose up -d --no-deps proxy
+  # With the host names and KEYCLOAK_ADMIN_FROM as .env has them now, and with
+  # this release's Caddyfile: a proxy that goes on running keeps the old one.
+  docker compose up -d --no-deps --force-recreate proxy
 
   log "waiting for Keycloak at ${url}"
   local i rc tls=0

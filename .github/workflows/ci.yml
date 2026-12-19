@@ -288,6 +288,10 @@ jobs:
     env:
       RYUK_CONNECTION_TIMEOUT: 30m
       RYUK_RECONNECTION_TIMEOUT: 30m
+      # Without it a build's cache entries hold the checkout's path, and each
+      # self-hosted runner has its own: a job that moved to the other runner
+      # built everything again (1.7 GB of memory at its peak).
+      GOFLAGS: -trimpath
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-go@v6
@@ -413,8 +417,13 @@ jobs:
           # Only on GitHub's runners, as in go-build.
           cache: ${{ !vars.RUNNER_LABEL }}
       # The tool is pinned; the vulnerability database it reads is always
-      # today's.
-      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+      # today's. GOGC: it held over 5 GB, of the 7 that the self-hosted runners
+      # share, and beside a race build that starved both jobs until GitHub lost
+      # the runners (2026-12-19). At 25 it holds 4, in the same time and with
+      # the same report.
+      - env:
+          GOGC: "25"
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 
   # ── OpenAPI ─────────────────────────────────────────────────────────────────────
 

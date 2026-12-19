@@ -20,8 +20,8 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -105,11 +105,18 @@ func build(ctx context.Context) error {
 	return nil
 }
 
-// dockerfileDir finds deploy/docker/minio from this file rather than from the
-// working directory, which is whichever package's test is running.
+// dockerfileDir finds deploy/docker/minio from the repository's root, the
+// nearest directory with a go.mod: a test runs in its own package's directory.
+// Not from this file's path, which a build with -trimpath (CI) does not hold.
 func dockerfileDir() string {
-	_, file, _, _ := runtime.Caller(0)
-	return filepath.Join(filepath.Dir(file), "..", "..", "deploy", "docker", "minio")
+	dir, err := os.Getwd()
+	for err == nil {
+		if _, e := os.Stat(filepath.Join(dir, "go.mod")); e == nil || dir == filepath.Dir(dir) {
+			break
+		}
+		dir = filepath.Dir(dir)
+	}
+	return filepath.Join(dir, "deploy", "docker", "minio")
 }
 
 func lastLines(s string, n int) string {

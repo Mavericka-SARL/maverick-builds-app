@@ -7,6 +7,7 @@
 #   scripts/test-self-hosting.sh            the committed state of this clone
 #   KEEP=1 scripts/test-self-hosting.sh     leave the last installation running
 #   FROM=2026.12.18.2 scripts/...           the published release to upgrade from
+#                                           (the one before the guide's, if not set)
 #   PARTS=34 scripts/...                    only the full installation and upgrading
 #
 # It needs Docker, ports 80, 443 and 18443, and no installation of the platform
@@ -153,10 +154,13 @@ follow "Step 7" "### Step 7 — Check" 1; signs_in "the administrator signs in" 
 closed "the admin console is closed to the network"; opens_here "and opens on this computer"
 is "the tenant of Step 8" "$(api $ME "$PW" POST /api/admin/tenants '{"name":"Northwind Trading","getting_started":true,"join":true}' | cut -c1-3)" 200
 fi; if want 4; then
-FROM="${FROM:-2026.12.18.2}"
+# From the release just before, because only what changed is started anew: from an
+# older one everything is, and what breaks between two like releases stays hidden.
+PUBLIC=https://github.com/Mavericka-SARL/maverick-builds-app.git
+FROM="${FROM:-$(git ls-remote --tags "$PUBLIC" | sed -nE 's#.*refs/tags/(20[0-9.]+)$#\1#p' | sort -V | awk -v to="$(sed -n 's/^MAVERICKS_RELEASE=//p' "$SRC/deploy/compose/.env.example")" '$0 == to { print was; exit } { was = $0 }')}"
 echo "4. Upgrading from $FROM"
 HERE="${HERE:-$WORK/maverickbuilds/deploy/compose}"; [ -d "$HERE" ] && remove; cd "$WORK" && rm -rf maverickbuilds
-git clone -q https://github.com/Mavericka-SARL/maverick-builds-app.git maverickbuilds && cd maverickbuilds && git checkout -q "$FROM" && cd "$HERE" || { bad "the published $FROM"; exit 1; }
+git clone -q "$PUBLIC" maverickbuilds && cd maverickbuilds && git checkout -q "$FROM" && cd "$HERE" || { bad "the published $FROM"; exit 1; }
 ./setup.sh env > /dev/null 2>&1; setting CONSOLE_HOST mavericks.localhost; setting AUTH_HOST auth.mavericks.localhost; setting CADDY_CERTS local_certs; setting TEMPORARY_PASSWORDS true
 docker compose pull -q > /dev/null 2>&1; docker compose up -d > "$WORK/out" 2>&1 && ./setup.sh keycloak >> "$WORK/out" 2>&1 && ADMIN_PASSWORD=$PW ./setup.sh admin $ME "Anna Berg" >> "$WORK/out" 2>&1 || { bad "installing $FROM"; tail -5 "$WORK/out"; exit 1; }
 signs_in "signs in on $FROM" $ME "$PW"; was="$(value MAVERICKS_RELEASE)"
@@ -165,6 +169,8 @@ is "the images are the new release's" "$(docker inspect -f '{{.Config.Image}}' "
 [ "$was" != "$(value MAVERICKS_RELEASE)" ] && ok "from $was to $(value MAVERICKS_RELEASE)" || bad "still on $was"
 is "a backup was taken first" "$(./setup.sh restore 2> /dev/null < /dev/null | grep -cE '[0-9]{8}T[0-9]{6}Z')" 1
 signs_in "signs in afterwards, with the same password" $ME "$PW"
+rules() { docker compose exec -T proxy "$@" 2> /dev/null < /dev/null | python3 -c 'import json, sys; print(json.dumps(json.load(sys.stdin), sort_keys=True))'; }
+is "the proxy runs with the new release's rules" "$(rules wget -qO- http://127.0.0.1:2019/config/ | cksum)" "$(rules caddy adapt --config /etc/caddy/Caddyfile | cksum)"
 is "and adds a colleague" "$(api $ME "$PW" POST /api/admin/users '{"email":"carl@northwind.test","first_name":"Carl","last_name":"Lund","role":"developer"}' | grep -c temporary_password)" 1
 if ! grep -q '^KEYCLOAK_ADMIN_FROM=127' .env; then
   is "an admin console that was open stays open, and the check warns" "$(admin /admin/master/console/) $(./setup.sh check 2> /dev/null < /dev/null | grep -c "warn  Keycloak's admin console answers everybody")" "200 1"

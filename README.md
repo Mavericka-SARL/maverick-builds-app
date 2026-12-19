@@ -65,7 +65,7 @@ for x86-64 and ARM, no build:
 ```bash
 git clone https://github.com/Mavericka-SARL/maverick-builds-app.git maverickbuilds
 cd maverickbuilds
-git checkout 2026.12.19.2          # a release: the newest is on the Releases page
+git checkout 2026.12.19.3          # a release: the newest is on the Releases page
 cd deploy/compose
 ./setup.sh install
 ```

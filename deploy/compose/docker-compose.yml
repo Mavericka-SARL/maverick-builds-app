@@ -94,6 +94,10 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+        # Every release brings a new image of the database. Keycloak, left
+        # running, kept its connections to the old one: the first sign-ins
+        # after an upgrade failed, and setup.sh with them.
+        restart: true
     healthcheck:
       # The image has no curl; bash's /dev/tcp is enough for one request. The
       # status line decides: while it starts, Keycloak answers 503 with a body
