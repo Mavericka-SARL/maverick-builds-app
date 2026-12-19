@@ -290,7 +290,8 @@ services:
       - "80:80"
       - "443:443"
       - "443:443/udp"
-      # For setup.sh on this server alone (Caddyfile, at the end).
+      # For this server alone: setup.sh, and Keycloak's admin console
+      # (Caddyfile, at the end).
       - "127.0.0.1:18443:18443"
     environment:
       CONSOLE_HOST: ${CONSOLE_HOST}

@@ -14,6 +14,7 @@ namespace: mavericks-staging
 
 resources:
   - ../../base
+  - keycloak-admin.yaml          # Keycloak's admin console, closed to the network
   # Secrets are NOT sealed here: staging holds nothing worth the ceremony, so
   # its Secrets are created on the cluster by hand (README.md).
 

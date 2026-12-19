@@ -119,8 +119,8 @@ proxy_curl_opts() {
 }
 
 # The same for Keycloak's admin API: through the entrance the proxy keeps for
-# this script on the server's loopback address, because KEYCLOAK_ADMIN_FROM may
-# close the public one to the server itself.
+# the server itself on its loopback address, because KEYCLOAK_ADMIN_FROM closes
+# the public one.
 admin_curl_opts() {
   if [ -n "${SETUP_CURL_OPTS:-}" ]; then printf '%s' "$SETUP_CURL_OPTS"; return; fi
   local auth opts
@@ -128,6 +128,21 @@ admin_curl_opts() {
   opts="--connect-to ${auth}:443:127.0.0.1:18443"
   [ "$(env_get CADDY_CERTS)" = "local_certs" ] && opts="$opts -k"
   printf '%s' "$opts"
+}
+
+# Who may open Keycloak's admin console (KEYCLOAK_ADMIN_FROM). 127.0.0.1 alone:
+# the server itself, at LOCAL_ADMIN. A value that is not an address would stop
+# the proxy, and everything behind it, so it is refused before it gets there.
+LOCAL_ADMIN=https://localhost:18443
+admin_is_local() { [ "$(env_get KEYCLOAK_ADMIN_FROM)" = 127.0.0.1 ]; }
+need_admin_from() {
+  local bad
+  bad="$(python3 -c '
+import ipaddress, sys
+for a in sys.argv[1].split():
+    try: ipaddress.ip_network(a, strict=False)
+    except ValueError: print(a); break' "$(env_get KEYCLOAK_ADMIN_FROM)")"
+  [ -z "$bad" ] || die "KEYCLOAK_ADMIN_FROM in .env takes addresses and networks separated by spaces, e.g. 203.0.113.7 198.51.100.0/24, not: ${bad}"
 }
 
 cmd_env() {
@@ -171,8 +186,8 @@ EOF
 # One question after another, then every step of the full installation that a
 # first use needs. It leaves out what matters once other people rely on the
 # platform (docs/SELF_HOSTING.md, "From simple to full"): e-mail, backups kept
-# elsewhere and encrypted, two-step sign-in, a closed Keycloak admin console.
-# What costs nobody anything stays: HTTPS, random secrets, the password rules.
+# elsewhere and encrypted, two-step sign-in. What costs nobody anything stays:
+# HTTPS, random secrets, the password rules, a closed Keycloak admin console.
 
 # ask VARIABLE "Question" "default": the environment's value when it is set
 # (for an installation without a terminal), else the answer.
@@ -440,12 +455,17 @@ trust_command() {
 cmd_keycloak() {
   need_env
   need_hosts
+  need_admin_from
   warn_dollar
-  local auth_host console_host curl_opts url secret
+  local auth_host console_host curl_opts url secret admin_url=""
   auth_host="$(env_get AUTH_HOST)"
   console_host="$(env_get CONSOLE_HOST)"
   curl_opts="$(admin_curl_opts)"
   url="https://${auth_host}"
+  if admin_is_local; then admin_url="$LOCAL_ADMIN"; fi
+
+  # With the host names and KEYCLOAK_ADMIN_FROM as .env has them now.
+  docker compose up -d --no-deps proxy
 
   log "waiting for Keycloak at ${url}"
   local i rc tls=0
@@ -475,8 +495,9 @@ cmd_keycloak() {
   env_set KEYCLOAK_ADMIN_CLIENT_SECRET "$secret"
   log "stored KEYCLOAK_ADMIN_CLIENT_SECRET in .env"
 
-  log "enabling brute-force protection on the master realm"
+  log "Keycloak's administrators: brute-force protection, and where their console is"
   KEYCLOAK_URL="$url" KEYCLOAK_ADMIN_PASSWORD="$(env_get KEYCLOAK_ADMIN_PASSWORD)" \
+    ADMIN_CONSOLE_URL="$admin_url" \
     CURL_OPTS="$curl_opts" bash "$ROOT/scripts/keycloak-master-hardening.sh"
 
   log "password policy, two-step sign-in and sign-in records"
@@ -698,6 +719,21 @@ cmd_check() {
   else
     echo "  FAIL  SMTP_HOST is empty — the console cannot invite users (set SMTP_* or TEMPORARY_PASSWORDS=true)"; failed=1
   fi
+
+  # Asked as anybody on the network would, and as somebody on this server.
+  local page="/admin/master/console/"
+  case "$(env_get KEYCLOAK_ADMIN_FROM)" in
+    ""|*0.0.0.0/0*)
+      echo "  warn  Keycloak's admin console answers everybody who reaches the sign-in host — in .env set KEYCLOAK_ADMIN_FROM=127.0.0.1, then run ./setup.sh keycloak (docs/SELF_HOSTING.md, Keycloak's admin console)" ;;
+    127.0.0.1)
+      check "Keycloak's admin console is closed to the network" 403 "$auth$page"
+      if [ "$(curl -sk -o /dev/null -w '%{http_code}' --max-time 15 "$LOCAL_ADMIN$page" || true)" = 200 ]; then
+        echo "  ok    and opens on this server, at $LOCAL_ADMIN/admin"
+      else
+        echo "  FAIL  Keycloak's admin console does not open at $LOCAL_ADMIN/admin on this server — run ./setup.sh keycloak"; failed=1
+      fi ;;
+    *) echo "  ok    Keycloak's admin console answers only $(env_get KEYCLOAK_ADMIN_FROM)" ;;
+  esac
 
   if [ "$(env_get MCP_ENABLED)" = "true" ]; then
     check "Claude and ChatGPT connector (refuses an anonymous call)" 401 "$console/mcp"

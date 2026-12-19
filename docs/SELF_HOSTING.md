@@ -73,7 +73,7 @@ In a terminal on that machine:
 ```bash
 git clone https://github.com/Mavericka-SARL/maverick-builds-app.git maverickbuilds
 cd maverickbuilds
-git checkout 2026.12.19.1          # a release: the newest is on the Releases page
+git checkout 2026.12.19.2          # a release: the newest is on the Releases page
 cd deploy/compose
 ./setup.sh install
 ```
@@ -121,7 +121,6 @@ restoring and upgrades.
 | E-mail | Nobody is invited or reminded by e-mail, and a forgotten password is reset in [Keycloak's admin console](#keycloaks-admin-console) |
 | Backups kept elsewhere, and encrypted | A backup undoes a mistake. It does not survive the loss of the machine, and whoever can read its disk can read it |
 | Two-step sign-in | A password alone opens an administrator's account |
-| A closed admin console | Keycloak's admin console answers everybody who can reach the sign-in page, behind its password |
 
 Before other people rely on the platform, add them in this order, in
 `deploy/compose`:
@@ -146,7 +145,7 @@ Before other people rely on the platform, add them in this order, in
    ```
 
 3. **The rest** is [Step 9](#step-9--before-other-people-rely-on-it) of the full
-   installation: backups, two-step sign-in and the admin console.
+   installation: backups, two-step sign-in and a look at the admin console.
 4. `./setup.sh check`
 
 ---
@@ -362,7 +361,7 @@ Certificates cannot be issued until they do.
 ```bash
 git clone https://github.com/Mavericka-SARL/maverick-builds-app.git maverickbuilds
 cd maverickbuilds
-git checkout 2026.12.19.1          # a release: the newest is on the Releases page
+git checkout 2026.12.19.2          # a release: the newest is on the Releases page
 cd deploy/compose
 ```
 
@@ -481,7 +480,7 @@ checked out:
 
 ```bash
 COMPOSE_FILE=docker-compose.yml:docker-compose.release.yml
-MAVERICKS_RELEASE=2026.12.19.1
+MAVERICKS_RELEASE=2026.12.19.2
 ```
 
 To run changes of your own instead, remove both lines and build from
@@ -506,7 +505,8 @@ This, in order:
 2. gives the gateway the Keycloak service account it creates users with, and
    stores that account's secret in `.env`;
 3. turns on brute-force protection for Keycloak's administrator realm (the
-   platform's own realm has it from the start), and gives a platform realm from
+   platform's own realm has it from the start), tells it where [its admin
+   console](#keycloaks-admin-console) opens, and gives a platform realm from
    an earlier release the [sign-in defaults](#sign-in-policy) of a new one;
 4. configures Keycloak's e-mail from your `SMTP_*` settings, for invitations
    and password resets;
@@ -554,6 +554,8 @@ Through the proxy:
 Configuration:
   ok    user provisioning configured
   ok    e-mail relay set (smtp.example.com)
+  ok    Keycloak's admin console is closed to the network
+  ok    and opens on this server, at https://localhost:18443/admin
 Backups:
   warn  not encrypted: whoever can read the bucket can read them — run ./setup.sh backup-key
   none yet — the first runs at 3:00 UTC; take one now with:
@@ -651,8 +653,9 @@ console creates both.
 2. **Restore once**, while there is little to lose ([Restoring](#restoring)).
 3. **Two-step sign-in** for everyone with an administrator role: each person opens
    the account menu at the top right, then **Password and two-step sign-in**.
-4. **Close Keycloak's admin console** to everybody but your administrators'
-   addresses: one line in `.env` ([how](#keycloaks-admin-console)).
+4. **Open Keycloak's admin console** once ([how](#keycloaks-admin-console)), so
+   that you know the way when somebody loses their phone. It is closed to the
+   network: only the server itself opens it.
 5. Open **Security check** in the console and work through what it lists.
 6. Go through the [Security checklist](#security-checklist) at the end of this
    guide.
@@ -784,7 +787,7 @@ read its notes, and put it in the second command:
 
 ```bash
 git fetch --tags
-git checkout 2026.12.19.1
+git checkout 2026.12.19.2
 ./setup.sh upgrade
 ```
 
@@ -801,6 +804,18 @@ backup-schedule.sh now`, `git checkout`, `./setup.sh env`, the release's name in
 `MAVERICKS_RELEASE` in `.env`, `docker compose pull`, `docker compose up -d`,
 `./setup.sh keycloak`, `./setup.sh check`. An installation built from source has no
 `MAVERICKS_RELEASE`, and is built again with `docker compose up -d --build`.
+
+**Keycloak's admin console can be closed to the network (2026.12.19.2).** A new
+installation starts that way; yours stays as it was, and `./setup.sh check` warns
+while everybody can open it. To close it, set this line in `.env` (add it if it is
+not there):
+
+```text
+KEYCLOAK_ADMIN_FROM=127.0.0.1
+```
+
+then run `./setup.sh keycloak`. From then on [it opens on the server
+itself](#keycloaks-admin-console).
 
 **The sign-in service is Keycloak 26 (2026.12.19.1).** The version before it,
 24, no longer gets security fixes. `./setup.sh upgrade` does everything it needs.
@@ -827,15 +842,8 @@ once after the upgrade: it gives your realm the [password policy and sign-in
 records](#sign-in-policy) a new install has. Nobody is signed out, and a shorter
 password works until its owner changes it.
 
-From a release before 2026.10.26.1, also run once (the realm file is read only
-on first start, so an existing realm keeps Keycloak's own invitation mail
-until then; running it again changes nothing):
-
-```bash
-KEYCLOAK_URL="https://$(grep '^AUTH_HOST=' .env | cut -d= -f2-)" \
-KEYCLOAK_ADMIN_PASSWORD="$(grep '^KEYCLOAK_ADMIN_PASSWORD=' .env | cut -d= -f2-)" \
-  bash ../../scripts/keycloak-invitation-mail.sh
-```
+From a release before 2026.10.26.1, the same command gives an existing realm the
+platform's own invitation mail in place of Keycloak's.
 
 **API tokens are hashed under a key (2026.12.18).** The
 gateway needs `TOKEN_HASH_KEY`, so that writing to the database is not enough
@@ -994,14 +1002,28 @@ password policy and event settings you have made yourself.
 
 ### Keycloak's admin console
 
-`https://auth.mavericks.example.com/admin` (your sign-in host, then `/admin`), user
-`admin`, password `KEYCLOAK_ADMIN_PASSWORD` from `.env`. You need it to reset a
-password, to help someone who lost their phone, to unlock an account that too many
-wrong passwords locked, or to change the sign-in policy.
+You need it to reset a password, to help someone who lost their phone, to unlock an
+account that too many wrong passwords locked, or to change the sign-in policy.
+Whoever gets in can change every account, so a new installation opens it on the
+server itself only, and to nobody over the network:
+
+1. If the platform runs on the computer in front of you, go on with 2. If it runs
+   on a server, connect to that from your own computer, with the user and the name
+   or address you always use, and leave the window open:
+
+   ```bash
+   ssh -L 18443:127.0.0.1:18443 you@mavericks.example.com
+   ```
+
+2. Open `https://localhost:18443/admin` in a browser on the same computer. It warns
+   about the certificate, because the server made it itself: choose **Advanced**, then
+   go on to the page.
+3. Sign in as `admin`, with the password `KEYCLOAK_ADMIN_PASSWORD` from `.env` on the
+   server.
 
 **A forgotten password**, when the platform sends no e-mail:
 
-1. Sign in there, press **Manage realms**, then **mavericks**.
+1. Sign in as above, press **Manage realms**, then **mavericks**.
 2. Press **Users**, then the person's e-mail address, then the **Credentials** tab.
 3. Press **Reset password**, type a new one twice (12 characters or more), leave
    **Temporary** on, press **Save**, then **Reset password**.
@@ -1010,21 +1032,32 @@ wrong passwords locked, or to change the sign-in policy.
 **A lost phone:** in the same place, delete the line **Otp**. The person signs in
 with the password alone and can set up a new phone.
 
-Until you say otherwise it answers everybody who can reach the sign-in host. If
-your administrators work from fixed addresses, name those in `.env`, separated by
-spaces, and apply it:
+**Opening it to fixed addresses instead.** On a Linux server, if your
+administrators work from fixed IPv4 addresses, name those in `.env`, separated by
+spaces:
 
-```bash
-# in .env
+```text
 KEYCLOAK_ADMIN_FROM=203.0.113.7 198.51.100.0/24
-
-docker compose up -d proxy
 ```
 
-Everybody else then gets 403 there, and at the realm its administrators sign in
-to. Sign-in to the platform stays open, and `setup.sh` goes on working: it has an
-entrance of its own, on the server's loopback address. If you lock yourself out,
-empty the line and run the command again.
+and apply it:
+
+```bash
+./setup.sh keycloak
+```
+
+They then open it at `https://auth.mavericks.example.com/admin` (your sign-in host,
+then `/admin`), and no longer at `localhost`. Everybody else gets 403 there, and at
+the realm its administrators sign in to. Sign-in to the platform is open either way,
+and `setup.sh` works either way. To close it again, put `127.0.0.1` back and run the
+same command.
+
+This does not work with Docker Desktop (macOS, Windows), nor for visitors over IPv6:
+there every visitor seems to come from Docker itself, so no address can be told from
+another. Leave `127.0.0.1` there.
+
+An empty line opens it to everybody, behind its password. Installations from before
+release 2026.12.19.2 have that until you change it ([Upgrading](#upgrading)).
 
 ### Logs
 
@@ -1043,6 +1076,7 @@ Each container keeps five log files of 20 MB.
 | `docker compose up` says port 80 or 443 is already in use (`address already in use`, `ports are not available`) | Another web server on the computer holds it. Find it with `sudo lsof -i :80` (Linux, macOS); on Windows it is often IIS: stop the **World Wide Web Publishing Service**. |
 | The console says **Sign-in is not available** and that the sign-in service does not accept its address, or sign-in says **Invalid parameter: redirect_uri** | The console's address is not one Keycloak allows: `CONSOLE_HOST` changed after the first start. Run `./setup.sh keycloak` (*Changing a host name*). |
 | The console says **Sign-in is not available** and that the sign-in service does not answer | Keycloak is not running or still starting: `docker compose ps keycloak`, `docker compose logs keycloak`. |
+| The sign-in host's `/admin` answers **Keycloak's admin console is not open to this address** | It is closed to the network. It opens on the server itself, at `https://localhost:18443/admin` ([how](#keycloaks-admin-console)). If that address sends you back to this message, `.env` was changed or a backup restored since: run `./setup.sh keycloak`. |
 | The gateway restarts over and over; its log says `failed to initialize JWKS validator` | It cannot reach Keycloak's realm. Check `docker compose logs keycloak`; it may still be starting. |
 | Every API call answers 401 after signing in | The token's issuer is not `https://AUTH_HOST`: `AUTH_HOST` was edited without `docker compose up -d`, or Keycloak is reached through another name. |
 | **Invite user** answers 503 | The provisioning account is not configured: run `./setup.sh keycloak`. |
@@ -1144,7 +1178,7 @@ of your own. Then edit it:
    appear several times and must agree everywhere), the storage class, the
    SMTP relay and sender, and the address the backup watchdog alerts.
 2. **`kustomization.yaml`** — its `images:` block pins every image to the
-   release `2026.12.19.1`; set the release you deploy, or, if you built your
+   release `2026.12.19.2`; set the release you deploy, or, if you built your
    own images, replace the block with the one `build-images.sh` printed.
 3. **Object storage.** By default MinIO runs in the cluster and holds the
    backups and WAL archive. To keep them outside the cluster, as you should in
@@ -1153,6 +1187,8 @@ of your own. Then edit it:
    containers of the `postgres` StatefulSet if it is not `us-east-1`; and
    uncomment `minio-remove.yaml` and `networkpolicy-external-objectstore.yaml`
    in `kustomization.yaml`, deleting the `minio-data` patch from `site.yaml`.
+4. **`keycloak-admin.yaml`** — the sign-in host name, where it is marked `CHANGE`.
+   The file closes Keycloak's admin console to the network; step 6 shows your way in.
 
 **Check:** `kubectl kustomize deploy/k8s/overlays/prod > /dev/null` builds
 without errors, and `kubectl kustomize deploy/k8s/overlays/prod | grep image:`
@@ -1223,11 +1259,19 @@ within a few minutes, and nothing in `CrashLoopBackOff`. A pod in
 
 ### Step 6 — Finish setting up sign-in
 
-The scripts `./setup.sh keycloak` runs for Compose, run by hand
+Keycloak's admin console and admin API are closed to the network
+(`keycloak-admin.yaml`). You reach them through the cluster: run this in a second
+terminal, and leave it running until step 7 is done:
+
+```bash
+kubectl -n mavericks port-forward service/keycloak 18080:8080
+```
+
+Then the scripts `./setup.sh keycloak` runs for Compose, run by hand
 from the repository's root:
 
 ```bash
-export KEYCLOAK_URL=https://auth.mavericks.example.com
+export KEYCLOAK_URL=http://localhost:18080
 export KEYCLOAK_ADMIN_PASSWORD="$(kubectl -n mavericks get secret mavericks-secrets -o jsonpath='{.data.KEYCLOAK_ADMIN_PASSWORD}' | base64 -d)"
 
 # 1. The provisioning account; store its secret and restart the gateway.
@@ -1245,9 +1289,10 @@ SMTP_HOST=smtp.example.com SMTP_PORT=587 SMTP_USER=... SMTP_PASSWORD=... \
 SMTP_FROM=no-reply@example.com SMTP_TEST_TO=you@example.com \
   bash scripts/keycloak-smtp-setup.sh
 
-# 3. Brute-force protection for the administrator realm, and for a platform
-#    realm from an earlier release the sign-in defaults of a new one.
-bash scripts/keycloak-master-hardening.sh
+# 3. Brute-force protection for the administrator realm, and the address its
+#    administrators use; and for a platform realm from an earlier release the
+#    sign-in defaults of a new one.
+ADMIN_CONSOLE_URL=http://localhost:18080 bash scripts/keycloak-master-hardening.sh
 bash scripts/keycloak-realm-hardening.sh
 
 # 4. The invitation mail's words: the email theme and the account
@@ -1270,10 +1315,14 @@ GOOGLE_CLIENT_ID=... GOOGLE_CLIENT_SECRET=... bash scripts/keycloak-google-setup
 CONSOLE_HOST=mavericks.example.com bash scripts/keycloak-console-client.sh
 ```
 
-While the certificates are still from `letsencrypt-staging`, or come from your
-own CA, add `export CURL_OPTS=-k` first; every script here passes it to
-`curl`. For a relay without authentication, set `SMTP_USER=` (empty) and no
-password.
+For a relay without authentication, set `SMTP_USER=` (empty) and no password.
+
+**The admin console** is at `http://localhost:18080/admin/master/console/` whenever
+that port-forward runs: user `admin`, password `KEYCLOAK_ADMIN_PASSWORD`. What you need it for is
+under [Keycloak's admin console](#keycloaks-admin-console). To open it to fixed
+addresses instead, name those in `keycloak-admin.yaml`, apply the overlay, and run
+the script of number 3 once more with `ADMIN_CONSOLE_URL=` (empty): it is then at
+`https://auth.mavericks.example.com/admin`.
 
 ### Step 7 — Create the first administrator
 
@@ -1283,7 +1332,8 @@ PSQL="kubectl -n mavericks exec -i postgres-0 -c postgres -- psql -U mavericks -
   bash scripts/bootstrap-platform-admin.sh
 ```
 
-(`KEYCLOAK_URL` and `KEYCLOAK_ADMIN_PASSWORD` from step 6 still set.)
+(`KEYCLOAK_URL` and `KEYCLOAK_ADMIN_PASSWORD` from step 6 still set, and the
+port-forward still running.)
 
 ### Step 8 — Switch to real certificates, and sign in
 
@@ -1366,7 +1416,7 @@ dumps are encrypted, give the pod their private key for the time of the restore:
 before, and `kubectl -n mavericks delete secret backup-restore-key` after.
 
 ```bash
-IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2026.12.19.1     # the one your overlay runs
+IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2026.12.19.2     # the one your overlay runs
 kubectl -n mavericks scale deployment --replicas=0 \
   -l 'app.kubernetes.io/component in (api-gateway,service,identity)'
 for db in mavericks keycloak; do          # and each tenant_… database, if dedicated
@@ -1462,6 +1512,13 @@ apply the manifests with the image, or a long copy outlasts the liveness
 probe and is killed and started again. During the copy the database needs
 free disk about the size of `runtime.calc_result` with its indexes.
 
+**Keycloak's admin console can be closed to the network (2026.12.19.2).** A new
+overlay starts that way; yours stays as it was. To close it, copy
+`keycloak-admin.yaml` from the example overlay into yours, set its `CHANGE` lines, list
+it under `resources:` in `kustomization.yaml` and apply. Then, with the port-forward of
+[Step 6](#step-6--finish-setting-up-sign-in), run its number 3. The scripts of that step,
+which later upgrades ask for too, need the port-forward from then on.
+
 **The sign-in service is Keycloak 26 (2026.12.19.1).** The version before it,
 24, no longer gets security fixes. Take a backup first: Keycloak changes its
 database, and version 24 cannot read it afterwards. Then:
@@ -1539,9 +1596,9 @@ certificates, sign-up, API tokens and unused accounts
       been tested.
 - [ ] Backups are encrypted ([Backups](#backups)), and their private key is in a
       password manager and not on the server.
-- [ ] Keycloak's `/admin` is restricted to your administrators' addresses
-      ([how](#keycloaks-admin-console)), or at least the `admin` password is long
-      and stored safely.
+- [ ] Keycloak's admin console is closed to the network, or open to your
+      administrators' addresses only: `https://<sign-in host>/admin` answers 403
+      from anywhere else ([how](#keycloaks-admin-console)).
 - [ ] The first administrator's password was changed from anything shared
       during setup: the account menu, then **Password and two-step sign-in**.
 - [ ] Everyone with an administrator role has set up two-step sign-in in the

@@ -25,10 +25,10 @@ finish() { [ "${KEEP:-}" = 1 ] && { echo "left running in $HERE"; return; }; rem
 [ -z "$(docker volume ls -q --filter name='^mavericks_postgres')" ] || { echo "this machine has an installation already: nothing done"; exit 2; }
 trap finish EXIT
 
-# block HEADING N: the N-th bash block under the guide's heading.
+# block HEADING N [text]: the N-th bash (or text) block under the guide's heading.
 block() {
-  awk -v h="$1" -v n="$2" '$0 == h { f = 1; next } f && /^#+ / && !code { exit }
-    f && /^ *```bash/ { code = 1; if (++c == n) { p = 1; next } next } /^ *```/ { if (p) exit; code = 0 } p { sub(/^   /, ""); print }' "$GUIDE"
+  awk -v h="$1" -v n="$2" -v kind="${3:-bash}" '$0 == h { f = 1; next } f && /^#+ / && !code { exit }
+    f && /^ *```/ && !code { code = 1; if ($0 !~ "```" kind "$") next; if (++c == n) { p = 1; next } next } /^ *```/ { if (p) exit; code = 0 } p { sub(/^   /, ""); print }' "$GUIDE"
 }
 # follow NAME HEADING N [sed]: runs that block here, line by line, as a reader pastes it.
 follow() {
@@ -70,6 +70,30 @@ PY
 }
 want() { [[ "${PARTS:-1234}" == *"$1"* ]]; }
 signs_in() { is "$1" "$(api "$2" "$3" GET /api/me | cut -c1-3)" 200; }
+# Keycloak's admin console: as the network reaches it, and at the server's own
+# entrance, where its administrator signs in and is sent back to localhost.
+admin() { curl -sk -o /dev/null --max-time 10 -w '%{http_code}' --resolve "$(value AUTH_HOST):443:127.0.0.1" "https://$(value AUTH_HOST)$1"; }
+closed() { for _ in $(seq 1 40); do [ "$(admin /admin/)" = 403 ] && break; sleep .5; done; is "$1" "$(admin /admin/) $(admin /admin/master/console/) $(admin /admin/realms/mavericks) $(admin /realms/master)" "403 403 403 403"; }
+opens_here() { is "$1" "$(python3 - "$(value KEYCLOAK_ADMIN_PASSWORD)" <<'PY'
+import base64, hashlib, html, http.cookiejar, json, re, secrets, ssl, sys, urllib.parse, urllib.request
+class Stay(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a): return None
+here = "https://localhost:18443"; tls = urllib.request.HTTPSHandler(context=ssl._create_unverified_context()); jar = urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar())
+b = urllib.request.build_opener(tls, jar); stay = urllib.request.build_opener(tls, jar, Stay)
+r = b.open(here + "/admin", timeout=30); page = r.read().decode()
+if not r.geturl().startswith(here + "/admin/master/console") or f'"authServerUrl": "{here}"' not in page: sys.exit(print("it led to", r.geturl()))
+proof = secrets.token_urlsafe(48); back = here + "/admin/master/console/"
+q = dict(client_id="security-admin-console", redirect_uri=back, response_type="code", scope="openid", state="x", code_challenge_method="S256", code_challenge=base64.urlsafe_b64encode(hashlib.sha256(proof.encode()).digest()).rstrip(b"=").decode())
+form = re.search(r'action="([^"]+)"', b.open(here + "/realms/master/protocol/openid-connect/auth?" + urllib.parse.urlencode(q), timeout=30).read().decode())
+if not form or not html.unescape(form[1]).startswith(here): sys.exit(print("the sign-in form leads elsewhere"))
+try: stay.open(html.unescape(form[1]), urllib.parse.urlencode(dict(username="admin", password=sys.argv[1])).encode(), timeout=30); sys.exit(print("refused"))
+except urllib.error.HTTPError as e: to = e.headers.get("Location", "")
+if not to.startswith(back): sys.exit(print("sent to", to[:80]))
+code = urllib.parse.parse_qs(urllib.parse.urlparse(to).query)["code"][0]
+t = json.load(b.open(here + "/realms/master/protocol/openid-connect/token", urllib.parse.urlencode(dict(grant_type="authorization_code", client_id="security-admin-console", redirect_uri=back, code=code, code_verifier=proof)).encode(), timeout=30))
+u = json.load(b.open(urllib.request.Request(here + "/admin/realms/mavericks/users", headers={"Authorization": "Bearer " + t["access_token"]}), timeout=30)); print("people listed" if u else "nobody listed")
+PY
+)" "people listed"; }
 
 ME=anna@northwind.test; PW=guide-Test-2026-anna
 if want 1; then
@@ -83,6 +107,7 @@ is "nine containers run" "$(docker compose ps --status running -q | wc -l | tr -
 signs_in "the account it made signs in" $ME "$PW"
 is "a colleague added in the console gets a first password" "$(api $ME "$PW" POST /api/admin/users '{"email":"carl@northwind.test","first_name":"Carl","last_name":"Lund","role":"developer"}' | grep -c temporary_password)" 1
 is "git sees nothing it would stumble over at the next upgrade" "$(git status --porcelain)" ""
+closed "the admin console is closed to the network"; opens_here "and opens on this computer"
 
 fi; if want 2; then
 echo "2. From simple to full"
@@ -105,10 +130,13 @@ follow "restoring: the list" "### Restoring" 1 '/latest/d'
 ./setup.sh restore latest > "$WORK/out" 2>&1 < /dev/null && ok "restoring the latest run" || { bad "restoring"; tail -5 "$WORK/out"; }
 unset BACKUP_KEY_FILE CONFIRM_RESTORE; for _ in $(seq 1 60); do ./setup.sh check > /dev/null 2>&1 && break; sleep 2; done
 is "what came after the backup is gone" "$(sql 'SELECT count(*) FROM identity.user')" "$before"; signs_in "everyone from before signs in" $ME "$PW"
-setting KEYCLOAK_ADMIN_FROM "203.0.113.7 198.51.100.0/24"; docker compose up -d proxy > /dev/null 2>&1
-admin() { curl -sk -o /dev/null --max-time 10 -w '%{http_code}' --resolve "$(value AUTH_HOST):443:127.0.0.1" "https://$(value AUTH_HOST)/admin/master/console/"; }
-for _ in $(seq 1 40); do [ "$(admin)" = 403 ] && break; sleep .5; done; is "the admin console is closed to other addresses" "$(admin)" 403; signs_in "sign-in is not" $ME "$PW"
-./setup.sh keycloak > "$WORK/out" 2>&1 < /dev/null && ok "setup.sh still reaches it" || { bad "setup.sh keycloak with the admin console closed"; tail -4 "$WORK/out"; }
+closed "under the new name the admin console is closed too"; opens_here "and opens on this computer"
+setting KEYCLOAK_ADMIN_FROM "$(block "### Keycloak's admin console" 1 text | sed 's/^[^=]*=//')"
+follow "the admin console for fixed addresses" "### Keycloak's admin console" 2
+closed "it is closed to other addresses"; signs_in "sign-in is not" $ME "$PW"
+setting KEYCLOAK_ADMIN_FROM "203.0.113.7,198.51.100.0/24"
+./setup.sh keycloak > "$WORK/out" 2>&1 < /dev/null; is "a typing mistake is refused, and stops nothing" "$? $(grep -c "takes addresses" "$WORK/out")" "1 1"; signs_in "people sign in all the while" $ME "$PW"
+setting KEYCLOAK_ADMIN_FROM 127.0.0.1; ./setup.sh keycloak > "$WORK/out" 2>&1 < /dev/null && ok "closed again" || { bad "closing it again"; tail -4 "$WORK/out"; }; opens_here "and it opens on this computer again"
 ./setup.sh check > "$WORK/out" 2>&1 < /dev/null; is "./setup.sh check finds nothing wrong" "$? $(grep -c FAIL "$WORK/out")" "0 0"
 
 fi; if want 3; then
@@ -122,6 +150,7 @@ block "### Trying it on your own computer" 1 >> .env
 export ADMIN_PASSWORD=$PW; follow "Step 6" "### Step 6 — Create the first administrator" 1 "s#you@example.com#$ME#"; unset ADMIN_PASSWORD
 for _ in $(seq 1 60); do ./setup.sh check > /dev/null 2>&1 && break; sleep 2; done
 follow "Step 7" "### Step 7 — Check" 1; signs_in "the administrator signs in" $ME "$PW"
+closed "the admin console is closed to the network"; opens_here "and opens on this computer"
 is "the tenant of Step 8" "$(api $ME "$PW" POST /api/admin/tenants '{"name":"Northwind Trading","getting_started":true,"join":true}' | cut -c1-3)" 200
 fi; if want 4; then
 FROM="${FROM:-2026.12.18.2}"
@@ -137,5 +166,10 @@ is "the images are the new release's" "$(docker inspect -f '{{.Config.Image}}' "
 is "a backup was taken first" "$(./setup.sh restore 2> /dev/null < /dev/null | grep -cE '[0-9]{8}T[0-9]{6}Z')" 1
 signs_in "signs in afterwards, with the same password" $ME "$PW"
 is "and adds a colleague" "$(api $ME "$PW" POST /api/admin/users '{"email":"carl@northwind.test","first_name":"Carl","last_name":"Lund","role":"developer"}' | grep -c temporary_password)" 1
+if ! grep -q '^KEYCLOAK_ADMIN_FROM=127' .env; then
+  is "an admin console that was open stays open, and the check warns" "$(admin /admin/master/console/) $(./setup.sh check 2> /dev/null < /dev/null | grep -c "warn  Keycloak's admin console answers everybody")" "200 1"
+  setting KEYCLOAK_ADMIN_FROM "$(block "### Upgrading" 1 text | sed 's/^[^=]*=//')"; ./setup.sh keycloak > "$WORK/out" 2>&1 < /dev/null || { bad "closing it as the guide says"; tail -4 "$WORK/out"; }
+fi
+closed "closed as the guide says"; opens_here "and it opens on this computer"
 fi
 echo; [ $FAILED = 0 ] && echo "The guide is right." || echo "The guide, or what it installs, is wrong (above)."; exit $FAILED

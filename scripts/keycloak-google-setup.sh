@@ -145,5 +145,7 @@ else
 fi
 
 log "Google sign-in $([ "$GOOGLE_ENABLED" = false ] && echo "configured, switched off" || echo on) (client ${GOOGLE_CLIENT_ID})."
-log "Google's authorised redirect URI: ${KEYCLOAK_URL}/realms/${REALM}/broker/${ALIAS}/endpoint"
+# As people reach it, which is not always how this script does (KEYCLOAK_URL).
+ISSUER="$(curl -sf "${KEYCLOAK_URL}/realms/${REALM}/.well-known/openid-configuration" | python3 -c 'import sys,json; print(json.load(sys.stdin)["issuer"])')"
+log "Google's authorised redirect URI: ${ISSUER}/broker/${ALIAS}/endpoint"
 log "The console sees the change within a minute (the gateway asks Keycloak, and remembers the answer that long)."

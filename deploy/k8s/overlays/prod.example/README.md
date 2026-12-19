@@ -21,6 +21,7 @@ secrets, the first deploy, sign-in setup, backups — is in
 | `kustomization.yaml` | Base plus everything below; replicas; pull-always patches; the `images:` block that points base's image names at your registry (paste the one `scripts/build-images.sh` prints) |
 | `site.yaml` | Every value that belongs to your site — each marked `CHANGE`: host names, storage class, SMTP relay, alert address; Keycloak on PostgreSQL behind its public name; nightly dumps that include Keycloak's database |
 | `networkpolicy-keycloak.yaml` | Keycloak's egress to PostgreSQL and the mail relay, which base (in-memory Keycloak) does not need |
+| `keycloak-admin.yaml` | Closes Keycloak's admin console and admin API to the network; you reach them through the cluster, or name the addresses that may |
 | `pdb-gateway.yaml` | Keeps a gateway replica through node drains |
 | `minio-remove.yaml`, `networkpolicy-external-objectstore.yaml` | Listed only when object storage lives outside the cluster — where backups belong |
 

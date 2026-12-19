@@ -197,3 +197,26 @@ func TestInstallInstructionsNameOneRelease(t *testing.T) {
 		t.Errorf("the install instructions name different releases: %v", found)
 	}
 }
+
+// A new installation starts with Keycloak's admin console closed to the
+// network, on Compose and in the Kubernetes examples: whoever gets in there can
+// change every account. Opening it is the installation's own decision.
+// scripts/test-self-hosting.sh tries it on a running installation.
+func TestNewInstallationsCloseTheAdminConsole(t *testing.T) {
+	for path, want := range map[string]string{
+		"deploy/compose/.env.example":                             `(?m)^KEYCLOAK_ADMIN_FROM=127\.0\.0\.1$`,
+		"deploy/compose/docker-compose.yml":                       `"127\.0\.0\.1:18443:18443"`,
+		"deploy/k8s/overlays/prod.example/kustomization.yaml":     `(?m)^  - keycloak-admin\.yaml`,
+		"deploy/k8s/overlays/prod.example/keycloak-admin.yaml":    `sourceRange:\n      - 127\.0\.0\.1/32\n---`,
+		"deploy/k8s/overlays/staging.example/kustomization.yaml":  `(?m)^  - keycloak-admin\.yaml`,
+		"deploy/k8s/overlays/staging.example/keycloak-admin.yaml": `sourceRange:\n      - 127\.0\.0\.1/32\n---`,
+	} {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !regexp.MustCompile(want).Match(raw) {
+			t.Errorf("%s no longer closes Keycloak's admin console: %s not found", path, want)
+		}
+	}
+}

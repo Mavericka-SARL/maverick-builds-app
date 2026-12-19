@@ -57,7 +57,9 @@
 
 # Keycloak: the sign-in pages, the token endpoint the console calls, and the
 # admin console at /admin, with the realm its administrators sign in to. Those
-# two answer the addresses in KEYCLOAK_ADMIN_FROM (.env); empty, everybody.
+# two answer the addresses in KEYCLOAK_ADMIN_FROM (.env). 127.0.0.1, what a new
+# installation starts with, is nobody here: it opens them at the entrance for
+# the server itself, below. Empty: everybody.
 {$AUTH_HOST} {
 	import hsts
 
@@ -65,7 +67,7 @@
 		path /admin /admin/* /realms/master /realms/master/*
 		not remote_ip {$KEYCLOAK_ADMIN_FROM}
 	}
-	respond @admin "Keycloak's admin console is not open to this address (KEYCLOAK_ADMIN_FROM)." 403
+	respond @admin "Keycloak's admin console is not open to this address. KEYCLOAK_ADMIN_FROM in .env says who may open it; with 127.0.0.1 it opens on the server itself only, at https://localhost:18443/admin (docs/SELF_HOSTING.md, Keycloak's admin console)." 403
 
 	# "Forgot password?" mails a link to whatever registered address is typed,
 	# and Keycloak does not limit how often. Caddy has no rate limiting of its
@@ -80,9 +82,23 @@
 	reverse_proxy keycloak:8080
 }
 
-# The same for setup.sh, which calls Keycloak's admin API: published on the
-# server's own loopback address only (docker-compose.yml), so it works whatever
-# KEYCLOAK_ADMIN_FROM says.
+# The entrance for the server itself: published on its loopback address only
+# (docker-compose.yml), so nobody reaches it over the network. Under the
+# sign-in host's name it is for setup.sh, which calls Keycloak's admin API
+# whatever KEYCLOAK_ADMIN_FROM says.
 {$AUTH_HOST}:18443 {
+	reverse_proxy keycloak:8080
+}
+
+# As localhost it is for a person: the admin console, while KEYCLOAK_ADMIN_FROM
+# is 127.0.0.1 (setup.sh keycloak tells Keycloak so). From another computer
+# through an SSH tunnel. The certificate is always Caddy's own.
+localhost:18443 {
+	import hsts
+
+	# Keycloak's own /admin leads to the sign-in host, where it is closed.
+	@start path / /admin /admin/
+	redir @start /admin/master/console/
+
 	reverse_proxy keycloak:8080
 }
