@@ -102,12 +102,21 @@ go test ./...
 go test -race -coverprofile=coverage.out ./...
 golangci-lint run ./...
 make vuln   # known vulnerabilities in the Go and npm packages that ship
+scripts/scan-images.sh   # and in the container images an installation runs
 ```
 
 CI runs the same vulnerability checks: `Go vulnerabilities` fails on an advisory
 the code reaches, `npm audit` on a high or critical one in what the console
 ships. The fix is nearly always a newer Go or package. CodeQL analyses the Go
 and TypeScript code on the public repository.
+
+`Image scan` reads the container images: ours, and Keycloak, Caddy and PgBouncer,
+which an installation only pulls. It runs before a deploy, before a release, and
+every Monday on the published release, and fails on a critical or high finding whose
+fix has been out for 14 days. For one of ours the repair is usually a new build,
+which takes the packages of its day, or a newer module in its Dockerfile; for the
+others, a newer tag. When there is none yet, `deploy/image-scan-exceptions.txt`
+allows the finding for a while, with the reason.
 
 Gateway tests that use Testcontainers require a working Docker daemon. Package
 tests with local SQL fixtures do not all require an external `DATABASE_URL`.

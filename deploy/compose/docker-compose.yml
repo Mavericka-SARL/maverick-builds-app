@@ -287,7 +287,7 @@ services:
         condition: service_healthy
 
   proxy:
-    image: caddy:2.10-alpine
+    image: caddy:2.11.9-alpine
     restart: unless-stopped
     logging: *logging
     ports:

@@ -1,0 +1,42 @@
+name: Image scan
+
+# Known vulnerabilities in the images an installation of the current release
+# runs (scripts/scan-images.sh): ours as they were published, and Keycloak,
+# Caddy and PgBouncer, which we only pull. New ones are found in old images, so
+# it runs every week without a change. When it fails, update the image named in
+# the report, or make a release: each build takes the fixes of its day. ci.yml
+# runs the same scan before a deploy and before a release.
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - "deploy/compose/docker-compose*.yml"
+      - "deploy/k8s/base/**"
+      - "deploy/k8s/overlays/prod.example/kustomization.yaml"
+      - "deploy/image-scan-exceptions.txt"
+      - "scripts/scan-images*"
+      - ".github/workflows/image-scan.yml"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scan:
+    name: Image scan (${{ github.event_name == 'pull_request' && 'pulled images' || 'the release' }})
+    # Weekly where the work is done, not in the public snapshot: nobody is told
+    # about a failure there.
+    if: github.event_name != 'schedule' || toJSON(github.event.repository.private) != 'false'
+    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-24.04' }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+      - run: python3 scripts/scan-images-judge_test.py
+      # A change is judged by the images it pulls. Ours are still the last
+      # release's here, and what it repairs in them would count against it.
+      - run: REPORT="$GITHUB_STEP_SUMMARY" scripts/scan-images.sh ${{ github.event_name == 'pull_request' && '--pulled' || '' }}

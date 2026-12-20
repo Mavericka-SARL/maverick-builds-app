@@ -34,7 +34,7 @@ spec:
       terminationGracePeriodSeconds: 30
       containers:
         - name: pgbouncer
-          image: edoburu/pgbouncer:v1.25.2-p0
+          image: edoburu/pgbouncer:v1.26.2-p0
           imagePullPolicy: IfNotPresent
           ports:
             - name: pgbouncer

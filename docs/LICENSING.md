@@ -319,8 +319,10 @@ Every image carries the licences that apply to what is in it, at `/licenses/`:
   with new obligations stops a release rather than shipping unnoticed. The Go
   check also runs in `go test ./...`.
 - **AGPL components ship with their source.** MinIO's server and client are
-  built unmodified from their tagged source, and their images carry that
-  source. The published image is then complete by itself, whether or not
+  built from their tagged source, and their images carry that source. Their own
+  code is not modified; `go.mod` and `go.sum` are, to raise modules with known
+  vulnerabilities, because both projects are archived. `SOURCE.txt` in the image
+  names each one, and the source beside it has them. The published image is then complete by itself, whether or not
   upstream keeps its tags. The engine talks to them over the network and links
   only the Apache-2.0 client SDK (`minio-go`).
 - **SBOMs:** CI publishes every image with an SPDX SBOM attestation

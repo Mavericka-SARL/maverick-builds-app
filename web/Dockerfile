@@ -40,7 +40,15 @@ RUN echo "web/Dockerfile needs the licences: build with --build-context legal=<r
 # nginx-unprivileged, not nginx: the k8s manifests run every pod as a non-root
 # UID with a read-only root filesystem, and stock nginx assumes it can write
 # its pid file and bind port 80 as root.
-FROM nginxinc/nginx-unprivileged:1.27-alpine
+FROM nginxinc/nginx-unprivileged:1.31-alpine
+
+# The base's system packages with every fix Alpine has today: the base itself may
+# have been built weeks ago. REFRESH differs in every CI run, so that the build
+# cache does not keep an earlier one's (scripts/scan-images.sh looks at them).
+ARG REFRESH=
+USER root
+RUN echo "packages as of ${REFRESH:-this build}" && apk upgrade --no-cache
+USER 101
 
 COPY --from=builder /app/dist /usr/share/nginx/html
 COPY --from=legal LICENSE    /usr/share/nginx/html/licenses/LICENSE.txt

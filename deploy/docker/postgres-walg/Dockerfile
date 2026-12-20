@@ -8,9 +8,11 @@
 # sidecar's image — deliberately minimal, no unrelated tooling, unlike
 # deploy/docker/pg-backup/ (logical pg_dump/pg_restore backups, a
 # separate, complementary mechanism).
-FROM golang:1.26 AS walg-builder
-ARG WALG_VERSION=v3.0.8
+FROM golang:1.27 AS walg-builder
+ARG WALG_VERSION=v3.0.11
 RUN git clone --depth 1 --branch ${WALG_VERSION} https://github.com/wal-g/wal-g.git /src
+# Raised for its security fixes until a wal-g release carries it.
+RUN cd /src && go get golang.org/x/net@v0.64.0 && go mod tidy
 WORKDIR /src/main/pg
 # wal-g's own Makefile sets this (export GOEXPERIMENT=jsonv2) — without
 # it, cmd/common/internal's use of the experimental encoding/json/v2
@@ -18,7 +20,7 @@ WORKDIR /src/main/pg
 # files").
 ENV GOEXPERIMENT=jsonv2
 # CGO_ENABLED=0 (matches deploy/docker/Dockerfile's own convention): the
-# builder stage is glibc-based (golang:1.25) but the final image is
+# builder stage is glibc-based (golang:1.27) but the final image is
 # musl-based (postgres:16-alpine) — a CGO-linked binary built here would
 # fail with a misleading "no such file or directory" at runtime (missing
 # glibc dynamic loader, not actually a missing file).
@@ -45,6 +47,11 @@ FROM golang:1.26 AS mc
 ARG MC_VERSION=RELEASE.2025-08-13T08-35-41Z
 RUN git clone --depth 1 --branch ${MC_VERSION} https://github.com/minio/mc.git /src
 WORKDIR /src
+# mc is archived: its last release keeps the modules it was made with, so
+# those with known vulnerabilities are raised here. Only go.mod and go.sum
+# change, and the source shipped below carries them.
+ARG MODULES="github.com/klauspost/compress@v1.20.2 github.com/prometheus/prometheus@v0.311.3 golang.org/x/net@v0.64.0 google.golang.org/grpc@v1.83.2"
+RUN go get ${MODULES} && go mod tidy -e
 # Stamp the version variables mc's own Makefile stamps, so `mc --version` in a
 # running container names the release instead of "DEVELOPMENT.GOGET". These
 # scripts have been caught out by a behaviour change between mc versions
@@ -57,8 +64,8 @@ RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -tags kqueue \
 
 # mc is AGPLv3 and this image is published, so it carries mc's licence and
 # notices and its Corresponding Source: the tagged source with every module
-# it links (go mod vendor) plus this Dockerfile, the whole build recipe;
-# nothing is modified (same as deploy/docker/minio; docs/LICENSING.md).
+# it links (go mod vendor) plus this Dockerfile, the whole build recipe. What
+# is modified, the module versions, is said there (docs/LICENSING.md).
 RUN mkdir -p /out/licenses \
  && cp LICENSE /out/licenses/LICENSE \
  && for f in CREDITS NOTICE; do if [ -f "$f" ]; then cp "$f" /out/licenses/; fi; done \
@@ -68,9 +75,11 @@ RUN mkdir -p /out/licenses \
       "MinIO client mc ${MC_VERSION} (/usr/local/bin/mc), licensed under the GNU Affero General Public License v3 (LICENSE)." \
       "" \
       "Corresponding Source: mc-${MC_VERSION}-source.tar.gz in this directory - https://github.com/minio/mc" \
-      "at tag ${MC_VERSION}, commit $(git rev-parse HEAD), unmodified, with its Go module dependencies vendored." \
+      "at tag ${MC_VERSION}, commit $(git rev-parse HEAD), with its Go module dependencies vendored." \
+      "Modified by Mavericka when this image was built: go.mod and go.sum alone, to raise these modules for security fixes:" \
+      "${MODULES}" \
       "Build recipe: build.Dockerfile in this directory (the Dockerfile this image was built from)." \
-      "Mavericka does not modify mc." \
+      "Mavericka does not modify mc's own code." \
       > /out/licenses/SOURCE.txt
 
 # pg_repack, built from its tagged source against this same base image, so
@@ -90,6 +99,12 @@ RUN make with_llvm=no && make with_llvm=no install DESTDIR=/out \
  && echo "pg_repack ${PG_REPACK_VERSION} - https://github.com/reorg/pg_repack, tag ver_${PG_REPACK_VERSION}, unmodified" > /out/licenses/SOURCE.txt
 
 FROM postgres:16-alpine
+
+# The base's system packages with every fix Alpine has today: the base itself may
+# have been built weeks ago. REFRESH differs in every CI run, so that the build
+# cache does not keep an earlier one's (scripts/scan-images.sh looks at them).
+ARG REFRESH=
+RUN echo "packages as of ${REFRESH:-this build}" && apk upgrade --no-cache
 
 COPY --from=repack /out/usr/local/ /usr/local/
 COPY --from=repack /out/licenses/ /licenses/pg_repack/

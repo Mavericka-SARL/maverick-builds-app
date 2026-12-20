@@ -1,0 +1,12 @@
+# Findings that scripts/scan-images.sh allows for a while, one per line:
+#
+#   image | type:package | until YYYY-MM-DD | why it can wait, and what ends it
+#
+# `*` stands for anything. The end is 92 days ahead at most; after it the scan
+# fails again, and somebody looks again. Before adding a line, look for a newer
+# image: that is the repair, this is the reason there is none yet.
+
+caddy | apk:* | until 2027-03-20 | Caddy is one static Go program and loads none of its base image's system packages
+caddy | go-module:golang.org/x/net | until 2027-01-31 | excessive CPU use in parts of HTML parsing and host names; raised in Caddy on 2026-12-18, so its next release ends this
+edoburu/pgbouncer | apk:* | until 2027-01-31 | reached from inside the cluster only, and without TLS (deploy/k8s/base/infra/pgbouncer.yaml); a rebuilt image ends this
+*/postgres-backup | go-module:golang.org/x/crypto | until 2027-03-20 | in Alpine's age, which reads SSH keys but never opens the SSH connections this is about
