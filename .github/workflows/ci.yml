@@ -1054,12 +1054,14 @@ jobs:
           cache-from: type=gha,scope=web
           cache-to: type=gha,mode=max,scope=web
 
-  docker-publish-minio:
-    name: Publish image (minio)
-    # Releases only. MinIO withdrew its pullable images (deploy/docker/minio/
-    # Dockerfile says when), so a self-hoster following a release needs this
-    # one from us; a running cluster keeps the image it already has, and a
-    # from-source MinIO build is too heavy to repeat on every manual publish.
+  docker-publish-extra:
+    name: Publish image (${{ matrix.image }})
+    # Releases only, for what a self-hosted installation runs and the
+    # Playground does not. MinIO withdrew its pullable images (deploy/docker/
+    # minio/Dockerfile says when), and Caddy is built with the newest Go
+    # (deploy/docker/caddy/Dockerfile), so a self-hoster following a release
+    # needs these from us; a from-source MinIO build is too heavy to repeat on
+    # every manual publish.
     needs: [go-lint, go-test, go-build]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-24.04' }}
@@ -1067,6 +1069,10 @@ jobs:
     permissions:
       contents: read
       packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [minio, caddy]
     steps:
       - uses: actions/checkout@v6
       # A builder name allows only letters, digits and ._- ; GitHub's hosted
@@ -1094,8 +1100,8 @@ jobs:
         run: echo "prefix=ghcr.io/$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')/mavericks" >> "$GITHUB_OUTPUT"
       - uses: docker/build-push-action@v6
         with:
-          context: deploy/docker/minio
-          file: deploy/docker/minio/Dockerfile
+          context: deploy/docker/${{ matrix.image }}
+          file: deploy/docker/${{ matrix.image }}/Dockerfile
           # The newest base, and its packages of today (see the Dockerfile).
           pull: true
           build-args: REFRESH=${{ github.run_id }}
@@ -1104,13 +1110,13 @@ jobs:
           # inventory of what shipped, beside the notices in /licenses/.
           sbom: true
           tags: |
-            ${{ steps.image.outputs.prefix }}/minio:latest
-            ${{ steps.image.outputs.prefix }}/minio:${{ github.ref_name }}
-            ${{ steps.image.outputs.prefix }}/minio:${{ github.ref_name }}-amd64
+            ${{ steps.image.outputs.prefix }}/${{ matrix.image }}:latest
+            ${{ steps.image.outputs.prefix }}/${{ matrix.image }}:${{ github.ref_name }}
+            ${{ steps.image.outputs.prefix }}/${{ matrix.image }}:${{ github.ref_name }}-amd64
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-          cache-from: type=gha,scope=minio
-          cache-to: type=gha,mode=max,scope=minio
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
 
   # ── Image scan ────────────────────────────────────────────────────────────────
   # Known vulnerabilities in what this run would deploy or release: the images
@@ -1120,7 +1126,7 @@ jobs:
   # image-scan.yml scans the published release every week.
   image-scan:
     name: Image scan
-    needs: [docker-publish, docker-publish-backup, docker-publish-postgres-walg, docker-publish-web, docker-publish-minio]
+    needs: [docker-publish, docker-publish-backup, docker-publish-postgres-walg, docker-publish-web, docker-publish-extra]
     if: always() && needs.docker-publish.result == 'success' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
     runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-24.04' }}
     timeout-minutes: 30
@@ -1135,12 +1141,12 @@ jobs:
           GRYPE_REGISTRY_AUTH_USERNAME: ${{ github.actor }}
           GRYPE_REGISTRY_AUTH_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ startsWith(github.ref, 'refs/tags/') && format('{0}-amd64', github.ref_name) || github.sha }}
-          MINIO: ${{ startsWith(github.ref, 'refs/tags/') && 'minio' || '' }}
+          EXTRA: ${{ startsWith(github.ref, 'refs/tags/') && 'minio caddy' || '' }}
         run: |
           set -euo pipefail
           prefix="ghcr.io/$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')/mavericks"
           images=()
-          for n in gateway integration web postgres-backup postgres-walg $MINIO; do images+=("$prefix/$n:$TAG"); done
+          for n in gateway integration web postgres-backup postgres-walg $EXTRA; do images+=("$prefix/$n:$TAG"); done
           REPORT="$GITHUB_STEP_SUMMARY" scripts/scan-images.sh --pulled "${images[@]}"
 
   # ── arm64 images ──────────────────────────────────────────────────────────────
@@ -1191,6 +1197,9 @@ jobs:
           - image: minio
             context: deploy/docker/minio
             file: deploy/docker/minio/Dockerfile
+          - image: caddy
+            context: deploy/docker/caddy
+            file: deploy/docker/caddy/Dockerfile
     steps:
       - uses: actions/checkout@v6
       - uses: docker/setup-buildx-action@v3
@@ -1228,7 +1237,7 @@ jobs:
 
   docker-publish-merge:
     name: Publish multi-arch tags
-    needs: [docker-publish, docker-publish-backup, docker-publish-postgres-walg, docker-publish-web, docker-publish-minio, docker-publish-arm64, image-scan]
+    needs: [docker-publish, docker-publish-backup, docker-publish-postgres-walg, docker-publish-web, docker-publish-extra, docker-publish-arm64, image-scan]
     # In a trial the amd64 jobs are skipped (publish_images=false); on a date
     # tag every one of them must have succeeded.
     if: always() && needs.docker-publish-arm64.result == 'success' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
@@ -1252,18 +1261,20 @@ jobs:
         run: |
           set -euo pipefail
           prefix="ghcr.io/$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')/mavericks"
-          for n in gateway integration web postgres-backup postgres-walg minio; do
+          for n in gateway integration web postgres-backup postgres-walg minio caddy; do
             img="$prefix/$n"
             if [ "$IS_TAG" = true ]; then
               amd="$img:$TAG-amd64"; arm="$img:$TAG-arm64"
-              # The same tags the amd64 job pushed (minio has no commit tag).
+              # The same tags the amd64 job pushed (minio and caddy have no commit tag).
               targets=(-t "$img:$TAG" -t "$img:latest")
-              [ "$n" = minio ] || targets+=(-t "$img:$GITHUB_SHA")
+              case "$n" in minio|caddy) ;; *) targets+=(-t "$img:$GITHUB_SHA") ;; esac
             else
               [ -n "$TRIAL_FROM" ] || { echo "::error::arm64_trial needs arm64_trial_amd64_from (an existing release)"; exit 1; }
               trial="trial-${GITHUB_SHA::12}"
               amd="$img:$TRIAL_FROM"; arm="$img:$trial-arm64"
               targets=(-t "$img:$trial")
+              # A release from before an image was published (caddy) has none to pair.
+              docker buildx imagetools inspect "$amd" > /dev/null 2>&1 || { echo "$n: $TRIAL_FROM has no such image, skipped"; continue; }
             fi
             docker buildx imagetools create "${targets[@]}" "$amd" "$arm"
             # Both architectures, or the release must not go out. The registry
@@ -1285,7 +1296,7 @@ jobs:
   # release listing them. Re-running a finished release changes nothing.
   release:
     name: GitHub release
-    needs: [docker-publish, docker-publish-backup, docker-publish-postgres-walg, docker-publish-web, docker-publish-minio, docker-publish-merge]
+    needs: [docker-publish, docker-publish-backup, docker-publish-postgres-walg, docker-publish-web, docker-publish-extra, docker-publish-merge]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-24.04' }}
     timeout-minutes: 10
@@ -1331,7 +1342,7 @@ jobs:
             echo
             echo "Container images of this release, each tagged \`$TAG\` for linux/amd64 and linux/arm64 (\`docker pull\` picks the machine's):"
             echo
-            for n in gateway integration web postgres-backup postgres-walg minio; do
+            for n in gateway integration web postgres-backup postgres-walg minio caddy; do
               echo "- \`$prefix/$n:$TAG\`"
             done
             echo

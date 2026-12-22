@@ -84,3 +84,6 @@ deploy/compose/root.crt
 # generator deletes and rewrites files (make oas --clean): 17 such copies of the
 # generated API code were committed on 2026-10-15 and broke the build in CI.
 * [2-9].*
+
+# Python bytecode, written when a script or its test runs
+__pycache__/

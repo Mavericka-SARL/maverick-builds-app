@@ -310,6 +310,7 @@ Every image carries the licences that apply to what is in it, at `/licenses/`:
 | Console (`web/Dockerfile`) | Served at `/licenses/`: `LICENSE.txt`, `ee-LICENSE.txt`, and `THIRD_PARTY_NOTICES.txt` for every production npm package, plus Tailwind, whose stylesheet is bundled |
 | `minio` | `minio/`: MinIO's AGPLv3 `LICENSE`, `CREDITS`, `NOTICE`, `SOURCE.txt`, the build recipe and the complete corresponding source (tagged source plus vendored modules) |
 | `pg-backup` | `mc/`: the same for the MinIO client |
+| `caddy` | `caddy/`: Caddy's Apache-2.0 `LICENSE`, `SOURCE.txt`, the build recipe with its `main.go`, `go.mod` and `go.sum`, and in `modules/` the licence and notice files of every module linked into it (`modules.txt` lists them) |
 | `postgres-walg` | `mc/` as above; `wal-g/`: its Apache-2.0 licence and the licence files of every module it vendors |
 
 - **Notices are generated, not hand-kept.** `cmd/third-party-notices` (Go)
@@ -325,6 +326,9 @@ Every image carries the licences that apply to what is in it, at `/licenses/`:
   names each one, and the source beside it has them. The published image is then complete by itself, whether or not
   upstream keeps its tags. The engine talks to them over the network and links
   only the Apache-2.0 client SDK (`minio-go`).
+- **Caddy is built from its tagged release** with the newest Go, and modules
+  raised where Caddy's own release is behind on a security fix. Its code is not
+  modified; `SOURCE.txt` in the image says what was raised.
 - **SBOMs:** CI publishes every image with an SPDX SBOM attestation
   (`docker buildx imagetools inspect <image> --format '{{ json .SBOM }}'`).
 - Our licences never replace a dependency's. The notices sit beside them and

@@ -89,7 +89,10 @@ RUN chmod +x /usr/local/bin/pg-backup.sh /usr/local/bin/pg-restore.sh \
     # that has to reach a mail relay, and adding a Go binary or a Python
     # runtime for six lines of message would be worse.
     # age encrypts the dumps (BACKUP_AGE_RECIPIENT) and opens them for a restore.
-    && apk add --no-cache curl age
+    && apk add --no-cache curl age \
+    # age-inspect only describes an encrypted file: nothing here runs it, and it
+    # is the part of Alpine's age the image scan finds a known flaw in.
+    && rm /usr/bin/age-inspect
 
 # uid 70 matches infra/postgres.yaml's own runAsUser/runAsGroup (the
 # postgres user baked into this same base image) — not the 65534 +

@@ -287,7 +287,8 @@ services:
         condition: service_healthy
 
   proxy:
-    image: caddy:2.11.9-alpine
+    # Caddy, built with the newest Go (deploy/docker/caddy/Dockerfile says why).
+    build: ../docker/caddy
     restart: unless-stopped
     logging: *logging
     ports:

@@ -17,7 +17,7 @@ WORKDIR /src
 # MinIO is archived: its last release keeps the modules it was made with, so
 # those with known vulnerabilities are raised here. Only go.mod and go.sum
 # change, and the source shipped below carries them.
-ARG MODULES="github.com/apache/thrift@v0.25.0 github.com/go-jose/go-jose/v4@v4.1.6 github.com/klauspost/compress@v1.20.2 github.com/prometheus/prometheus@v0.311.3 github.com/rabbitmq/amqp091-go@v1.13.0 golang.org/x/net@v0.64.0 google.golang.org/grpc@v1.83.2"
+ARG MODULES="github.com/apache/thrift@v0.25.0 github.com/go-jose/go-jose/v4@v4.1.6 github.com/go-openapi/swag/yamlutils@v0.27.1 github.com/klauspost/compress@v1.20.2 github.com/prometheus/prometheus@v0.311.3 github.com/rabbitmq/amqp091-go@v1.13.0 golang.org/x/net@v0.64.0 google.golang.org/grpc@v1.83.2"
 RUN go get ${MODULES} && go mod tidy -e
 # The version variables MinIO's own release build stamps; without them the
 # server calls itself DEVELOPMENT.GOGET. Version is the tag's timestamp in
