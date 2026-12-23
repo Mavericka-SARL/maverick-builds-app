@@ -419,7 +419,7 @@ func (c *Client) SetTemporaryPassword(ctx context.Context, sub, password string)
 // owner choosing their own, or anyone resetting it — so the label still
 // being there means the account still holds the password an admin set
 // (HoldsAdminPassword). Checked against Keycloak 24 on 2026-11-28.
-const AdminPasswordLabel = "Set by a platform admin"
+const AdminPasswordLabel = "Set by a platform admin" //nolint:gosec // a label shown to people, not a password
 
 // SetAdminPassword gives the account a password its owner keeps: no
 // UPDATE_PASSWORD action, so they sign in with it as often as they need. It

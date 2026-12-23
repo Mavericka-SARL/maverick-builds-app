@@ -36,7 +36,7 @@ Nobody else can open it. It is part of every edition.
 
 | Check | Points out |
 |---|---|
-| Encryption keys | `SECRETS_ENCRYPTION_KEY`, `INTEGRATION_CRED_KEY` or `TOKEN_HASH_KEY` missing or too short; secrets stored without encryption; API tokens still accepted the old way (`LEGACY_TOKEN_HASHES`) |
+| Encryption keys | `SECRETS_ENCRYPTION_KEY`, `INTEGRATION_CRED_KEY` or `TOKEN_HASH_KEY` missing or too short; secrets stored without encryption |
 | HTTPS and certificates | A certificate that browsers refuse (failed), or with less than 21 days to run (failed below 7), no redirect from `http://`, no HSTS. The gateway opens its own public addresses; one it cannot reach itself needs a look from another network, and is no failure |
 | Public sign-up | `SIGNUP_ENABLED` on an installation that is not the Playground |
 | Encryption keys kept apart from backups | A person confirms it (180 days) |

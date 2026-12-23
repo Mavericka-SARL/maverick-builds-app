@@ -314,7 +314,7 @@ func CheckWidgetType(t string) error {
 // a button's "button_label" left it saying "Trigger".
 var (
 	WidgetPropKeys = map[string]bool{"selectors_position": true, "background": true, "font_size": true, "font_weight": true,
-		"color": true, "font_family": true, "alt": true, "image_fit": true, "button_color": true, "default_view": true,
+		"color": true, "font_family": true, "text_align": true, "alt": true, "image_fit": true, "button_color": true, "default_view": true,
 		"metric_ids": true, "chart": true, "context": true, "kpi_scope": true, "kpi_context_mode": true, "confirm_text": true,
 		"sync_context": true, "show_members": true, "time_window": true, "rows_collapsed": true, "multi_select": true, "hide_search": true, "button_corners": true,
 		"new_record_button": true, "board": true, "gantt": true, "record_filters": true, "record_columns": true, "record_sort": true,
@@ -328,13 +328,31 @@ var (
 		"stacked": true, "actual_metric_id": true, "series_names": true, "plotted_members": true}
 )
 
+// TextAligns are the values a text widget's "text_align" takes; unset, the
+// text is left-aligned (WidgetProps.text_align in web/src/api/client.ts).
+var TextAligns = map[string]bool{"left": true, "center": true, "right": true}
+
+// CheckTextAlign refuses a "text_align" other than left, center or right
+// (null clears it): the console would draw any other value left-aligned
+// without a word. v is the setting as decoded from JSON.
+func CheckTextAlign(v any) error {
+	if v == nil {
+		return nil
+	}
+	if s, _ := v.(string); !TextAligns[s] {
+		return fmt.Errorf("text_align is left, center or right, not %v", v)
+	}
+	return nil
+}
+
 // MaxWidgetDecimals is the most a widget's "decimals" setting takes
 // (MAX_WIDGET_DECIMALS in web/src/consoles/shownDecimals.ts).
 const MaxWidgetDecimals = 6
 
 // CheckWidgetPropKeys refuses a widget_props key — at the top or under
-// "chart" — the console does not read. A key already in stored (a widget
-// saved before this check) passes, so an old widget stays editable.
+// "chart" — the console does not read, and a text_align it cannot draw. A key
+// already in stored (a widget saved before this check) passes, so an old
+// widget stays editable.
 func CheckWidgetPropKeys(props, stored json.RawMessage) error {
 	if len(props) == 0 || string(props) == "null" {
 		return nil
@@ -348,6 +366,13 @@ func CheckWidgetPropKeys(props, stored json.RawMessage) error {
 	for k := range p {
 		if _, old := s[k]; !WidgetPropKeys[k] && !old {
 			return fmt.Errorf("widget_props has no key %q: its keys are %s", k, sortedKeys(WidgetPropKeys))
+		}
+	}
+	if raw, ok := p["text_align"]; ok {
+		var v any
+		_ = json.Unmarshal(raw, &v)
+		if err := CheckTextAlign(v); err != nil {
+			return err
 		}
 	}
 	if raw, ok := p["chart"]; ok && string(raw) != "null" {

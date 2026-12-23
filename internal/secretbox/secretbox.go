@@ -10,6 +10,11 @@
 // (CheckKey). Encrypted values carry Prefix; values without it are read back
 // as they are, and the gateway encrypts those it finds when it starts
 // (gateway.EncryptStoredSecrets).
+//
+// Changing the key: the old one goes into SECRETS_ENCRYPTION_KEY_PREVIOUS,
+// the new one into SECRETS_ENCRYPTION_KEY. A value opens under either, and the
+// gateway seals again under the new key what only the old one opens
+// (Reseal) when it starts. Once nothing needs it, the old key is removed.
 package secretbox
 
 import (
@@ -18,6 +23,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -31,23 +37,38 @@ const Prefix = "enc:v1:"
 const MinKeyLength = 32
 
 // EnvVar names the key's environment variable; LegacyEnvVar the one it
-// replaced.
+// replaced; PreviousEnvVar the key it replaces while values move to it.
 const (
-	EnvVar       = "SECRETS_ENCRYPTION_KEY"
-	LegacyEnvVar = "AI_KEY_ENCRYPTION_SECRET"
+	EnvVar         = "SECRETS_ENCRYPTION_KEY"
+	LegacyEnvVar   = "AI_KEY_ENCRYPTION_SECRET"
+	PreviousEnvVar = "SECRETS_ENCRYPTION_KEY_PREVIOUS"
 )
 
-func key() []byte {
-	secret := os.Getenv(EnvVar)
-	if secret == "" {
-		secret = os.Getenv(LegacyEnvVar)
-	}
+// ErrNoKeyOpens is returned for a sealed value that opens under neither the
+// key nor the previous one: it has to be entered again.
+var ErrNoKeyOpens = fmt.Errorf("the value opens under neither %s nor %s: enter it again", EnvVar, PreviousEnvVar)
+
+func derive(secret string) []byte {
 	if secret == "" {
 		return nil
 	}
 	sum := sha256.Sum256([]byte(secret))
 	return sum[:]
 }
+
+func key() []byte {
+	secret := os.Getenv(EnvVar)
+	if secret == "" {
+		secret = os.Getenv(LegacyEnvVar)
+	}
+	return derive(secret)
+}
+
+func previousKey() []byte { return derive(os.Getenv(PreviousEnvVar)) }
+
+// HasPrevious reports whether a previous key is set: values may still be
+// sealed under it.
+func HasPrevious() bool { return previousKey() != nil }
 
 // CheckKey reports why this process must not run with the key it was given:
 // none is set, or it is too short. In dev mode anything goes.
@@ -63,7 +84,10 @@ func CheckKey(devMode bool) error {
 		return fmt.Errorf("%s is not set: AI provider keys and the license key would be stored unencrypted. Generate one with `openssl rand -hex 32` and keep a copy apart from the database backups", EnvVar)
 	}
 	if len(secret) < MinKeyLength {
-		return fmt.Errorf("%s is shorter than %d characters. Generate one with `openssl rand -hex 32`; values stored under the old key have to be entered again", name, MinKeyLength)
+		return fmt.Errorf("%s is shorter than %d characters. Generate one with `openssl rand -hex 32`, and put the one you have in %s so that what it sealed is sealed again under the new one", name, MinKeyLength, PreviousEnvVar)
+	}
+	if prev := os.Getenv(PreviousEnvVar); prev == secret {
+		return fmt.Errorf("%s is the same as %s: the previous key is the one you replace", PreviousEnvVar, name)
 	}
 	return nil
 }
@@ -93,6 +117,7 @@ func Encrypt(plain string) (string, error) {
 }
 
 // Decrypt reverses Encrypt; a value without the prefix is returned as it is.
+// A value the key does not open is tried under the previous key.
 func Decrypt(stored string) (string, error) {
 	if !strings.HasPrefix(stored, Prefix) {
 		return stored, nil
@@ -101,6 +126,50 @@ func Decrypt(stored string) (string, error) {
 	if k == nil {
 		return "", fmt.Errorf("the value is encrypted but %s is not set", EnvVar)
 	}
+	plain, err := open(k, stored)
+	if errors.Is(err, errWrongKey) {
+		if p := previousKey(); p != nil {
+			if plain, perr := open(p, stored); perr == nil {
+				return plain, nil
+			}
+			return "", ErrNoKeyOpens
+		}
+	}
+	return plain, err
+}
+
+// Reseal returns stored sealed under the key, and whether that changed it: a
+// value only the previous key opens is sealed again. A value without the
+// prefix is left alone (the gateway encrypts those separately); one that opens
+// under no key is ErrNoKeyOpens.
+func Reseal(stored string) (string, bool, error) {
+	k := key()
+	if k == nil || !strings.HasPrefix(stored, Prefix) {
+		return stored, false, nil
+	}
+	_, err := open(k, stored)
+	if err == nil {
+		return stored, false, nil
+	}
+	if !errors.Is(err, errWrongKey) {
+		return stored, false, err
+	}
+	p := previousKey()
+	if p == nil {
+		return stored, false, ErrNoKeyOpens
+	}
+	plain, err := open(p, stored)
+	if err != nil {
+		return stored, false, ErrNoKeyOpens
+	}
+	sealed, err := Encrypt(plain)
+	return sealed, err == nil, err
+}
+
+// errWrongKey is open's answer for a value sealed under another key.
+var errWrongKey = errors.New("decrypt secret: sealed under another key")
+
+func open(k []byte, stored string) (string, error) {
 	raw, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(stored, Prefix))
 	if err != nil {
 		return "", fmt.Errorf("decrypt secret: %w", err)
@@ -118,7 +187,7 @@ func Decrypt(stored string) (string, error) {
 	}
 	plain, err := gcm.Open(nil, raw[:gcm.NonceSize()], raw[gcm.NonceSize():], nil)
 	if err != nil {
-		return "", fmt.Errorf("decrypt secret: %w", err)
+		return "", errWrongKey
 	}
 	return string(plain), nil
 }

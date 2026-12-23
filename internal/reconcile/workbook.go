@@ -259,6 +259,7 @@ func recalculate(ctx context.Context, soffice string, data []byte) ([]byte, erro
 	out := filepath.Join(dir, "out")
 	cctx, cancel := context.WithTimeout(ctx, RecalcTimeout)
 	defer cancel()
+	//nolint:gosec // the administrator's RECONCILE_SOFFICE, with fixed arguments
 	cmd := exec.CommandContext(cctx, soffice, "-env:UserInstallation=file://"+filepath.ToSlash(profile),
 		"--headless", "--norestore", "--nolockcheck", "--nodefault", "--calc",
 		"--convert-to", "xlsx:Calc MS Excel 2007 XML", "--outdir", out, in)
@@ -266,7 +267,7 @@ func recalculate(ctx context.Context, soffice string, data []byte) ([]byte, erro
 	if msg, err := cmd.CombinedOutput(); err != nil {
 		return nil, fmt.Errorf("LibreOffice could not recalculate the workbook: %v %s", err, strings.TrimSpace(string(msg)))
 	}
-	got, err := os.ReadFile(filepath.Join(out, "case.xlsx"))
+	got, err := os.ReadFile(filepath.Join(out, "case.xlsx")) //nolint:gosec // LibreOffice's output in this call's own temporary folder
 	if err != nil {
 		return nil, fmt.Errorf("LibreOffice saved no workbook: %w", err)
 	}

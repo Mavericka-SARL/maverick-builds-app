@@ -13,12 +13,18 @@ linters:
     - noctx          # http.Request without context
     - contextcheck   # non-inherited context
     - exhaustive     # exhaustive enum switch statements
+    - gosec          # security: injection, unescaped HTML, weak random, file and command input
   settings:
     exhaustive:
       default-signifies-exhaustive: true  # a default: case satisfies exhaustiveness
     misspell:
       ignore-rules:
         - averageifs  # the Excel function AVERAGEIFS, not a misspelling of "averages"
+    gosec:
+      excludes:
+        - G104  # unchecked errors: errcheck's
+        - G115  # integer conversions: hundreds, none reachable with input that large
+        - G706  # log injection: the logs are JSON, which escapes every value
     govet:
       disable:
         - inline   # pedantic reflect.Ptr deprecation check, fires in node_modules we can't modify
@@ -28,7 +34,10 @@ linters:
       - ^gen/
     rules:
       - path: _test\.go
-        linters: [errcheck, contextcheck, staticcheck]
+        linters: [errcheck, contextcheck, staticcheck, gosec]
+      # Tools run by hand on a developer's machine, not in any image.
+      - path: ^cmd/(license|loadtest|qa-engine-test|seed-[^/]+|third-party-notices|verify-formula-[^/]+)/
+        linters: [gosec]
       - path: node_modules
         linters: [govet, errcheck, staticcheck, exhaustive]
       - text: "should be inlined"

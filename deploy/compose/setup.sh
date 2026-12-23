@@ -29,8 +29,11 @@
 #                                           back: every database it holds (asks
 #                                           for the private key of an encrypted
 #                                           run, or reads BACKUP_KEY_FILE)
+#   ./setup.sh new-key NAME [--done]        change SECRETS_ENCRYPTION_KEY or
+#                                           INTEGRATION_CRED_KEY: the old one is
+#                                           kept as NAME_PREVIOUS until --done
 #
-# Every step but restore is safe to repeat. Run it on the server itself: it
+# Every step but restore and new-key is safe to repeat. Run it on the server itself: it
 # reaches the stack through the proxy on 127.0.0.1, with the real host names,
 # so it works before DNS does and still exercises TLS and routing.
 #
@@ -250,7 +253,7 @@ How do you want to install the platform?
 
   1  Simple   One command and a few questions, ready in minutes. To try it, or
               for a small team on one server. People get their first password
-              from you, and backups stay on this machine.
+              from you, and backups stay on this machine, encrypted.
   2  Full     Step by step, for a company that relies on it: e-mail
               invitations, encrypted backups kept elsewhere, two-step sign-in
               and a security checklist. Under an hour.
@@ -339,8 +342,14 @@ EOF
   [ -n "$(env_get SMTP_HOST)" ] || env_set TEMPORARY_PASSWORDS true
   # Set above for this run, or by whoever runs it: .env is what counts from here.
   unset CONSOLE_HOST AUTH_HOST
-  log "2 of 5: downloading the platform (about 1 GB the first time)"
+  log "2 of 5: downloading the platform (about 1 GB the first time), and the backups' key"
   download simple
+  # Backups are encrypted from the first one on. Only the public key stays
+  # here; the private one is shown once, at the end.
+  local backup_key=""
+  if [ -z "$(env_get BACKUP_AGE_RECIPIENT)" ]; then
+    backup_key="$(cmd_backup_key 2> /dev/null)" || die "the backups' key could not be made. Run ./setup.sh simple again: what is here already is kept"
+  fi
   log "3 of 5: starting it"
   docker compose up -d --quiet-pull 2>&1 | grep -iE 'error|failed' >&2 || true
   [ -n "$(docker compose ps -q gateway)" ] || die "it did not start — see 'docker compose ps' and 'docker compose logs'"
@@ -368,11 +377,20 @@ made it itself. Choose "Advanced", then go on to the page; or trust it for good:
   $(trust_command)
 EOF
   fi
+  if [ -n "$backup_key" ]; then
+    cat >&2 <<EOF
+
+Backups are encrypted. This is their private key. It is shown only now, and
+this server does not keep it:
+
+$backup_key
+EOF
+  fi
   cat >&2 <<EOF
 
-Keep a copy of $ENV_FILE in a password manager: without
-it a backup cannot be used. Before other people rely on the platform, go through
-"From simple to full" in docs/SELF_HOSTING.md.
+Put a copy of $ENV_FILE and the backups' private key in a
+password manager: without both, a backup cannot be used. Before other people
+rely on the platform, go through "From simple to full" in docs/SELF_HOSTING.md.
 EOF
 }
 
@@ -794,6 +812,38 @@ EOF
   printf '%s\n' "$private"
 }
 
+# Changes a key stored values are sealed under (docs/SELF_HOSTING.md, Changing
+# a key). The current value becomes NAME_PREVIOUS, NAME gets a new one, and the
+# gateway, restarted, seals everything again under it. With --done, once the
+# console's Security check shows nothing under the previous key, NAME_PREVIOUS
+# is emptied.
+cmd_new_key() {
+  need_env
+  local name="${1:-}" current previous
+  case "$name" in
+    SECRETS_ENCRYPTION_KEY|INTEGRATION_CRED_KEY) ;;
+    *) die "usage: ./setup.sh new-key SECRETS_ENCRYPTION_KEY|INTEGRATION_CRED_KEY [--done]" ;;
+  esac
+  previous="$(env_get "${name}_PREVIOUS")"
+  if [ "${2:-}" = "--done" ]; then
+    [ -n "$previous" ] || die "${name}_PREVIOUS is already empty: there is no previous key to remove"
+    env_set "${name}_PREVIOUS" ""
+    docker compose up -d gateway integration >&2
+    log "${name}_PREVIOUS is empty again. Remove the old value from your password manager too"
+    return
+  fi
+  [ -z "$previous" ] || die "${name}_PREVIOUS is still set from the last change. Once the console's Security check shows nothing under the previous key, run ./setup.sh new-key $name --done first"
+  current="$(env_get "$name")"
+  [ -n "$current" ] || die "$name is empty: run ./setup.sh env first"
+  env_set "${name}_PREVIOUS" "$current"
+  env_set "$name" "$(openssl rand -hex 32)"
+  docker compose up -d gateway integration >&2
+  log "$name has a new value, and the old one is ${name}_PREVIOUS."
+  log "Put the new value in your password manager now: grep ^$name= .env"
+  log "The gateway seals what is stored again under the new key as it starts. Once the console's"
+  log "Security check shows nothing under the previous key: ./setup.sh new-key $name --done"
+}
+
 # Runs commands in the backup container with the private key in a file in
 # memory, which is removed when they end. The key goes in on standard input, so
 # it is in no command line, no environment and on no disk.
@@ -875,5 +925,6 @@ case "${1:-}" in
   check)    cmd_check ;;
   backup-key) shift; cmd_backup_key "$@" ;;
   restore)  shift; cmd_restore "$@" ;;
-  *)        sed -n '2,39p' "$HERE/setup.sh" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  new-key)  shift; cmd_new_key "$@" ;;
+  *)        sed -n '2,41p' "$HERE/setup.sh" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

@@ -68,8 +68,10 @@ func EncryptCredential(payload []byte, applicationID, connectionID string) (stri
 	return credEncPrefix + base64.StdEncoding.EncodeToString(sealed), nil
 }
 
-// DecryptCredential opens a sealed credential. There is no plaintext
-// passthrough: a value without the version prefix is corrupt, not legacy.
+// DecryptCredential reverses EncryptCredential for the same (application,
+// connection) pair. A credential the key does not open is tried under the
+// previous key (INTEGRATION_CRED_KEY_PREVIOUS), while values move to the new
+// one (ResealCredential).
 func DecryptCredential(stored, applicationID, connectionID string) ([]byte, error) {
 	if !strings.HasPrefix(stored, credEncPrefix) {
 		return nil, fmt.Errorf("credential payload is not in a recognized encrypted format")
@@ -78,6 +80,63 @@ func DecryptCredential(stored, applicationID, connectionID string) ([]byte, erro
 	if err != nil {
 		return nil, err
 	}
+	plain, err := openCredential(key, stored, applicationID, connectionID)
+	if errors.Is(err, errCredentialAuth) {
+		if prev := previousCredKey(); prev != nil {
+			if plain, perr := openCredential(prev, stored, applicationID, connectionID); perr == nil {
+				return plain, nil
+			}
+		}
+	}
+	return plain, err
+}
+
+// ResealCredential returns stored sealed under the key, and whether that
+// changed it: a credential only the previous key opens is sealed again for the
+// same pair. One that opens under no key is an error; it has to be entered
+// again.
+func ResealCredential(stored, applicationID, connectionID string) (string, bool, error) {
+	key, err := credKey()
+	if err != nil {
+		return stored, false, err
+	}
+	if !strings.HasPrefix(stored, credEncPrefix) {
+		return stored, false, fmt.Errorf("credential payload is not in a recognized encrypted format")
+	}
+	_, err = openCredential(key, stored, applicationID, connectionID)
+	if err == nil || !errors.Is(err, errCredentialAuth) {
+		return stored, false, err
+	}
+	prev := previousCredKey()
+	if prev == nil {
+		return stored, false, err
+	}
+	plain, perr := openCredential(prev, stored, applicationID, connectionID)
+	if perr != nil {
+		return stored, false, err
+	}
+	sealed, err := EncryptCredential(plain, applicationID, connectionID)
+	return sealed, err == nil, err
+}
+
+// PreviousCredKeyEnvVar names the key INTEGRATION_CRED_KEY replaces while
+// credentials move to it.
+const PreviousCredKeyEnvVar = "INTEGRATION_CRED_KEY_PREVIOUS"
+
+// HasPreviousCredKey reports whether a previous key is set.
+func HasPreviousCredKey() bool { return previousCredKey() != nil }
+
+func previousCredKey() []byte {
+	secret := os.Getenv(PreviousCredKeyEnvVar)
+	if secret == "" {
+		return nil
+	}
+	return deriveKey(secret)
+}
+
+var errCredentialAuth = errors.New("credential authentication failed (wrong key, or payload bound to a different application/connection)")
+
+func openCredential(key []byte, stored, applicationID, connectionID string) ([]byte, error) {
 	raw, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(stored, credEncPrefix))
 	if err != nil {
 		return nil, fmt.Errorf("credential payload corrupt: %w", err)
@@ -95,7 +154,7 @@ func DecryptCredential(stored, applicationID, connectionID string) ([]byte, erro
 	}
 	plain, err := gcm.Open(nil, raw[:gcm.NonceSize()], raw[gcm.NonceSize():], credAAD(applicationID, connectionID))
 	if err != nil {
-		return nil, fmt.Errorf("credential authentication failed (wrong key, or payload bound to a different application/connection)")
+		return nil, errCredentialAuth
 	}
 	return plain, nil
 }

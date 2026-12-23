@@ -229,16 +229,16 @@ const (
 	EventTenantAIKeyCleared      EventType = "ai_settings.tenant_cleared"
 	// A tenant's own credential for an external system (core.tenant_credential):
 	// stored, tested, or removed.
-	EventTenantCredentialUpdated EventType = "tenant_credential.updated"
-	EventTenantCredentialTested  EventType = "tenant_credential.tested"
-	EventTenantCredentialDeleted EventType = "tenant_credential.deleted"
+	EventTenantCredentialUpdated EventType = "tenant_credential.updated" //nolint:gosec // an event name
+	EventTenantCredentialTested  EventType = "tenant_credential.tested"  //nolint:gosec // an event name
+	EventTenantCredentialDeleted EventType = "tenant_credential.deleted" //nolint:gosec // an event name
 	// Enterprise identity: a tenant's own sign-in provider and the tokens
 	// that let its directory provision users.
 	EventSSOProviderUpdated EventType = "sso.provider_updated"
 	EventSSOProviderRemoved EventType = "sso.provider_removed"
 	EventSSOUserProvisioned EventType = "sso.user_provisioned"
-	EventScimTokenIssued    EventType = "scim.token_issued"
-	EventScimTokenRevoked   EventType = "scim.token_revoked"
+	EventScimTokenIssued    EventType = "scim.token_issued"  //nolint:gosec // an event name
+	EventScimTokenRevoked   EventType = "scim.token_revoked" //nolint:gosec // an event name
 	// The audit log's own events: an export is itself something to answer
 	// for, and so is changing how long the record is kept.
 	EventAuditExported         EventType = "audit.exported"

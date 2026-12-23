@@ -1102,6 +1102,8 @@ export interface WidgetProps {
   font_weight?: string;
   color?: string;
   font_family?: string;
+  // A text widget's horizontal alignment; left when unset.
+  text_align?: "left" | "center" | "right";
   /** Image widgets: the alternative text, and how the picture fills the box. */
   alt?: string;
   image_fit?: "contain" | "cover";

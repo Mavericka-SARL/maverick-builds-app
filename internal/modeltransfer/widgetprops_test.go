@@ -163,7 +163,7 @@ func TestRemapWidgetPropsIDsPassesThroughDegenerateInput(t *testing.T) {
 // source model's IDs (chart.series_names, 2026-11-07).
 var widgetPropRefs = map[string]string{
 	"selectors_position": "data", "background": "data", "font_size": "data", "font_weight": "data",
-	"color": "data", "font_family": "data", "alt": "data", "image_fit": "data", "button_color": "data",
+	"color": "data", "font_family": "data", "text_align": "data", "alt": "data", "image_fit": "data", "button_color": "data",
 	"default_view": "layout", "metric_ids": "metric list", "chart": "chart",
 	// A rolling window: its time dimension and the date metric it starts at.
 	"time_window": "window",

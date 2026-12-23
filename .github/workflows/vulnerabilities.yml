@@ -1,0 +1,55 @@
+name: Vulnerabilities
+
+# Known vulnerabilities in our Go modules and the console's npm packages, every
+# week, whether or not anything changed. ci.yml runs the same two checks only
+# when Go or web code changes, so an advisory published against code nobody
+# touches waited for the next such change (seven had collected that way by
+# 2026-12-18). The image scan (image-scan.yml) covers the images.
+on:
+  schedule:
+    - cron: "41 5 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    name: Go vulnerabilities
+    # Weekly where the work is done, not in the public snapshot: nobody is
+    # told about a failure there.
+    if: github.event_name != 'schedule' || toJSON(github.event.repository.private) != 'false'
+    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-24.04' }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: ${{ !vars.RUNNER_LABEL }}
+      # As in ci.yml: the tool pinned, the database today's, GOGC for the
+      # self-hosted runners' memory.
+      - env:
+          GOGC: "25"
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+
+  npm:
+    name: npm audit
+    if: github.event_name != 'schedule' || toJSON(github.event.repository.private) != 'false'
+    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-24.04' }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - run: npm audit --package-lock-only --omit=dev --audit-level=high

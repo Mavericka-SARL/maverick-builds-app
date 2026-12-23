@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Give an existing platform realm the sign-in defaults a new install has: a
 # password policy, two-step sign-in (OTP) people may set up, a record of
-# sign-ins and administrator changes, and the page where people set up the
-# second step in the look of the sign-in page.
+# sign-ins and administrator changes, the page where people set up the
+# second step in the look of the sign-in page, and sign-in tokens that carry
+# only the roles of their client.
 #
 # Keycloak reads the realm file only when it creates the realm, so an install
 # from before these defaults keeps what it had until this runs. The values come
@@ -65,6 +66,20 @@ else:
     take("accountTheme")
 print(json.dumps(out))' "$DEFAULTS")"
 [ "$CHANGES" = "{}" ] || api -o /dev/null -X PUT "$BASE" -d "$CHANGES"
+
+# A sign-in token carries only the roles in its client's scope, not every
+# role the person holds ("Full scope allowed" off, as in the realm file). The
+# gateway reads roles from its own database, not from the token; the
+# provisioning account's client is set by keycloak-provisioning-setup.sh.
+for CLIENT in $(python3 -c 'import sys,json; print(" ".join(c["clientId"] for c in json.load(open(sys.argv[1]))["clients"] if c.get("fullScopeAllowed") is False and not c.get("serviceAccountsEnabled")))' "$DEFAULTS"); do
+  C="$(api "$BASE/clients?clientId=$CLIENT" | python3 -c 'import sys,json; d=json.load(sys.stdin); print(json.dumps(d[0]) if d else "")')"
+  [ -n "$C" ] || continue
+  if [ "$(printf '%s' "$C" | python3 -c 'import sys,json; print(json.load(sys.stdin).get("fullScopeAllowed", True))')" != "False" ]; then
+    api -o /dev/null -X PUT "$BASE/clients/$(printf '%s' "$C" | python3 -c 'import sys,json; print(json.load(sys.stdin)["id"])')" \
+      -d "$(printf '%s' "$C" | python3 -c 'import sys,json; c=json.load(sys.stdin); c["fullScopeAllowed"]=False; print(json.dumps(c))')"
+    log "$CLIENT: its tokens carry only the roles in its scope"
+  fi
+done
 
 # Setting up an authenticator app is possible, and asked of nobody.
 OTP="$BASE/authentication/required-actions/CONFIGURE_TOTP"

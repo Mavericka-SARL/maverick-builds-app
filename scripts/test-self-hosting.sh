@@ -104,10 +104,14 @@ HERE="$WORK/maverickbuilds/deploy/compose"
 follow "the commands under \"2. Install\"" "### 2. Install" 1 "s#https://github.com/[^ ]+#$SRC#; s#^git checkout [^ ]+#git checkout -q $(git -C "$SRC" rev-parse HEAD)#" || { finish; exit 1; }
 unset INSTALL_KIND INSTALL_WHERE ADMIN_EMAIL ADMIN_NAME ADMIN_PASSWORD; cd "$HERE" || exit 1
 grep -q "^Ready: https://mavericks.localhost" "$WORK/out" && ok "it ends with Ready: and the address" || bad "no Ready: line"
+grep -hoE '^AGE-SECRET-KEY-[A-Z0-9-]+' "$WORK/out" > "$WORK/key"; [ -s "$WORK/key" ] && ok "it shows the backups' private key, once" || bad "no private key shown"
+is "backups are encrypted from the start" "$(value BACKUP_AGE_RECIPIENT | cut -c1-4)" age1
+is "the private key is not kept on the server" "$(grep -rlF "$(cat "$WORK/key")" . 2> /dev/null | wc -l | tr -d ' ')" 0
 is "nine containers run" "$(docker compose ps --status running -q | wc -l | tr -d ' ')" 9
 signs_in "the account it made signs in" $ME "$PW"
 is "a colleague added in the console gets a first password" "$(api $ME "$PW" POST /api/admin/users '{"email":"carl@northwind.test","first_name":"Carl","last_name":"Lund","role":"developer"}' | grep -c temporary_password)" 1
 is "git sees nothing it would stumble over at the next upgrade" "$(git status --porcelain)" ""
+is "no token carries roles beyond its client's (Full scope allowed off)" "$(docker compose logs keycloak 2> /dev/null | grep -c full-scope-allowed)" 0
 closed "the admin console is closed to the network"; opens_here "and opens on this computer"
 
 fi; if want 2; then
@@ -122,8 +126,7 @@ follow "e-mail, with a test message" "### From simple to full" 2 "s#you@example.
 is "the test message arrived" "$(mails)" "$ME"
 api $ME "$PW" POST /api/admin/users '{"email":"dora@northwind.test","first_name":"Dora","last_name":"Holm","role":"developer"}' > "$WORK/invite"; is "a new colleague is invited by e-mail" "$(cut -c1-3 "$WORK/invite") $(mails)" "200 $ME dora@northwind.test"
 follow "backups: take one now" "### Backups" 2
-follow "backups: encrypt them" "### Backups" 4
-grep -hoE '^AGE-SECRET-KEY-[A-Z0-9-]+' "$WORK/out" > "$WORK/key"; [ -s "$WORK/key" ] && ok "it shows the private key" || bad "no private key shown"
+is "encrypted already: backup-key keeps the key it has" "$(./setup.sh backup-key 2>&1 < /dev/null | grep -c 'already encrypted')" 1
 follow "an encrypted backup, and the check lists it" "### Backups" 2
 before="$(sql 'SELECT count(*) FROM identity.user')"; api $ME "$PW" POST /api/admin/users '{"email":"late@northwind.test","first_name":"Late","last_name":"Comer","role":"developer"}' > /dev/null
 export BACKUP_KEY_FILE="$WORK/key" CONFIRM_RESTORE=yes
@@ -147,7 +150,10 @@ follow "Step 2" "### Step 2 — Get the code" 1 "s#https://github.com/[^ ]+#$SRC
 follow "Step 3" "### Step 3 — Configure" 1
 block "### Trying it on your own computer" 1 >> .env
 # The guide says to run it again when a download breaks off.
-(follow "Step 4" "### Step 4 — Start" 1) > "$WORK/step4" && cat "$WORK/step4" || { sleep 15; follow "Step 4, the second time" "### Step 4 — Start" 1; }; follow "Step 5" "### Step 5 — Finish setting up sign-in" 1
+(follow "Step 4" "### Step 4 — Start" 1) > "$WORK/step4" && cat "$WORK/step4" || { sleep 15; follow "Step 4, the second time" "### Step 4 — Start" 1; }
+follow "Step 4: encrypting the backups" "### Step 4 — Start" 3
+grep -qE '^AGE-SECRET-KEY-' "$WORK/out" && ok "it shows the backups' private key" || bad "Step 4 showed no private key"
+follow "Step 5" "### Step 5 — Finish setting up sign-in" 1
 export ADMIN_PASSWORD=$PW; follow "Step 6" "### Step 6 — Create the first administrator" 1 "s#you@example.com#$ME#"; unset ADMIN_PASSWORD
 for _ in $(seq 1 60); do ./setup.sh check > /dev/null 2>&1 && break; sleep 2; done
 follow "Step 7" "### Step 7 — Check" 1; signs_in "the administrator signs in" $ME "$PW"
@@ -163,8 +169,9 @@ HERE="${HERE:-$WORK/maverickbuilds/deploy/compose}"; [ -d "$HERE" ] && remove; c
 git clone -q "$PUBLIC" maverickbuilds && cd maverickbuilds && git checkout -q "$FROM" && cd "$HERE" || { bad "the published $FROM"; exit 1; }
 ./setup.sh env > /dev/null 2>&1; setting CONSOLE_HOST mavericks.localhost; setting AUTH_HOST auth.mavericks.localhost; setting CADDY_CERTS local_certs; setting TEMPORARY_PASSWORDS true
 docker compose pull -q > /dev/null 2>&1; docker compose up -d > "$WORK/out" 2>&1 && ./setup.sh keycloak >> "$WORK/out" 2>&1 && ADMIN_PASSWORD=$PW ./setup.sh admin $ME "Anna Berg" >> "$WORK/out" 2>&1 || { bad "installing $FROM"; tail -5 "$WORK/out"; exit 1; }
-signs_in "signs in on $FROM" $ME "$PW"; was="$(value MAVERICKS_RELEASE)"
+signs_in "signs in on $FROM" $ME "$PW"; was="$(value MAVERICKS_RELEASE)"; scoped="$(docker compose logs keycloak 2> /dev/null | grep -c full-scope-allowed)"
 follow "the guide's commands" "### Upgrading" 1 "s#^git fetch --tags#git fetch -q $SRC HEAD#; s#^git checkout .*#git checkout -q FETCH_HEAD#"
+since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 is "the images are the new release's" "$(docker inspect -f '{{.Config.Image}}' "$(docker compose ps -q gateway)" | sed 's/.*://')" "$(sed -n 's/^MAVERICKS_RELEASE=//p' .env.example)"
 [ "$was" != "$(value MAVERICKS_RELEASE)" ] && ok "from $was to $(value MAVERICKS_RELEASE)" || bad "still on $was"
 is "a backup was taken first" "$(./setup.sh restore 2> /dev/null < /dev/null | grep -cE '[0-9]{8}T[0-9]{6}Z')" 1
@@ -172,6 +179,11 @@ signs_in "signs in afterwards, with the same password" $ME "$PW"
 rules() { docker compose exec -T proxy "$@" 2> /dev/null < /dev/null | python3 -c 'import json, sys; print(json.dumps(json.load(sys.stdin), sort_keys=True))'; }
 is "the proxy runs with the new release's rules" "$(rules wget -qO- http://127.0.0.1:2019/config/ | cksum)" "$(rules caddy adapt --config /etc/caddy/Caddyfile | cksum)"
 is "and adds a colleague" "$(api $ME "$PW" POST /api/admin/users '{"email":"carl@northwind.test","first_name":"Carl","last_name":"Lund","role":"developer"}' | grep -c temporary_password)" 1
+if [ "$scoped" -gt 0 ]; then
+  is "tokens no longer carry every role, as they did on $FROM" "$(docker compose logs --since "$since" keycloak 2> /dev/null | grep -c full-scope-allowed)" 0
+else
+  is "no token carries roles beyond its client's" "$(docker compose logs --since "$since" keycloak 2> /dev/null | grep -c full-scope-allowed)" 0
+fi
 if ! grep -q '^KEYCLOAK_ADMIN_FROM=127' .env; then
   is "an admin console that was open stays open, and the check warns" "$(admin /admin/master/console/) $(./setup.sh check 2> /dev/null < /dev/null | grep -c "warn  Keycloak's admin console answers everybody")" "200 1"
   setting KEYCLOAK_ADMIN_FROM "$(block "### Upgrading" 1 text | sed 's/^[^=]*=//')"; ./setup.sh keycloak > "$WORK/out" 2>&1 < /dev/null || { bad "closing it as the guide says"; tail -4 "$WORK/out"; }

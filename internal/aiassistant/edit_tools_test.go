@@ -749,6 +749,22 @@ func TestAIWidgetPropsAreChecked(t *testing.T) {
 	if got := h.scalar(`SELECT widget_props->>'decimals' FROM model.dashboard_widget WHERE id=$1::uuid`, w); got != "2" {
 		t.Errorf("stored decimals = %q, want 2", got)
 	}
+
+	// text_align: a text widget's alignment, left, center or right.
+	text := func(align string, y int) (string, error) {
+		_, id, err := h.run("add_dashboard_widget", map[string]any{"dashboard_id": dash, "widget_type": "text", "content": "Start here",
+			"pos_y": y, "widget_props": map[string]any{"text_align": align}})
+		return id, err
+	}
+	_, err = text("middle", 800)
+	h.refused("text_align middle", err, "text_align is left, center or right")
+	tw, err := text("center", 900)
+	if err != nil {
+		t.Fatalf("text widget aligned to the center: %v", err)
+	}
+	if got := h.scalar(`SELECT widget_props->>'text_align' FROM model.dashboard_widget WHERE id=$1::uuid`, tw); got != "center" {
+		t.Errorf("stored text_align = %q, want center", got)
+	}
 }
 
 // Every id a widget's settings carry is resolved into the working revision,

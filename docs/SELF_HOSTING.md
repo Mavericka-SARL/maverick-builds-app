@@ -25,7 +25,7 @@ key, as its [Enterprise Features License](../ee/LICENSE) permits.
 | For | Trying it, or a small team on one server | A company that relies on it: a team to a few hundred users, one server | Several nodes, rolling upgrades, point-in-time recovery |
 | How | One command and a few questions | Nine steps, each with a check | Your own overlay on our manifests |
 | People get in with | A first password you hand them | An invitation by e-mail | An invitation by e-mail |
-| Backups | Every day, on the same machine | Every day, encrypted, kept elsewhere | Continuous, kept elsewhere |
+| Backups | Every day, encrypted, on the same machine | Every day, encrypted, kept elsewhere | Continuous, encrypted, kept elsewhere |
 | Time | Minutes | Under an hour, most of it DNS and e-mail | Half a day |
 
 **Start with the simple setup if you are not sure.** It is the same platform,
@@ -73,7 +73,7 @@ In a terminal on that machine:
 ```bash
 git clone https://github.com/Mavericka-SARL/maverick-builds-app.git maverickbuilds
 cd maverickbuilds
-git checkout 2026.12.22          # a release: the newest is on the Releases page
+git checkout 2026.12.23          # a release: the newest is on the Releases page
 cd deploy/compose
 ./setup.sh install
 ```
@@ -107,8 +107,9 @@ from where it was.
 4. **Users › Invite user**: enter the person's e-mail address, name and role, and
    press **Create user**. The console shows their first password once. Hand it
    over; they choose their own when they sign in.
-5. Put a copy of the file `.env` in your password manager. Without it a backup
-   cannot be used.
+5. Put a copy of the file `.env`, and the backups' private key the setup showed at
+   the end, in your password manager. Without both, a backup cannot be used: the
+   server does not keep the private key.
 
 [Step 8](#step-8--first-steps-in-the-console) says more about tenants and roles,
 [Operating a Compose deployment](#operating-a-compose-deployment) about backups,
@@ -119,7 +120,7 @@ restoring and upgrades.
 | The simple setup leaves out | So until you add it |
 |---|---|
 | E-mail | Nobody is invited or reminded by e-mail, and a forgotten password is reset in [Keycloak's admin console](#keycloaks-admin-console) |
-| Backups kept elsewhere, and encrypted | A backup undoes a mistake. It does not survive the loss of the machine, and whoever can read its disk can read it |
+| Backups kept elsewhere | A backup undoes a mistake. It does not survive the loss of the machine |
 | Two-step sign-in | A password alone opens an administrator's account |
 
 Before other people rely on the platform, add them in this order, in
@@ -361,7 +362,7 @@ Certificates cannot be issued until they do.
 ```bash
 git clone https://github.com/Mavericka-SARL/maverick-builds-app.git maverickbuilds
 cd maverickbuilds
-git checkout 2026.12.22          # a release: the newest is on the Releases page
+git checkout 2026.12.23          # a release: the newest is on the Releases page
 cd deploy/compose
 ```
 
@@ -480,7 +481,7 @@ checked out:
 
 ```bash
 COMPOSE_FILE=docker-compose.yml:docker-compose.release.yml
-MAVERICKS_RELEASE=2026.12.22
+MAVERICKS_RELEASE=2026.12.23
 ```
 
 To run changes of your own instead, remove both lines and build from
@@ -491,6 +492,17 @@ reuse most of the work.
 **Check:** `docker compose ps` lists nine containers, all `running`, and
 `keycloak`, `postgres`, `web` and `minio` report `(healthy)`. The gateway
 waits for Keycloak and may take a minute longer.
+
+Then encrypt the backups, from the first one on:
+
+```bash
+./setup.sh backup-key
+```
+
+It shows the backups' private key **once**: put it in your password manager now,
+beside the copy of `.env`. The server keeps only the public key, so neither it nor
+the bucket can read a backup, and without the private key nobody can restore one
+([Backups](#backups)).
 
 ### Step 5 — Finish setting up sign-in
 
@@ -647,9 +659,9 @@ console creates both.
 
 ### Step 9 — Before other people rely on it
 
-1. **Keep the backups elsewhere, and encrypt them:** set the `BACKUP_*` lines and
-   `ALERT_EMAIL`, take a backup, then run `./setup.sh backup-key`
-   ([Backups](#backups)).
+1. **Keep the backups elsewhere:** set the `BACKUP_*` lines and `ALERT_EMAIL`, and
+   take a backup ([Backups](#backups)). They are encrypted since Step 4; if
+   `./setup.sh check` says `not encrypted`, run `./setup.sh backup-key`.
 2. **Restore once**, while there is little to lose ([Restoring](#restoring)).
 3. **Two-step sign-in** for everyone with an administrator role: each person opens
    the account menu at the top right, then **Password and two-step sign-in**.
@@ -733,7 +745,10 @@ The `disk-watchdog` service mails the same address when the database
 volume passes 80% (90% critical), so it is grown before Postgres stops:
 `docker compose up -d disk-watchdog`.
 
-**Encrypt them.** Without this, whoever can read the bucket can read the data:
+**Encrypt them.** A new installation does this at the start: the simple setup by
+itself, the full installation in [Step 4](#step-4--start). Without it, whoever can
+read the bucket can read the data. An installation from before 2026.12.23, or one
+that `./setup.sh check` says is `not encrypted`:
 
 ```bash
 ./setup.sh backup-key
@@ -750,7 +765,7 @@ them from the bucket if they should not.
 Keep these outside the dumps as well:
 
 - **`.env`** — see step 3.
-- **The backups' private key**, if you encrypt them.
+- **The backups' private key.**
 - Nothing more is needed. Certificates are issued again by themselves, and
   the model packages in MinIO can be exported again.
 
@@ -787,7 +802,7 @@ read its notes, and put it in the second command:
 
 ```bash
 git fetch --tags
-git checkout 2026.12.22
+git checkout 2026.12.23
 ./setup.sh upgrade
 ```
 
@@ -804,6 +819,24 @@ backup-schedule.sh now`, `git checkout`, `./setup.sh env`, the release's name in
 `MAVERICKS_RELEASE` in `.env`, `docker compose pull`, `docker compose up -d`,
 `./setup.sh keycloak`, `./setup.sh check`. An installation built from source has no
 `MAVERICKS_RELEASE`, and is built again with `docker compose up -d --build`.
+
+**Only API tokens stored under the key work (2026.12.23).** A token made
+before your installation had `TOKEN_HASH_KEY` (2026.12.18) and not used since
+was still stored the old way. It no longer works: the gateway revokes it when it
+starts, it leaves its owner's list, and whoever calls with it is told to make a
+new one in the console, under their name's menu, **API tokens** (a SCIM token: **Tenant
+admin › Provisioning (SCIM)**). A token used since then works as before.
+The `LEGACY_TOKEN_HASHES` line in `.env` does nothing any more; you can delete it.
+
+**Backups are encrypted from the start (2026.12.23).** A new installation makes
+the backups' key pair as it is set up. Yours stays as it was: if `./setup.sh check`
+says `not encrypted`, run `./setup.sh backup-key` once ([Backups](#backups)).
+
+**Sign-in tokens carry only their client's roles (2026.12.23).** Keycloak's
+"Full scope allowed" is off for the console and the gateway's account: a token
+no longer lists every role its holder has, and Keycloak stops writing a warning
+at every sign-in. `./setup.sh upgrade` sets it (by hand: `./setup.sh keycloak`).
+Nobody is signed out.
 
 **Keycloak's admin console can be closed to the network (2026.12.19.2).** A new
 installation starts that way; yours stays as it was, and `./setup.sh check` warns
@@ -849,12 +882,10 @@ platform's own invitation mail in place of Keycloak's.
 gateway needs `TOKEN_HASH_KEY`, so that writing to the database is not enough
 to make a working API or SCIM token. `./setup.sh env` generates it; until then
 `docker compose` says it is missing. Add it to the copy of `.env` in your
-password manager. Existing tokens keep working, and each is stored under the
-key the first time it is used.
+password manager. Existing tokens kept working, and each was stored under the
+key the first time it was used; since 2026.12.23 a token not used in between
+has to be made again.
 
-- Set `LEGACY_TOKEN_HASHES=refuse` in `.env` once the tokens you need have been
-  used: the protection is complete only then. A later release refuses by
-  default, and a token not used in between has to be made again.
 - Going back to an earlier release, tokens used or made since the upgrade do
   not work there and have to be made again.
 
@@ -946,6 +977,55 @@ docker compose up -d
 ```
 
 A changed `AUTH_HOST` needs nothing more than `docker compose up -d`.
+
+### Changing a key
+
+After a suspected leak, or when someone who knew a key leaves, change it. The
+two keys stored values are sealed under change without anybody entering
+anything again: `SECRETS_ENCRYPTION_KEY` (AI provider keys and the license
+key) and `INTEGRATION_CRED_KEY` (the passwords and tokens of integrations).
+
+```bash
+./setup.sh new-key SECRETS_ENCRYPTION_KEY
+```
+
+It keeps the current value as `SECRETS_ENCRYPTION_KEY_PREVIOUS`, gives the key a
+new one, and restarts the gateway and the integration worker. Put the new value
+in your password manager at once (`grep ^SECRETS_ENCRYPTION_KEY= .env`). As it
+starts, the gateway seals everything again under the new key, in every tenant's
+database. The console's **Security check** then says, under **Encryption keys**,
+"Everything is sealed under the new key, and the previous one is still set".
+Then, and not before:
+
+```bash
+./setup.sh new-key SECRETS_ENCRYPTION_KEY --done
+```
+
+The same for `INTEGRATION_CRED_KEY`. If the check says some values open under no
+key, the key was changed without keeping the one before: put that one in the
+`_PREVIOUS` line, `docker compose up -d`, and look again.
+
+`TOKEN_HASH_KEY` works differently: a new one ends every API and SCIM token,
+and their owners make new ones. That is what you want after it leaked.
+`./setup.sh env` gives it a new value if you empty its line in `.env`; then
+`docker compose up -d`.
+
+On Kubernetes, put the current value in the `mavericks-integration` Secret as
+`SECRETS_ENCRYPTION_KEY_PREVIOUS` (or `INTEGRATION_CRED_KEY_PREVIOUS`), a new one
+as the key, and restart the gateway and the integration worker:
+
+```bash
+NAME=SECRETS_ENCRYPTION_KEY
+OLD="$(kubectl -n mavericks get secret mavericks-integration -o jsonpath="{.data.$NAME}" | base64 -d)"
+kubectl -n mavericks patch secret mavericks-integration \
+  -p "{\"stringData\":{\"${NAME}_PREVIOUS\":\"$OLD\",\"$NAME\":\"$(openssl rand -hex 32)\"}}"
+kubectl -n mavericks rollout restart deployment/gateway deployment/integration
+```
+
+Once the Security check shows nothing under the previous key, remove it
+(`kubectl -n mavericks patch secret mavericks-integration --type=json -p
+"[{\"op\":\"remove\",\"path\":\"/data/${NAME}_PREVIOUS\"}]"`) and restart
+both again. With sealed secrets, seal the Secret again instead.
 
 ### Claude and ChatGPT (optional)
 
@@ -1178,7 +1258,7 @@ of your own. Then edit it:
    appear several times and must agree everywhere), the storage class, the
    SMTP relay and sender, and the address the backup watchdog alerts.
 2. **`kustomization.yaml`** — its `images:` block pins every image to the
-   release `2026.12.22`; set the release you deploy, or, if you built your
+   release `2026.12.23`; set the release you deploy, or, if you built your
    own images, replace the block with the one `build-images.sh` printed.
 3. **Object storage.** By default MinIO runs in the cluster and holds the
    backups and WAL archive. To keep them outside the cluster, as you should in
@@ -1189,6 +1269,18 @@ of your own. Then edit it:
    in `kustomization.yaml`, deleting the `minio-data` patch from `site.yaml`.
 4. **`keycloak-admin.yaml`** — the sign-in host name, where it is marked `CHANGE`.
    The file closes Keycloak's admin console to the network; step 6 shows your way in.
+5. **Encrypted backups** from the first one on: make the dumps' key pair and put
+   its public key in `site.yaml` as `BACKUP_AGE_RECIPIENT`:
+
+   ```bash
+   docker run --rm --entrypoint age-keygen \
+     ghcr.io/mavericka-sarl/mavericks/postgres-backup:<your release> > backup-key.txt
+   grep 'public key' backup-key.txt      # age1...: the value of BACKUP_AGE_RECIPIENT
+   ```
+
+   Put the whole file in your password manager and delete it: the cluster keeps
+   only the public key, and without the private one nobody can restore a dump. For
+   WAL-G's own encryption see [Backups](#backups-1).
 
 **Check:** `kubectl kustomize deploy/k8s/overlays/prod > /dev/null` builds
 without errors, and `kubectl kustomize deploy/k8s/overlays/prod | grep image:`
@@ -1223,7 +1315,8 @@ Then read them back and **store every value in a password manager**
 base64). The same warning as for Compose applies: backups are only readable
 with `POSTGRES_PASSWORD`, and tenants' stored credentials only with the first
 two keys in `mavericks-integration`; a new `TOKEN_HASH_KEY` ends every API and
-SCIM token. Never regenerate the three on a running deployment.
+SCIM token. Never just regenerate the three on a running deployment: to change
+one, see [Changing a key](#changing-a-key).
 
 If you keep your overlay in git and want the secrets there too, seal them
 with [sealed-secrets](https://github.com/bitnami-labs/sealed-secrets) instead:
@@ -1374,7 +1467,8 @@ Two mechanisms, both writing to the object storage configured in step 3:
 
 **Encrypt both.** Without this, whoever can read the bucket can read the data.
 
-For the dumps, make a key pair with the backup image, put the public key in
+For the dumps, [Step 3](#step-3--create-your-overlay) made the key pair. A cluster
+set up before 2026.12.23: make one with the backup image, put the public key in
 `mavericks-config` as `BACKUP_AGE_RECIPIENT`, and apply the overlay:
 
 ```bash
@@ -1416,7 +1510,7 @@ dumps are encrypted, give the pod their private key for the time of the restore:
 before, and `kubectl -n mavericks delete secret backup-restore-key` after.
 
 ```bash
-IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2026.12.22     # the one your overlay runs
+IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2026.12.23     # the one your overlay runs
 kubectl -n mavericks scale deployment --replicas=0 \
   -l 'app.kubernetes.io/component in (api-gateway,service,identity)'
 for db in mavericks keycloak; do          # and each tenant_… database, if dedicated
@@ -1447,6 +1541,19 @@ a restore.
 Never deploy `latest`: a pod that restarts for any reason pulls whatever was
 pushed last.
 
+**Sign-in tokens carry only their client's roles (2026.12.23).** Keycloak's
+"Full scope allowed" goes off for the console and the gateway's account. After
+applying the release, run both, with the variables of
+[Step 6](#step-6--finish-setting-up-sign-in):
+
+```bash
+bash scripts/keycloak-provisioning-setup.sh
+bash scripts/keycloak-realm-hardening.sh
+```
+
+Until then everything works as before, and Keycloak writes a warning at every
+sign-in. Nobody is signed out.
+
 **API tokens are hashed under a key (2026.12.18).** The
 gateway needs `TOKEN_HASH_KEY`, so that writing to the database is not enough
 to make a working API or SCIM token. Add it before you upgrade, and store it in
@@ -1458,11 +1565,11 @@ kubectl -n mavericks patch secret mavericks-integration \
 ```
 
 (With sealed secrets, seal the Secret again instead:
-`scripts/seal-integration-secret.sh`.) Existing tokens keep working, and each is
-stored under the key the first time it is used. Set
-`LEGACY_TOKEN_HASHES: "refuse"` in `mavericks-config` once the tokens you need
-have been used: the protection is complete only then. The release after that
-refuses by default, and a token not used in between has to be made again. Going
+`scripts/seal-integration-secret.sh`.) Existing tokens kept working, and each was
+stored under the key the first time it was used. Since 2026.12.23 only such
+tokens work: the gateway revokes the others when it starts, and their owners
+make new ones. A `LEGACY_TOKEN_HASHES` line in `mavericks-config` does nothing
+any more. Going
 back to an earlier release, tokens used or made since the upgrade do not work
 there.
 

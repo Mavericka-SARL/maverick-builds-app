@@ -1576,6 +1576,9 @@ func (e *WriteExecutor) checkWidgetProps(ctx context.Context, raw json.RawMessag
 			return nil, fmt.Errorf("widget_props has no key %q: its keys are %s", k, sortedKeys(modeledit.WidgetPropKeys))
 		}
 	}
+	if err := modeledit.CheckTextAlign(props["text_align"]); err != nil {
+		return nil, err
+	}
 	if chart, ok := props["chart"].(map[string]any); ok {
 		for k := range chart {
 			if !modeledit.ChartSettingKeys[k] {

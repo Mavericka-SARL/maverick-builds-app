@@ -11694,6 +11694,8 @@ func (h *handler) resolveAppRevisionID(ctx context.Context, r *http.Request, app
 // already are. Models created in one transaction share a created_at
 // (sign-up's starter models), so among those the application's default goes
 // first, then name and id. $1 is the application.
+//
+//nolint:gosec // SQL text, no credential in it
 const appWorkingModelQuery = `
 	SELECT id::text FROM core.model WHERE application_id=$1::uuid
 	ORDER BY created_at ASC,

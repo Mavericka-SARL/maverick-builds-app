@@ -27,7 +27,7 @@ import (
 // tokenPrefix marks a SCIM bearer token. The tenant id follows it in the
 // clear so a request can be routed to the right database before the secret
 // is checked; the secret after that is the only part that authenticates.
-const tokenPrefix = "mvx_scim_"
+const tokenPrefix = "mvx_scim_" //nolint:gosec // the prefix every SCIM token starts with, not a token
 
 // NewToken mints a token for a tenant and returns it with its hash. The
 // plaintext is shown once and never stored.
@@ -76,6 +76,10 @@ func NewTokenStore(pool *pgxpool.Pool) *TokenStore { return &TokenStore{pool: po
 
 // ErrBadToken is returned by Verify for an unknown or revoked token.
 var ErrBadToken = errors.New("invalid or revoked SCIM token")
+
+// ErrOldToken is returned by Verify for a token stored before tokens were
+// hashed under a key: it no longer works. errors.Is(ErrOldToken, ErrBadToken).
+var ErrOldToken = fmt.Errorf("%w: this SCIM token was made before tokens were stored under a key, and no longer works; an administrator makes a new one in the console", ErrBadToken)
 
 // Issue creates a token and returns it with the one-time plaintext.
 func (s *TokenStore) Issue(ctx context.Context, customerID, name, defaultRole, workspaceID, createdBy string) (Token, string, error) {
@@ -141,18 +145,25 @@ func (s *TokenStore) Revoke(ctx context.Context, customerID, id string) error {
 	return nil
 }
 
-// Verify authenticates a presented token and records its use. One still
-// stored under the unkeyed hash is rewritten to the keyed one (tokenhash).
+// Verify authenticates a presented token and records its use. Only a token
+// stored under the key works (tokenhash); one stored before there was a key
+// is told apart, so that its holder learns why.
 func (s *TokenStore) Verify(ctx context.Context, plain string) (Token, error) {
 	var t Token
 	err := s.pool.QueryRow(ctx, `
-		UPDATE identity.scim_token SET last_used_at = now(), token_hash = $1
-		WHERE token_hash = ANY($3) AND revoked_at IS NULL
+		UPDATE identity.scim_token SET last_used_at = now()
+		WHERE token_hash = $1 AND revoked_at IS NULL
 		  -- The token names its tenant in its prefix; the row must agree.
 		  AND (customer_id IS NULL OR customer_id = $2::uuid)
 		RETURNING id::text, name, default_role::text, COALESCE(workspace_id::text,''), created_at, last_used_at
-	`, HashToken(plain), tokenCustomer(plain), tokenhash.Candidates(plain)).Scan(&t.ID, &t.Name, &t.DefaultRole, &t.WorkspaceID, &t.CreatedAt, &t.LastUsedAt)
+	`, HashToken(plain), tokenCustomer(plain)).Scan(&t.ID, &t.Name, &t.DefaultRole, &t.WorkspaceID, &t.CreatedAt, &t.LastUsedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
+		if old, ok := tokenhash.Old(plain); ok {
+			var found bool
+			if s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM identity.scim_token WHERE token_hash = $1)`, old).Scan(&found) == nil && found {
+				return Token{}, ErrOldToken
+			}
+		}
 		return Token{}, ErrBadToken
 	}
 	return t, err

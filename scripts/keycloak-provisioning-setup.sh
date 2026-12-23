@@ -11,7 +11,8 @@
 #
 # And since 26.8.2 Keycloak's admin API refuses (401) a token without the
 # kc-admin-api scope. An upgrade gives it to Keycloak's own clients only, so
-# this one gets it here.
+# this one gets it here. Its tokens carry only the roles granted here
+# ("Full scope allowed" off).
 #
 # Run once per installation, after the realm exists, and again after upgrading
 # to Keycloak 26. Idempotent.
@@ -96,6 +97,23 @@ curl -sf -o /dev/null -X POST "${API}/users/${SA_ID}/role-mappings/clients/${RM_
 GRANTED="$(curl -sf -H "Authorization: Bearer $T" "${API}/users/${SA_ID}/role-mappings/clients/${RM_ID}" \
   | python3 -c 'import sys,json; print(",".join(sorted(r["name"] for r in json.load(sys.stdin))))')"
 log "service account now holds: ${GRANTED}"
+
+# ── only those roles in its tokens ────────────────────────────────────────
+# With "Full scope allowed" a token carries every role its account holds;
+# Keycloak 26.8 warns at each one, and a later version drops the switch. Off,
+# a token carries the roles in the client's scope: exactly the grants above.
+curl -sf -o /dev/null -X POST "${API}/clients/${UUID}/scope-mappings/clients/${RM_ID}" \
+  -H "Authorization: Bearer $T" -H "Content-Type: application/json" \
+  -d "$ROLES_JSON"
+CLIENT_JSON="$(curl -sf -H "Authorization: Bearer $T" "${API}/clients/${UUID}")"
+if [ "$(printf '%s' "$CLIENT_JSON" | python3 -c 'import sys,json; print(json.load(sys.stdin).get("fullScopeAllowed", True))')" != "False" ]; then
+  curl -sf -o /dev/null -X PUT "${API}/clients/${UUID}" \
+    -H "Authorization: Bearer $T" -H "Content-Type: application/json" \
+    -d "$(printf '%s' "$CLIENT_JSON" | python3 -c 'import sys,json; c=json.load(sys.stdin); c["fullScopeAllowed"]=False; print(json.dumps(c))')"
+fi
+IN_SCOPE="$(curl -sf -H "Authorization: Bearer $T" "${API}/clients/${UUID}/scope-mappings/clients/${RM_ID}" \
+  | python3 -c 'import sys,json; print(",".join(sorted(r["name"] for r in json.load(sys.stdin))))')"
+log "its tokens carry only: ${IN_SCOPE}"
 
 # ── the admin API's own scope ─────────────────────────────────────────────
 SCOPE_ID="$(curl -sf -H "Authorization: Bearer $T" "${API}/client-scopes" \

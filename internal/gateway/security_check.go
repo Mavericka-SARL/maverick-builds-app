@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mavericks-engine/mavericks/internal/integration"
 	"github.com/mavericks-engine/mavericks/internal/secretbox"
 	"github.com/mavericks-engine/mavericks/internal/securitycheck"
 	"github.com/mavericks-engine/mavericks/internal/tokenhash"
@@ -261,12 +262,14 @@ func (s *securityChecker) installationChecks(ctx context.Context, now time.Time)
 	if err != nil {
 		return nil, err
 	}
-	keys := securitycheck.Keys{Secrets: secretbox.CheckKey(false), Tokens: tokenhash.CheckConfig(false), OldAccepted: tokenhash.AcceptsUnkeyed()}
+	keys := securitycheck.Keys{Secrets: secretbox.CheckKey(false), Tokens: tokenhash.CheckConfig(false)}
 	if len(os.Getenv("INTEGRATION_CRED_KEY")) < 32 {
 		keys.Credentials = errors.New("INTEGRATION_CRED_KEY is not set, or shorter than 32 characters: connections with a password cannot be saved")
 	}
 	// The control database stands for all: at every start the gateway
-	// encrypts what it finds in each tenant's too (EncryptStoredSecrets).
+	// encrypts what it finds in each tenant's too (EncryptStoredSecrets), and
+	// seals again under the new key what only the previous one opens
+	// (ResealStoredSecrets).
 	for _, c := range storedSecrets {
 		var n int
 		if err := s.control.QueryRow(ctx, fmt.Sprintf(`SELECT count(*) FROM %[1]s WHERE %[2]s <> '' AND NOT starts_with(%[2]s, $1)`, c.table, c.column),
@@ -275,9 +278,14 @@ func (s *securityChecker) installationChecks(ctx context.Context, now time.Time)
 		}
 		keys.Unencrypted += n
 	}
-	if err := s.control.QueryRow(ctx, `SELECT count(*) FROM platform.api_token WHERE revoked_at IS NULL AND expires_at > now() AND NOT starts_with(token_hash, $1)`,
-		tokenhash.Prefix).Scan(&keys.OldTokens); err != nil {
-		return nil, fmt.Errorf("count API tokens: %w", err)
+	if secretbox.HasPrevious() {
+		keys.Previous = append(keys.Previous, secretbox.PreviousEnvVar)
+	}
+	if integration.HasPreviousCredKey() {
+		keys.Previous = append(keys.Previous, integration.PreviousCredKeyEnvVar)
+	}
+	if err := countUnderKeys(ctx, s.control, &keys); err != nil {
+		return nil, err
 	}
 	var addresses []string
 	for _, a := range s.addresses {
@@ -574,4 +582,56 @@ func (h *handler) confirmSecurityCheck(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	jsonOK(w, page)
+}
+
+// countUnderKeys counts the stored values in db only the previous key opens,
+// and those no key opens. It reads, and changes nothing.
+func countUnderKeys(ctx context.Context, db *pgxpool.Pool, keys *securitycheck.Keys) error {
+	if secretbox.Configured() {
+		for _, c := range storedSecrets {
+			rows, err := db.Query(ctx, fmt.Sprintf(`SELECT %[2]s FROM %[1]s WHERE starts_with(%[2]s, $1)`, c.table, c.column), secretbox.Prefix)
+			if err != nil {
+				return fmt.Errorf("read stored secrets: %w", err)
+			}
+			values, err := pgx.CollectRows(rows, pgx.RowTo[string])
+			if err != nil {
+				return fmt.Errorf("read stored secrets: %w", err)
+			}
+			for _, v := range values {
+				switch _, changed, err := secretbox.Reseal(v); {
+				case errors.Is(err, secretbox.ErrNoKeyOpens):
+					keys.Unreadable++
+				case changed:
+					keys.OnPrevious++
+				}
+			}
+		}
+	}
+	if keys.Credentials != nil {
+		return nil
+	}
+	for _, c := range sealedCredentials {
+		var exists bool
+		if err := db.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, c.table).Scan(&exists); err != nil || !exists {
+			continue
+		}
+		rows, err := db.Query(ctx, fmt.Sprintf(`SELECT %[2]s, %[3]s, secret_enc FROM %[1]s WHERE secret_enc <> ''`, c.table, c.first, c.second))
+		if err != nil {
+			return fmt.Errorf("read stored credentials: %w", err)
+		}
+		type cred struct{ A, B, Value string }
+		found, err := pgx.CollectRows(rows, pgx.RowToStructByPos[cred])
+		if err != nil {
+			return fmt.Errorf("read stored credentials: %w", err)
+		}
+		for _, r := range found {
+			switch _, changed, err := integration.ResealCredential(r.Value, r.A, r.B); {
+			case err != nil:
+				keys.Unreadable++
+			case changed:
+				keys.OnPrevious++
+			}
+		}
+	}
+	return nil
 }

@@ -146,6 +146,10 @@ func (h *handler) scimEndpoint(w http.ResponseWriter, r *http.Request) {
 	tok, err := scim.NewTokenStore(pool).Verify(tctx, plain)
 	if err != nil {
 		w.Header().Set("WWW-Authenticate", `Bearer realm="scim"`)
+		if errors.Is(err, scim.ErrOldToken) {
+			scimErr(http.StatusUnauthorized, err.Error())
+			return
+		}
 		scimErr(http.StatusUnauthorized, "invalid or revoked SCIM token")
 		return
 	}

@@ -21,7 +21,7 @@ type memberIndex struct {
 }
 
 func (d *Dimension) index() *memberIndex {
-	data := unsafe.SliceData(d.Members)
+	data := unsafe.SliceData(d.Members) //nolint:gosec // the pointer only tells whether the members changed; nothing is read through it
 	if p := (*memberIndex)(atomic.LoadPointer(&d.idx)); p != nil && p.data == data && p.n == len(d.Members) {
 		return p
 	}
@@ -42,6 +42,6 @@ func (d *Dimension) index() *memberIndex {
 	for code, c := range p.children {
 		p.children[code] = c[:len(c):len(c)] // a caller's append copies
 	}
-	atomic.StorePointer(&d.idx, unsafe.Pointer(p))
+	atomic.StorePointer(&d.idx, unsafe.Pointer(p)) //nolint:gosec // atomic publication of the index
 	return p
 }

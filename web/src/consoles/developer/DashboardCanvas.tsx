@@ -1130,7 +1130,7 @@ export function DashboardCanvas({ dashId, dashName, revisionId, onBack }: { dash
                         const content = pd?.content !== undefined ? pd.content : w.content;
                         const wp = { ...(w.widget_props ?? {}), ...(pd?.widget_props ?? {}) };
                         return content
-                          ? <RichText text={content} style={{ fontSize: wp.font_size ? `${wp.font_size}px` : 14, fontWeight: wp.font_weight ?? "normal", color: wp.color ?? "var(--color-text-strong)", fontFamily: wp.font_family ?? "sans-serif" }} />
+                          ? <RichText text={content} style={{ fontSize: wp.font_size ? `${wp.font_size}px` : 14, fontWeight: wp.font_weight ?? "normal", color: wp.color ?? "var(--color-text-strong)", fontFamily: wp.font_family ?? "sans-serif", textAlign: wp.text_align }} />
                           : null;
                       })()}
                     </div>
@@ -2252,6 +2252,17 @@ export function DashboardCanvas({ dashId, dashName, revisionId, onBack }: { dash
                       <option value="sans-serif">Sans-serif</option>
                       <option value="serif">Serif</option>
                       <option value="monospace">Monospace</option>
+                    </Select>
+                  </Field>
+                  <Field label="Alignment" style={{ marginBottom: 6 }}>
+                    <Select
+                      value={wp.text_align ?? "left"}
+                      onChange={e => setWp({ text_align: e.target.value as "left" | "center" | "right" })}
+                      style={{ width: "100%" }}
+                    >
+                      <option value="left">Left</option>
+                      <option value="center">Center</option>
+                      <option value="right">Right</option>
                     </Select>
                   </Field>
                   <Field label="Color">

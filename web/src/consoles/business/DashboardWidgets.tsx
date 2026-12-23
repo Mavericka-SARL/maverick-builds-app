@@ -5,7 +5,7 @@ import { amountDecimals, widgetDecimals } from "../shownDecimals";
 import { serialToLocal } from "../dateSerial";
 import { DateFormatContext, useDateFormat } from "../dateFormat";
 import { scaleFor, scales } from "../numberScale";
-import { useQuery, useMutation } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Check as CheckIcon, ChevronRight, Maximize2, X as XIcon } from "lucide-react";
 import { api, type ApiError, type ImportRowError, type AutomationRule, type DashboardWidget, type DemoContext, type WidgetProps, type GridData, type IntegrationDef, type FormDef, type ChartContextDim, type ButtonCorners, type SelectorBarEntry, type RecordFilter, type BoardSettings, type GanttSettings } from "../../api/client";
 import { useDemo } from "../../api/useDemo";
@@ -415,7 +415,7 @@ export function WidgetRenderer({ widget, ctx, onOpenInstance }: { widget: Dashbo
     inner = (
       <RichText
         text={widget.content}
-        style={{ fontSize: wp.font_size ?? 14, color: wp.color ?? "var(--color-text)", fontWeight: wp.font_weight ?? "normal", fontFamily: wp.font_family }}
+        style={{ fontSize: wp.font_size ?? 14, color: wp.color ?? "var(--color-text)", fontWeight: wp.font_weight ?? "normal", fontFamily: wp.font_family, textAlign: wp.text_align }}
       />
     );
   } else if (widget.widget_type === "image" && widget.content) {
@@ -888,8 +888,13 @@ export function AutomationButtonWidget({ ruleId, label, buttonColor, corners, ct
   });
   const rule = (rulesRaw as AutomationRule[]).find(r => r.id === ruleId);
 
+  const queryClient = useQueryClient();
   const trigger = useMutation({
     mutationFn: () => api.triggerRule(ruleId, { model_id: ctx.model_id, revision_id: ctx.revision_id, ...staticContext }),
+    // A workflow status widget on the same page showed the run it had
+    // replaced until its next 30-second poll: the button started a run the
+    // page did not show (2026-12-18).
+    onSuccess: () => { void queryClient.invalidateQueries({ queryKey: ["workflow-status"] }); },
   });
 
   // A workflow this person may not start (its "who starts it") is not

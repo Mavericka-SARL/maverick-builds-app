@@ -34,6 +34,9 @@ data:
   # TEMPORARY_PASSWORDS: "true"
   # Where the backup watchdog reports a missing or undersized dump.
   ALERT_EMAIL: "ops@example.com"                                # CHANGE
+  # The public key the dumps are encrypted to (age1..., docs/SELF_HOSTING.md,
+  # Kubernetes Step 3). Empty: whoever can read the bucket can read them.
+  BACKUP_AGE_RECIPIENT: ""                                      # CHANGE
   # The smallest dump the watchdog accepts — a floor against empty objects
   # only. It also reads the newest dump through with pg_restore, which is
   # what catches a truncated one, so this need not grow with your data.

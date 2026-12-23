@@ -41,7 +41,7 @@ var executableTag = sync.OnceValue(func() string {
 	if err != nil {
 		return ""
 	}
-	f, err := os.Open(path)
+	f, err := os.Open(path) //nolint:gosec // this program's own file
 	if err != nil {
 		return ""
 	}

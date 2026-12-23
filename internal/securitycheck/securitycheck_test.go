@@ -127,9 +127,6 @@ func TestEncryptionKeys(t *testing.T) {
 	want(t, EncryptionKeys(Keys{}), Passed)
 	want(t, EncryptionKeys(Keys{Secrets: errors.New("KEY is not set")}), Failed, "KEY is not set")
 	want(t, EncryptionKeys(Keys{Unencrypted: 2}), Failed, "2 keys")
-	want(t, EncryptionKeys(Keys{OldAccepted: true, OldTokens: 1}), Attention, "1 API token is still stored the old way", "renewed the next time")
-	want(t, EncryptionKeys(Keys{OldAccepted: true}), Attention, "no token needs the old way")
-	want(t, EncryptionKeys(Keys{OldTokens: 1}), Passed) // refused already
 }
 
 func TestRegistration(t *testing.T) {
@@ -175,4 +172,11 @@ func TestSortAndLongLists(t *testing.T) {
 	if c := InactiveAccounts(now, many); len(c.Items) != 50 || c.More != 10 || !strings.Contains(c.Found, "60 accounts") {
 		t.Errorf("60 accounts: %d listed, %d more, %s", len(c.Items), c.More, c.Found)
 	}
+}
+
+func TestEncryptionKeysDuringAKeyChange(t *testing.T) {
+	want(t, EncryptionKeys(Keys{Unreadable: 2}), Failed, "2 stored values open under no key", "_PREVIOUS")
+	want(t, EncryptionKeys(Keys{Previous: []string{"SECRETS_ENCRYPTION_KEY_PREVIOUS"}, OnPrevious: 1}), Attention, "1 value is still sealed under the previous key", "Restart")
+	want(t, EncryptionKeys(Keys{Previous: []string{"SECRETS_ENCRYPTION_KEY_PREVIOUS", "INTEGRATION_CRED_KEY_PREVIOUS"}}), Attention,
+		"Everything is sealed under the new key", "Remove SECRETS_ENCRYPTION_KEY_PREVIOUS and INTEGRATION_CRED_KEY_PREVIOUS")
 }

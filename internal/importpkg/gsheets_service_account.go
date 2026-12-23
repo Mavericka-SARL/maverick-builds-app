@@ -103,7 +103,7 @@ func (sa ServiceAccount) AccessToken(ctx context.Context, client *http.Client) (
 	}
 	tokenURL := sa.TokenURL
 	if tokenURL == "" {
-		tokenURL = "https://oauth2.googleapis.com/token"
+		tokenURL = "https://oauth2.googleapis.com/token" //nolint:gosec // Google's token address, not a credential
 	}
 	now := time.Now()
 	claims := jwt.MapClaims{

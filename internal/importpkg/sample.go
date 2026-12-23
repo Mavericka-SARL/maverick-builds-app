@@ -142,7 +142,7 @@ func GenerateSample(ctx context.Context, pool *pgxpool.Pool, req SampleRequest) 
 		}
 	}
 
-	rng := rand.New(rand.NewPCG(req.Seed, req.Seed^0x9e3779b97f4a7c15))
+	rng := rand.New(rand.NewPCG(req.Seed, req.Seed^0x9e3779b97f4a7c15)) //nolint:gosec // a repeatable sample for test data, not a secret
 	out := &SampleResult{Withheld: (all - total) * len(plans)}
 	combo := make([]int, len(axes))
 	row := 0

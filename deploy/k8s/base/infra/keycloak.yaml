@@ -126,7 +126,7 @@ data:
           "implicitFlowEnabled": false,
           "serviceAccountsEnabled": false,
           "directAccessGrantsEnabled": false,
-          "fullScopeAllowed": true,
+          "fullScopeAllowed": false,
           "redirectUris": ["https://${CONSOLE_HOST}/*"],
           "webOrigins": ["https://${CONSOLE_HOST}"],
           "attributes": {
@@ -144,7 +144,8 @@ data:
           "standardFlowEnabled": false,
           "implicitFlowEnabled": false,
           "directAccessGrantsEnabled": false,
-          "serviceAccountsEnabled": true
+          "serviceAccountsEnabled": true,
+          "fullScopeAllowed": false
         }
       ]
     }

@@ -62,7 +62,7 @@ func (h *handler) signupPlanFacts(ctx context.Context) *legalPlanFacts {
 func legalTrailingSlash(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if p := r.URL.Path; p == "/terms/" || p == "/privacy/" {
-			http.Redirect(w, r, strings.TrimSuffix(p, "/"), http.StatusMovedPermanently)
+			http.Redirect(w, r, strings.TrimSuffix(p, "/"), http.StatusMovedPermanently) //nolint:gosec // one of the two fixed paths tested above
 			return
 		}
 		next.ServeHTTP(w, r)
@@ -124,7 +124,7 @@ func (h *handler) legalPage(doc string) http.HandlerFunc {
 			return
 		}
 		product, logo := h.publicProductName(ctx, r)
-		view := legalPageView{Product: product, Logo: safeLogo(logo), CSS: template.CSS(legalPageCSS)}
+		view := legalPageView{Product: product, Logo: safeLogo(logo), CSS: template.CSS(legalPageCSS)} //nolint:gosec // a constant of this package, not input
 		status := http.StatusOK
 		if d, ok := h.builtinLegalDocument(ctx, r, doc, product); ok {
 			view.Doc = &d
@@ -179,7 +179,7 @@ var logoDataURL = regexp.MustCompile(`^data:image/(png|jpeg|gif|webp|svg\+xml);b
 
 func safeLogo(s string) template.URL {
 	if logoDataURL.MatchString(s) {
-		return template.URL(s)
+		return template.URL(s) //nolint:gosec // only an inline image logoDataURL matched
 	}
 	return ""
 }

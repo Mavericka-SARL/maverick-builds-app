@@ -85,6 +85,8 @@ func SQL(app, roles, user string) string {
 // internal/gateway/admin_tiers.go): an unscoped tenant_admin or developer
 // grant that counts here, and in_scope — any tier here, or a customerless
 // builder's or administrator's grant to exactly this application.
+//
+//nolint:gosec // SQL text, no credential in it
 const stepAssigneeSQL = `EXISTS (
 	SELECT 1
 	FROM core.application asg_app

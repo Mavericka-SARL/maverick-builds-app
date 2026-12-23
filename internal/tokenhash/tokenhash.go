@@ -4,10 +4,11 @@
 // which is kept outside the database: whoever can insert a row but does not
 // hold the key cannot compute a hash the gateway would accept.
 //
-// Until 2026-12 the hash was a plain SHA-256. LEGACY_TOKEN_HASHES says
-// whether those rows still work: "accept" (the default) lets one in and the
-// caller rewrites it to the keyed hash, "refuse" does not. While they are
-// accepted a row written straight into the database is accepted too.
+// Until 2026-12 the hash was a plain SHA-256. For one release such a row
+// still worked, and was rewritten under the key at its first use. Now it never
+// works: the gateway revokes what is left of them at start, and their owners
+// make new tokens. Old tells a token presented the old way, so that its holder
+// is told why it is refused.
 package tokenhash
 
 import (
@@ -21,12 +22,12 @@ import (
 // Prefix marks a keyed hash; a plain SHA-256 has none.
 const Prefix = "h1:"
 
-// EnvVar names the key's environment variable, LegacyEnvVar the one that
-// says whether unkeyed hashes still work.
-const (
-	EnvVar       = "TOKEN_HASH_KEY"
-	LegacyEnvVar = "LEGACY_TOKEN_HASHES"
-)
+// EnvVar names the key's environment variable.
+const EnvVar = "TOKEN_HASH_KEY"
+
+// ObsoleteEnvVar named whether unkeyed hashes still worked. It does nothing
+// now; the gateway says so when it is set.
+const ObsoleteEnvVar = "LEGACY_TOKEN_HASHES"
 
 // MinKeyLength is the shortest key CheckConfig accepts.
 const MinKeyLength = 32
@@ -34,11 +35,6 @@ const MinKeyLength = 32
 // CheckConfig reports why this process must not run with the key it was
 // given. In dev mode the key may be missing.
 func CheckConfig(devMode bool) error {
-	switch v := os.Getenv(LegacyEnvVar); v {
-	case "", "accept", "refuse":
-	default:
-		return fmt.Errorf("%s is %q: it is either accept or refuse", LegacyEnvVar, v)
-	}
 	if devMode {
 		return nil
 	}
@@ -50,6 +46,10 @@ func CheckConfig(devMode bool) error {
 	}
 	return nil
 }
+
+// Configured reports whether there is a key. Only dev mode runs without one,
+// and then Hash is the unkeyed hash.
+func Configured() bool { return os.Getenv(EnvVar) != "" }
 
 // Hash is what the database stores for token. Without a key, which only dev
 // mode allows, it is the unkeyed hash.
@@ -63,18 +63,15 @@ func Hash(token string) string {
 	return Prefix + hex.EncodeToString(mac.Sum(nil))
 }
 
-// Candidates are the stored hashes token may be found under, Hash first. A
-// row found under another one is to be rewritten to Hash.
-func Candidates(token string) []string {
-	c := []string{Hash(token)}
-	if old := unkeyed(token); old != c[0] && AcceptsUnkeyed() {
-		c = append(c, old)
+// Old is the hash token was stored under before there was a key. A row
+// holding it never opens anything; it only tells why a token is refused.
+// Without a key it is Hash, and ok is false.
+func Old(token string) (old string, ok bool) {
+	if !Configured() {
+		return "", false
 	}
-	return c
+	return unkeyed(token), true
 }
-
-// AcceptsUnkeyed reports whether tokens stored before there was a key work.
-func AcceptsUnkeyed() bool { return os.Getenv(LegacyEnvVar) != "refuse" }
 
 func unkeyed(token string) string {
 	sum := sha256.Sum256([]byte(token))

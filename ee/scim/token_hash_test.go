@@ -13,16 +13,16 @@ import (
 	migrationfs "github.com/mavericks-engine/mavericks/migrations"
 )
 
-// SCIM tokens are stored under TOKEN_HASH_KEY as API tokens are: an old hash
-// works while accepted and is renewed on use, one made under another key
-// never does.
+// SCIM tokens are stored under TOKEN_HASH_KEY as API tokens are: only a
+// token stored under the key works. One stored the old way is refused with
+// ErrOldToken, so that its holder learns why; one made under another key is
+// unknown.
 func TestSCIMTokensAreHashedUnderAKey(t *testing.T) {
 	ctx := context.Background()
 	pool := testdb.New(t, migrationfs.FS, ".")
 	store := NewTokenStore(pool)
 	key := strings.Repeat("k", tokenhash.MinKeyLength)
 	t.Setenv(tokenhash.EnvVar, key)
-	t.Setenv(tokenhash.LegacyEnvVar, "accept")
 	plain := func(tok string) string { s := sha256.Sum256([]byte(tok)); return hex.EncodeToString(s[:]) }
 	insert := func(hash func(string) string) (tok, id string) {
 		t.Helper()
@@ -49,22 +49,16 @@ func TestSCIMTokensAreHashedUnderAKey(t *testing.T) {
 		t.Fatalf("a new token: %+v %v", got, err)
 	}
 	old, oldID := insert(plain)
-	if _, err := store.Verify(ctx, old); err != nil || storedHash(oldID) != HashToken(old) {
-		t.Fatalf("an old hash while accepted: %v, stored %q", err, storedHash(oldID))
+	if _, err := store.Verify(ctx, old); !errors.Is(err, ErrOldToken) || !errors.Is(err, ErrBadToken) || storedHash(oldID) != plain(old) {
+		t.Errorf("a token stored the old way: %v, want ErrOldToken and the row left alone", err)
 	}
-	unused, unusedID := insert(plain)
-	t.Setenv(tokenhash.LegacyEnvVar, "refuse")
-	if _, err := store.Verify(ctx, old); err != nil {
-		t.Errorf("a renewed token with old hashes refused: %v", err)
-	}
-	if _, err := store.Verify(ctx, unused); !errors.Is(err, ErrBadToken) || storedHash(unusedID) != plain(unused) {
-		t.Errorf("an old hash while refused: %v, want ErrBadToken and the row left alone", err)
-	}
-	t.Setenv(tokenhash.LegacyEnvVar, "accept")
 	t.Setenv(tokenhash.EnvVar, strings.Repeat("o", tokenhash.MinKeyLength))
 	forged, _ := insert(HashToken)
 	t.Setenv(tokenhash.EnvVar, key)
-	if _, err := store.Verify(ctx, forged); !errors.Is(err, ErrBadToken) {
+	if _, err := store.Verify(ctx, forged); !errors.Is(err, ErrBadToken) || errors.Is(err, ErrOldToken) {
 		t.Errorf("a row hashed under another key: %v, want ErrBadToken", err)
+	}
+	if _, err := store.Verify(ctx, "scim_nonsense"); !errors.Is(err, ErrBadToken) || errors.Is(err, ErrOldToken) {
+		t.Errorf("a token nobody made: %v, want ErrBadToken", err)
 	}
 }

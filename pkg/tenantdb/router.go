@@ -468,7 +468,7 @@ func (r *Router) Watch(ctx context.Context, interval time.Duration, start func(c
 				r.cfg.Log.Warn().Err(err).Str("tenant", t.CustomerID).Msg("tenant watch: open pool")
 				continue
 			}
-			tctx, cancel := context.WithCancel(ctx)
+			tctx, cancel := context.WithCancel(ctx) //nolint:gosec // kept in r.watching and called when the tenant's watch ends
 			r.mu.Lock()
 			if r.watching == nil {
 				r.watching = map[string][]context.CancelFunc{}

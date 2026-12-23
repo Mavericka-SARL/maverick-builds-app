@@ -490,10 +490,11 @@ func KeyBackup(conf *Confirmation, now time.Time) Check {
 
 // Keys is the state of the installation's encryption keys.
 type Keys struct {
-	Secrets, Credentials, Tokens error // why the key cannot be used; nil when it can
-	Unencrypted                  int   // secrets stored in the clear
-	OldTokens                    int   // live tokens still stored without the key
-	OldAccepted                  bool  // and such tokens still work
+	Secrets, Credentials, Tokens error    // why the key cannot be used; nil when it can
+	Unencrypted                  int      // secrets stored in the clear
+	Previous                     []string // previous keys still set, by variable
+	OnPrevious                   int      // values only a previous key opens
+	Unreadable                   int      // values no key opens
 }
 
 // EncryptionKeys checks the installation's keys.
@@ -512,20 +513,29 @@ func EncryptionKeys(k Keys) Check {
 	if k.Unencrypted > 0 {
 		items = append(items, Item{"Stored without encryption", plural(k.Unencrypted, "key", "keys")})
 	}
-	if k.OldTokens > 0 {
-		items = append(items, Item{"API tokens stored the old way", plural(k.OldTokens, "token", "tokens") + "; each is renewed the next time it is used"})
+	if k.Unreadable > 0 {
+		items = append(items, Item{"Open under no key", plural(k.Unreadable, "value", "values") + ": enter them again"})
+	}
+	if k.OnPrevious > 0 {
+		items = append(items, Item{"Still under the previous key", plural(k.OnPrevious, "value", "values")})
+	}
+	for _, v := range k.Previous {
+		items = append(items, Item{"Previous key set", v})
 	}
 	c.list(items)
 	switch {
 	case missing > 0 || k.Unencrypted > 0:
 		c.Status, c.Found = Failed, "Some secrets are stored without a usable encryption key."
 		c.Fix = "Set the missing keys in the server's configuration and restart the gateway: it encrypts what is stored."
-	case k.OldAccepted && k.OldTokens > 0:
-		c.Status, c.Found = Attention, "All keys are set. "+plural(k.OldTokens, "API token is", "API tokens are")+" still stored the old way, and such tokens still work."
-		c.Fix = "Once the tokens you need have been used, set LEGACY_TOKEN_HASHES=refuse."
-	case k.OldAccepted:
-		c.Status, c.Found = Attention, "All keys are set, and every API token is stored under its key. Tokens stored the old way would still be accepted."
-		c.Fix = "Set LEGACY_TOKEN_HASHES=refuse: no token needs the old way any more."
+	case k.Unreadable > 0:
+		c.Status, c.Found = Failed, plural(k.Unreadable, "stored value opens", "stored values open")+" under no key: the key was changed without keeping the one before."
+		c.Fix = "Put the key they were sealed under in its _PREVIOUS setting and restart the gateway, or enter them again."
+	case k.OnPrevious > 0:
+		c.Status, c.Found = Attention, plural(k.OnPrevious, "value is", "values are")+" still sealed under the previous key."
+		c.Fix = "Restart the gateway: at its start it seals them again under the new key."
+	case len(k.Previous) > 0:
+		c.Status, c.Found = Attention, "Everything is sealed under the new key, and the previous one is still set."
+		c.Fix = "Remove " + strings.Join(k.Previous, " and ") + " from the server's configuration, and restart the gateway."
 	default:
 		c.Status, c.Found = Passed, "All keys are set, and everything secret is stored under them."
 	}

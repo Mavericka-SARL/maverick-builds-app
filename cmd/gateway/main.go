@@ -357,6 +357,27 @@ func main() {
 		log.Warn().Int("encrypted", n).Msg("secrets stored unencrypted were encrypted; older database backups still hold them in the clear, so replace them at their provider")
 	}
 
+	// Tokens stored before they were hashed under a key no longer work:
+	// revoked, they leave their owners' lists, and their owners make new ones.
+	if n, err := gateway.RevokeOldTokens(ctx, pool, router); err != nil {
+		log.Error().Err(err).Int("revoked", n).Msg("some API or SCIM tokens stored the old way could not be revoked — they do not work either way; tried again at the next start")
+	} else if n > 0 {
+		log.Warn().Int("revoked", n).Msg("API and SCIM tokens stored the old way, before tokens were hashed under TOKEN_HASH_KEY, were revoked: their owners need new ones")
+	}
+	if os.Getenv(tokenhash.ObsoleteEnvVar) != "" {
+		log.Warn().Msg(tokenhash.ObsoleteEnvVar + " no longer does anything: tokens stored the old way never work. Remove it from the configuration")
+	}
+
+	// After a key change, what only the previous key opens is sealed again
+	// under the new one (SECRETS_ENCRYPTION_KEY_PREVIOUS,
+	// INTEGRATION_CRED_KEY_PREVIOUS).
+	if moved, err := gateway.ResealStoredSecrets(ctx, pool, router); err != nil {
+		log.Error().Err(err).Int("moved", moved.Moved).Msg("some stored secrets could not be sealed again under the new key — tried again at the next start")
+	} else if moved.Moved > 0 || moved.Unreadable > 0 {
+		log.Warn().Int("moved", moved.Moved).Int("unreadable", moved.Unreadable).
+			Msg("stored secrets sealed again under the new key; once the security check shows nothing left under the previous one, remove the _PREVIOUS key. Values no key opens have to be entered again")
+	}
+
 	mailer := notification.NewMailer(notification.SMTPConfig{
 		Host: c.SMTPHost, Port: c.SMTPPort, Username: c.SMTPUsername,
 		Password: c.SMTPPassword, From: c.SMTPFrom,

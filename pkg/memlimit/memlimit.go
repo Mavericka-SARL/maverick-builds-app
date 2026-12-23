@@ -43,7 +43,7 @@ func Set() (bytes int64, ok bool) {
 // writes "max" for none, v1 a number near the largest int64.
 func containerLimit(paths []string) (int64, bool) {
 	for _, p := range paths {
-		raw, err := os.ReadFile(p)
+		raw, err := os.ReadFile(p) //nolint:gosec // the cgroup's own limit files
 		if err != nil {
 			continue
 		}

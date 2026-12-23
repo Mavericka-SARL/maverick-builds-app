@@ -260,6 +260,12 @@ jobs:
           # code 2"). Skipping it removes the noise and a pointless download.
           cache: ${{ !vars.RUNNER_LABEL }}
       - uses: golangci/golangci-lint-action@v9
+        # GOGC: from scratch it held 4.2 GB at its peak, beside a browser test on
+        # the same runners, until CI's share of worker-2 (7 GB) was full, its
+        # jobs were throttled, and GitHub lost both runners (2026-12-23). At 25
+        # it holds 3.2, in a few seconds more.
+        env:
+          GOGC: "25"
         with:
           version: v2.12
           # 15 minutes: from scratch it takes about 1.5 alone, but a deploy

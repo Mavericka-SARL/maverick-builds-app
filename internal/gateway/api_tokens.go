@@ -120,6 +120,10 @@ func (h *handler) apiTokenAuth(next http.Handler) http.Handler {
 				h.log.Warn().Err(err).Msg("API token lookup failed")
 			}
 			w.Header().Set("WWW-Authenticate", `Bearer error="invalid_token"`)
+			if errors.Is(err, pgx.ErrNoRows) && h.storedTheOldWay(ctx, raw) {
+				jsonErr(w, errOldAPIToken, http.StatusUnauthorized)
+				return
+			}
 			jsonErr(w, fmt.Errorf("this API token is not valid: it was revoked, it expired, or it never existed"), http.StatusUnauthorized)
 			return
 		}
@@ -137,31 +141,39 @@ func (h *handler) apiTokenAuth(next http.Handler) http.Handler {
 	})
 }
 
-// lookupAPIToken is the live token raw names: not revoked, not expired. One
-// still stored under the unkeyed hash is rewritten to the keyed one
-// (tokenhash).
+// lookupAPIToken is the live token raw names: not revoked, not expired, and
+// stored under the key (tokenhash).
 func (h *handler) lookupAPIToken(ctx context.Context, raw string) (*apiTokenUse, error) {
 	var t apiTokenUse
-	var stored string
-	want := tokenhash.Hash(raw)
 	err := h.db.Control().QueryRow(ctx, `
-		SELECT t.id::text, t.name, t.keycloak_sub, t.access, t.token_hash,
+		SELECT t.id::text, t.name, t.keycloak_sub, t.access,
 		       ARRAY(SELECT b.customer_id::text FROM platform.api_token_tenant_block b WHERE b.token_id = t.id)
 		FROM platform.api_token t
-		WHERE t.token_hash = ANY($1) AND t.revoked_at IS NULL AND t.expires_at > now()
-		ORDER BY t.token_hash = $2 DESC
-		LIMIT 1`,
-		tokenhash.Candidates(raw), want).Scan(&t.ID, &t.Name, &t.Subject, &t.Access, &stored, &t.Blocked)
+		WHERE t.token_hash = $1 AND t.revoked_at IS NULL AND t.expires_at > now()`,
+		tokenhash.Hash(raw)).Scan(&t.ID, &t.Name, &t.Subject, &t.Access, &t.Blocked)
 	if err != nil {
 		return nil, err
 	}
-	if stored != want {
-		if _, err := h.db.Control().Exec(ctx, `UPDATE platform.api_token SET token_hash = $1 WHERE id = $2::uuid AND token_hash = $3`,
-			want, t.ID, stored); err != nil {
-			h.log.Warn().Err(err).Str("token_id", t.ID).Msg("the API token's hash could not be renewed — tried again at its next use")
-		}
-	}
 	return &t, nil
+}
+
+// errOldAPIToken is the answer to a token stored before tokens were hashed
+// under a key and not used since: it no longer works.
+var errOldAPIToken = errors.New("this API token was made before tokens were stored under a key, and no longer works: make a new one in the console, under your name's menu, API tokens")
+
+// storedTheOldWay reports whether raw was stored before there was a key, so
+// that its holder is told to make a new token rather than that it never
+// existed. Such a row opens nothing (RevokeOldTokens).
+func (h *handler) storedTheOldWay(ctx context.Context, raw string) bool {
+	old, ok := tokenhash.Old(raw)
+	if !ok {
+		return false
+	}
+	var found bool
+	if err := h.db.Control().QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM platform.api_token WHERE token_hash = $1)`, old).Scan(&found); err != nil {
+		h.log.Debug().Err(err).Msg("old API token lookup failed")
+	}
+	return found
 }
 
 var (
