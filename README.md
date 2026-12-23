@@ -94,18 +94,6 @@ about your grids and records in the chat, with your own access.
   with your data in your own PostgreSQL. The source is public, so you can read
   exactly what runs.
 
-## How it compares
-
-| | maverickbuilds.app | Excel or Google Sheets | Anaplan | Pigment | Causal |
-|---|---|---|---|---|---|
-| Multidimensional models with totals on every level | Yes | No, two-dimensional sheets | Yes | Yes | Yes |
-| Run it on your own servers | Yes, Docker Compose or Kubernetes | Excel files only | No, cloud only | No, cloud only | No, cloud only |
-| Source code you can read | Yes, [source-available](LICENSE) | No | No | No | No |
-
-<sub>Compared from the vendors' public pages as of November 2026. Causal is
-part of Lucanet since 2024. Something out of date? [Open an
-issue](https://github.com/Mavericka-SARL/maverick-builds-app/issues/new/choose).</sub>
-
 ## Develop the platform
 
 The rest of this page is about developing the platform. The quick start below
