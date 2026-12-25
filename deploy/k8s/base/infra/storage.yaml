@@ -1,15 +1,23 @@
-# MinIO — S3-compatible object storage for tenant files, exports, and ML artefacts.
-# API on port 9000, web console on port 9001.
-# Data is persisted to a 20 Gi PVC; use a distributed MinIO StatefulSet in prod.
 ---
+# The cluster's object storage: Versity S3 Gateway (deploy/docker/versitygw),
+# where the nightly dumps (postgres-backup.yaml) and Postgres's WAL archive
+# (postgres.yaml) go. Objects are plain files on the volume, their metadata
+# beside them in /data/meta, so the volume needs no extended attributes. It
+# replaced MinIO, which is archived (releases until 2026.12.23; how to move
+# its data: docs/SELF_HOSTING.md, Kubernetes, Upgrading).
+#
+# One replica on a ReadWriteOnce volume, hence Recreate. 20Gi is a floor;
+# size it to BACKUP_RETENTION_DAYS of dumps plus WALG_BACKUP_RETAIN_COUNT base
+# backups. To keep backups off the cluster instead, the overlay removes this
+# (prod.example/storage-remove.yaml) and points MINIO_URL elsewhere.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: minio-data
+  name: storage-data
   namespace: mavericks
   labels:
-    app: minio
-    app.kubernetes.io/name: minio
+    app: storage
+    app.kubernetes.io/name: storage
     app.kubernetes.io/component: object-storage
     app.kubernetes.io/part-of: mavericks-engine
 spec:
@@ -18,117 +26,108 @@ spec:
   resources:
     requests:
       storage: 20Gi
-
 ---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: minio
+  name: storage
   namespace: mavericks
   labels:
-    app: minio
-    app.kubernetes.io/name: minio
+    app: storage
+    app.kubernetes.io/name: storage
     app.kubernetes.io/component: object-storage
     app.kubernetes.io/part-of: mavericks-engine
 spec:
   replicas: 1
   selector:
     matchLabels:
-      app: minio
+      app: storage
   strategy:
-    # Recreate prevents two instances mounting the same RWO volume.
     type: Recreate
   template:
     metadata:
       labels:
-        app: minio
-        app.kubernetes.io/name: minio
+        app: storage
+        app.kubernetes.io/name: storage
         app.kubernetes.io/component: object-storage
         app.kubernetes.io/part-of: mavericks-engine
     spec:
       terminationGracePeriodSeconds: 30
+      # The image runs as uid 1000; fsGroup gives it the volume.
+      securityContext:
+        fsGroup: 1000
       containers:
-        - name: minio
-          image: quay.io/minio/minio:RELEASE.2025-10-15T17-29-55Z
+        - name: storage
+          image: registry.example.com/mavericks/versitygw:latest
           imagePullPolicy: IfNotPresent
-          command:
-            - minio
-          args:
-            - "server"
-            - "/data"
-            - "--console-address"
-            - ":9001"
           ports:
             - name: api
               containerPort: 9000
               protocol: TCP
-            - name: console
-              containerPort: 9001
-              protocol: TCP
           env:
-            - name: MINIO_ROOT_USER
-              value: "mavericks"
-            - name: MINIO_ROOT_PASSWORD
+            # The root user's key: the names are MinIO's, which this replaced.
+            - name: ROOT_ACCESS_KEY
+              valueFrom:
+                configMapKeyRef:
+                  name: mavericks-config
+                  key: MINIO_ROOT_USER
+            - name: ROOT_SECRET_KEY
               valueFrom:
                 secretKeyRef:
                   name: mavericks-secrets
                   key: MINIO_ROOT_PASSWORD
           volumeMounts:
-            - name: minio-data
+            - name: storage-data
               mountPath: /data
           resources:
             requests:
               cpu: "100m"
-              memory: "256Mi"
+              memory: "128Mi"
             limits:
               cpu: "500m"
-              memory: "1Gi"
+              memory: "512Mi"
           readinessProbe:
             httpGet:
-              path: /minio/health/ready
+              path: /health
               port: 9000
-            initialDelaySeconds: 10
+            initialDelaySeconds: 2
             periodSeconds: 10
             failureThreshold: 3
           livenessProbe:
             httpGet:
-              path: /minio/health/live
+              path: /health
               port: 9000
-            initialDelaySeconds: 20
+            initialDelaySeconds: 10
             periodSeconds: 30
             failureThreshold: 3
           securityContext:
             runAsNonRoot: true
             runAsUser: 1000
+            readOnlyRootFilesystem: true
             allowPrivilegeEscalation: false
             capabilities:
               drop: ["ALL"]
       volumes:
-        - name: minio-data
+        - name: storage-data
           persistentVolumeClaim:
-            claimName: minio-data
-
+            claimName: storage-data
 ---
 apiVersion: v1
 kind: Service
 metadata:
-  name: minio
+  name: storage
   namespace: mavericks
   labels:
-    app: minio
-    app.kubernetes.io/name: minio
+    app: storage
+    app.kubernetes.io/name: storage
     app.kubernetes.io/component: object-storage
     app.kubernetes.io/part-of: mavericks-engine
 spec:
   type: ClusterIP
   selector:
-    app: minio
+    app: storage
   ports:
     - name: api
       port: 9000
       targetPort: 9000
-      protocol: TCP
-    - name: console
-      port: 9001
-      targetPort: 9001
       protocol: TCP

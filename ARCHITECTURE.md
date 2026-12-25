@@ -74,7 +74,8 @@ API: port 9090 answers health probes only (`GET /healthz`).
 
 Docker Compose (`deploy/compose/`) and the Kubernetes manifests
 (`deploy/k8s/`) run the same set: the gateway, the web console and the
-integration worker, with PostgreSQL, PgBouncer, Keycloak and MinIO. Until
+integration worker, with PostgreSQL, PgBouncer, Keycloak and the object
+storage (Versity S3 Gateway; MinIO until 2026.12.23). Until
 2026-10-11 the repository also built twelve gRPC service binaries with NATS
 and Redis behind them; nothing on the product path called them, and they were
 removed (see [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md#upgrading-and-rolling-back)
@@ -478,7 +479,7 @@ The Docker development stack provides:
 - PostgreSQL 16 with local WAL archiving;
 - PgBouncer in transaction mode;
 - Keycloak 24 with realm import;
-- MinIO; and
+- the object storage (Versity S3 Gateway); and
 - optional OpenTelemetry Collector, Prometheus, Loki, Tempo, and Grafana.
 
 The gateway initializes OpenTelemetry and continues if the collector is

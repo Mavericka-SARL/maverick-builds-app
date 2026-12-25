@@ -35,7 +35,7 @@ RUN go run ./cmd/third-party-notices -out /out/THIRD_PARTY_NOTICES.txt "./cmd/${
 # static-debian12 (not base-debian12): every service binary above is fully
 # static (CGO_ENABLED=0), and static-debian12 still carries ca-certificates
 # + tzdata, needed for outbound TLS calls (e.g. the gateway's LLM providers,
-# objectstore's MinIO/S3 client). :nonroot sets a default non-root user,
+# objectstore's S3 client). :nonroot sets a default non-root user,
 # though every k8s manifest already pins its own runAsUser: 65534 —
 # defense in depth for anywhere this image runs outside that manifest
 # (e.g. `docker run` directly).

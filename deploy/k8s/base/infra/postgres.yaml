@@ -2,7 +2,7 @@
 # Configured for streaming replication readiness (wal_level=replica, archive_mode=on).
 #
 # Continuous WAL archiving + point-in-time recovery via WAL-G, pushing
-# straight to MinIO (s3://mavericks-backups/wal) — no local disk archive
+# straight to the object storage (infra/storage.yaml, s3://mavericks-backups/wal) — no local disk archive
 # needed. Runs on a custom image (deploy/docker/postgres-walg/), postgres
 # itself plus the wal-g binary (built from source; wal-g has no
 # first-party Docker image). A sidecar container in this same pod
@@ -115,11 +115,10 @@ spec:
               value: "/var/lib/postgresql/data/pgdata"
             # WAL-G S3-compatible config (archive_command/restore_command
             # above invoke wal-g, which reads these) — reuses the same
-            # MinIO already deployed for object storage/logical backups,
-            # verified live: AWS_S3_FORCE_PATH_STYLE=true is required for
-            # MinIO (without it the AWS SDK tries virtual-hosted-style
-            # URLs MinIO doesn't serve). AWS_REGION is a required-but-
-            # unused-by-MinIO SDK value.
+            # object storage as the logical backups (infra/storage.yaml).
+            # AWS_S3_FORCE_PATH_STYLE=true: an in-cluster store answers at
+            # one host name, not at a name per bucket. AWS_REGION is what
+            # requests are signed for; the cluster's storage accepts any.
             - name: AWS_ENDPOINT
               value: "$(MINIO_URL)"
             - name: AWS_ACCESS_KEY_ID

@@ -1,7 +1,8 @@
 // Package objectstore is the one S3-compatible blob abstraction this
-// codebase uses: a thin Client wrapping minio-go/v7 (MinIO in dev/k8s,
-// any S3-compatible endpoint in production — nothing here is MinIO-
-// specific beyond the wire protocol) plus a MetaStore recording what's
+// codebase uses: a thin Client wrapping minio-go/v7, the Apache-2.0 S3
+// SDK (the platform's own storage in dev and tests, any S3-compatible
+// endpoint in production — nothing here is specific to one server) plus a
+// MetaStore recording what's
 // stored in PostgreSQL, composed by Store.Save. PostgreSQL holds only
 // metadata/references; payload bytes live in the blob store.
 package objectstore

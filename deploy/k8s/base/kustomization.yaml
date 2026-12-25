@@ -33,7 +33,7 @@ resources:
   - infra/postgres-backup.yaml
   - infra/pgbouncer.yaml
   - infra/keycloak.yaml
-  - infra/minio.yaml
+  - infra/storage.yaml
 
   # ── Network security ──────────────────────────────────────────────────────
   - networkpolicy.yaml

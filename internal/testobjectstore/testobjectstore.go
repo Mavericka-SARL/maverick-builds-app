@@ -1,25 +1,21 @@
-// Package testobjectstore starts MinIO for tests that need real object
-// storage, from an image built out of deploy/docker/minio — the Dockerfile
-// the self-hosted Compose stack builds.
-//
-// MinIO no longer publishes an image anyone can pull. Docker Hub's
-// minio/minio vanished on 2026-09-11, and quay.io/minio has refused anonymous
-// pulls since 2026-09-24, which failed every object-storage test on a runner
-// that did not already have the old image cached — first CI's GitHub-hosted
-// runners, eventually everyone.
+// Package testobjectstore starts the platform's own object storage for tests
+// that need a real S3 server: Versity S3 Gateway, from an image built out of
+// deploy/docker/versitygw — the Dockerfile the self-hosted stack runs. It
+// replaced MinIO (2026-12-23), whose images could no longer be pulled and
+// whose project is archived.
 //
 // The image is built once per test binary and kept (KeepImage), so Docker's
-// build cache survives between runs: from source the first build takes
-// minutes, every later one seconds. CI runs this package's own test on its
-// own before the suite, so that one slow build never counts against another
-// package's test timeout.
+// build cache survives between runs: the first build takes a minute or two,
+// every later one seconds. CI runs this package's own test on its own before
+// the suite, so that one build never counts against another package's test
+// timeout.
 package testobjectstore
 
 import (
 	"bytes"
 	"context"
 	"fmt"
-	"net/http"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -27,16 +23,17 @@ import (
 	"testing"
 
 	"github.com/testcontainers/testcontainers-go"
-	tcminio "github.com/testcontainers/testcontainers-go/modules/minio"
 	"github.com/testcontainers/testcontainers-go/wait"
 )
 
 const (
-	repo = "mavericks-test-minio"
+	repo = "mavericks-test-versitygw"
 	tag  = "local"
+	port = "9000/tcp"
 
-	serverStatusHeader = "X-Minio-Server-Status"
-	serverOffline      = "offline"
+	// The root user of every test server: nothing outside the test reaches it.
+	user     = "mavericks-test"
+	password = "mavericks-test-secret"
 )
 
 var (
@@ -44,39 +41,56 @@ var (
 	buildErr  error
 )
 
-// Run starts a MinIO server for the calling test and terminates it when the
-// test ends. Every call gets a server of its own, as tests had when each
-// started a published image: no bucket or object is shared between tests.
-func Run(t *testing.T) *tcminio.MinioContainer {
+// Container is one running server, with the root user's key.
+type Container struct {
+	testcontainers.Container
+	Username string
+	Password string
+}
+
+// ConnectionString is the server's host:port, for an S3 client.
+func (c *Container) ConnectionString(ctx context.Context) (string, error) {
+	host, err := c.Host(ctx)
+	if err != nil {
+		return "", err
+	}
+	mapped, err := c.MappedPort(ctx, port)
+	if err != nil {
+		return "", err
+	}
+	return net.JoinHostPort(host, mapped.Port()), nil
+}
+
+// Run starts a server for the calling test and terminates it when the test
+// ends. Every call gets a server of its own: no bucket or object is shared
+// between tests.
+func Run(t *testing.T) *Container {
 	t.Helper()
 	ctx := context.Background()
 
 	buildOnce.Do(func() { buildErr = build(ctx) })
 	if buildErr != nil {
-		t.Fatalf("build the MinIO test image: %v", buildErr)
+		t.Fatalf("build the object storage test image: %v", buildErr)
 	}
 
-	ctr, err := tcminio.Run(ctx, repo+":"+tag,
-		// The module waits for /minio/health/live to answer 200, and MinIO
-		// answers 200 as soon as it listens — before its object layer is up,
-		// when every S3 call fails with "Server not initialized yet". CI hit
-		// exactly that. Until the layer is up, both health endpoints mark
-		// their 200 with x-minio-server-status: offline (cmd/healthcheck-
-		// handler.go), so wait for an answer without it.
-		testcontainers.WithAdditionalWaitStrategy(
-			wait.ForHTTP("/minio/health/ready").WithPort("9000/tcp").
-				WithResponseHeadersMatcher(func(h http.Header) bool {
-					return h.Get(serverStatusHeader) != serverOffline
-				}),
-		),
-	)
+	ctr, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
+		ContainerRequest: testcontainers.ContainerRequest{
+			Image:        repo + ":" + tag,
+			ExposedPorts: []string{port},
+			Env:          map[string]string{"ROOT_ACCESS_KEY": user, "ROOT_SECRET_KEY": password},
+			// The health path answers once the gateway serves S3 over its
+			// files (deploy/docker/versitygw/storage.sh).
+			WaitingFor: wait.ForHTTP("/health").WithPort(port),
+		},
+		Started: true,
+	})
 	// Terminated per test rather than shared: CI runs with Ryuk disabled, so
 	// a container nobody terminates outlives the run.
 	testcontainers.CleanupContainer(t, ctr)
 	if err != nil {
-		t.Fatalf("start minio: %v", err)
+		t.Fatalf("start the object storage: %v", err)
 	}
-	return ctr
+	return &Container{Container: ctr, Username: user, Password: password}
 }
 
 // build builds the image without starting anything. The build log is kept
@@ -105,7 +119,7 @@ func build(ctx context.Context) error {
 	return nil
 }
 
-// dockerfileDir finds deploy/docker/minio from the repository's root, the
+// dockerfileDir finds deploy/docker/versitygw from the repository's root, the
 // nearest directory with a go.mod: a test runs in its own package's directory.
 // Not from this file's path, which a build with -trimpath (CI) does not hold.
 func dockerfileDir() string {
@@ -116,7 +130,7 @@ func dockerfileDir() string {
 		}
 		dir = filepath.Dir(dir)
 	}
-	return filepath.Join(dir, "deploy", "docker", "minio")
+	return filepath.Join(dir, "deploy", "docker", "versitygw")
 }
 
 func lastLines(s string, n int) string {

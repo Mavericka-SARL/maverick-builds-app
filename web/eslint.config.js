@@ -18,5 +18,21 @@ export default defineConfig([
     languageOptions: {
       globals: globals.browser,
     },
+    // Security: the places a browser app turns text into code or markup.
+    // CodeQL reads this code only once it is public, after it has merged
+    // and been deployed; these run on every pull request. A reviewed
+    // exception says why, on its own line: // eslint-disable-next-line <rule> -- <why>
+    rules: {
+      'no-eval': 'error',
+      'no-implied-eval': 'error',
+      'no-new-func': 'error',
+      'no-script-url': 'error',
+      'no-restricted-syntax': ['error',
+        { selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']", message: 'Markup from a string: render it as React elements, or sanitise it and say why here.' },
+        { selector: "AssignmentExpression[left.property.name=/^(innerHTML|outerHTML)$/]", message: 'Markup from a string: build the DOM nodes, or use textContent.' },
+        { selector: "CallExpression[callee.property.name='insertAdjacentHTML']", message: 'Markup from a string: build the DOM nodes instead.' },
+        { selector: "CallExpression[callee.object.name='document'][callee.property.name=/^(write|writeln)$/]", message: 'document.write takes markup from a string.' },
+      ],
+    },
   },
 ])

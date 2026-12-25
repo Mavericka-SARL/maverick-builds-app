@@ -165,8 +165,15 @@ cmd_env() {
       log "generated $key"
     fi
   done
+  # Until 2026.12.23 this stack's object storage was MinIO, at minio:9000;
+  # since then it is Versity S3 Gateway, the service storage
+  # (./setup.sh upgrade moves MinIO's data across).
+  if [ "$(env_get BACKUP_S3_URL)" = "http://minio:9000" ]; then
+    env_set BACKUP_S3_URL "http://storage:9000"
+    log "backups go to this stack's new object storage, storage:9000"
+  fi
   if [ -z "$(env_get BACKUP_S3_SECRET_KEY)" ] \
-     && [ "$(env_get BACKUP_S3_URL)" = "http://minio:9000" ]; then
+     && [ "$(env_get BACKUP_S3_URL)" = "http://storage:9000" ]; then
     env_set BACKUP_S3_SECRET_KEY "$(env_get MINIO_ROOT_PASSWORD)"
     log "backups go to this stack's own object storage"
   fi
@@ -439,11 +446,55 @@ cmd_upgrade() {
     log "3 and 4 of 5: building from this source and starting it (several minutes)"
     docker compose up -d --build
   fi
+  move_from_minio
   quietly keycloak
   log "5 of 5: checking"
   for i in $(seq 1 60); do bash "$HERE/setup.sh" check > /dev/null 2>&1 && break; sleep 3; done
   bash "$HERE/setup.sh" check >&2 || die "not everything answers yet (above). Wait a minute and run ./setup.sh check again"
   log "done${from:+: this is ${to}}"
+}
+
+# Releases until 2026.12.23 kept the object storage in MinIO (volume
+# mavericks_minio); since then it is Versity S3 Gateway (service storage, volume
+# mavericks_storage). The first upgrade copies every bucket across, with its
+# objects' metadata, and compares each copy with its original byte for byte.
+# Only then is MinIO stopped. Its volume stays, with a note saying so, until
+# you remove it: docker volume rm mavericks_minio.
+MINIO_LAST_IMAGE=ghcr.io/mavericka-sarl/mavericks/minio:2026.12.23
+MOVED_NOTE=MOVED-TO-STORAGE.txt
+move_from_minio() {
+  local volume=mavericks_minio old started="" note tool
+  [ -n "$(docker volume ls -q --filter name="^${volume}\$")" ] || return 0
+  # The note is read and written with the backup image, which is here already.
+  tool="$(docker inspect -f '{{.Config.Image}}' "$(docker compose ps -q backup)" 2> /dev/null)" \
+    || die "the backup container is not running, so MinIO's data cannot be moved: start it (docker compose up -d), then ./setup.sh upgrade again"
+  note="$(docker run --rm -u 0 --entrypoint sh -v "$volume":/old:ro "$tool" -c "cat /old/$MOVED_NOTE 2>/dev/null" 2>/dev/null || true)"
+  [ -z "$note" ] || return 0
+  log "4 of 5: moving the object storage from MinIO to the new storage"
+  old="$(docker ps -aq --filter label=com.docker.compose.project=mavericks --filter label=com.docker.compose.service=minio | head -1)"
+  if [ -n "$old" ]; then
+    docker start "$old" > /dev/null
+  else
+    # MinIO's container is gone (docker compose up --remove-orphans, say) and
+    # its volume is not: start the last release's MinIO on it for the copy.
+    old="$(MINIO_ROOT_PASSWORD="$(env_get MINIO_ROOT_PASSWORD)" docker run -d --name mavericks-minio-move \
+      --network mavericks_default --network-alias minio -v "$volume":/data \
+      -e MINIO_ROOT_USER=mavericks -e MINIO_ROOT_PASSWORD "$MINIO_LAST_IMAGE" server /data)" || die "MinIO could not be started on ${volume} to move its data: nothing was moved"
+    started=yes
+  fi
+  # storage-move.sh (deploy/docker/pg-backup) copies every bucket with its
+  # metadata and compares each copy with its original; the key goes in by the
+  # environment, not on a command line.
+  if ! MOVE_KEY="$(env_get MINIO_ROOT_PASSWORD)" docker compose exec -T -e MOVE_KEY backup storage-move.sh < /dev/null; then
+    [ -z "$started" ] || docker rm -f "$old" > /dev/null
+    die "MinIO's data could not be copied whole (above). MinIO and its volume are left as they were; once that is put right, run ./setup.sh upgrade again"
+  fi
+  docker rm -f "$old" > /dev/null
+  docker run --rm -u 0 --entrypoint sh -v "$volume":/old "$tool" -c "printf '%s\n' \
+    'Moved to the object storage of release $(env_get MAVERICKS_RELEASE) (service storage, volume mavericks_storage) on $(date -u +%Y-%m-%d):' \
+    'every object was copied and compared byte for byte. Remove this volume when you no longer need it: docker volume rm ${volume}' \
+    > /old/$MOVED_NOTE" || log "warning: the note in ${volume} could not be written; the next upgrade copies again (nothing is lost)"
+  log "  moved and compared; MinIO's volume ${volume} stays until you remove it: docker volume rm ${volume}"
 }
 
 # Runs a step of this script and shows its output only when it fails. A process
@@ -765,9 +816,10 @@ cmd_check() {
     echo "  warn  not encrypted: whoever can read the bucket can read them — run ./setup.sh backup-key"
   fi
   local listing
-  listing="$(docker compose exec -T backup sh -c \
-    'mc alias set b "$MINIO_URL" "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null && mc ls "b/$BACKUP_BUCKET/pg/"' 2>/dev/null || true)"
-  if [ -n "$listing" ]; then
+  listing="$(in_backup 'rclone lsf --files-only --format tsp --separator "  " "backup:$BACKUP_BUCKET/pg/" | sort' 2>/dev/null || true)"
+  if old_backup_image; then
+    echo "  warn  the backup container is from an earlier release — run ./setup.sh upgrade"
+  elif [ -n "$listing" ]; then
     echo "$listing" | tail -3 | sed 's/^/  ok    /'
   else
     echo "  none yet — the first runs at $(env_get BACKUP_HOUR):00 UTC; take one now with:"
@@ -777,11 +829,24 @@ cmd_check() {
   [ "$failed" = 0 ] || exit 1
 }
 
+# Runs commands in the backup container, where rclone reaches the backup
+# storage as "backup:" (deploy/docker/pg-backup/rclone.sh).
+in_backup() {
+  docker compose exec -T backup sh -c "$1" </dev/null
+}
+
+# Whether the backup container runs without rclone: those of 2026.12.23 and
+# earlier had MinIO's client instead, and this script no longer speaks it.
+old_backup_image() {
+  local out
+  out="$(in_backup 'command -v rclone >/dev/null || echo missing' 2>/dev/null)" || return 1
+  [ "$out" = missing ]
+}
+
 # Object names under pg/ in the backup bucket, one per line.
 backup_objects() {
-  docker compose exec -T backup sh -c \
-    'mc alias set b "$MINIO_URL" "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null && mc ls --json "b/$BACKUP_BUCKET/pg/"' </dev/null \
-    | python3 -c 'import sys, json; [print(json.loads(l)["key"]) for l in sys.stdin if l.strip()]'
+  ! old_backup_image || die "the backup container is from an earlier release — run ./setup.sh upgrade first"
+  in_backup 'rclone lsf --files-only "backup:$BACKUP_BUCKET/pg/"'
 }
 
 # A key pair for encrypting backups. The public key goes into .env; the private
@@ -888,8 +953,7 @@ cmd_restore() {
     fi
     # Tried on one dump before anything is stopped or replaced.
     with_backup_key "$key" '
-      mc alias set b "$MINIO_URL" "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null
-      [ "$(mc cat "b/$BACKUP_BUCKET/pg/$OBJECT" | age -d -i "$BACKUP_AGE_IDENTITY_FILE" 2>/dev/null | head -c 5)" = PGDMP ]' \
+      [ "$(rclone cat "backup:$BACKUP_BUCKET/pg/$OBJECT" | age -d -i "$BACKUP_AGE_IDENTITY_FILE" 2>/dev/null | head -c 5)" = PGDMP ]' \
       -e OBJECT="$encrypted" 2>/dev/null || die "this private key does not open ${encrypted} — nothing was changed"
   fi
 

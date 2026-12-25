@@ -308,10 +308,10 @@ Every image carries the licences that apply to what is in it, at `/licenses/`:
 |---|---|
 | Go services (`deploy/docker/Dockerfile`) | `LICENSE`, `ee-LICENSE`, and `THIRD_PARTY_NOTICES.txt`: Go's licence and the licence and NOTICE texts of every module linked into that service |
 | Console (`web/Dockerfile`) | Served at `/licenses/`: `LICENSE.txt`, `ee-LICENSE.txt`, and `THIRD_PARTY_NOTICES.txt` for every production npm package, plus Tailwind, whose stylesheet is bundled |
-| `minio` | `minio/`: MinIO's AGPLv3 `LICENSE`, `CREDITS`, `NOTICE`, `SOURCE.txt`, the build recipe and the complete corresponding source (tagged source plus vendored modules) |
-| `pg-backup` | `mc/`: the same for the MinIO client |
+| `versitygw` | `versitygw/`: Versity S3 Gateway's Apache-2.0 `LICENSE`, `SOURCE.txt`, the build recipe, and in `modules/` the licence and notice files of every module linked into it (`modules.txt` lists them) |
+| `pg-backup` | `rclone/`: rclone's MIT licence (`COPYING`), `SOURCE.txt`, the build recipe with its `main.go`, and in `modules/` the licence and notice files of every module linked into it (`modules.txt` lists them) |
 | `caddy` | `caddy/`: Caddy's Apache-2.0 `LICENSE`, `SOURCE.txt`, the build recipe with its `main.go`, `go.mod` and `go.sum`, and in `modules/` the licence and notice files of every module linked into it (`modules.txt` lists them) |
-| `postgres-walg` | `mc/` as above; `wal-g/`: its Apache-2.0 licence and the licence files of every module it vendors |
+| `postgres-walg` | `rclone/` as above; `wal-g/`: its Apache-2.0 licence and the licence files of every module it vendors |
 
 - **Notices are generated, not hand-kept.** `cmd/third-party-notices` (Go)
   and `web/scripts/third-party-notices.mjs` (npm) write them during the image
@@ -319,13 +319,12 @@ Every image carries the licences that apply to what is in it, at `/licenses/`:
   the reviewed list (MIT, Apache-2.0, BSD, ISC, MPL-2.0, …), so a dependency
   with new obligations stops a release rather than shipping unnoticed. The Go
   check also runs in `go test ./...`.
-- **AGPL components ship with their source.** MinIO's server and client are
-  built from their tagged source, and their images carry that source. Their own
-  code is not modified; `go.mod` and `go.sum` are, to raise modules with known
-  vulnerabilities, because both projects are archived. `SOURCE.txt` in the image
-  names each one, and the source beside it has them. The published image is then complete by itself, whether or not
-  upstream keeps its tags. The engine talks to them over the network and links
-  only the Apache-2.0 client SDK (`minio-go`).
+- **No AGPL component ships.** Until 2026.12.23 the `minio` image carried
+  MinIO's server, and the backup and database images MinIO's client `mc`,
+  both AGPLv3, each with its complete corresponding source. Both projects are
+  archived. Since then the object storage is Versity S3 Gateway (Apache-2.0)
+  and the client rclone (MIT). The engine itself talks S3 over the network,
+  through the Apache-2.0 SDK `minio-go`.
 - **Caddy is built from its tagged release** with the newest Go, and modules
   raised where Caddy's own release is behind on a security fix. Its code is not
   modified; `SOURCE.txt` in the image says what was raised.

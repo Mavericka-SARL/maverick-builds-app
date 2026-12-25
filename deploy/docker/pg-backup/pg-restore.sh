@@ -68,21 +68,19 @@ if [ "${CONFIRM_RESTORE:-}" != "yes" ]; then
   exit 1
 fi
 
-log "configuring mc alias"
-mc alias set backupminio "$MINIO_URL" "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null
-
 if [ "$target" = "latest" ]; then
   source_db="${RESTORE_FROM_DB:-$target_db}"
   log "resolving the latest backup of ${source_db} under pg/"
   # Within one database the timestamp is the only varying part of the name,
   # so a lexical sort is a chronological one.
-  object="$(mc find "backupminio/${BACKUP_BUCKET}/pg/" --name "backup-${source_db}-*.dump*" | grep -E '\.dump(\.age)?$' | sort | tail -1 || true)"
-  if [ -z "$object" ]; then
-    echo "no backups of ${source_db} found under backupminio/${BACKUP_BUCKET}/pg/" >&2
+  name="$(rclone lsf --files-only --include "backup-${source_db}-*.dump*" "backup:${BACKUP_BUCKET}/pg/" | grep -E '\.dump(\.age)?$' | sort | tail -1 || true)"
+  if [ -z "$name" ]; then
+    echo "no backups of ${source_db} found under ${BACKUP_BUCKET}/pg/" >&2
     exit 1
   fi
+  object="backup:${BACKUP_BUCKET}/pg/${name}"
 else
-  object="backupminio/${BACKUP_BUCKET}/pg/${target}"
+  object="backup:${BACKUP_BUCKET}/pg/${target}"
 fi
 
 case "$object" in
@@ -98,7 +96,7 @@ workdir="$(mktemp -d)"
 trap 'rm -rf "$workdir"' EXIT
 dump_file="${workdir}/$(basename "$object")"
 log "downloading ${object} to ${dump_file}"
-mc cp "$object" "$dump_file"
+rclone copyto "$object" "$dump_file"
 case "$object" in
   *.age)
     log "decrypting"

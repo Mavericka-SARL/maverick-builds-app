@@ -37,7 +37,7 @@ password rules, a lock after ten wrong passwords, the record of sign-ins, and th
 console's [Security check](SECURITY_CHECK.md), which says what is still open.
 
 Both run 9 containers on one machine: the gateway, the web console, the
-integration worker, PostgreSQL, Keycloak, MinIO, a daily backup job, a disk-space
+integration worker, PostgreSQL, Keycloak, the object storage, a daily backup job, a disk-space
 watchdog, and Caddy for HTTPS.
 
 Every release publishes its images for x86-64 (amd64) and ARM (arm64), so
@@ -73,7 +73,7 @@ In a terminal on that machine:
 ```bash
 git clone https://github.com/Mavericka-SARL/maverick-builds-app.git maverickbuilds
 cd maverickbuilds
-git checkout 2026.12.23          # a release: the newest is on the Releases page
+git checkout 2026.12.24          # a release: the newest is on the Releases page
 cd deploy/compose
 ./setup.sh install
 ```
@@ -174,7 +174,7 @@ Before other people rely on the platform, add them in this order, in
   on its own by default, but to storage next to the data, which survives a
   mistake and not the loss of the server.
 - **Internet access while building**, to fetch base images, Go modules, npm
-  packages and the MinIO source. Once built, the platform itself only calls out
+  packages and the object storage's source. Once built, the platform itself only calls out
   for the features that need it (AI providers, Google Sheets, REST connectors
   your users configure, and your SMTP relay).
 - On the machine you install from: `git`, `bash`, `curl`, `openssl` and
@@ -213,7 +213,7 @@ Let's Encrypt, reachable from the internet. Nothing else is published.
   upstream project was retired in March 2026.)
 - **cert-manager**, for certificates (or your own TLS secrets).
 - A **StorageClass** with `ReadWriteOnce` volumes: 20 GiB for PostgreSQL
-  and, if MinIO runs in the cluster, 20 GiB for it.
+  and, if the object storage runs in the cluster, 20 GiB for it.
 - A network plugin that **enforces NetworkPolicy** (Calico, Cilium, k3s's
   built-in controller, kind's kindnet). Without enforcement the policies are
   ignored rather than harmful, and you lose their isolation.
@@ -238,7 +238,7 @@ The stack lives in [`deploy/compose/`](../deploy/compose/):
 | `integration` | Runs REST API connector syncs and SFTP file imports |
 | `keycloak` | Sign-in, passwords, invitations |
 | `postgres` | PostgreSQL 16: the platform's database, Keycloak's database, and one database per tenant if you choose that |
-| `minio` | Object storage for the backups, by default |
+| `storage` | Object storage for the backups, by default: Versity S3 Gateway, keeping each backup as a plain file in its volume |
 | `backup` | Dumps every database once a day |
 | `disk-watchdog` | Warns by e-mail before the database's disk fills up (with `ALERT_EMAIL` set) |
 
@@ -362,7 +362,7 @@ Certificates cannot be issued until they do.
 ```bash
 git clone https://github.com/Mavericka-SARL/maverick-builds-app.git maverickbuilds
 cd maverickbuilds
-git checkout 2026.12.23          # a release: the newest is on the Releases page
+git checkout 2026.12.24          # a release: the newest is on the Releases page
 cd deploy/compose
 ```
 
@@ -481,7 +481,7 @@ checked out:
 
 ```bash
 COMPOSE_FILE=docker-compose.yml:docker-compose.release.yml
-MAVERICKS_RELEASE=2026.12.23
+MAVERICKS_RELEASE=2026.12.24
 ```
 
 To run changes of your own instead, remove both lines and build from
@@ -490,7 +490,7 @@ minutes, depending on the machine, and 3–4 GB of free memory. Later builds
 reuse most of the work.
 
 **Check:** `docker compose ps` lists nine containers, all `running`, and
-`keycloak`, `postgres`, `web` and `minio` report `(healthy)`. The gateway
+`keycloak`, `postgres`, `web` and `storage` report `(healthy)`. The gateway
 waits for Keycloak and may take a minute longer.
 
 Then encrypt the backups, from the first one on:
@@ -721,7 +721,7 @@ docker compose exec backup backup-schedule.sh now   # take one now
 ./setup.sh check                                     # lists the newest dumps
 ```
 
-By default the dumps go to the stack's own MinIO, on the same server. To keep
+By default the dumps go to the stack's own object storage, on the same server. To keep
 them somewhere a lost server does not take with it, point the backup settings
 in `.env` at another S3-compatible bucket and apply them:
 
@@ -731,7 +731,7 @@ BACKUP_S3_URL=https://s3.eu-central-1.amazonaws.com
 BACKUP_S3_ACCESS_KEY=...
 BACKUP_S3_SECRET_KEY=...
 BACKUP_BUCKET=example-maverickbuilds-backups
-BACKUP_REGION=eu-central-1      # only if the bucket does not exist yet
+BACKUP_REGION=eu-central-1      # the bucket's region; AWS also names it when asked
 
 docker compose up -d backup
 docker compose exec backup backup-schedule.sh now   # prove it
@@ -766,8 +766,7 @@ Keep these outside the dumps as well:
 
 - **`.env`** — see step 3.
 - **The backups' private key.**
-- Nothing more is needed. Certificates are issued again by themselves, and
-  the model packages in MinIO can be exported again.
+- Nothing more is needed. Certificates are issued again by themselves.
 
 ### Restoring
 
@@ -802,7 +801,7 @@ read its notes, and put it in the second command:
 
 ```bash
 git fetch --tags
-git checkout 2026.12.23
+git checkout 2026.12.24
 ./setup.sh upgrade
 ```
 
@@ -819,6 +818,31 @@ backup-schedule.sh now`, `git checkout`, `./setup.sh env`, the release's name in
 `MAVERICKS_RELEASE` in `.env`, `docker compose pull`, `docker compose up -d`,
 `./setup.sh keycloak`, `./setup.sh check`. An installation built from source has no
 `MAVERICKS_RELEASE`, and is built again with `docker compose up -d --build`.
+
+**The object storage is Versity S3 Gateway (2026.12.24).** MinIO, which this
+stack ran until 2026.12.23, is archived; the `storage` container takes its
+place, and keeps each backup as a plain file in its volume. `./setup.sh upgrade`
+copies every bucket from MinIO into it, compares each copy with its original
+byte for byte, and only then stops MinIO; it shows `moved and compared` when
+done. The copy needs free disk about the size of MinIO's data. MinIO's volume
+stays, with a note in it saying it was moved: remove it once you are content,
+with `docker volume rm mavericks_minio`. If the copy fails, MinIO and its
+volume are left as they were, and `./setup.sh upgrade` can run again.
+`BACKUP_S3_URL=http://minio:9000` in `.env` becomes `http://storage:9000`; a
+setting that names another bucket is left alone. The copied backups count
+their days from the move, so the oldest stay up to `BACKUP_RETENTION_DAYS`
+longer than they would have. By hand, after `docker compose up -d`:
+`MOVE_KEY="$(grep '^MINIO_ROOT_PASSWORD=' .env | cut -d= -f2-)" docker compose exec -e MOVE_KEY backup storage-move.sh`,
+then `docker rm -f mavericks-minio-1` once it ends with `each identical to its original`.
+
+**Backups reach their storage with rclone (2026.12.24).** The backup and
+database images no longer carry MinIO's client, `mc`, which is archived:
+`rclone` does its work, and the backups made before are listed, checked and
+restored as before. In the backup container the storage is `rclone`'s remote
+`backup:`, for example `docker compose exec backup rclone lsf backup:mavericks-backups/pg/`.
+If your backups go to another provider's bucket outside us-east-1 and
+`BACKUP_REGION` in `.env` is empty, set it to the bucket's region: `mc` asked
+the storage, and only some providers (AWS among them) answer that question.
 
 **Only API tokens stored under the key work (2026.12.23).** A token made
 before your installation had `TOKEN_HASH_KEY` (2026.12.18) and not used since
@@ -920,15 +944,16 @@ its indexes. Take the dump first, as for any upgrade.
 
 **Stored deployment packages.** A model exported as a deployment package
 (an export removed in 2026.10.12) left a copy of its definitions and, by
-default, its entered values in MinIO, which nothing reads and deleting the
+default, its entered values in the object storage, which nothing reads and deleting the
 model or the tenant never removed. The upgrade's migration removes their
-records; this removes the files (if MinIO answers that the bucket does not
-exist, there were none):
+records; this removes the files (if it answers "directory not found",
+there were none):
 
 ```bash
 docker compose run --rm --no-deps --entrypoint sh \
+  -e MINIO_URL=http://storage:9000 -e MINIO_ROOT_USER=mavericks \
   -e MINIO_ROOT_PASSWORD="$(grep '^MINIO_ROOT_PASSWORD=' .env | cut -d= -f2-)" backup -c \
-  'mc alias set gw http://minio:9000 mavericks "$MINIO_ROOT_PASSWORD" >/dev/null && mc rm --recursive --force gw/mavericks/packages/'
+  'rclone delete backup:mavericks/packages/'
 ```
 
 The gateway applies database migrations when it starts. They only go
@@ -1258,15 +1283,15 @@ of your own. Then edit it:
    appear several times and must agree everywhere), the storage class, the
    SMTP relay and sender, and the address the backup watchdog alerts.
 2. **`kustomization.yaml`** — its `images:` block pins every image to the
-   release `2026.12.23`; set the release you deploy, or, if you built your
+   release `2026.12.24`; set the release you deploy, or, if you built your
    own images, replace the block with the one `build-images.sh` printed.
-3. **Object storage.** By default MinIO runs in the cluster and holds the
+3. **Object storage.** By default Versity S3 Gateway runs in the cluster (`storage`) and holds the
    backups and WAL archive. To keep them outside the cluster, as you should in
    production: set `MINIO_URL` (the endpoint, `https://`) and `MINIO_ROOT_USER`
    (the access key) in `site.yaml`'s `mavericks-config`; set the bucket's region as `AWS_REGION` on both
    containers of the `postgres` StatefulSet if it is not `us-east-1`; and
-   uncomment `minio-remove.yaml` and `networkpolicy-external-objectstore.yaml`
-   in `kustomization.yaml`, deleting the `minio-data` patch from `site.yaml`.
+   uncomment `storage-remove.yaml` and `networkpolicy-external-objectstore.yaml`
+   in `kustomization.yaml`, deleting the `storage-data` patch from `site.yaml`.
 4. **`keycloak-admin.yaml`** — the sign-in host name, where it is marked `CHANGE`.
    The file closes Keycloak's admin console to the network; step 6 shows your way in.
 5. **Encrypted backups** from the first one on: make the dumps' key pair and put
@@ -1292,7 +1317,7 @@ names only your registry, `quay.io/keycloak/keycloak` and
 ```bash
 kubectl create namespace mavericks        # if step 2 did not
 
-# MINIO_ROOT_PASSWORD: a new random value for in-cluster MinIO, as here; with
+# MINIO_ROOT_PASSWORD: a new random value for the in-cluster storage, as here; with
 # external object storage, that storage's secret key instead.
 kubectl -n mavericks create secret generic mavericks-secrets \
   --from-literal=POSTGRES_PASSWORD="$(openssl rand -hex 32)" \
@@ -1510,7 +1535,7 @@ dumps are encrypted, give the pod their private key for the time of the restore:
 before, and `kubectl -n mavericks delete secret backup-restore-key` after.
 
 ```bash
-IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2026.12.23     # the one your overlay runs
+IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2026.12.24     # the one your overlay runs
 kubectl -n mavericks scale deployment --replicas=0 \
   -l 'app.kubernetes.io/component in (api-gateway,service,identity)'
 for db in mavericks keycloak; do          # and each tenant_… database, if dedicated
@@ -1522,7 +1547,7 @@ kubectl apply -k deploy/k8s/overlays/prod      # restores the replica counts
 ```
 
 The three labels are what let the pod through the network policies to
-PostgreSQL and MinIO — with fewer, it times out before it touches anything.
+PostgreSQL and the object storage — with fewer, it times out before it touches anything.
 `$(POSTGRES_PASSWORD)` is expanded by Kubernetes from the secret, so the
 password never appears on a command line. To restore to an earlier moment
 than the last dump, use WAL-G's point-in-time recovery; the header of
@@ -1540,6 +1565,42 @@ a restore.
 
 Never deploy `latest`: a pod that restarts for any reason pulls whatever was
 pushed last.
+
+**The object storage is Versity S3 Gateway (2026.12.24).** In the cluster,
+`storage` ([`infra/storage.yaml`](../deploy/k8s/base/infra/storage.yaml))
+replaces MinIO. If yours ran MinIO in the cluster (no `minio-remove.yaml` in
+your overlay), move its data when you apply the release. `kubectl apply`
+removes nothing, so MinIO keeps running beside the new storage until you
+delete it. PostgreSQL is restarted first, so that WAL-G writes nothing more to
+MinIO once the copy has begun (a minute or two in which the platform does not
+answer):
+
+```bash
+IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2026.12.24     # the one your overlay runs
+kubectl apply -k deploy/k8s/overlays/prod      # storage starts beside MinIO
+kubectl -n mavericks rollout status deployment/storage
+kubectl -n mavericks rollout restart statefulset/postgres && kubectl -n mavericks rollout status statefulset/postgres
+kubectl -n mavericks run storage-move --rm -i --restart=Never --image=$IMG \
+  --labels=app=postgres-backup,app.kubernetes.io/part-of=mavericks-engine,app.kubernetes.io/managed-by=kustomize \
+  --overrides='{"spec":{"containers":[{"name":"storage-move","image":"'$IMG'","command":["storage-move.sh"],"envFrom":[{"configMapRef":{"name":"mavericks-config"}},{"secretRef":{"name":"mavericks-secrets"}}]}]}}'
+```
+
+`storage-move.sh` copies every bucket with its objects' metadata and compares
+each copy with its original byte for byte; it only adds, so it can run again.
+When it ends with `each identical to its original`, delete MinIO:
+`kubectl -n mavericks delete deployment,service,networkpolicy minio`, and its
+volume once you no longer need it: `kubectl -n mavericks delete pvc minio-data`.
+With object storage outside the cluster there is nothing to move and no MinIO
+to delete, but your overlay's `minio-remove.yaml` names what the base no
+longer has, and `kubectl apply -k` stops on it: put the example overlay's
+`storage-remove.yaml` in its place, and list that one in `kustomization.yaml`.
+
+**Backups reach their storage with rclone (2026.12.24).** The backup and
+database images no longer carry MinIO's client, `mc`: `rclone` does its work,
+and the backups made before are read as before. In a pod of the backup image
+the storage is `rclone`'s remote `backup:`. If your backup bucket is another
+provider's, outside us-east-1, and `mavericks-config` has no `BACKUP_REGION`,
+add it with the bucket's region (WAL-G's `AWS_REGION` is set already).
 
 **Sign-in tokens carry only their client's roles (2026.12.23).** Keycloak's
 "Full scope allowed" goes off for the console and the gateway's account. After
@@ -1668,10 +1729,10 @@ out, and a shorter password works until its owner changes it.
 default, its entered values under `packages/` in the bucket that was
 `OBJECT_STORE_BUCKET` (`mavericks` by default). The upgrade's migration
 removes their records; remove the files with
-`mc rm --recursive --force <alias>/<bucket>/packages/`, using the endpoint
-and credentials in `mavericks-config` and `mavericks-secrets`. An in-cluster
-MinIO admits only the backup and Postgres pods, so run `mc` from a pod
-labelled `app=postgres-backup` (the backup image has it).
+`rclone delete backup:<bucket>/packages/`, run in a pod of the backup image
+labelled `app=postgres-backup` (the in-cluster storage admits only the backup
+and Postgres pods) and given `mavericks-config` and `mavericks-secrets`: its
+`rclone` reaches the storage as `backup:`.
 
 **Upgrading from 2026.10.07 or earlier.** Those releases also deployed twelve
 gRPC services, NATS and Redis, which nothing used; the manifests no longer
@@ -1684,7 +1745,7 @@ apps='ai-assistant,audit,calculation,identity,import,model,notification,policy,q
 kubectl -n mavericks delete deployment,service,networkpolicy -l "app in ($apps)"
 kubectl -n mavericks delete statefulset,service,networkpolicy -l app=nats
 kubectl -n mavericks delete pvc nats-data-nats-0   # NATS held only transient events
-kubectl -n mavericks get deploy,statefulset        # gateway, integration, web, keycloak, pgbouncer, postgres (and minio)
+kubectl -n mavericks get deploy,statefulset        # gateway, integration, web, keycloak, pgbouncer, postgres (and storage)
 ```
 
 ---

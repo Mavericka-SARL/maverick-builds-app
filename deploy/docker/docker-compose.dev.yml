@@ -1,6 +1,6 @@
 
 # Usage:
-#   make dev-up          — core services (Postgres, PgBouncer, Keycloak, MinIO)
+#   make dev-up          — core services (Postgres, PgBouncer, Keycloak, object storage)
 #   make obs-up          — observability stack (Prometheus, Loki, Tempo, Grafana, OTel Collector)
 #   make dev-down        — stop everything
 #
@@ -17,7 +17,7 @@ services:
     build: ./postgres-walg
     # WAL archiving: wal_level=replica enables streaming replication and
     # PITR. archive_command/restore_command invoke wal-g, which pushes/
-    # fetches WAL segments straight to MinIO (s3://mavericks-backups/wal)
+    # fetches WAL segments straight to the object storage (s3://mavericks-backups/wal)
     # — no local disk archive needed. Verified live: real base backup +
     # WAL segments, real restore to an arbitrary timestamp between two
     # marker rows, confirmed the earlier one survived and the later one
@@ -37,7 +37,7 @@ services:
       POSTGRES_USER: mavericks
       POSTGRES_PASSWORD: mavericks
       POSTGRES_DB: mavericks
-      AWS_ENDPOINT: http://minio:9000
+      AWS_ENDPOINT: http://storage:9000
       AWS_ACCESS_KEY_ID: mavericks
       AWS_SECRET_ACCESS_KEY: mavericks123
       AWS_S3_FORCE_PATH_STYLE: "true"
@@ -49,7 +49,7 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     depends_on:
-      minio:
+      storage:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U mavericks"]
@@ -70,7 +70,7 @@ services:
       PGUSER: mavericks
       PGPASSWORD: mavericks
       PGDATABASE: mavericks
-      AWS_ENDPOINT: http://minio:9000
+      AWS_ENDPOINT: http://storage:9000
       AWS_ACCESS_KEY_ID: mavericks
       AWS_SECRET_ACCESS_KEY: mavericks123
       AWS_S3_FORCE_PATH_STYLE: "true"
@@ -132,21 +132,18 @@ services:
 
   # ── Object Storage ────────────────────────────────────────────────────────────
 
-  minio:
-    # Built from source: MinIO publishes no pullable image any more
-    # (deploy/docker/minio/Dockerfile says why).
-    build: ./minio
-    command: server /data --console-address ":9001"
+  # Versity S3 Gateway, as the self-hosted stack runs it (deploy/docker/versitygw).
+  storage:
+    build: ./versitygw
     environment:
-      MINIO_ROOT_USER: mavericks
-      MINIO_ROOT_PASSWORD: mavericks123
+      ROOT_ACCESS_KEY: mavericks
+      ROOT_SECRET_KEY: mavericks123
     ports:
       - "127.0.0.1:9000:9000"   # S3 API
-      - "127.0.0.1:9001:9001"   # web console
     volumes:
-      - minio_data:/data
+      - storage_data:/data
     healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:9000/minio/health/live"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9000/health"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -223,7 +220,7 @@ services:
 
 volumes:
   postgres_data:
-  minio_data:
+  storage_data:
   prometheus_data:
   loki_data:
   tempo_data:

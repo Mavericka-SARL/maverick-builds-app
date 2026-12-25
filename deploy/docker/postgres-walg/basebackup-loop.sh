@@ -37,19 +37,10 @@ WALG_BACKUP_RETRY_SECS="${WALG_BACKUP_RETRY_SECS:-300}"
 
 log() { echo "[basebackup] $(date -u +%Y-%m-%dT%H:%M:%SZ) $*"; }
 
-# wal-g does not auto-create a missing bucket (confirmed live) — this
-# sidecar starts concurrently with, not after, the postgres container in
-# a k8s pod, so it can't rely on that container's own entrypoint having
-# created it first. Idempotent, cheap, safe to repeat every iteration.
+# wal-g does not create a missing bucket: ensure-bucket.sh does, every
+# iteration (it is idempotent and cheap).
 ensure_bucket() {
-  local bucket
-  bucket="$(echo "$WALG_S3_PREFIX" | sed -E 's#^s3://([^/]+).*#\1#')"
-  mc alias set walgminio "$AWS_ENDPOINT" "$AWS_ACCESS_KEY_ID" "$AWS_SECRET_ACCESS_KEY" >/dev/null
-  # See docker-entrypoint-walg.sh: --ignore-existing does not survive a
-  # region/location-constraint mismatch, so check before creating.
-  if ! mc ls "walgminio/${bucket}" >/dev/null 2>&1; then
-    mc mb "walgminio/${bucket}" >/dev/null
-  fi
+  ensure-bucket.sh || log "could not make sure the bucket exists (above); trying the push anyway"
 }
 
 # This container starts together with postgres, which on a new volume spends

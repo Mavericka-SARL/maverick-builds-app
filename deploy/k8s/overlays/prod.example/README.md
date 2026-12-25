@@ -23,7 +23,7 @@ secrets, the first deploy, sign-in setup, backups — is in
 | `networkpolicy-keycloak.yaml` | Keycloak's egress to PostgreSQL and the mail relay, which base (in-memory Keycloak) does not need |
 | `keycloak-admin.yaml` | Closes Keycloak's admin console and admin API to the network; you reach them through the cluster, or name the addresses that may |
 | `pdb-gateway.yaml` | Keeps a gateway replica through node drains |
-| `minio-remove.yaml`, `networkpolicy-external-objectstore.yaml` | Listed only when object storage lives outside the cluster — where backups belong |
+| `storage-remove.yaml`, `networkpolicy-external-objectstore.yaml` | Listed only when object storage lives outside the cluster — where backups belong |
 
 ## Secrets
 

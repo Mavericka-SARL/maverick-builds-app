@@ -41,6 +41,10 @@ data:
   # only. It also reads the newest dump through with pg_restore, which is
   # what catches a truncated one, so this need not grow with your data.
   BACKUP_MIN_SIZE: "100KB"
+  # The backup bucket's region (eu-central-1, eu-west-3, ...), when the storage has
+  # regions of its own. Empty: it is asked from the storage, which AWS answers;
+  # the in-cluster storage needs none.
+  BACKUP_REGION: ""
 
 ---
 # The console reaches Keycloak by its public name.
@@ -156,12 +160,12 @@ spec:
             storage: 20Gi
 
 ---
-# In-cluster MinIO's volume. Remove this patch when you list
-# minio-remove.yaml (external object storage) in kustomization.yaml.
+# The in-cluster object storage's volume. Remove this patch when you list
+# storage-remove.yaml (external object storage) in kustomization.yaml.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: minio-data
+  name: storage-data
   namespace: mavericks
 spec:
   storageClassName: standard                                    # CHANGE

@@ -78,7 +78,10 @@ spec:
   egress:
     - to: [{podSelector: {matchLabels: {app: postgres}}}]
       ports: [{protocol: TCP, port: 5432}]
-    - to: [{podSelector: {matchLabels: {app: minio}}}]
+    # app: minio is the store infra/storage.yaml replaced, still running in a
+    # cluster that has not moved its data yet: the move (storage-move.sh,
+    # docs/SELF_HOSTING.md) runs with this label. It goes in a later release.
+    - to: [{podSelector: {matchLabels: {app: storage}}}, {podSelector: {matchLabels: {app: minio}}}]
       ports: [{protocol: TCP, port: 9000}]
     - ports: [{protocol: UDP, port: 53}, {protocol: TCP, port: 53}]
 
@@ -96,7 +99,7 @@ spec:
   podSelector: {matchLabels: {app: postgres-backup-watchdog}}
   policyTypes: [Ingress, Egress]
   egress:
-    - to: [{podSelector: {matchLabels: {app: minio}}}]
+    - to: [{podSelector: {matchLabels: {app: storage}}}]
       ports: [{protocol: TCP, port: 9000}]
     # Outbound SMTP for the alert. As everywhere else here, a NetworkPolicy
     # cannot match a hostname, so the relay is admitted by port alone: 587 is
@@ -134,7 +137,7 @@ spec:
     # WAL-G (both the postgres container's own archive_command/
     # restore_command and the wal-g-basebackup sidecar in the same pod —
     # NetworkPolicy is per-pod, not per-container) pushes/fetches
-    # directly to MinIO.
+    # directly to the object storage (infra/storage.yaml).
     #
     # Backups may target external S3-compatible object storage over HTTPS
     # instead. An allowance kept only in a live cluster is wiped when the
@@ -142,7 +145,7 @@ spec:
     # on 'connection refused', taking postgres-0 out of the Service and with
     # it every DB-backed surface. The file must BE the cluster.
     - ports: [{protocol: TCP, port: 443}]
-    - to: [{podSelector: {matchLabels: {app: minio}}}]
+    - to: [{podSelector: {matchLabels: {app: storage}}}]
       ports: [{protocol: TCP, port: 9000}]
     # The disk watchdog sidecar (infra/postgres.yaml) mails its alert, and
     # NetworkPolicy is per-pod, so the relay is admitted for the pod. By port
@@ -224,11 +227,11 @@ spec:
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: minio
+  name: storage
   namespace: mavericks
-  labels: {app: minio}
+  labels: {app: storage}
 spec:
-  podSelector: {matchLabels: {app: minio}}
+  podSelector: {matchLabels: {app: storage}}
   policyTypes: [Ingress, Egress]
   ingress:
     - from:   # the pg_dump backup job + postgres's own WAL-G archiving/base-backup sidecar (the gateway no longer: its package export was removed)
@@ -236,7 +239,7 @@ spec:
         - podSelector: {matchLabels: {app: postgres}}
         # The watchdog reads the same bucket the dump writes. Its own egress
         # rule allowed this all along; without this side of it every morning's
-        # check timed out and alerted, wherever MinIO runs in the cluster.
+        # check timed out and alerted, wherever the storage runs in the cluster.
         - podSelector: {matchLabels: {app: postgres-backup-watchdog}}
       ports: [{protocol: TCP, port: 9000}]
   egress:
@@ -290,7 +293,7 @@ spec:
 # Integration worker — the strictest egress envelope in the cluster, and the
 # resolution of the spec's own contradiction (a queue worker MUST reach its
 # queue): DNS + pgbouncer + PUBLIC 443 only. Everything else in-cluster —
-# Keycloak, MinIO/object storage, other services, the Kubernetes API, cloud
+# Keycloak, the object storage, other services, the Kubernetes API, cloud
 # metadata (link-local is unroutable from the pod network anyway and ALSO
 # refused in-process) — is denied by omission. No ingress at all: nothing
 # dials the worker; its health endpoint is exec-probed by kubelet, which a

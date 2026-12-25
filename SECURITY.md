@@ -36,7 +36,7 @@ latest snapshot on `main` receives fixes; there are no maintained older
 releases yet.
 
 Problems in a dependency (Go modules, npm packages, Keycloak, PostgreSQL,
-MinIO) belong with that project, unless the way maverickbuilds.app uses it is
+Versity S3 Gateway) belong with that project, unless the way maverickbuilds.app uses it is
 what makes it exploitable.
 
 For hardening a deployment of your own, see

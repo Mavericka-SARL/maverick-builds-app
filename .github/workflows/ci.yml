@@ -186,9 +186,9 @@ jobs:
           else
             echo "web=false" >> "$GITHUB_OUTPUT"
           fi
-          # The backup image builds two tools from source, so its round trip
-          # runs only when the image or its scripts change.
-          if echo "$files" | grep -qE '^deploy/docker/pg-backup/|^\.github/workflows/'; then
+          # The backup and database images build their tools from source, so
+          # their tests run only when the images or their scripts change.
+          if echo "$files" | grep -qE '^deploy/docker/(pg-backup|postgres-walg)/|^\.github/workflows/'; then
             echo "backup=true" >> "$GITHUB_OUTPUT"
           else
             echo "backup=false" >> "$GITHUB_OUTPUT"
@@ -313,14 +313,13 @@ jobs:
           # read-only files already in $GOMODCACHE ("tar failed with exit
           # code 2"). Skipping it removes the noise and a pointless download.
           cache: ${{ !vars.RUNNER_LABEL }}
-      # MinIO publishes no image that can be pulled anonymously any more, so
-      # the object-storage tests run one built from deploy/docker/minio
-      # (internal/testobjectstore). Compiling MinIO from source takes minutes
-      # the first time, so it happens here, alone and under its own timeout,
-      # instead of inside whichever package's 10-minute test timeout reached it
-      # first. The image is kept: on a self-hosted runner, every run after the
-      # first is a cache hit.
-      - name: Build the MinIO test image
+      # The object-storage tests run the platform's own storage, built from
+      # deploy/docker/versitygw (internal/testobjectstore). Its first build
+      # takes a minute or two, so it happens here, alone and under its own
+      # timeout, instead of inside whichever package's 10-minute test timeout
+      # reached it first. The image is kept: on a self-hosted runner, every
+      # run after the first is a cache hit.
+      - name: Build the object storage test image
         run: go test -count=1 -timeout 20m ./internal/testobjectstore/
       # -race stays: this codebase has had real concurrency bugs that only the
       # race detector caught, and it is the longest job in the workflow for a
@@ -380,7 +379,7 @@ jobs:
           echo "postgres test containers still running: $n"
           now=$(date +%s)
           for c in $(docker ps -aq --filter ancestor=postgres:16-alpine) \
-                   $(docker ps -aq --filter ancestor=mavericks-test-minio:local); do
+                   $(docker ps -aq --filter ancestor=mavericks-test-versitygw:local); do
             created=$(docker inspect -f '{{.Created}}' "$c" 2>/dev/null) || continue
             age=$(( now - $(date -d "$created" +%s) ))
             [ "$age" -gt 3600 ] && docker rm -f "$c" >/dev/null 2>&1 || true
@@ -486,8 +485,10 @@ jobs:
   # ── Backups ───────────────────────────────────────────────────────────────────
 
   # Dumps a database with the backup image, encrypted and not, restores it and
-  # compares the rows. The first run on a runner builds the image and MinIO
-  # from source; later ones find the layers.
+  # compares the rows, against the platform's own object storage, and moves a
+  # MinIO of earlier releases into it; then the database image's bucket step
+  # and WAL-G. The first run on a runner builds the images from source; later
+  # ones find the layers.
   backup-roundtrip:
     name: Backup round trip
     runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-24.04' }}
@@ -499,6 +500,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - run: bash deploy/docker/pg-backup/roundtrip-test.sh
+      - run: bash deploy/docker/postgres-walg/bucket-test.sh
 
   # ── Frontend ──────────────────────────────────────────────────────────────────
 
@@ -1063,11 +1065,9 @@ jobs:
   docker-publish-extra:
     name: Publish image (${{ matrix.image }})
     # Releases only, for what a self-hosted installation runs and the
-    # Playground does not. MinIO withdrew its pullable images (deploy/docker/
-    # minio/Dockerfile says when), and Caddy is built with the newest Go
-    # (deploy/docker/caddy/Dockerfile), so a self-hoster following a release
-    # needs these from us; a from-source MinIO build is too heavy to repeat on
-    # every manual publish.
+    # Playground does not: the object storage (deploy/docker/versitygw, Versity
+    # S3 Gateway built with the newest Go) and Caddy (deploy/docker/caddy, the
+    # same), so a self-hoster following a release needs these from us.
     needs: [go-lint, go-test, go-build]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-24.04' }}
@@ -1078,7 +1078,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [minio, caddy]
+        image: [versitygw, caddy]
     steps:
       - uses: actions/checkout@v6
       # A builder name allows only letters, digits and ._- ; GitHub's hosted
@@ -1147,7 +1147,7 @@ jobs:
           GRYPE_REGISTRY_AUTH_USERNAME: ${{ github.actor }}
           GRYPE_REGISTRY_AUTH_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ startsWith(github.ref, 'refs/tags/') && format('{0}-amd64', github.ref_name) || github.sha }}
-          EXTRA: ${{ startsWith(github.ref, 'refs/tags/') && 'minio caddy' || '' }}
+          EXTRA: ${{ startsWith(github.ref, 'refs/tags/') && 'versitygw caddy' || '' }}
         run: |
           set -euo pipefail
           prefix="ghcr.io/$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')/mavericks"
@@ -1200,9 +1200,9 @@ jobs:
           - image: postgres-walg
             context: deploy/docker/postgres-walg
             file: deploy/docker/postgres-walg/Dockerfile
-          - image: minio
-            context: deploy/docker/minio
-            file: deploy/docker/minio/Dockerfile
+          - image: versitygw
+            context: deploy/docker/versitygw
+            file: deploy/docker/versitygw/Dockerfile
           - image: caddy
             context: deploy/docker/caddy
             file: deploy/docker/caddy/Dockerfile
@@ -1267,13 +1267,13 @@ jobs:
         run: |
           set -euo pipefail
           prefix="ghcr.io/$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')/mavericks"
-          for n in gateway integration web postgres-backup postgres-walg minio caddy; do
+          for n in gateway integration web postgres-backup postgres-walg versitygw caddy; do
             img="$prefix/$n"
             if [ "$IS_TAG" = true ]; then
               amd="$img:$TAG-amd64"; arm="$img:$TAG-arm64"
-              # The same tags the amd64 job pushed (minio and caddy have no commit tag).
+              # The same tags the amd64 job pushed (versitygw and caddy have no commit tag).
               targets=(-t "$img:$TAG" -t "$img:latest")
-              case "$n" in minio|caddy) ;; *) targets+=(-t "$img:$GITHUB_SHA") ;; esac
+              case "$n" in versitygw|caddy) ;; *) targets+=(-t "$img:$GITHUB_SHA") ;; esac
             else
               [ -n "$TRIAL_FROM" ] || { echo "::error::arm64_trial needs arm64_trial_amd64_from (an existing release)"; exit 1; }
               trial="trial-${GITHUB_SHA::12}"
@@ -1348,7 +1348,7 @@ jobs:
             echo
             echo "Container images of this release, each tagged \`$TAG\` for linux/amd64 and linux/arm64 (\`docker pull\` picks the machine's):"
             echo
-            for n in gateway integration web postgres-backup postgres-walg minio caddy; do
+            for n in gateway integration web postgres-backup postgres-walg versitygw caddy; do
               echo "- \`$prefix/$n:$TAG\`"
             done
             echo

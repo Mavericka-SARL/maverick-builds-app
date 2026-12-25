@@ -9,7 +9,7 @@ import (
 )
 
 // The image builds and serves S3. CI runs this test alone before the suite
-// (.github/workflows/ci.yml), which is what makes the first, slow build happen
+// (.github/workflows/ci.yml), which is what makes the first build happen
 // outside every other package's test timeout.
 func TestRunServesObjectStorage(t *testing.T) {
 	ctx := context.Background()
@@ -19,22 +19,25 @@ func TestRunServesObjectStorage(t *testing.T) {
 	if err != nil {
 		t.Fatalf("connection string: %v", err)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+endpoint+"/minio/health/ready", nil)
-	if err != nil {
-		t.Fatalf("health request: %v", err)
+	get := func(path string) int {
+		t.Helper()
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+endpoint+path, nil)
+		if err != nil {
+			t.Fatalf("request %s: %v", path, err)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatalf("GET %s: %v", path, err)
+		}
+		_ = resp.Body.Close()
+		return resp.StatusCode
 	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatalf("health: %v", err)
+	if code := get("/health"); code != http.StatusOK {
+		t.Fatalf("health: %d, want 200", code)
 	}
-	_ = resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("health: %s, want 200", resp.Status)
-	}
-	// MinIO answers 200 before it can serve requests too; this header is the
-	// difference, and Run must not return while it says so.
-	if status := resp.Header.Get("X-Minio-Server-Status"); status == "offline" {
-		t.Fatalf("Run returned before MinIO finished starting (x-minio-server-status: %s)", status)
+	// S3 itself, not only the health path: an unsigned request is refused.
+	if code := get("/"); code != http.StatusForbidden {
+		t.Fatalf("an unsigned ListBuckets: %d, want 403", code)
 	}
 	if ctr.Username == "" || ctr.Password == "" {
 		t.Fatalf("no credentials reported (user %q)", ctr.Username)

@@ -1,7 +1,7 @@
 # Self-hosted stack (Docker Compose)
 
 maverickbuilds.app on a single server: the gateway, the console, the
-integration worker, PostgreSQL, Keycloak, MinIO, a nightly backup and Caddy
+integration worker, PostgreSQL, Keycloak, the object storage (Versity S3 Gateway), a nightly backup and Caddy
 for automatic HTTPS — from a release's published images, or built from this
 repository's source.
 

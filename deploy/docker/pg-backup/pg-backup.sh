@@ -65,19 +65,18 @@ else
   exit 1
 fi
 
-log "configuring mc alias"
-mc alias set backupminio "$MINIO_URL" "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null
-
-# Create the bucket only when it is genuinely missing. `mc mb
-# --ignore-existing` still asks the server to create it, and a provider whose
-# region is not mc's default (mc assumes us-east-1) answers "The location constraint differs from the location you
-# are trying to access" rather than a plain "already exists". With set -e that
-# aborted every run, and backups failed silently once a newer mc reported it.
+# The storage is rclone's remote "backup:" (/usr/local/bin/rclone sets it up
+# from MINIO_URL, MINIO_ROOT_USER, MINIO_ROOT_PASSWORD and BACKUP_REGION).
+#
+# Create the bucket only when it is genuinely missing. A provider whose region
+# differs from the one asked for can refuse a CreateBucket on the location
+# constraint rather than answer "already exists"; with set -e that once aborted
+# every run, and backups failed silently.
 log "ensuring bucket ${BACKUP_BUCKET} exists"
-if mc ls "backupminio/${BACKUP_BUCKET}" >/dev/null 2>&1; then
+if rclone lsf --max-depth 1 "backup:${BACKUP_BUCKET}" >/dev/null 2>&1; then
   log "bucket ${BACKUP_BUCKET} is present"
 else
-  mc mb ${BACKUP_REGION:+--region "$BACKUP_REGION"} "backupminio/${BACKUP_BUCKET}" >/dev/null
+  rclone mkdir "backup:${BACKUP_BUCKET}"
 fi
 
 # The DSN with its database name replaced, so every database on the same
@@ -92,7 +91,7 @@ dump_one() {
   # variable and `set -u` aborts the run.
   local db="$1"
   local file="${workdir}/backup-${db}-${timestamp}.dump"
-  local checksum=()
+  local meta=()
   log "dumping ${db} (custom format)"
   pg_dump -Fc --no-owner --no-acl "$(dsn_for "$db")" -f "$file"
   if [ -n "$BACKUP_AGE_RECIPIENT" ]; then
@@ -103,10 +102,11 @@ dump_one() {
     age -r "$BACKUP_AGE_RECIPIENT" -o "${file}.age" "$file"
     rm -f "$file"
     file="${file}.age"
-    checksum=(--attr "sha256=$(sha256sum "$file" | cut -d' ' -f1)")
+    # Stored as the object's x-amz-meta-sha256, where mc stored it too.
+    meta=(-M --metadata-set "sha256=$(sha256sum "$file" | cut -d' ' -f1)")
   fi
   log "uploading $(basename "$file")"
-  mc cp ${checksum[@]+"${checksum[@]}"} "$file" "backupminio/${BACKUP_BUCKET}/pg/$(basename "$file")"
+  rclone copyto ${meta[@]+"${meta[@]}"} "$file" "backup:${BACKUP_BUCKET}/pg/$(basename "$file")"
   rm -f "$file"
 }
 
@@ -131,6 +131,6 @@ for entry in $(echo "$BACKUP_DATABASES" | tr ',' ' '); do
 done
 
 log "pruning backups older than ${BACKUP_RETENTION_DAYS} days"
-mc find "backupminio/${BACKUP_BUCKET}/pg/" --older-than "${BACKUP_RETENTION_DAYS}d" --exec "mc rm {}" || true
+rclone delete --min-age "${BACKUP_RETENTION_DAYS}d" "backup:${BACKUP_BUCKET}/pg/" || true
 
 log "backup complete"

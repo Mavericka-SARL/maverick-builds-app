@@ -64,7 +64,7 @@ dev-up:
 	@echo "    Postgres    → localhost:5432   (user: mavericks / pw: mavericks)"
 	@echo "    PgBouncer   → localhost:5433   (pool mode: transaction)"
 	@echo "    Keycloak    → http://localhost:8180  (admin/admin, realm: mavericks)"
-	@echo "    MinIO       → http://localhost:9001  (mavericks / mavericks123)"
+	@echo "    Storage     → http://localhost:9000  (S3; mavericks / mavericks123)"
 	@echo ""
 
 # The platform_admin dev persona (X-Dev-User: platform_admin), which a fresh

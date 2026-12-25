@@ -66,17 +66,46 @@ alert() {
   send_alert_mail "$subject" "$body"
 }
 
+# BACKUP_MIN_SIZE in bytes. It keeps the form mc read (64KB, 100KB, 1MiB: a KB
+# is 1000 bytes, a KiB 1024), so an existing setting means what it meant;
+# rclone itself would read 100K as 100 KiB and refuse 100KB.
+bytes_of() {
+  local v n u m
+  v="$(printf '%s' "$1" | tr -d ' ' | tr '[:upper:]' '[:lower:]')"
+  n="${v%%[!0-9.]*}"
+  u="${v#"$n"}"
+  case "$u" in
+    "" | b) m=1 ;;
+    k | kb) m=1000 ;;
+    ki | kib) m=1024 ;;
+    m | mb) m=1000000 ;;
+    mi | mib) m=1048576 ;;
+    g | gb) m=1000000000 ;;
+    gi | gib) m=1073741824 ;;
+    *) return 1 ;;
+  esac
+  [ -n "$n" ] || return 1
+  awk -v n="$n" -v m="$m" 'BEGIN { printf "%d", n * m }'
+}
+if ! min_bytes="$(bytes_of "$BACKUP_MIN_SIZE")"; then
+  log "BACKUP_MIN_SIZE=${BACKUP_MIN_SIZE} is not a size (64KB, 100KB, 1MiB): nothing was checked" >&2
+  exit 1
+fi
+
 log "checking ${BACKUP_BUCKET}/pg for a ${BACKUP_DB} backup newer than ${BACKUP_MAX_AGE_HOURS}h and larger than ${BACKUP_MIN_SIZE}"
-# Rotated credentials fail here, at `alias set`, before any listing is
-# attempted — and `set -e` would end the run silently, which is the exact
-# failure this job exists to make noisy.
-if ! aliased="$(mc alias set backupminio "$MINIO_URL" "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" 2>&1)"; then
-  # mc probes the endpoint while setting the alias, and words a connection
-  # that never opened as a credentials problem ("Unable to initialize new
-  # alias from the provided credentials ... i/o timeout"). Say which it was:
-  # a network policy that blocked this job read as rotated keys, and sent the
-  # search to the wrong place.
-  case "$aliased" in
+# The storage is rclone's remote "backup:" (/usr/local/bin/rclone). The first
+# question is answered in seconds, not after rclone's usual retries.
+probe=(--retries 1 --low-level-retries 2 --contimeout 15s --timeout 60s)
+
+# Two probes before the real question, because the failures need different
+# answers. Storage that does not answer, or refuses the credentials, means the
+# check could not be made, which is not the same as a missing backup; a bucket
+# that is gone is a missing backup, and saying "check your credentials" about
+# it would send someone looking in the wrong place.
+if ! reachable="$(rclone lsd backup: "${probe[@]}" 2>&1)"; then
+  # Say which it was: a network policy that blocked this job once read as
+  # rotated keys, and sent the search to the wrong place.
+  case "$reachable" in
     *"dial tcp"* | *"i/o timeout"* | *"connection refused"* | *"no such host"*)
       cause="Object storage could not be reached, so whether a backup exists is
 unknown."
@@ -84,10 +113,16 @@ unknown."
 policy on either side (this job's egress, the storage's ingress) blocks it
 silently."
       ;;
-    *)
+    *InvalidAccessKeyId* | *SignatureDoesNotMatch* | *AccessDenied* | *"StatusCode: 403"*)
       cause="Object storage would not accept the credentials, so whether a backup
 exists is unknown."
-      hint="Check MINIO_ROOT_USER / MINIO_ROOT_PASSWORD in mavericks-secrets."
+      hint="Check MINIO_ROOT_USER / MINIO_ROOT_PASSWORD in mavericks-secrets, and
+BACKUP_REGION if the storage has regions of its own."
+      ;;
+    *)
+      cause="Object storage did not answer, so whether a backup exists is unknown."
+      hint="Check the credentials in mavericks-secrets and that the endpoint is reachable
+from the cluster."
       ;;
   esac
   alert "[mavericks] backup check could not run" "\
@@ -95,52 +130,35 @@ ${cause}
 
   endpoint: ${MINIO_URL}
 
-  ${aliased}
+  $(printf '%s\n' "$reachable" | tail -3)
 
 ${hint}"
   exit 1
 fi
 
-# Two probes before the real question, because the three failures need three
-# different answers. Storage that does not answer means the check could not be
-# made, which is not the same as a missing backup; a bucket that is gone is a
-# missing backup, and saying "check your credentials" about it would send
-# someone looking in the wrong place.
-if ! reachable="$(mc ls backupminio 2>&1)"; then
-  alert "[mavericks] backup check could not run" "\
-Object storage did not answer, so whether a backup exists is unknown.
-
-  endpoint: ${MINIO_URL}
-
-  ${reachable}
-
-Check the credentials in mavericks-secrets and that the endpoint is reachable
-from the cluster."
-  exit 1
-fi
-
-if ! mc ls "backupminio/${BACKUP_BUCKET}" >/dev/null 2>&1; then
+if ! rclone lsf --max-depth 1 "${probe[@]}" "backup:${BACKUP_BUCKET}" >/dev/null 2>&1; then
   alert "[mavericks] the backup bucket does not exist" "\
 Object storage is reachable, but there is no bucket ${BACKUP_BUCKET}, so there
 are no backups at all.
 
   endpoint: ${MINIO_URL}
-  buckets:  ${reachable:-  (none)}
+  buckets:  $(printf '%s\n' "$reachable" | awk '{print $NF}' | tr '\n' ' ')
 
 Either BACKUP_BUCKET names the wrong bucket, or the bucket was removed. The
 next successful run of the postgres-backup CronJob creates it."
   exit 1
 fi
 
-# Newest first by the timestamp in the name (backup-<db>-YYYYMMDDTHHMMSSZ.dump
-# sorts chronologically); `mc ls` alone lists by name, which put a four-day-old
-# tenant dump at the top of an alert as if it were the latest.
+# The latest five by the time they were stored, with their sizes.
 recent_objects() {
-  mc ls "backupminio/${BACKUP_BUCKET}/pg/" 2>/dev/null | sort | tail -5 || true
+  rclone lsf --files-only --format tsp --separator "  " "backup:${BACKUP_BUCKET}/pg/" 2>/dev/null | sort | tail -5 || true
 }
 
-listing="$(mc find "backupminio/${BACKUP_BUCKET}/pg/" --name "backup-${BACKUP_DB}-*.dump*" \
-  --newer-than "${BACKUP_MAX_AGE_HOURS}h" --larger "${BACKUP_MIN_SIZE}" 2>/dev/null | grep -E '\.dump(\.age)?$' | sort || true)"
+# Newest last by the timestamp in the name (backup-<db>-YYYYMMDDTHHMMSSZ.dump
+# sorts chronologically).
+listing="$(rclone lsf --files-only --include "backup-${BACKUP_DB}-*.dump*" \
+  --max-age "${BACKUP_MAX_AGE_HOURS}h" --min-size "${min_bytes}B" "backup:${BACKUP_BUCKET}/pg/" 2>/dev/null \
+  | grep -E '\.dump(\.age)?$' | sort || true)"
 count="$(printf '%s' "$listing" | grep -c . || true)"
 if [ "$count" -eq 0 ]; then
   alert "[mavericks] no database backup in the last ${BACKUP_MAX_AGE_HOURS} hours" "\
@@ -165,11 +183,12 @@ fi
 # walks every entry and fails on an archive that ends early. An encrypted one
 # cannot be read here: pg-backup.sh read it before encrypting, and stored the
 # checksum the object must still have.
-latest="$(printf '%s\n' "$listing" | tail -1)"
+latest="backup:${BACKUP_BUCKET}/pg/$(printf '%s\n' "$listing" | tail -1)"
 if [ "${latest%.age}" != "$latest" ]; then
-  expected="$(mc stat --json "$latest" 2>/dev/null | tr '[:upper:]' '[:lower:]' | tr -d ' \n' \
-    | sed -nE 's/.*"x-amz-meta-sha256":"([0-9a-f]{64})".*/\1/p' || true)"
-  stored="$(mc cat "$latest" 2>/dev/null | sha256sum | cut -d' ' -f1 || true)"
+  # rclone names the object's x-amz-meta-sha256 "sha256".
+  expected="$(rclone lsjson -M "$latest" 2>/dev/null | tr '[:upper:]' '[:lower:]' | tr -d ' \n' \
+    | sed -nE 's/.*"sha256":"([0-9a-f]{64})".*/\1/p' || true)"
+  stored="$(rclone cat "$latest" 2>/dev/null | sha256sum | cut -d' ' -f1 || true)"
   if [ -z "$expected" ] || [ "$expected" != "$stored" ]; then
     alert "[mavericks] the latest database backup is damaged" "\
 The newest ${BACKUP_DB} dump is not the file that was uploaded, so it would
@@ -191,7 +210,7 @@ Run a fresh backup by hand and check its log:
   printf '%s\n' "$listing" | sed 's/^/  /'
   exit 0
 fi
-if ! verified="$( { mc cat "$latest" | pg_restore --file=/dev/null; } 2>&1)"; then
+if ! verified="$( { rclone cat "$latest" | pg_restore --file=/dev/null; } 2>&1)"; then
   alert "[mavericks] the latest database backup cannot be read" "\
 The newest ${BACKUP_DB} dump exists but pg_restore cannot read it through,
 so it would not restore.

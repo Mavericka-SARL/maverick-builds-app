@@ -23,12 +23,13 @@ data:
   KEYCLOAK_URL: "http://keycloak:8080"
   KEYCLOAK_REALM: "mavericks"
 
-  # MinIO object storage (S3-compatible), where the backups and Postgres's
-  # WAL archive go. MINIO_ROOT_USER is plain (non-secret) config, matching
-  # infra/minio.yaml's own pod env; the password counterpart is in
-  # mavericks-secrets (MINIO_ROOT_PASSWORD). The gateway reads none of it
-  # since the package export was removed (2026-10-12).
-  MINIO_URL: "http://minio:9000"
+  # The object storage (S3), where the backups and Postgres's WAL archive go:
+  # in the cluster, Versity S3 Gateway (infra/storage.yaml). The names are
+  # MinIO's, which it replaced (2026-12-23). MINIO_ROOT_USER is plain
+  # (non-secret) config; the password counterpart is in mavericks-secrets
+  # (MINIO_ROOT_PASSWORD). The gateway reads none of it since the package
+  # export was removed (2026-10-12).
+  MINIO_URL: "http://storage:9000"
   MINIO_ROOT_USER: "mavericks"
 
   # The gateway's listener port

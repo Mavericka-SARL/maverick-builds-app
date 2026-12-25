@@ -121,10 +121,10 @@ allows the finding for a while, with the reason.
 Gateway tests that use Testcontainers require a working Docker daemon. Package
 tests with local SQL fixtures do not all require an external `DATABASE_URL`.
 
-The object-storage tests run MinIO from an image built out of
-`deploy/docker/minio` (`internal/testobjectstore`), because no registry serves
-MinIO to anonymous pulls any more. The first run on a machine compiles MinIO
-from source — about four minutes — and later runs reuse the kept image. Build
+The object-storage tests run the platform's own storage, Versity S3 Gateway,
+from an image built out of `deploy/docker/versitygw` (`internal/testobjectstore`).
+The first run on a machine compiles it from source, a minute or two, and later
+runs reuse the kept image. Build
 it on its own first, as CI does, so that time does not count against another
 package's test timeout:
 
@@ -196,7 +196,7 @@ exports nothing. With
 `KEYCLOAK_ISSUER` (the issuer the tokens carry, when it differs from the URL
 the gateway fetches keys from) and exits if it cannot build its JWKS
 validator; it also needs `SECRETS_ENCRYPTION_KEY` and `TOKEN_HASH_KEY` (API and
-SCIM token hashes, `internal/tokenhash`), 32 characters or more each. Tenant databases, MinIO, the licence, SMTP, sign-up and the legal
+SCIM token hashes, `internal/tokenhash`), 32 characters or more each. Tenant databases, the object storage, the licence, SMTP, sign-up and the legal
 documents have their own variables; the complete list, with defaults, is the
 `mavericks-config` ConfigMap in `deploy/k8s/base/configmap.yaml` and the
 Compose `.env` described in [SELF_HOSTING.md](SELF_HOSTING.md).

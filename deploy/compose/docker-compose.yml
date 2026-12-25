@@ -216,19 +216,22 @@ services:
       timeout: 3s
       retries: 10
 
-  # Object storage for package export and, by default, the nightly dumps.
-  minio:
-    build: ../docker/minio
+  # Object storage for the nightly dumps, unless BACKUP_S3_URL names another:
+  # Versity S3 Gateway, objects as plain files in the volume
+  # (deploy/docker/versitygw). Not published: only the backup container uses
+  # it. MINIO_ROOT_PASSWORD keeps the name it had when this was MinIO
+  # (releases until 2026.12.23; ./setup.sh upgrade moved their data here).
+  storage:
+    build: ../docker/versitygw
     restart: unless-stopped
     logging: *logging
-    command: ["server", "/data"]
     environment:
-      MINIO_ROOT_USER: mavericks
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set MINIO_ROOT_PASSWORD in .env}
+      ROOT_ACCESS_KEY: mavericks
+      ROOT_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?set MINIO_ROOT_PASSWORD in .env}
     volumes:
-      - minio:/data
+      - storage:/data
     healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:9000/minio/health/ready"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9000/health"]
       interval: 10s
       timeout: 3s
       retries: 10
@@ -265,7 +268,7 @@ services:
     environment:
       DATABASE_URL: postgres://mavericks:${POSTGRES_PASSWORD}@postgres:5432/mavericks?sslmode=disable
       BACKUP_DATABASES: all,keycloak
-      MINIO_URL: ${BACKUP_S3_URL:-http://minio:9000}
+      MINIO_URL: ${BACKUP_S3_URL:-http://storage:9000}
       MINIO_ROOT_USER: ${BACKUP_S3_ACCESS_KEY:-mavericks}
       MINIO_ROOT_PASSWORD: ${BACKUP_S3_SECRET_KEY:?set BACKUP_S3_SECRET_KEY in .env}
       BACKUP_BUCKET: ${BACKUP_BUCKET:-mavericks-backups}
@@ -318,6 +321,6 @@ services:
 
 volumes:
   postgres:
-  minio:
+  storage:
   caddy-data:
   caddy-config:

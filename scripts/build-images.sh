@@ -9,8 +9,8 @@
 # REGISTRY is the prefix the images are named under: the gateway becomes
 # REGISTRY/gateway:TAG. The list is read from deploy/k8s/base, so it is always
 # the set the manifests run: the Go services (one generic Dockerfile), the web
-# console, the two Postgres images (WAL-G, backups) and MinIO, which is built
-# from source because MinIO publishes no pullable image any more.
+# console, the two Postgres images (WAL-G, backups) and the object storage
+# (Versity S3 Gateway, deploy/docker/versitygw).
 #
 # Build on a machine of the cluster's CPU architecture. --platform works, but
 # a foreign architecture runs every compiler under emulation and takes hours.
@@ -42,7 +42,6 @@ BASE_PREFIX="$(grep -rhoE 'image: *[^ /]+/mavericks/' "$BASE" | sed 's/^image: *
   || { echo "expected one <registry>/mavericks/ image prefix under $BASE, found: ${BASE_PREFIX:-none}" >&2; exit 1; }
 BASE_PREFIX="${BASE_PREFIX%/}"
 NAMES="$(grep -rhoE "${BASE_PREFIX//./\\.}/[a-z0-9-]+" "$BASE" | sed 's#.*/##' | sort -u)"
-MINIO_REF="$(grep -rhoE 'quay\.io/minio/minio:[A-Za-z0-9._-]+' "$BASE" | sort -u | head -1 || true)"
 
 build() { # name, context, dockerfile, extra docker build args...
   local name="$1" context="$2" file="$3"; shift 3
@@ -60,15 +59,13 @@ for name in $NAMES; do
     web)             build web web web/Dockerfile --build-context docs=docs --build-context legal=. ;; # the manuals it serves at /docs/, the licences at /licenses/
     postgres-backup) build postgres-backup deploy/docker/pg-backup deploy/docker/pg-backup/Dockerfile ;;
     postgres-walg)   build postgres-walg deploy/docker/postgres-walg deploy/docker/postgres-walg/Dockerfile ;;
+    versitygw)       build versitygw deploy/docker/versitygw deploy/docker/versitygw/Dockerfile ;;
     *)
       [ -d "cmd/$name" ] || { echo "base names image '$name' but there is no cmd/$name to build it from" >&2; exit 1; }
       build "$name" . deploy/docker/Dockerfile --build-arg "SERVICE=$name"
       ;;
   esac
 done
-if [ -n "$MINIO_REF" ]; then
-  build minio deploy/docker/minio deploy/docker/minio/Dockerfile
-fi
 
 cat <<EOF
 
@@ -78,6 +75,3 @@ EOF
 for name in $NAMES; do
   printf '  - name: %s/%s\n    newName: %s/%s\n    newTag: "%s"\n' "$BASE_PREFIX" "$name" "$REGISTRY" "$name" "$TAG"
 done
-if [ -n "$MINIO_REF" ]; then
-  printf '  - name: %s\n    newName: %s/minio\n    newTag: "%s"\n' "${MINIO_REF%%:*}" "$REGISTRY" "$TAG"
-fi

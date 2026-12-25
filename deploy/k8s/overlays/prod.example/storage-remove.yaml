@@ -1,19 +1,20 @@
-# Removes self-hosted MinIO from the production overlay.
+# Removes the in-cluster object storage (infra/storage.yaml) from the
+# production overlay.
 #
 # Use it when object storage lives outside the cluster (site.yaml notes), so
 # these three resources would otherwise run unused — a pod and a 20 GiB volume
-# nothing connects to. The deciding reason is not cost though: with MinIO
-# in-cluster, the database backups live on the same cluster as the database,
+# nothing connects to. The deciding reason is not cost though: with the
+# storage in-cluster, the database backups live on the same cluster as the database,
 # which defeats the purpose of taking them.
 #
-# $patch: delete removes a resource that base contributed. Dev keeps MinIO,
+# $patch: delete removes a resource that base contributed. Dev keeps it,
 # which needs no credentials and works offline.
 ---
 $patch: delete
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: minio
+  name: storage
   namespace: mavericks
 
 ---
@@ -21,7 +22,7 @@ $patch: delete
 apiVersion: v1
 kind: Service
 metadata:
-  name: minio
+  name: storage
   namespace: mavericks
 
 ---
@@ -29,7 +30,7 @@ $patch: delete
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: minio-data
+  name: storage-data
   namespace: mavericks
 
 ---
@@ -38,5 +39,5 @@ $patch: delete
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: minio
+  name: storage
   namespace: mavericks

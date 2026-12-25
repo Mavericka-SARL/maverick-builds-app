@@ -1,4 +1,4 @@
-// Package infra is the cluster's own furniture — Postgres, PgBouncer, MinIO,
+// Package infra is the cluster's own furniture — Postgres, PgBouncer, the object storage,
 // Keycloak — as manifests, plus the tests that have anything to
 // check about them: the Keycloak login theme and the Keycloak realm are each
 // kept twice, once as real files the Compose stacks mount and once inlined in

@@ -1,4 +1,4 @@
-# postgres-backup — daily pg_dump snapshot to MinIO, pruned by
+# postgres-backup — daily pg_dump snapshot to the object storage, pruned by
 # BACKUP_RETENTION_DAYS. This is a periodic full-dump snapshot mechanism,
 # NOT continuous point-in-time recovery — infra/postgres.yaml's WAL
 # archive is still an emptyDir (ephemeral); wiring WAL-G/pgBackRest for

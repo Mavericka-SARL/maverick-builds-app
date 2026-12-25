@@ -65,7 +65,7 @@ for x86-64 and ARM, no build:
 ```bash
 git clone https://github.com/Mavericka-SARL/maverick-builds-app.git maverickbuilds
 cd maverickbuilds
-git checkout 2026.12.23          # a release: the newest is on the Releases page
+git checkout 2026.12.24          # a release: the newest is on the Releases page
 cd deploy/compose
 ./setup.sh install
 ```
@@ -168,7 +168,7 @@ Open <http://localhost:5173>. The frontend proxies `/api` to
 roles in development mode.
 
 `make dev-up` starts infrastructure only: PostgreSQL, PgBouncer, Keycloak,
-and MinIO. It does not start the Go gateway or the web application.
+and the object storage (Versity S3 Gateway). It does not start the Go gateway or the web application.
 
 ### Verification
 
