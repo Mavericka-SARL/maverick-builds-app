@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"context"
+	"crypto/x509"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -41,14 +42,25 @@ func TestAdminStatus(t *testing.T) {
 		},
 	} {
 		srv := httptest.NewTLSServer(handler)
-		got, err := adminStatus(context.Background(), strings.TrimPrefix(srv.URL, "https://"))
+		roots := x509.NewCertPool()
+		roots.AddCert(srv.Certificate())
+		got, err := adminStatus(context.Background(), strings.TrimPrefix(srv.URL, "https://"), roots)
 		srv.Close()
 		if err != nil || got != want {
 			t.Errorf("want %d, got %d %v", want, got, err)
 		}
 	}
-	if _, err := adminStatus(context.Background(), "127.0.0.1:1"); err == nil {
+	if _, err := adminStatus(context.Background(), "127.0.0.1:1", nil); err == nil {
 		t.Error("nothing listening is an error")
+	}
+	// A certificate this server does not trust is not looked past: the
+	// answer behind it could come from anyone.
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Error("asked through a certificate that is not trusted")
+	}))
+	defer srv.Close()
+	if _, err := adminStatus(context.Background(), strings.TrimPrefix(srv.URL, "https://"), nil); err == nil || !strings.Contains(err.Error(), "not trusted") {
+		t.Errorf("an untrusted certificate: %v", err)
 	}
 }
 

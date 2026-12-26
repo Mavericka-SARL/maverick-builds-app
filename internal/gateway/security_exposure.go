@@ -3,6 +3,8 @@ package gateway
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -53,7 +55,7 @@ func probeExposure(ctx context.Context, consoleURL, authURL string) securitychec
 	go func() { opened <- openPorts(ctx, e.Tried, securitycheck.ClosedPorts) }()
 	if u, err := url.Parse(strings.TrimSpace(authURL)); err == nil && u.Hostname() != "" && !localHost(u.Hostname()) {
 		e.AdminHost = u.Host
-		e.AdminStatus, e.AdminErr = adminStatus(ctx, u.Host)
+		e.AdminStatus, e.AdminErr = adminStatus(ctx, u.Host, nil)
 	}
 	e.Open = <-opened
 	return e
@@ -95,7 +97,7 @@ func localHost(h string) bool {
 
 // adminStatus is what https://host/admin/master/console/ answers this
 // server: the proxy refuses (403) whoever KEYCLOAK_ADMIN_FROM does not name.
-func adminStatus(ctx context.Context, host string) (int, error) {
+func adminStatus(ctx context.Context, host string, roots *x509.CertPool) (int, error) {
 	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://"+host+"/admin/master/console/", nil)
@@ -103,17 +105,23 @@ func adminStatus(ctx context.Context, host string) (int, error) {
 		return 0, err
 	}
 	client := http.Client{
+		// The certificate is checked as any visitor's browser would: an
+		// answer from something posing as this host must not pass the check.
+		// roots is nil (the system's) outside tests.
 		Transport: &http.Transport{DisableKeepAlives: true, TLSClientConfig: &tls.Config{
 			MinVersion: tls.VersionTLS12,
-			// Only the status of this installation's own address is read,
-			// and nothing is sent; its certificate is the HTTPS row's.
-			//nolint:gosec // see above
-			InsecureSkipVerify: true,
+			RootCAs:    roots,
 		}},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 	resp, err := client.Do(req)
 	if err != nil {
+		var unknown x509.UnknownAuthorityError
+		var invalid x509.CertificateInvalidError
+		var name x509.HostnameError
+		if errors.As(err, &unknown) || errors.As(err, &invalid) || errors.As(err, &name) {
+			return 0, fmt.Errorf("the certificate of https://%s is not trusted from the server itself, so /admin was not asked (the HTTPS row checks the certificate)", host)
+		}
 		return 0, fmt.Errorf("asking https://%s/admin: %w", host, unwrapURLError(err))
 	}
 	_ = resp.Body.Close()
