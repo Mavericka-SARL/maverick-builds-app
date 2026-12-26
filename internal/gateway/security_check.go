@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mavericks-engine/mavericks/internal/buildinfo"
 	"github.com/mavericks-engine/mavericks/internal/integration"
 	"github.com/mavericks-engine/mavericks/internal/secretbox"
 	"github.com/mavericks-engine/mavericks/internal/securitycheck"
@@ -40,12 +41,23 @@ type securityChecker struct {
 	addresses []string
 	// probe asks one of them over HTTPS and plain http.
 	probe func(ctx context.Context, address string) securitycheck.Host
+	// updates asks which release is the newest; nil when the operator did
+	// not turn the update check on.
+	updates *UpdateCheck
+	// expose tries what the network reaches on the console's and the
+	// sign-in service's public addresses (probeExposure).
+	expose func(ctx context.Context, consoleURL, authURL string) securitycheck.Exposure
+	// hosting is where the installation keeps data, as its operator states
+	// it (LEGAL_HOSTING); dedicated: a database per tenant.
+	hosting   string
+	dedicated bool
 }
 
 func (h *handler) securityChecker() *securityChecker {
 	return &securityChecker{
 		control: h.db.Control(), kc: h.kc, signup: h.signupCfg, mcp: h.mcp, temporaryPasswords: h.tempPasswords,
-		addresses: []string{h.publicURL, h.kcPublicURL}, probe: probeHTTPS,
+		addresses: []string{h.publicURL, h.kcPublicURL}, probe: probeHTTPS, updates: h.updates, expose: probeExposure,
+		hosting: strings.TrimSpace(h.legalCfg.Hosting), dedicated: h.db.Router() != nil,
 	}
 }
 
@@ -105,6 +117,7 @@ func (s *securityChecker) tenantChecks(ctx context.Context, db *pgxpool.Pool, te
 		securitycheck.OpenDoors(join),
 		securitycheck.InactiveAccounts(now, people),
 		securitycheck.Integrations(now, outside),
+		securitycheck.DataAndAI(s.dataAI(ctx, db, tenant, outside)),
 		securitycheck.AccessReview(conf["access_review"], now),
 	}, nil
 }
@@ -181,6 +194,10 @@ func (s *securityChecker) assistants(ctx context.Context, people []securitycheck
 				if slices.Contains(clients, c.ClientID) {
 					connected = true
 					writes = writes || slices.Contains(c.GrantedClientScopes, write)
+					if o.AssistantsByClient == nil {
+						o.AssistantsByClient = map[string]int{}
+					}
+					o.AssistantsByClient[c.ClientID]++
 				}
 			}
 			if connected {
@@ -249,8 +266,24 @@ func securityOutside(ctx context.Context, db *pgxpool.Pool, tenant string, peopl
 	for _, p := range people {
 		ids = append(ids, p.ID)
 	}
-	if err := db.QueryRow(ctx, `SELECT count(*) FROM ai_assistant.llm_settings WHERE api_key_enc <> '' AND user_id::text = ANY($1)`, ids).
-		Scan(&o.PersonalKeys); err != nil {
+	krows, err := db.Query(ctx, `SELECT coalesce(nullif(provider, ''), 'openai'), count(*) FROM ai_assistant.llm_settings
+		WHERE api_key_enc <> '' AND user_id::text = ANY($1) GROUP BY 1`, ids)
+	if err != nil {
+		return o, fmt.Errorf("read the AI settings: %w", err)
+	}
+	o.PersonalByProvider = map[string]int{}
+	for krows.Next() {
+		var provider string
+		var n int
+		if err := krows.Scan(&provider, &n); err != nil {
+			krows.Close()
+			return o, fmt.Errorf("read the AI settings: %w", err)
+		}
+		o.PersonalByProvider[provider] += n
+		o.PersonalKeys += n
+	}
+	krows.Close()
+	if err := krows.Err(); err != nil {
 		return o, fmt.Errorf("read the AI settings: %w", err)
 	}
 	return o, nil
@@ -293,8 +326,19 @@ func (s *securityChecker) installationChecks(ctx context.Context, now time.Time)
 			addresses = append(addresses, a)
 		}
 	}
+	backups, err := securityBackups(ctx, s.control)
+	if err != nil {
+		return nil, err
+	}
 	hosts := make([]securitycheck.Host, len(addresses))
 	var wg sync.WaitGroup
+	var exposure securitycheck.Exposure
+	if s.expose != nil && len(s.addresses) == 2 {
+		wg.Add(1)
+		go func() { defer wg.Done(); exposure = s.expose(ctx, s.addresses[0], s.addresses[1]) }()
+	} else {
+		exposure.Local = true
+	}
 	for i, a := range addresses {
 		wg.Add(1)
 		go func() { defer wg.Done(); hosts[i] = s.probe(ctx, a) }()
@@ -305,7 +349,74 @@ func (s *securityChecker) installationChecks(ctx context.Context, now time.Time)
 		securitycheck.HTTPS(now, hosts),
 		securitycheck.Registration(securitycheck.SignUp{Open: s.signup.Enabled, Playground: s.signup.Playground, TemporaryPasswords: s.temporaryPasswords}),
 		securitycheck.KeyBackup(conf["key_backup"], now),
+		securitycheck.Releases(s.release(ctx), conf["release"], now),
+		securitycheck.BackupsCheck(now, backups),
+		securitycheck.RestoreTest(conf["restore_test"], now),
+		securitycheck.Exposed(exposure),
+		securitycheck.Firewall(conf["firewall"], now),
+		securitycheck.Outbound(s.outbound(ctx, backups)),
 	}, nil
+}
+
+// backupReportsSQL is the newest run that worked and the newest that
+// failed, of the backup job and of its watchdog (migration 220).
+const backupReportsSQL = `
+	SELECT DISTINCT ON (job, ok) job, ok, finished_at, detail, coalesce(databases, 0), coalesce(bytes, 0), encrypted, target, coalesce(alerts, false)
+	FROM platform.backup_report
+	ORDER BY job, ok, finished_at DESC`
+
+// securityBackups is what the backup jobs reported, and the database's
+// continuous archive.
+func securityBackups(ctx context.Context, db *pgxpool.Pool) (securitycheck.Backups, error) {
+	var b securitycheck.Backups
+	rows, err := db.Query(ctx, backupReportsSQL)
+	if err != nil {
+		return b, fmt.Errorf("read backup reports: %w", err)
+	}
+	for rows.Next() {
+		var job string
+		r := &securitycheck.BackupRun{}
+		if err := rows.Scan(&job, &r.OK, &r.At, &r.Detail, &r.Dumps, &r.Bytes, &r.Encrypted, &r.Target, &r.Alerts); err != nil {
+			rows.Close()
+			return b, fmt.Errorf("read backup reports: %w", err)
+		}
+		switch {
+		case job == "backup" && r.OK:
+			b.LastOK = r
+		case job == "backup":
+			b.LastFailed = r
+		case r.OK:
+			b.WatchOK = r
+		default:
+			b.WatchFailed = r
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return b, fmt.Errorf("read backup reports: %w", err)
+	}
+	// pg_stat_archiver is the server's own word on WAL archiving; both
+	// times are empty where nothing archives.
+	if err := db.QueryRow(ctx, `SELECT last_archived_time, last_failed_time FROM pg_stat_archiver`).Scan(&b.ArchivedAt, &b.ArchiveFailedAt); err != nil {
+		return b, fmt.Errorf("read the archive's state: %w", err)
+	}
+	return b, nil
+}
+
+// release is what the installation runs, and, when the operator lets it
+// ask, the newest release.
+func (s *securityChecker) release(ctx context.Context) securitycheck.Release {
+	r := securitycheck.Release{Running: buildinfo.Version, CheckOn: s.updates != nil, Page: buildinfo.ReleasesPage}
+	if err := s.control.QueryRow(ctx, `SELECT split_part(current_setting('server_version'), ' ', 1), current_setting('server_version_num')::int / 10000`).
+		Scan(&r.Postgres, &r.PostgresMajor); err != nil {
+		r.Postgres, r.PostgresMajor = "", 0
+	}
+	if s.updates != nil && buildinfo.IsRelease(r.Running) {
+		var latest publishedRelease
+		latest, r.Asked, r.Err = s.updates.Latest(ctx)
+		r.Latest, r.LatestURL, r.SecuritySince = latest.Name, latest.URL, latest.SecuritySince
+	}
+	return r
 }
 
 // probeHTTPS asks one of the installation's own addresses, as a browser

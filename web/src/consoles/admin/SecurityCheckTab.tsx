@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { RefreshCw } from "lucide-react";
+import { Download, Printer, RefreshCw } from "lucide-react";
 import { api, type SecurityCheckPage, type SecurityCheckRow } from "../../api/client";
 import { useAuth } from "../../auth/useAuth";
+import { FeatureGate } from "../../license/FeatureGate";
+import { downloadBlob } from "../business/blobUtils";
 import { Button, Card, Dialog, ErrorState, Field, InlineAlert, LoadingState, StatusBadge, TextInput, Txt } from "../../ui";
 import type { DesignTone } from "../../ui/types";
 
@@ -45,9 +47,14 @@ export function SecurityCheckTab({ openTab }: { openTab: (tab: string) => void }
           <Txt>{open === 0 ? "Nothing to do" : open === 1 ? "1 thing to look at" : `${open} things to look at`}</Txt>
         </strong>
         <span className="mvx-admin-muted"><Txt>{`${count("passed")} of ${data.checks.length - count("not_applicable")} checks passed · ${when(data.checked_at)}`}</Txt></span>
-        <Button size="sm" variant="secondary" style={{ marginLeft: "auto" }} leadingIcon={<RefreshCw size={13} />} loading={isFetching} loadingLabel="Checking…" onClick={() => { void refetch(); }}>
-          Check again
-        </Button>
+        <span style={{ marginLeft: "auto", display: "inline-flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+          <FeatureGate feature="security_report" fallback={<span className="mvx-admin-muted"><Txt>The report to hand over is part of the Enterprise Edition</Txt></span>}>
+            <ReportButtons />
+          </FeatureGate>
+          <Button size="sm" variant="secondary" leadingIcon={<RefreshCw size={13} />} loading={isFetching} loadingLabel="Checking…" onClick={() => { void refetch(); }}>
+            Check again
+          </Button>
+        </span>
       </div>
       {data.checks.map(c => <CheckRow key={c.key} check={c} openTab={openTab} onConfirm={() => setConfirming(c)} />)}
       {data.scope === "tenant" && <Responsibility page={data} />}
@@ -62,12 +69,53 @@ export function SecurityCheckTab({ openTab }: { openTab: (tab: string) => void }
   );
 }
 
+/** The checks as a dated report: a CSV, or a page to print or save as PDF. */
+function ReportButtons() {
+  const [busy, setBusy] = useState<"csv" | "html" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const get = async (format: "csv" | "html") => {
+    // The page opens in a tab of its own, opened while the click still
+    // counts (a tab opened after the download would be blocked as a pop-up).
+    const tab = format === "html" ? window.open("", "_blank") : null;
+    setBusy(format);
+    setError(null);
+    try {
+      const { blob, filename } = await api.downloadSecurityReport(format);
+      if (tab) {
+        tab.opener = null;
+        const url = URL.createObjectURL(blob);
+        tab.location.href = url;
+        window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      } else {
+        downloadBlob(blob, filename);
+      }
+    } catch (e) {
+      tab?.close();
+      setError(e instanceof Error ? e.message : "The report could not be made");
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <>
+      <Button size="sm" variant="secondary" leadingIcon={<Download size={13} />} loading={busy === "csv"} loadingLabel="Preparing…" onClick={() => { void get("csv"); }}>
+        Report (CSV)
+      </Button>
+      <Button size="sm" variant="secondary" leadingIcon={<Printer size={13} />} loading={busy === "html"} loadingLabel="Preparing…" onClick={() => { void get("html"); }}>
+        Report to print
+      </Button>
+      {error && <span className="mvx-admin-error" style={{ fontSize: 12 }}><Txt>{error}</Txt></span>}
+    </>
+  );
+}
+
 function CheckRow({ check: c, openTab, onConfirm }: { check: SecurityCheckRow; openTab: (tab: string) => void; onConfirm: () => void }) {
   const [all, setAll] = useState(false);
   const todo = c.status === "failed" || c.status === "attention" || c.status === "confirm";
   const page = c.link ? PAGES[c.link] : undefined;
   const { signInSettings } = useAuth();
   const own = todo && signInSettings ? OWN_ACCOUNT[c.key] : undefined;
+  const away = todo && c.url?.startsWith("https://") ? c.url : undefined;
   const items = all ? c.items : c.items.slice(0, SHOWN);
   const total = c.items.length + (c.more ?? 0);
   return (
@@ -96,13 +144,14 @@ function CheckRow({ check: c, openTab, onConfirm }: { check: SecurityCheckRow; o
         )}
         {all && !!c.more && <p className="mvx-admin-muted" style={{ margin: "4px 0 0" }}><Txt>{`and ${c.more} more`}</Txt></p>}
         {c.fix && <p style={{ margin: "8px 0 0" }}><strong>What to do:</strong> <Txt>{c.fix}</Txt></p>}
-        {((todo && !!page) || !!own || !!c.confirm_days) && (
+        {((todo && !!page) || !!own || !!away || !!c.confirm_days) && (
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
             {!!c.confirm_days && (c.status === "confirm"
               ? <Button size="sm" variant="primary" onClick={onConfirm}>Confirm…</Button>
               : c.confirmation && <Button size="sm" variant="ghost" onClick={onConfirm}>Confirm again…</Button>)}
             {todo && page && <Button size="sm" variant="secondary" onClick={() => openTab(c.link!)}><Txt>{`Open ${page}`}</Txt></Button>}
             {own && <a className="mvx-button mvx-button--secondary mvx-button--sm" href={signInSettings} target="_blank" rel="noreferrer"><Txt>{own}</Txt></a>}
+            {away && <a className="mvx-button mvx-button--secondary mvx-button--sm" href={away} target="_blank" rel="noreferrer"><Txt>{c.url_text || "Open"}</Txt></a>}
           </div>
         )}
       </section>

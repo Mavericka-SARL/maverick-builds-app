@@ -82,6 +82,10 @@ type Check struct {
 	// section of the documentation.
 	Link string `json:"link,omitempty"`
 	Doc  string `json:"doc,omitempty"`
+	// URL is a page elsewhere that helps, named by URLText: an https://
+	// address, never one a tenant wrote.
+	URL     string `json:"url,omitempty"`
+	URLText string `json:"url_text,omitempty"`
 	// ConfirmDays is how long a person's confirmation counts, for a check
 	// that takes one; ConfirmText is what they confirm.
 	ConfirmDays  int           `json:"confirm_days,omitempty"`
@@ -411,6 +415,10 @@ type Outside struct {
 	// the sign-in service did not say.
 	Assistants, AssistantsWrite int
 	AssistantsUnread            bool
+	// PersonalByProvider counts people's own keys per provider, and
+	// AssistantsByClient connected people per connector host (its client).
+	PersonalByProvider map[string]int
+	AssistantsByClient map[string]int
 }
 
 // Integrations lists what is connected, and points out what nobody uses.

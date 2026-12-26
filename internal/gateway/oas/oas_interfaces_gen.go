@@ -353,6 +353,10 @@ type GenerateDimensionPeriodsRes interface {
 	generateDimensionPeriodsRes()
 }
 
+type GetAIPolicyRes interface {
+	getAIPolicyRes()
+}
+
 type GetAdminBrandingRes interface {
 	getAdminBrandingRes()
 }
@@ -475,6 +479,10 @@ type GetRelatedRecordsRes interface {
 
 type GetSecurityCheckRes interface {
 	getSecurityCheckRes()
+}
+
+type GetSecurityReportRes interface {
+	getSecurityReportRes()
 }
 
 type GetSsoSettingsRes interface {
@@ -915,6 +923,10 @@ type SendAiMessageRes interface {
 
 type SendNotificationTestMailRes interface {
 	sendNotificationTestMailRes()
+}
+
+type SetAIPolicyRes interface {
+	setAIPolicyRes()
 }
 
 type SetActiveRevisionRes interface {

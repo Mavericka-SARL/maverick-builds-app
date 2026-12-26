@@ -478,7 +478,7 @@ func (h *handler) aiSessionMemory(w http.ResponseWriter, r *http.Request) {
 		extendAIWriteDeadline(w)
 		p, _, model, err := h.buildProviderForRequest(r, a)
 		if err != nil {
-			jsonErr(w, err, http.StatusBadRequest)
+			jsonErr(w, err, aiErrStatus(err, http.StatusBadRequest))
 			return
 		}
 		plan, _ := store.TaskPlan(ctx, sessionID)

@@ -5,6 +5,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/url"
@@ -58,8 +59,13 @@ func TestSecurityCheckPage(t *testing.T) {
 	ann := call{persona: "ann", tenant: acme}
 
 	p, by := page(ann, http.MethodGet, path, nil, http.StatusOK)
-	if p.Scope != "tenant" || len(p.Checks) != 7 {
-		t.Fatalf("scope %s with %d checks, want the tenant's seven", p.Scope, len(p.Checks))
+	if p.Scope != "tenant" || len(p.Checks) != 8 || by["data_ai"].Key == "" {
+		t.Fatalf("scope %s with %d checks, want the tenant's eight", p.Scope, len(p.Checks))
+	}
+	// Bob connected ChatGPT, and nobody chose which AI providers may have
+	// the workspace's data.
+	if c := by["data_ai"]; c.Status != securitycheck.Attention || !strings.Contains(fmt.Sprint(c.Items), "1 person through ChatGPT") {
+		t.Errorf("data and AI: %+v", c)
 	}
 	if c := by["two_step"]; c.Status != securitycheck.Attention || len(c.Items) != 1 || !strings.Contains(c.Items[0].Label, "dev@acme.test") {
 		t.Errorf("two-step sign-in: %+v, want Dev alone pointed out", c)
@@ -86,8 +92,21 @@ func TestSecurityCheckPage(t *testing.T) {
 
 	// The platform administrator: the installation, and a tenant by name.
 	p, by = page(f.pa, http.MethodGet, path, nil, http.StatusOK)
-	if p.Scope != "installation" || len(p.Checks) != 4 || by["encryption_keys"].Key == "" || by["key_backup"].Status != securitycheck.Confirm {
+	// A test binary is no release: there is nothing to compare it with. No
+	// backup has reported yet.
+	if p.Scope != "installation" || len(p.Checks) != 10 || by["outbound"].Status != securitycheck.Passed || by["exposure"].Status != securitycheck.NotApplicable || by["firewall"].Status != securitycheck.Confirm || by["encryption_keys"].Key == "" || by["key_backup"].Status != securitycheck.Confirm ||
+		by["release"].Status != securitycheck.NotApplicable || by["backups"].Status != securitycheck.Attention || by["restore_test"].Status != securitycheck.Confirm {
 		t.Errorf("installation: scope %s, %v", p.Scope, p.Checks)
+	}
+	// What the backup job writes after a run (pg-backup.sh, backup-report.sh).
+	if _, err := f.control.Exec(f.ctx, `INSERT INTO platform.backup_report (job, ok, finished_at, detail, databases, bytes, encrypted, target, alerts) VALUES
+		('backup', false, now() - interval '30 hours', 'stopped (exit 1) at: uploading backup-mavericks.dump', 0, 0, false, 'storage', false),
+		('backup', true, now() - interval '3 hours', '3 dump(s) uploaded', 3, 2500000, true, 's3.eu-west-3.amazonaws.com', true)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, by = page(f.pa, http.MethodGet, path, nil, http.StatusOK); by["backups"].Status != securitycheck.Passed || len(by["backups"].Items) == 0 ||
+		by["backups"].Items[0].Detail == "" {
+		t.Errorf("backups after a good run: %+v", by["backups"])
 	}
 	if p, _ = page(call{persona: "held-pa", tenant: acme}, http.MethodGet, path, nil, http.StatusOK); p.Scope != "tenant" {
 		t.Errorf("a named tenant: scope %s", p.Scope)

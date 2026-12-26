@@ -27,6 +27,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/zerolog"
 
+	"github.com/mavericks-engine/mavericks/internal/buildinfo"
 	"github.com/mavericks-engine/mavericks/internal/integration"
 	"github.com/mavericks-engine/mavericks/pkg/config"
 	"github.com/mavericks-engine/mavericks/pkg/db"
@@ -54,6 +55,7 @@ const (
 
 func main() {
 	log := logger.New("integration")
+	log.Info().Str("version", buildinfo.Version).Msg("release")
 	if limit, ok := memlimit.Set(); ok {
 		log.Info().Int64("bytes", limit).Msg("Go memory limit set from the container's")
 	}

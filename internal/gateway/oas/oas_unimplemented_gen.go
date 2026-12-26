@@ -1143,6 +1143,15 @@ func (UnimplementedHandler) GenerateDimensionPeriods(ctx context.Context, req *G
 	return r, ht.ErrNotImplemented
 }
 
+// GetAIPolicy implements getAIPolicy operation.
+//
+// A tenant's AI switch — AI on, off, or only through chosen providers — for its administrators.
+//
+// GET /api/admin/ai-policy
+func (UnimplementedHandler) GetAIPolicy(ctx context.Context) (r GetAIPolicyRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // GetAdminBranding implements getAdminBranding operation.
 //
 // This tenant's branding (administrators; feature white_label).
@@ -1541,6 +1550,16 @@ func (UnimplementedHandler) GetRelatedRecords(ctx context.Context, params GetRel
 //
 // GET /api/admin/security-check
 func (UnimplementedHandler) GetSecurityCheck(ctx context.Context) (r GetSecurityCheckRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// GetSecurityReport implements getSecurityReport operation.
+//
+// The Security check as a dated report to hand over, a CSV or a page to print (Enterprise, feature
+// security_report).
+//
+// GET /api/admin/security-check/report
+func (UnimplementedHandler) GetSecurityReport(ctx context.Context, params GetSecurityReportParams) (r GetSecurityReportRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -3014,6 +3033,16 @@ func (UnimplementedHandler) SendAiMessage(ctx context.Context, req *AiSendMessag
 //
 // POST /api/notifications/settings/test
 func (UnimplementedHandler) SendNotificationTestMail(ctx context.Context) (r SendNotificationTestMailRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// SetAIPolicy implements setAIPolicy operation.
+//
+// Set a tenant's AI switch; the assistant, the tenant's AI key and the chat connector's hosts are
+// held to it.
+//
+// PUT /api/admin/ai-policy
+func (UnimplementedHandler) SetAIPolicy(ctx context.Context, req *SetAIPolicyReq) (r SetAIPolicyRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

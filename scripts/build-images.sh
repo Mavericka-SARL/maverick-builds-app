@@ -54,6 +54,13 @@ build() { # name, context, dockerfile, extra docker build args...
   fi
 }
 
+# The release the Go services say they are, for the Security check: the
+# checkout's tag when it names a release, else its branch and commit.
+VERSION="$(git describe --tags --exact-match 2>/dev/null || true)"
+if ! [[ "$VERSION" =~ ^[0-9]{4}\.[0-9]{2}\.[0-9]{2}(\.[0-9]+)?$ ]]; then
+  VERSION="$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo dev)-$(git rev-parse HEAD 2>/dev/null || echo unknown)"
+fi
+
 for name in $NAMES; do
   case "$name" in
     web)             build web web web/Dockerfile --build-context docs=docs --build-context legal=. ;; # the manuals it serves at /docs/, the licences at /licenses/
@@ -62,7 +69,7 @@ for name in $NAMES; do
     versitygw)       build versitygw deploy/docker/versitygw deploy/docker/versitygw/Dockerfile ;;
     *)
       [ -d "cmd/$name" ] || { echo "base names image '$name' but there is no cmd/$name to build it from" >&2; exit 1; }
-      build "$name" . deploy/docker/Dockerfile --build-arg "SERVICE=$name"
+      build "$name" . deploy/docker/Dockerfile --build-arg "SERVICE=$name" --build-arg "VERSION=$VERSION"
       ;;
   esac
 done

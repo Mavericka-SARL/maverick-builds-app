@@ -4,7 +4,7 @@
  * platform administrator. Self-contained. SHOTS=<folder> keeps pictures.
  */
 import { test, expect, type Page } from "@playwright/test";
-import { mockApi, loadAs } from "./mocks";
+import { mockApi, loadAs, enterpriseLicense } from "./mocks";
 
 const SHOTS = process.env.SHOTS;
 const json = (body: unknown, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
@@ -22,8 +22,8 @@ const rows = (): Row[] => [
 ];
 const page_ = (checks: Row[], more: Row = {}) => ({ scope: "tenant", checked_at: "2026-12-18T19:30:00Z", checks, ...more });
 
-async function open(page: Page, persona: string, answer: () => unknown) {
-  await mockApi(page);
+async function open(page: Page, persona: string, answer: () => unknown, overrides: Parameters<typeof mockApi>[1] = {}) {
+  await mockApi(page, overrides);
   await page.route((u) => u.pathname === "/api/admin/security-check", (r) => r.fulfill(json(answer())));
   await loadAs(page, persona);
   await page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: "Security check", exact: true }).click();
@@ -34,6 +34,9 @@ test("a tenant administrator sees what to do, and is led to the page that does i
   await open(page, "tenant_admin", () => page_(rows(), { managed_by: "Northwind Hosting", installation_checked_at: "2026-12-18T06:00:00Z" }));
   await expect(page.getByText("4 things to look at")).toBeVisible();
   await expect(page.getByText(/^1 of 5 checks passed/)).toBeVisible();
+  // Without the Enterprise feature the report is named, not offered.
+  await expect(page.getByText("The report to hand over is part of the Enterprise Edition")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Report (CSV)" })).toHaveCount(0);
   await expect(page.locator("[data-check]").first()).toHaveAttribute("data-check", "joining");
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/security-tenant.png`, fullPage: true });
 
@@ -100,4 +103,39 @@ test("an alert opens the page; someone who administers nothing has no such page"
   await loadAs(page, "business");
   await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Security check", exact: true })).toHaveCount(0);
+});
+
+test("an Enterprise key brings the report: a CSV, and a page to print in a tab of its own", async ({ page }) => {
+  const lic = { ...enterpriseLicense, schedule: "2026-12", features: [...enterpriseLicense.features, "security_report"] };
+  await open(page, "tenant_admin", () => page_(rows()), { license: lic });
+  await page.route((u) => u.pathname === "/api/admin/security-check/report", (r) => {
+    const csv = new URL(r.request().url()).searchParams.get("format") === "csv";
+    return r.fulfill({
+      status: 200, contentType: csv ? "text/csv; charset=utf-8" : "text/html; charset=utf-8",
+      headers: { "Content-Disposition": `attachment; filename="security-check-tenant-2026-12-26.${csv ? "csv" : "html"}"` },
+      body: csv ? "Security check,Tenant Acme\n" : "<!DOCTYPE html><html><body><h1>Security check</h1><p>Tenant Acme</p></body></html>",
+    });
+  });
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Report (CSV)" }).click();
+  expect((await download).suggestedFilename()).toBe("security-check-tenant-2026-12-26.csv");
+
+  const tab = page.waitForEvent("popup");
+  await page.getByRole("button", { name: "Report to print" }).click();
+  const report = await tab;
+  await expect(report.getByRole("heading", { name: "Security check" })).toBeVisible();
+  await expect(report.getByText("Tenant Acme")).toBeVisible();
+  if (SHOTS) await report.screenshot({ path: `${SHOTS}/security-report.png` });
+});
+
+test("a release behind the newest leads to what changed", async ({ page }) => {
+  await open(page, "platform_admin", () => ({ scope: "installation", checked_at: "2026-12-26T09:00:00Z", checks: [
+    { key: "release", title: "Release and updates", risk: "high", status: "attention", items: [{ label: "This installation", detail: "2026.12.20" }],
+      found: "Release 2026.12.24 is out; this installation runs 2026.12.20.", fix: "Read what changed, then upgrade: ./setup.sh upgrade.",
+      url: "https://github.com/Mavericka-SARL/maverick-builds-app/releases/tag/2026.12.24", url_text: "What changed in 2026.12.24" },
+    { key: "odd", title: "A check with an address that is not https", risk: "low", status: "attention", items: [], found: "x", fix: "y", url: "javascript:alert(1)", url_text: "Never shown" },
+  ] }));
+  const link = page.getByRole("region", { name: "Release and updates" }).getByRole("link", { name: "What changed in 2026.12.24" });
+  await expect(link).toHaveAttribute("href", "https://github.com/Mavericka-SARL/maverick-builds-app/releases/tag/2026.12.24");
+  await expect(page.getByText("Never shown")).toHaveCount(0);
 });

@@ -9,6 +9,7 @@ export const NotificationSettingsTab = lazy(() => import("../admin/NotificationS
 export const SecurityCheckTab = lazy(() => import("../admin/SecurityCheckTab").then(m => ({ default: m.SecurityCheckTab })));
 export const ModelLinksTab = lazy(() => import("../admin/ModelLinksTab").then(m => ({ default: m.ModelLinksTab })));
 export const ChatConnectorSettingsTab = lazy(() => import("../admin/ChatConnectorSettingsTab").then(m => ({ default: m.ChatConnectorSettingsTab })));
+export const AIPolicyCard = lazy(() => import("../admin/AIPolicyCard").then(m => ({ default: m.AIPolicyCard })));
 export const TenantAIKeysTab = lazy(() => import("../../ee/aikeys/TenantAIKeysTab").then(m => ({ default: m.TenantAIKeysTab })));
 export const SsoTab = lazy(() => import("../../ee/sso/SsoTab").then(m => ({ default: m.SsoTab })));
 export const ScimTab = lazy(() => import("../../ee/scim/ScimTab").then(m => ({ default: m.ScimTab })));

@@ -109,6 +109,14 @@ func TestAuditExportAndRetention(t *testing.T) {
 		t.Errorf("row carries the actor name and metadata: %s", lines[2])
 	}
 
+	// People choose their own names: one that starts a formula is written
+	// with an apostrophe in front, so it does not run in a spreadsheet.
+	exec(`UPDATE identity.user SET display_name = '=HYPERLINK("https://example.com","x")' WHERE id = $1::uuid`, adminAID)
+	if _, _, guarded := get(srv, adminA, "/api/admin/audit/export?format=csv"); !strings.Contains(string(guarded), `"'=HYPERLINK(""https://example.com"",""x"")"`) || strings.Contains(string(guarded), `,"=HYPERLINK`) {
+		t.Errorf("the actor's name was not guarded:\n%s", guarded)
+	}
+	exec(`UPDATE identity.user SET display_name = 'Alpha Admin' WHERE id = $1::uuid`, adminAID)
+
 	// JSON Lines with a cursor: two per page, nothing missed, nothing twice.
 	var seen []string
 	after := ""

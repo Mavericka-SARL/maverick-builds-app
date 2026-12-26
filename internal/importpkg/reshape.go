@@ -32,6 +32,8 @@ import (
 	"strings"
 
 	"github.com/xuri/excelize/v2"
+
+	"github.com/mavericks-engine/mavericks/internal/csvsafe"
 )
 
 // Reshape is the saved or proposed shape of a file. The zero value changes
@@ -231,6 +233,9 @@ func readCSVGrid(data []byte, delim rune) ([][]string, error) {
 			for ; next < line; next++ {
 				grid = append(grid, []string{})
 			}
+		}
+		for i, c := range rec {
+			rec[i] = csvsafe.Unguard(c) // an export's guard against formulas comes off
 		}
 		grid = append(grid, rec)
 		end := cr.InputOffset()

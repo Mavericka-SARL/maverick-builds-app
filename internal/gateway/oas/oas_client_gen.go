@@ -831,6 +831,12 @@ type Invoker interface {
 	//
 	// POST /api/developer/dimensions/{dimId}/members/generate
 	GenerateDimensionPeriods(ctx context.Context, request *GeneratePeriodsRequest, params GenerateDimensionPeriodsParams) (GenerateDimensionPeriodsRes, error)
+	// GetAIPolicy invokes getAIPolicy operation.
+	//
+	// A tenant's AI switch — AI on, off, or only through chosen providers — for its administrators.
+	//
+	// GET /api/admin/ai-policy
+	GetAIPolicy(ctx context.Context) (GetAIPolicyRes, error)
 	// GetAdminBranding invokes getAdminBranding operation.
 	//
 	// This tenant's branding (administrators; feature white_label).
@@ -1111,6 +1117,13 @@ type Invoker interface {
 	//
 	// GET /api/admin/security-check
 	GetSecurityCheck(ctx context.Context) (GetSecurityCheckRes, error)
+	// GetSecurityReport invokes getSecurityReport operation.
+	//
+	// The Security check as a dated report to hand over, a CSV or a page to print (Enterprise, feature
+	// security_report).
+	//
+	// GET /api/admin/security-check/report
+	GetSecurityReport(ctx context.Context, params GetSecurityReportParams) (GetSecurityReportRes, error)
 	// GetSignupOptions invokes getSignupOptions operation.
 	//
 	// Whether public self-service sign-up is open on this deployment and on what terms (public; see
@@ -2150,6 +2163,13 @@ type Invoker interface {
 	//
 	// POST /api/notifications/settings/test
 	SendNotificationTestMail(ctx context.Context) (SendNotificationTestMailRes, error)
+	// SetAIPolicy invokes setAIPolicy operation.
+	//
+	// Set a tenant's AI switch; the assistant, the tenant's AI key and the chat connector's hosts are
+	// held to it.
+	//
+	// PUT /api/admin/ai-policy
+	SetAIPolicy(ctx context.Context, request *SetAIPolicyReq) (SetAIPolicyRes, error)
 	// SetActiveRevision invokes setActiveRevision operation.
 	//
 	// Set a model's active revision by name.
@@ -16522,6 +16542,113 @@ func (c *Client) sendGenerateDimensionPeriods(ctx context.Context, request *Gene
 	return result, nil
 }
 
+// GetAIPolicy invokes getAIPolicy operation.
+//
+// A tenant's AI switch — AI on, off, or only through chosen providers — for its administrators.
+//
+// GET /api/admin/ai-policy
+func (c *Client) GetAIPolicy(ctx context.Context) (GetAIPolicyRes, error) {
+	res, err := c.sendGetAIPolicy(ctx)
+	return res, err
+}
+
+func (c *Client) sendGetAIPolicy(ctx context.Context) (res GetAIPolicyRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getAIPolicy"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/admin/ai-policy"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetAIPolicyOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/api/admin/ai-policy"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, GetAIPolicyOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetAIPolicyResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // GetAdminBranding invokes getAdminBranding operation.
 //
 // This tenant's branding (administrators; feature white_label).
@@ -21490,6 +21617,132 @@ func (c *Client) sendGetSecurityCheck(ctx context.Context) (res GetSecurityCheck
 
 	stage = "DecodeResponse"
 	result, err := decodeGetSecurityCheckResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// GetSecurityReport invokes getSecurityReport operation.
+//
+// The Security check as a dated report to hand over, a CSV or a page to print (Enterprise, feature
+// security_report).
+//
+// GET /api/admin/security-check/report
+func (c *Client) GetSecurityReport(ctx context.Context, params GetSecurityReportParams) (GetSecurityReportRes, error) {
+	res, err := c.sendGetSecurityReport(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetSecurityReport(ctx context.Context, params GetSecurityReportParams) (res GetSecurityReportRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getSecurityReport"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/admin/security-check/report"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetSecurityReportOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/api/admin/security-check/report"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "format" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "format",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(string(params.Format)))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, GetSecurityReportOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetSecurityReportResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -38957,6 +39210,117 @@ func (c *Client) sendSendNotificationTestMail(ctx context.Context) (res SendNoti
 
 	stage = "DecodeResponse"
 	result, err := decodeSendNotificationTestMailResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// SetAIPolicy invokes setAIPolicy operation.
+//
+// Set a tenant's AI switch; the assistant, the tenant's AI key and the chat connector's hosts are
+// held to it.
+//
+// PUT /api/admin/ai-policy
+func (c *Client) SetAIPolicy(ctx context.Context, request *SetAIPolicyReq) (SetAIPolicyRes, error) {
+	res, err := c.sendSetAIPolicy(ctx, request)
+	return res, err
+}
+
+func (c *Client) sendSetAIPolicy(ctx context.Context, request *SetAIPolicyReq) (res SetAIPolicyRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("setAIPolicy"),
+		semconv.HTTPRequestMethodKey.String("PUT"),
+		semconv.URLTemplateKey.String("/api/admin/ai-policy"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, SetAIPolicyOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/api/admin/ai-policy"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "PUT", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeSetAIPolicyRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, SetAIPolicyOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeSetAIPolicyResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}

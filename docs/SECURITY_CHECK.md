@@ -30,6 +30,7 @@ Nobody else can open it. It is part of every edition.
 | Who can join without an invitation | Single sign-on that makes accounts for a public e-mail domain such as gmail.com (failed), or with more than a business user's access |
 | Inactive accounts | Accounts not used for 90 days, and invitations not accepted for 30 |
 | Integrations and AI providers | What is connected: connections to other systems, AI keys, and who connected ChatGPT or Claude; connections not used for 90 days |
+| Where the data goes: hosting and AI | Where the installation keeps data (as its operator states it, `LEGAL_HOSTING`), the workspace's AI switch ([AI_KEYS.md](AI_KEYS.md#the-ai-switch)), and each AI provider that can receive its data, through whose key or connection. Attention while providers can receive data and nobody has chosen which |
 | Access reviewed by a person | A person confirms that the list of people and roles is right (90 days) |
 
 ## The checks of the installation
@@ -40,9 +41,42 @@ Nobody else can open it. It is part of every edition.
 | HTTPS and certificates | A certificate that browsers refuse (failed), or with less than 21 days to run (failed below 7), no redirect from `http://`, no HSTS. The gateway opens its own public addresses; one it cannot reach itself needs a look from another network, and is no failure |
 | Public sign-up | `SIGNUP_ENABLED` on an installation that is not the Playground |
 | Encryption keys kept apart from backups | A person confirms it (180 days) |
+| Backups | The newest backup that worked and the newest that failed, as the backup job reports each run: failed when the last run failed or none has worked for two days, attention when a night was missed. Also attention when backups are not encrypted, stay on the installation's own server or cluster, or nobody is told by e-mail (`ALERT_EMAIL`). Where the watchdog runs beside the database (Compose) its verdict counts too, and where the database archives continuously (WAL-G) a failing archive fails |
+| Restore tested by a person | A person restored a backup somewhere spare and checked the data, and confirms it (180 days) |
+| Database and admin consoles closed to the network | From the server itself, the gateway tries its public addresses on the ports that stay inside the stack (PostgreSQL 5432, PgBouncer 5433 and 6432, Keycloak 8080 and 8443, the storage or Keycloak's management port 9000, a storage console 9001), and asks the sign-in host's `/admin`, which the proxy refuses (403) to whoever `KEYCLOAK_ADMIN_FROM` does not name. Anything answering fails; what could not be tried needs attention. It cannot see past a firewall in front of the server, hence the next row |
+| Only ports 80 and 443 open to the network | A person scans the server from another network, or reads the firewall's rules, and confirms (180 days) |
+| Where the installation sends data | Every place outside the installation it sends data to, as far as the gateway knows: the e-mail relay, the backups' storage, AI providers with the installation's or the workspaces' keys, the chat connector's hosts, the update check, a telemetry collector, and the workspaces' connections to other systems. For the records of who processes the data |
+| Release and updates | The release this installation runs, and its PostgreSQL. With `UPDATE_CHECK=true` the gateway asks GitHub once a day for the newest release: an older one needs attention, and one older than the newest with security fixes fails. Without it, a person compares with the releases page and confirms (30 days). A build that is not a release has nothing to compare with |
 
 On the hosted Playground a tenant cannot see or mend the servers: the page says who
 looks after them and when their checks last ran.
+
+## The report
+
+With the Enterprise Edition (feature `security_report`, from feature schedule
+`2026-12`, [LICENSING.md](LICENSING.md)) the page offers the checks as a dated
+report to hand over, for auditors and procurement questionnaires:
+
+- **Report (CSV)**: what it is of, when it was checked, the release, who
+  downloaded it, then one row per check with its status, risk, what was found,
+  what to do, the details and any confirmation. No cell can start a formula
+  when the file is opened in a spreadsheet.
+- **Report to print**: the same as a page in a tab of its own, to print or
+  save as PDF. Nothing in it runs.
+
+The checks run as the report is made, for the same people and scope as the
+page, and the audit log has each download (`security_check.report`). The
+checks themselves are part of every edition.
+
+## On the server
+
+The installation's checks also run in the gateway image, for whoever runs the
+server: `./setup.sh check` prints them (with the gateway's, Keycloak's and
+PostgreSQL's versions), and on Kubernetes
+`kubectl -n mavericks exec deploy/gateway -- /app security-check` does. It
+reads and records nothing, and exits 1 when a check failed. What only a
+person can confirm shows as `ask`: it is confirmed in the console, where the
+confirmation is kept.
 
 ## Confirming
 
@@ -74,3 +108,12 @@ its checks run when somebody comes.
 `internal/gateway/security_watch.go` is the watch. The tables are
 `platform.security_confirmation`, `platform.security_result` and
 `platform.security_seen` (migration 218), a tenant's rows in its own database.
+
+The gateway cannot see the backup job or its storage, so each run reports what
+it did to `platform.backup_report` in the control database (migration 220,
+`deploy/docker/pg-backup/backup-report.sh`): when, whether it worked, how many
+dumps and their size, whether they were encrypted, the storage's host (never
+its credentials), and whether `ALERT_EMAIL` is set. A report that cannot be
+written never fails the run. On Kubernetes the watchdog never touches the
+database, so only the backup job reports there. The update check is
+`internal/gateway/update_check.go`.

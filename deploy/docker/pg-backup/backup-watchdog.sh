@@ -51,10 +51,17 @@ BACKUP_DB="${BACKUP_DB:-mavericks}"
 BACKUP_MIN_SIZE="${BACKUP_MIN_SIZE:-64KB}"
 ALERT_EMAIL="${ALERT_EMAIL:-}"
 
-log() { echo "[backup-watchdog] $(date -u +%Y-%m-%dT%H:%M:%SZ) $*"; }
+last=""
+log() { last="$*"; echo "[backup-watchdog] $(date -u +%Y-%m-%dT%H:%M:%SZ) $*"; }
 
 # shellcheck source=alert-mail.sh
 . "$(dirname "$0")/alert-mail.sh"
+# shellcheck source=backup-report.sh
+. "$(dirname "$0")/backup-report.sh"
+# The verdict is reported where the watchdog runs beside the database (the
+# Compose backup container); on Kubernetes it has no DATABASE_URL, and
+# backup_report does nothing.
+trap 'rc=$?; if [ "$rc" -eq 0 ]; then backup_report watchdog true "${last}"; else backup_report watchdog false "${last}"; fi' EXIT
 
 # alert logs the verdict and mails it; it never fails the script: a relay
 # that is down must not hide the verdict the exit status carries.

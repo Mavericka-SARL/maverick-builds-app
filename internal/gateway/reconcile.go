@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mavericks-engine/mavericks/internal/csvsafe"
 	"github.com/mavericks-engine/mavericks/internal/reconcile"
 )
 
@@ -298,7 +299,7 @@ func (h *handler) reconciliationCSV(w http.ResponseWriter, r *http.Request) {
 		for _, k := range keys {
 			parts = append(parts, k+"="+d.Members[k])
 		}
-		_ = cw.Write([]string{d.Case, d.Sheet, d.Cell, d.Metric, strings.Join(parts, "; "), d.Expected, d.Actual})
+		_ = cw.Write(csvsafe.Values([]string{d.Case, d.Sheet, d.Cell, d.Metric, strings.Join(parts, "; "), d.Expected, d.Actual}))
 	}
 	cw.Flush()
 }

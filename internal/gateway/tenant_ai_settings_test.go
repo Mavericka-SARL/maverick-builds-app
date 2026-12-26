@@ -3,6 +3,8 @@ package gateway
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"github.com/mavericks-engine/mavericks/internal/aipolicy"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -256,6 +258,38 @@ func TestAIKeyResolutionOrder(t *testing.T) {
 		own := 50_000
 		if l := effectiveDailyLimit(&own, nil, 1000, c.serverPays); l.n != 1000 || l.by != "server_key" {
 			t.Fatalf("limit on the server's key = %+v, want the server's 1000", l)
+		}
+	})
+
+	// The tenant's AI switch has the last word, whoever's key it is.
+	t.Run("the tenant's AI switch refuses a provider, or all of them", func(t *testing.T) {
+		t.Setenv("MISTRAL_API_KEY", "sk-server")
+		var dev string
+		if err := pool.QueryRow(ctx, `SELECT id::text FROM identity.user WHERE keycloak_sub = 'res-dev3'`).Scan(&dev); err != nil {
+			t.Fatal(err)
+		}
+		set := func(p aipolicy.Policy) {
+			t.Helper()
+			if err := aipolicy.Set(ctx, pool, custID, p, ""); err != nil {
+				t.Fatal(err)
+			}
+		}
+		set(aipolicy.Policy{Mode: aipolicy.Only, Providers: []string{"mistral"}})
+		if _, err := newHandler(nil).chooseAIKey(req, &actor{UserID: dev, CustomerID: custID}); err != nil {
+			t.Fatalf("mistral is allowed: %v", err)
+		}
+		set(aipolicy.Policy{Mode: aipolicy.Only, Providers: []string{"anthropic"}})
+		_, err := newHandler(nil).chooseAIKey(req, &actor{UserID: dev, CustomerID: custID})
+		if !errors.Is(err, aipolicy.ErrRefused) || !strings.Contains(err.Error(), "only through Anthropic, not Mistral") {
+			t.Fatalf("mistral is refused: %v", err)
+		}
+		set(aipolicy.Policy{Mode: aipolicy.Off})
+		if _, err := newHandler(nil).chooseAIKey(req, &actor{UserID: dev, CustomerID: custID}); !errors.Is(err, aipolicy.ErrRefused) || !strings.Contains(err.Error(), "turned off") {
+			t.Fatalf("off: %v", err)
+		}
+		set(aipolicy.Policy{Mode: aipolicy.On})
+		if _, err := newHandler(nil).chooseAIKey(req, &actor{UserID: dev, CustomerID: custID}); err != nil {
+			t.Fatalf("on again: %v", err)
 		}
 	})
 }

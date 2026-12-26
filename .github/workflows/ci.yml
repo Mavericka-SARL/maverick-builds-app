@@ -827,6 +827,7 @@ jobs:
           file: deploy/docker/Dockerfile
           build-args: |
             SERVICE=${{ matrix.service }}
+            VERSION=${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('{0}-{1}', github.ref_name, github.sha) }}
           pull: true
           push: true
           # An SPDX SBOM attestation per image (BuildKit's scanner): the
@@ -1230,6 +1231,7 @@ jobs:
           build-args: |
             REFRESH=${{ github.run_id }}
             ${{ matrix.args }}
+            VERSION=${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('{0}-{1}', github.ref_name, github.sha) }}
           pull: true
           build-contexts: ${{ matrix.contexts }}
           platforms: linux/arm64
@@ -1297,12 +1299,57 @@ jobs:
             done
           done
 
+  # ── Signatures ────────────────────────────────────────────────────────────────
+  # Every image of a date tag is signed, keyless: the signature names this
+  # workflow at that tag, through GitHub's identity token, and Sigstore's
+  # public log records it. Only in the public repository, whose name is no
+  # secret: signing in another would publish its name in that log. An operator
+  # checks an image with cosign verify (docs/SELF_HOSTING.md, "Checking the
+  # images are ours").
+  sign-images:
+    name: Sign the images
+    needs: [docker-publish-merge]
+    if: startsWith(github.ref, 'refs/tags/') && github.repository == 'Mavericka-SARL/maverick-builds-app'
+    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-24.04' }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - uses: sigstore/cosign-installer@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Sign each image's index, and check the signature
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          prefix="ghcr.io/$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')/mavericks"
+          identity="^${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/\.github/workflows/ci\.yml@refs/tags/"
+          for n in gateway integration web postgres-backup postgres-walg versitygw caddy; do
+            # The index's digest: one signature covers both architectures,
+            # and the SBOM attestations the index carries.
+            digest="$(docker buildx imagetools inspect "$prefix/$n:$TAG" --format '{{json .Manifest}}' | jq -r .digest)"
+            case "$digest" in sha256:*) ;; *) echo "::error::$n:$TAG has no digest"; exit 1 ;; esac
+            cosign sign --yes "$prefix/$n@$digest"
+            cosign verify "$prefix/$n@$digest" --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+              --certificate-identity-regexp "$identity" > /dev/null
+            echo "$n: signed $digest"
+          done
+
   # ── Release ───────────────────────────────────────────────────────────────────
   # Once every image of a date tag is published, the tag becomes a GitHub
   # release listing them. Re-running a finished release changes nothing.
   release:
     name: GitHub release
-    needs: [docker-publish, docker-publish-backup, docker-publish-postgres-walg, docker-publish-web, docker-publish-extra, docker-publish-merge]
+    # The release waits for the signatures: an image that cannot be checked is
+    # not handed out as ours.
+    needs: [docker-publish, docker-publish-backup, docker-publish-postgres-walg, docker-publish-web, docker-publish-extra, docker-publish-merge, sign-images]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-24.04' }}
     timeout-minutes: 10

@@ -40,7 +40,10 @@ envs=(-e POSTGRES_PASSWORD=t -e WALG_S3_PREFIX=s3://walg-test/wal -e AWS_ENDPOIN
 for i in $(seq 1 30); do docker exec "$N-store" wget -q -O /dev/null http://127.0.0.1:9000/health 2>/dev/null && break; sleep 1; done
 docker run -d --name "$N-pg" --network "$N" "${envs[@]}" "$IMG" \
   postgres -c wal_level=replica -c archive_mode=on -c "archive_command=wal-g wal-push %p" >/dev/null
-for i in $(seq 1 60); do docker exec "$N-pg" pg_isready -q -U postgres 2>/dev/null && break; sleep 1; done
+# Over TCP: on its first start the image runs a server on the socket only,
+# for initdb, then stops it and starts the real one; asking the socket can
+# catch the first and then the gap between the two (CI, 2026-12-26).
+for i in $(seq 1 60); do docker exec "$N-pg" pg_isready -q -h 127.0.0.1 -U postgres 2>/dev/null && break; sleep 1; done
 sleep 2
 
 logs="$(docker logs "$N-pg" 2>&1)"
@@ -64,8 +67,8 @@ docker exec "$N-pg" sh -c 'test -e /usr/local/bin/mc' && bad "mc is still in the
 echo "== storage that does not answer"
 docker run -d --name "$N-down" -e POSTGRES_PASSWORD=t -e WALG_S3_PREFIX=s3://walg-test/wal \
   -e AWS_ENDPOINT=http://nothing-here.invalid:9000 -e AWS_ACCESS_KEY_ID=x -e AWS_SECRET_ACCESS_KEY=y -e AWS_REGION=us-east-1 "$IMG" postgres >/dev/null
-for i in $(seq 1 60); do docker exec "$N-down" pg_isready -q -U postgres 2>/dev/null && break; sleep 1; done
-docker exec "$N-down" pg_isready -q -U postgres && ok "the database starts anyway" || bad "the database did not start"
+for i in $(seq 1 60); do docker exec "$N-down" pg_isready -q -h 127.0.0.1 -U postgres 2>/dev/null && break; sleep 1; done
+docker exec "$N-down" pg_isready -q -h 127.0.0.1 -U postgres && ok "the database starts anyway" || bad "the database did not start"
 grep -q "starting postgres anyway" <<<"$(docker logs "$N-down" 2>&1)" && ok "and says why archiving will fail" || bad "no warning in the log"
 
 [ "$F" = 0 ] && echo "database image bucket test: passed" || { echo "database image bucket test: FAILED"; exit 1; }

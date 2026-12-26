@@ -22,6 +22,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/zerolog"
+
+	"github.com/mavericks-engine/mavericks/internal/csvsafe"
 )
 
 // Query selects the events to export. ScopeCond is the tenant predicate the
@@ -206,8 +208,10 @@ func Stream(ctx context.Context, pool *pgxpool.Pool, q Query, format Format, w i
 		e.BeforeState, e.AfterState = jsonOrNil(before), jsonOrNil(after)
 		e.TenantID = q.Tenant
 		if cw != nil {
-			if err := cw.Write([]string{e.OccurredAt.UTC().Format(time.RFC3339), e.Category, e.EventType, e.ActorName, e.ActorEmail, e.ActorRole,
-				e.ApplicationID, e.ApplicationName, e.RevisionID, e.RevisionName, e.ResourceType, e.ResourceID, string(e.Metadata), e.ID, e.TenantID}); err != nil {
+			// People choose their own names: one that starts a formula gets an
+			// apostrophe in front, so it does not run when the file is opened.
+			if err := cw.Write(csvsafe.Values([]string{e.OccurredAt.UTC().Format(time.RFC3339), e.Category, e.EventType, e.ActorName, e.ActorEmail, e.ActorRole,
+				e.ApplicationID, e.ApplicationName, e.RevisionID, e.RevisionName, e.ResourceType, e.ResourceID, string(e.Metadata), e.ID, e.TenantID})); err != nil {
 				return res, err
 			}
 		} else if err := enc.Encode(e); err != nil {

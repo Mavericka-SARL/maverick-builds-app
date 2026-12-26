@@ -24,7 +24,12 @@ COPY . .
 
 ARG SERVICE
 RUN test -d "./cmd/${SERVICE}" || (echo "no such service: cmd/${SERVICE}" >&2 && exit 1)
-RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/app "./cmd/${SERVICE}"
+# VERSION is the release the image belongs to (CI passes the tag, or
+# <branch>-<commit>); the Security check compares it with the newest release.
+ARG VERSION=dev
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath \
+    -ldflags="-s -w -X github.com/mavericks-engine/mavericks/internal/buildinfo.Version=${VERSION}" \
+    -o /out/app "./cmd/${SERVICE}"
 
 # The notices every shipped binary must carry: Go's licence and every module
 # linked into this service, read from the module cache the build above
@@ -46,4 +51,8 @@ COPY --from=builder /out/app /app
 COPY LICENSE /licenses/LICENSE
 COPY ee/LICENSE /licenses/ee-LICENSE
 COPY --from=builder /out/THIRD_PARTY_NOTICES.txt /licenses/THIRD_PARTY_NOTICES.txt
+# The release, as the binary knows it. ./setup.sh check reads it: a gateway
+# with it has `/app security-check`, one without would start a second server.
+ARG VERSION=dev
+LABEL org.opencontainers.image.version="${VERSION}"
 ENTRYPOINT ["/app"]

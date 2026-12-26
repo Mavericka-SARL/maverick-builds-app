@@ -100,7 +100,7 @@ COPY --from=rclone /out/licenses/ /licenses/rclone/
 COPY Dockerfile /licenses/rclone/build.Dockerfile
 # rclone with the backup storage set up as "backup:" (rclone.sh says how).
 COPY rclone.sh /usr/local/bin/rclone
-COPY storage-move.sh pg-backup.sh pg-restore.sh backup-watchdog.sh disk-watchdog.sh node-stats.sh daily-check.sh pg-repack.sh alert-mail.sh /usr/local/bin/
+COPY storage-move.sh pg-backup.sh pg-restore.sh backup-watchdog.sh disk-watchdog.sh node-stats.sh daily-check.sh pg-repack.sh alert-mail.sh backup-report.sh /usr/local/bin/
 RUN chmod +x /usr/local/bin/rclone /usr/local/bin/storage-move.sh /usr/local/bin/pg-backup.sh /usr/local/bin/pg-restore.sh \
     /usr/local/bin/backup-watchdog.sh /usr/local/bin/disk-watchdog.sh /usr/local/bin/node-stats.sh /usr/local/bin/daily-check.sh /usr/local/bin/pg-repack.sh \
     # curl is the watchdog's SMTP client: it is the one thing in this image

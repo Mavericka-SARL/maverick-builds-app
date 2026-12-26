@@ -324,6 +324,15 @@ export interface CellHistoryEntry {
 }
 
 /** One row of Admin › Security check (internal/securitycheck). */
+/** A tenant's AI switch (GET/PUT /api/admin/ai-policy). */
+export interface AIPolicy {
+  mode: "on" | "off" | "only";
+  providers: string[] | null;
+  updated_by?: string;
+  updated_at?: string;
+  catalog: { key: string; name: string }[];
+}
+
 export interface SecurityCheckRow {
   key: string;
   title: string;
@@ -337,6 +346,9 @@ export interface SecurityCheckRow {
   /** The administration tab that fixes it. */
   link?: string;
   doc?: string;
+  /** A page elsewhere that helps (https only), and what to call it. */
+  url?: string;
+  url_text?: string;
   /** For what only a person can verify: how long their word counts, and what it says. */
   confirm_days?: number;
   confirm_text?: string;
@@ -3415,6 +3427,8 @@ export const api = {
     apiFetch<ConnectorSettings>("/api/admin/connector-settings", { method: "PUT", body: JSON.stringify(body) }),
   /** The Security check page: the checks run as it is asked. */
   getSecurityCheck: () => apiFetch<SecurityCheckPage>("/api/admin/security-check"),
+  /** The Security check as a dated report (Enterprise): a CSV, or a page to print. */
+  downloadSecurityReport: (format: "csv" | "html") => apiFetchBlob(`/api/admin/security-check/report?format=${format}`),
   confirmSecurityCheck: (key: string, body: { on: string; note: string }) =>
     apiFetch<SecurityCheckPage>(`/api/admin/security-check/${encodeURIComponent(key)}/confirm`, { method: "POST", body: JSON.stringify(body) }),
   getNotificationSettings: () => apiFetch<NotificationSettings>("/api/notifications/settings"),
@@ -3440,6 +3454,10 @@ export const api = {
     apiFetch<GoogleServiceAccount>("/api/developer/integrations/google-service-account", { method: "PUT", body: JSON.stringify({ key_file: keyFile }) }),
   deleteGoogleServiceAccount: () => apiFetch<GoogleServiceAccount>("/api/developer/integrations/google-service-account", { method: "DELETE" }),
   testGoogleServiceAccount: () => apiFetch<{ status: string; client_email: string }>("/api/developer/integrations/google-service-account/test", { method: "POST" }),
+  /** A tenant's AI switch: on, off, or only through chosen providers (every edition). */
+  getAIPolicy: () => apiFetch<AIPolicy>("/api/admin/ai-policy"),
+  setAIPolicy: (body: { mode: AIPolicy["mode"]; providers: string[] }) =>
+    apiFetch<AIPolicy>("/api/admin/ai-policy", { method: "PUT", body: JSON.stringify(body) }),
   getTenantAISettings: () => apiFetch<TenantAISettings>("/api/admin/ai-settings"),
   updateTenantAISettings: (body: TenantAISettings) =>
     apiFetch<TenantAISettings>("/api/admin/ai-settings", { method: "PUT", body: JSON.stringify(body) }),

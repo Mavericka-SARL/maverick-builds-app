@@ -11,6 +11,8 @@ import (
 	"net/http"
 
 	"github.com/xuri/excelize/v2"
+
+	"github.com/mavericks-engine/mavericks/internal/csvsafe"
 )
 
 // writeTabularResponse serializes header+records as CSV or XLSX (format must
@@ -28,13 +30,15 @@ func writeTabularResponse(w http.ResponseWriter, format, filename string, header
 	}
 }
 
+// writeCSV guards text that would start a formula in a spreadsheet, as
+// dataexport's writer does; numbers are written as they are.
 func writeCSV(w http.ResponseWriter, header []string, records [][]string) error {
 	cw := csv.NewWriter(w)
-	if err := cw.Write(header); err != nil {
+	if err := cw.Write(csvsafe.Values(header)); err != nil {
 		return err
 	}
 	for _, rec := range records {
-		if err := cw.Write(rec); err != nil {
+		if err := cw.Write(csvsafe.Values(rec)); err != nil {
 			return err
 		}
 	}

@@ -11,6 +11,8 @@ import (
 	"strings"
 
 	"github.com/xuri/excelize/v2"
+
+	"github.com/mavericks-engine/mavericks/internal/csvsafe"
 )
 
 // ContentType is the HTTP content type of a format's file.
@@ -69,16 +71,20 @@ func Write(w io.Writer, t *Table) error {
 	}
 }
 
+// writeCSV writes text that would start a formula in a spreadsheet with an
+// apostrophe in front (csvsafe), so a name or a record's text typed by
+// somebody else does not run when the file is opened; numbers stay numbers,
+// and the importer takes the apostrophe away again.
 func writeCSV(w io.Writer, t *Table) error {
 	cw := csv.NewWriter(w)
 	cw.Comma = rune(t.spec.Delimiter[0])
 	if *t.spec.IncludeHeader {
-		if err := cw.Write(t.Header); err != nil {
+		if err := cw.Write(csvsafe.Values(t.Header)); err != nil {
 			return err
 		}
 	}
 	for _, row := range t.TextRows(0) {
-		if err := cw.Write(row); err != nil {
+		if err := cw.Write(csvsafe.Values(row)); err != nil {
 			return err
 		}
 	}

@@ -8,7 +8,7 @@ import { ALL_PEOPLE, peopleIn } from "./people";
 import { computeAssignableRoles, canManageResourceAccess } from "../admin/roles";
 import { PageLayout, LoadingState, ErrorState } from "../../ui";
 import { tabId, localTab, sectionOf, type ConsoleSection, type SectionId, type SectionInput } from "../../router/sections";
-import { InfraNodesTab, SecurityCheckTab, LicenseTab, PlansTab, NotificationSettingsTab, ModelLinksTab, ChatConnectorSettingsTab, TenantAIKeysTab, SsoTab, ScimTab, UsageTab, BrandingTab, ApplicationsView, AuditView, UsersPanel } from "./screens";
+import { InfraNodesTab, SecurityCheckTab, LicenseTab, PlansTab, NotificationSettingsTab, ModelLinksTab, ChatConnectorSettingsTab, AIPolicyCard, TenantAIKeysTab, SsoTab, ScimTab, UsageTab, BrandingTab, ApplicationsView, AuditView, UsersPanel } from "./screens";
 
 /** Tabs whose content is one tenant's (or the deployment's) settings. */
 const SCOPED_TABS = new Set<string>(["security", "notifications", "chat-connector", "ai-keys", "sso", "scim", "branding", "audit"]);
@@ -146,6 +146,7 @@ export function useAdminSection({ enabled, tab, setTab, scope }: SectionInput & 
           {cur === "security" && <SecurityCheckTab openTab={(id) => setTab(tabId(section, id))} />}
           {cur === "notifications" && <NotificationSettingsTab />}
           {cur === "chat-connector" && tenantChosen(scope, settingsScope) && <ChatConnectorSettingsTab />}
+          {cur === "ai-keys" && tenantChosen(scope, settingsScope) && <AIPolicyCard />}
           {cur === "ai-keys" && <TenantAIKeysTab />}
           {cur === "usage" && <UsageTab scope={scope} />}
           {cur === "model-links" && <ModelLinksTab />}

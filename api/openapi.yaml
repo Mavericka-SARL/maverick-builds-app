@@ -118,6 +118,22 @@ components:
           items: { $ref: "#/components/schemas/SecurityCheckRow" }
         managed_by: { type: string, description: "Who runs the installation, where that is not the tenant: the hosted Playground" }
         installation_checked_at: { type: string, format: date-time }
+    AIPolicy:
+      type: object
+      required: [mode, providers]
+      properties:
+        mode: { type: string, enum: ["on", "off", only], description: "on: every provider; off: none; only: the providers named" }
+        providers: { type: array, items: { type: string, enum: [openai, anthropic, google, mistral, deepseek] } }
+        updated_by: { type: string }
+        updated_at: { type: string, format: date-time }
+        catalog:
+          type: array
+          description: The providers a tenant can allow, with their names
+          items:
+            type: object
+            properties:
+              key: { type: string }
+              name: { type: string }
     SecurityCheckRow:
       type: object
       required: [key, title, risk, status, found, items]
@@ -138,6 +154,8 @@ components:
         more: { type: integer }
         link: { type: string }
         doc: { type: string }
+        url: { type: string, description: "A page elsewhere that helps (https only), such as what a newer release changed" }
+        url_text: { type: string }
         confirm_days: { type: integer }
         confirm_text: { type: string }
         confirmation:
@@ -3520,6 +3538,38 @@ paths:
         "403": { description: Forbidden }
         "409": { description: Name a tenant in the X-Tenant-Id header }
 
+  /api/admin/ai-policy:
+    get:
+      operationId: getAIPolicy
+      summary: A tenant's AI switch — AI on, off, or only through chosen providers — for its administrators
+      responses:
+        "200":
+          description: The switch, "on" for a tenant that never chose
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AIPolicy" }
+        "403": { description: Forbidden }
+    put:
+      operationId: setAIPolicy
+      summary: Set a tenant's AI switch; the assistant, the tenant's AI key and the chat connector's hosts are held to it
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mode]
+              properties:
+                mode: { type: string, enum: ["on", "off", only] }
+                providers: { type: array, items: { type: string } }
+      responses:
+        "200":
+          description: The switch as stored
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AIPolicy" }
+        "400": { description: Not a mode, or "only" without a known provider }
+        "403": { description: Forbidden }
   /api/admin/security-check:
     get:
       operationId: getSecurityCheck
@@ -3531,6 +3581,22 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/SecurityCheckPage" }
         "403": { description: Forbidden }
+  /api/admin/security-check/report:
+    get:
+      operationId: getSecurityReport
+      summary: The Security check as a dated report to hand over, a CSV or a page to print (Enterprise, feature security_report)
+      parameters:
+        - { name: format, in: query, required: true, schema: { type: string, enum: [csv, html] } }
+      responses:
+        "200":
+          description: The report, as a file to save
+          content:
+            text/csv:
+              schema: { type: string }
+            text/html:
+              schema: { type: string }
+        "400": { description: Not a format the report comes in }
+        "403": { description: Not an administrator of what is asked, or the licence lacks security_report }
   /api/admin/security-check/{key}/confirm:
     post:
       operationId: confirmSecurityCheck

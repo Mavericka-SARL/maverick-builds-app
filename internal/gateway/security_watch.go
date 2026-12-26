@@ -48,11 +48,14 @@ type SecurityWatchDeps struct {
 	MCP                       MCPConfig
 	TemporaryPasswords        bool
 	PublicURL, KeycloakPublic string
+	// Updates is the update check the page uses too, so the two share one
+	// answer a day; nil when it is off.
+	Updates *UpdateCheck
 }
 
 func (d SecurityWatchDeps) checker() *securityChecker {
 	return &securityChecker{control: d.Control, kc: d.Keycloak, signup: d.Signup, mcp: d.MCP, temporaryPasswords: d.TemporaryPasswords,
-		addresses: []string{d.PublicURL, d.KeycloakPublic}, probe: probeHTTPS}
+		addresses: []string{d.PublicURL, d.KeycloakPublic}, probe: probeHTTPS, updates: d.Updates, expose: probeExposure}
 }
 
 // RunSecurityWatch watches one database until ctx ends: the tenant customerID's

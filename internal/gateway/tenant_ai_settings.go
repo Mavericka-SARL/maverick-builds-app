@@ -67,6 +67,14 @@ func (h *handler) tenantAISettings(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+		// A key for a provider the tenant's own AI switch refuses would never
+		// be used: say so now.
+		if body.Provider != "" && scope.CustomerID != "" {
+			if err := h.aiPolicyRefusal(ctx, scope.CustomerID, body.Provider); err != nil {
+				jsonErr(w, err, http.StatusBadRequest)
+				return
+			}
+		}
 		s, err := store.Update(ctx, scope.CustomerID, body)
 		if err != nil {
 			jsonErr(w, err, http.StatusBadRequest)

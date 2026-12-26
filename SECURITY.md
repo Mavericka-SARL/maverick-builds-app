@@ -28,12 +28,28 @@ Include what you can of:
   with you once a fix exists. Please give us that time before publishing.
 - We credit you in the advisory unless you ask us not to.
 
+## Knowing when to upgrade
+
+A release that fixes security problems says so in its notes. Every release's
+notes also carry, unseen on the page, the newest release with security fixes:
+
+    <!-- security-fixes: 2026.12.22 -->
+
+so an installation older than that one lacks fixes, even when the release in
+between had none. The console's **Security check** reads it when the operator
+sets `UPDATE_CHECK=true` ([SECURITY_CHECK.md](docs/SECURITY_CHECK.md)), and
+fails until the installation is upgraded.
+
+Every image of a release is signed (keyless, through GitHub's identity, in
+Sigstore's public log) and carries its SBOM; see "Checking the images are
+ours" in [the self-hosting guide](docs/SELF_HOSTING.md#checking-the-images-are-ours).
+
 ## Scope
 
 Everything in this repository: the Community Edition and the Enterprise
-Features code under `ee/`, the deployment manifests and the self-hosting setup. Only the
-latest snapshot on `main` receives fixes; there are no maintained older
-releases yet.
+Features code under `ee/`, the deployment manifests and the self-hosting setup. Fixes
+come in the next release; only the newest release is maintained, and older ones
+are withdrawn when it is published.
 
 Problems in a dependency (Go modules, npm packages, Keycloak, PostgreSQL,
 Versity S3 Gateway) belong with that project, unless the way maverickbuilds.app uses it is

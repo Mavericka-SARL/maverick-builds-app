@@ -12,6 +12,206 @@ import (
 	ht "github.com/ogen-go/ogen/http"
 )
 
+// Ref: #/components/schemas/AIPolicy
+type AIPolicy struct {
+	// On: every provider; off: none; only: the providers named.
+	Mode      AIPolicyMode            `json:"mode"`
+	Providers []AIPolicyProvidersItem `json:"providers"`
+	UpdatedBy OptString               `json:"updated_by"`
+	UpdatedAt OptDateTime             `json:"updated_at"`
+	// The providers a tenant can allow, with their names.
+	Catalog []AIPolicyCatalogItem `json:"catalog"`
+}
+
+// GetMode returns the value of Mode.
+func (s *AIPolicy) GetMode() AIPolicyMode {
+	return s.Mode
+}
+
+// GetProviders returns the value of Providers.
+func (s *AIPolicy) GetProviders() []AIPolicyProvidersItem {
+	return s.Providers
+}
+
+// GetUpdatedBy returns the value of UpdatedBy.
+func (s *AIPolicy) GetUpdatedBy() OptString {
+	return s.UpdatedBy
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *AIPolicy) GetUpdatedAt() OptDateTime {
+	return s.UpdatedAt
+}
+
+// GetCatalog returns the value of Catalog.
+func (s *AIPolicy) GetCatalog() []AIPolicyCatalogItem {
+	return s.Catalog
+}
+
+// SetMode sets the value of Mode.
+func (s *AIPolicy) SetMode(val AIPolicyMode) {
+	s.Mode = val
+}
+
+// SetProviders sets the value of Providers.
+func (s *AIPolicy) SetProviders(val []AIPolicyProvidersItem) {
+	s.Providers = val
+}
+
+// SetUpdatedBy sets the value of UpdatedBy.
+func (s *AIPolicy) SetUpdatedBy(val OptString) {
+	s.UpdatedBy = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *AIPolicy) SetUpdatedAt(val OptDateTime) {
+	s.UpdatedAt = val
+}
+
+// SetCatalog sets the value of Catalog.
+func (s *AIPolicy) SetCatalog(val []AIPolicyCatalogItem) {
+	s.Catalog = val
+}
+
+func (*AIPolicy) getAIPolicyRes() {}
+func (*AIPolicy) setAIPolicyRes() {}
+
+type AIPolicyCatalogItem struct {
+	Key  OptString `json:"key"`
+	Name OptString `json:"name"`
+}
+
+// GetKey returns the value of Key.
+func (s *AIPolicyCatalogItem) GetKey() OptString {
+	return s.Key
+}
+
+// GetName returns the value of Name.
+func (s *AIPolicyCatalogItem) GetName() OptString {
+	return s.Name
+}
+
+// SetKey sets the value of Key.
+func (s *AIPolicyCatalogItem) SetKey(val OptString) {
+	s.Key = val
+}
+
+// SetName sets the value of Name.
+func (s *AIPolicyCatalogItem) SetName(val OptString) {
+	s.Name = val
+}
+
+// On: every provider; off: none; only: the providers named.
+type AIPolicyMode string
+
+const (
+	AIPolicyModeOn   AIPolicyMode = "on"
+	AIPolicyModeOff  AIPolicyMode = "off"
+	AIPolicyModeOnly AIPolicyMode = "only"
+)
+
+// AllValues returns all AIPolicyMode values.
+func (AIPolicyMode) AllValues() []AIPolicyMode {
+	return []AIPolicyMode{
+		AIPolicyModeOn,
+		AIPolicyModeOff,
+		AIPolicyModeOnly,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s AIPolicyMode) MarshalText() ([]byte, error) {
+	switch s {
+	case AIPolicyModeOn:
+		return []byte(s), nil
+	case AIPolicyModeOff:
+		return []byte(s), nil
+	case AIPolicyModeOnly:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *AIPolicyMode) UnmarshalText(data []byte) error {
+	switch AIPolicyMode(data) {
+	case AIPolicyModeOn:
+		*s = AIPolicyModeOn
+		return nil
+	case AIPolicyModeOff:
+		*s = AIPolicyModeOff
+		return nil
+	case AIPolicyModeOnly:
+		*s = AIPolicyModeOnly
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+type AIPolicyProvidersItem string
+
+const (
+	AIPolicyProvidersItemOpenai    AIPolicyProvidersItem = "openai"
+	AIPolicyProvidersItemAnthropic AIPolicyProvidersItem = "anthropic"
+	AIPolicyProvidersItemGoogle    AIPolicyProvidersItem = "google"
+	AIPolicyProvidersItemMistral   AIPolicyProvidersItem = "mistral"
+	AIPolicyProvidersItemDeepseek  AIPolicyProvidersItem = "deepseek"
+)
+
+// AllValues returns all AIPolicyProvidersItem values.
+func (AIPolicyProvidersItem) AllValues() []AIPolicyProvidersItem {
+	return []AIPolicyProvidersItem{
+		AIPolicyProvidersItemOpenai,
+		AIPolicyProvidersItemAnthropic,
+		AIPolicyProvidersItemGoogle,
+		AIPolicyProvidersItemMistral,
+		AIPolicyProvidersItemDeepseek,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s AIPolicyProvidersItem) MarshalText() ([]byte, error) {
+	switch s {
+	case AIPolicyProvidersItemOpenai:
+		return []byte(s), nil
+	case AIPolicyProvidersItemAnthropic:
+		return []byte(s), nil
+	case AIPolicyProvidersItemGoogle:
+		return []byte(s), nil
+	case AIPolicyProvidersItemMistral:
+		return []byte(s), nil
+	case AIPolicyProvidersItemDeepseek:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *AIPolicyProvidersItem) UnmarshalText(data []byte) error {
+	switch AIPolicyProvidersItem(data) {
+	case AIPolicyProvidersItemOpenai:
+		*s = AIPolicyProvidersItemOpenai
+		return nil
+	case AIPolicyProvidersItemAnthropic:
+		*s = AIPolicyProvidersItemAnthropic
+		return nil
+	case AIPolicyProvidersItemGoogle:
+		*s = AIPolicyProvidersItemGoogle
+		return nil
+	case AIPolicyProvidersItemMistral:
+		*s = AIPolicyProvidersItemMistral
+		return nil
+	case AIPolicyProvidersItemDeepseek:
+		*s = AIPolicyProvidersItemDeepseek
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
 // Ref: #/components/schemas/APIToken
 type APIToken struct {
 	ID   OptUUID   `json:"id"`
@@ -15469,6 +15669,11 @@ func (s *GeneratePeriodsRequest) SetParentMemberID(val OptUUID) {
 	s.ParentMemberID = val
 }
 
+// GetAIPolicyForbidden is response for GetAIPolicy operation.
+type GetAIPolicyForbidden struct{}
+
+func (*GetAIPolicyForbidden) getAIPolicyRes() {}
+
 // GetAdminBrandingForbidden is response for GetAdminBranding operation.
 type GetAdminBrandingForbidden struct{}
 
@@ -17889,6 +18094,89 @@ func (s *GetRelatedRecordsOKRelatedItemTable) SetLabel(val OptString) {
 type GetSecurityCheckForbidden struct{}
 
 func (*GetSecurityCheckForbidden) getSecurityCheckRes() {}
+
+// GetSecurityReportBadRequest is response for GetSecurityReport operation.
+type GetSecurityReportBadRequest struct{}
+
+func (*GetSecurityReportBadRequest) getSecurityReportRes() {}
+
+// GetSecurityReportForbidden is response for GetSecurityReport operation.
+type GetSecurityReportForbidden struct{}
+
+func (*GetSecurityReportForbidden) getSecurityReportRes() {}
+
+type GetSecurityReportFormat string
+
+const (
+	GetSecurityReportFormatCsv  GetSecurityReportFormat = "csv"
+	GetSecurityReportFormatHTML GetSecurityReportFormat = "html"
+)
+
+// AllValues returns all GetSecurityReportFormat values.
+func (GetSecurityReportFormat) AllValues() []GetSecurityReportFormat {
+	return []GetSecurityReportFormat{
+		GetSecurityReportFormatCsv,
+		GetSecurityReportFormatHTML,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s GetSecurityReportFormat) MarshalText() ([]byte, error) {
+	switch s {
+	case GetSecurityReportFormatCsv:
+		return []byte(s), nil
+	case GetSecurityReportFormatHTML:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *GetSecurityReportFormat) UnmarshalText(data []byte) error {
+	switch GetSecurityReportFormat(data) {
+	case GetSecurityReportFormatCsv:
+		*s = GetSecurityReportFormatCsv
+		return nil
+	case GetSecurityReportFormatHTML:
+		*s = GetSecurityReportFormatHTML
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+type GetSecurityReportOKTextCsv struct {
+	Data io.Reader
+}
+
+// Read reads data from the Data reader.
+//
+// Kept to satisfy the io.Reader interface.
+func (s GetSecurityReportOKTextCsv) Read(p []byte) (n int, err error) {
+	if s.Data == nil {
+		return 0, io.EOF
+	}
+	return s.Data.Read(p)
+}
+
+func (*GetSecurityReportOKTextCsv) getSecurityReportRes() {}
+
+type GetSecurityReportOKTextHTML struct {
+	Data io.Reader
+}
+
+// Read reads data from the Data reader.
+//
+// Kept to satisfy the io.Reader interface.
+func (s GetSecurityReportOKTextHTML) Read(p []byte) (n int, err error) {
+	if s.Data == nil {
+		return 0, io.EOF
+	}
+	return s.Data.Read(p)
+}
+
+func (*GetSecurityReportOKTextHTML) getSecurityReportRes() {}
 
 // GetSsoSettingsForbidden is response for GetSsoSettings operation.
 type GetSsoSettingsForbidden struct{}
@@ -40528,16 +40816,19 @@ func (s *SecurityCheckPageScope) UnmarshalText(data []byte) error {
 
 // Ref: #/components/schemas/SecurityCheckRow
 type SecurityCheckRow struct {
-	Key          string                          `json:"key"`
-	Title        string                          `json:"title"`
-	Risk         SecurityCheckRowRisk            `json:"risk"`
-	Status       SecurityCheckRowStatus          `json:"status"`
-	Found        string                          `json:"found"`
-	Fix          OptString                       `json:"fix"`
-	Items        []SecurityCheckRowItemsItem     `json:"items"`
-	More         OptInt                          `json:"more"`
-	Link         OptString                       `json:"link"`
-	Doc          OptString                       `json:"doc"`
+	Key    string                      `json:"key"`
+	Title  string                      `json:"title"`
+	Risk   SecurityCheckRowRisk        `json:"risk"`
+	Status SecurityCheckRowStatus      `json:"status"`
+	Found  string                      `json:"found"`
+	Fix    OptString                   `json:"fix"`
+	Items  []SecurityCheckRowItemsItem `json:"items"`
+	More   OptInt                      `json:"more"`
+	Link   OptString                   `json:"link"`
+	Doc    OptString                   `json:"doc"`
+	// A page elsewhere that helps (https only), such as what a newer release changed.
+	URL          OptString                       `json:"url"`
+	URLText      OptString                       `json:"url_text"`
 	ConfirmDays  OptInt                          `json:"confirm_days"`
 	ConfirmText  OptString                       `json:"confirm_text"`
 	Confirmation OptSecurityCheckRowConfirmation `json:"confirmation"`
@@ -40591,6 +40882,16 @@ func (s *SecurityCheckRow) GetLink() OptString {
 // GetDoc returns the value of Doc.
 func (s *SecurityCheckRow) GetDoc() OptString {
 	return s.Doc
+}
+
+// GetURL returns the value of URL.
+func (s *SecurityCheckRow) GetURL() OptString {
+	return s.URL
+}
+
+// GetURLText returns the value of URLText.
+func (s *SecurityCheckRow) GetURLText() OptString {
+	return s.URLText
 }
 
 // GetConfirmDays returns the value of ConfirmDays.
@@ -40656,6 +40957,16 @@ func (s *SecurityCheckRow) SetLink(val OptString) {
 // SetDoc sets the value of Doc.
 func (s *SecurityCheckRow) SetDoc(val OptString) {
 	s.Doc = val
+}
+
+// SetURL sets the value of URL.
+func (s *SecurityCheckRow) SetURL(val OptString) {
+	s.URL = val
+}
+
+// SetURLText sets the value of URLText.
+func (s *SecurityCheckRow) SetURLText(val OptString) {
+	s.URLText = val
 }
 
 // SetConfirmDays sets the value of ConfirmDays.
@@ -40959,6 +41270,89 @@ func (s *SendNotificationTestMailOK) SetSentTo(val string) {
 }
 
 func (*SendNotificationTestMailOK) sendNotificationTestMailRes() {}
+
+// SetAIPolicyBadRequest is response for SetAIPolicy operation.
+type SetAIPolicyBadRequest struct{}
+
+func (*SetAIPolicyBadRequest) setAIPolicyRes() {}
+
+// SetAIPolicyForbidden is response for SetAIPolicy operation.
+type SetAIPolicyForbidden struct{}
+
+func (*SetAIPolicyForbidden) setAIPolicyRes() {}
+
+type SetAIPolicyReq struct {
+	Mode      SetAIPolicyReqMode `json:"mode"`
+	Providers []string           `json:"providers"`
+}
+
+// GetMode returns the value of Mode.
+func (s *SetAIPolicyReq) GetMode() SetAIPolicyReqMode {
+	return s.Mode
+}
+
+// GetProviders returns the value of Providers.
+func (s *SetAIPolicyReq) GetProviders() []string {
+	return s.Providers
+}
+
+// SetMode sets the value of Mode.
+func (s *SetAIPolicyReq) SetMode(val SetAIPolicyReqMode) {
+	s.Mode = val
+}
+
+// SetProviders sets the value of Providers.
+func (s *SetAIPolicyReq) SetProviders(val []string) {
+	s.Providers = val
+}
+
+type SetAIPolicyReqMode string
+
+const (
+	SetAIPolicyReqModeOn   SetAIPolicyReqMode = "on"
+	SetAIPolicyReqModeOff  SetAIPolicyReqMode = "off"
+	SetAIPolicyReqModeOnly SetAIPolicyReqMode = "only"
+)
+
+// AllValues returns all SetAIPolicyReqMode values.
+func (SetAIPolicyReqMode) AllValues() []SetAIPolicyReqMode {
+	return []SetAIPolicyReqMode{
+		SetAIPolicyReqModeOn,
+		SetAIPolicyReqModeOff,
+		SetAIPolicyReqModeOnly,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s SetAIPolicyReqMode) MarshalText() ([]byte, error) {
+	switch s {
+	case SetAIPolicyReqModeOn:
+		return []byte(s), nil
+	case SetAIPolicyReqModeOff:
+		return []byte(s), nil
+	case SetAIPolicyReqModeOnly:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *SetAIPolicyReqMode) UnmarshalText(data []byte) error {
+	switch SetAIPolicyReqMode(data) {
+	case SetAIPolicyReqModeOn:
+		*s = SetAIPolicyReqModeOn
+		return nil
+	case SetAIPolicyReqModeOff:
+		*s = SetAIPolicyReqModeOff
+		return nil
+	case SetAIPolicyReqModeOnly:
+		*s = SetAIPolicyReqModeOnly
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
 
 type SetActiveRevisionOK struct {
 	Status OptString `json:"status"`

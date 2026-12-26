@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/mavericks-engine/mavericks/internal/csvsafe"
 	"github.com/mavericks-engine/mavericks/internal/formula"
 	"github.com/mavericks-engine/mavericks/internal/importpkg"
 	"github.com/mavericks-engine/mavericks/pkg/auditlog"
@@ -169,9 +170,9 @@ func (h *handler) fillSampleValues(w http.ResponseWriter, r *http.Request) {
 			for _, d := range dims {
 				header = append(header, d.name)
 			}
-			_ = cw.Write(append(header, "metric", "value"))
+			_ = cw.Write(csvsafe.Values(append(header, "metric", "value")))
 			for _, row := range res.Rows {
-				_ = cw.Write(asRecord(row, picklists))
+				_ = cw.Write(csvsafe.Values(asRecord(row, picklists)))
 			}
 			cw.Flush()
 			return

@@ -25,7 +25,9 @@ tenant's.
   application_id, application_name, revision_id, revision_name,
   resource_type, resource_id, metadata (JSON), id, tenant_id`. `tenant_id`
   names the tenant whose database holds the event, with a database per
-  tenant; it is empty with one shared database.
+  tenant; it is empty with one shared database. People choose their own
+  names, so a value that would start a formula in a spreadsheet (`=`, `+`,
+  `-`, `@`) is written with an apostrophe in front, which keeps it as text.
 - **JSON Lines** — one object per event, with `metadata`, `before_state`
   and `after_state` as JSON.
 

@@ -102,9 +102,14 @@ func TestSignRefusesCommunityAndMissingExpiry(t *testing.T) {
 }
 
 func TestEditionFeatureDefaults(t *testing.T) {
-	ent := Claims{Edition: EditionEnterprise}
+	ent := Claims{Edition: EditionEnterprise, Schedule: LatestSchedule()}
 	if got := ent.EffectiveFeatures(); len(got) != len(Catalog()) {
-		t.Fatalf("enterprise should unlock every catalog feature, got %v", got)
+		t.Fatalf("enterprise under the latest schedule should unlock every catalog feature, got %v", got)
+	}
+	// A key sold before the Security report joined Enterprise does not get it.
+	old := Claims{Edition: EditionEnterprise}
+	if got := old.EffectiveFeatures(); len(got) != len(Catalog())-1 || slices.Contains(got, FeatureSecurityReport) {
+		t.Fatalf("enterprise under 2026-10 = %v, want all but security_report", got)
 	}
 	com := Claims{Edition: EditionCommercial}
 	if got := com.EffectiveFeatures(); len(got) != 1 || got[0] != FeatureWhiteLabel {
@@ -252,6 +257,10 @@ func TestSchedulesAreFrozen(t *testing.T) {
 		"2026-10": {
 			EditionCommercial: {"white_label"},
 			EditionEnterprise: {"sso", "scim", "cell_history", "audit_export", "usage_analytics", "white_label", "tenant_ai_keys", "deployment_settings"},
+		},
+		"2026-12": {
+			EditionCommercial: {"white_label"},
+			EditionEnterprise: {"sso", "scim", "cell_history", "audit_export", "usage_analytics", "white_label", "tenant_ai_keys", "deployment_settings", "security_report"},
 		},
 	}
 	if len(schedules) < len(released) {

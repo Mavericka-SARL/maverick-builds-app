@@ -19,6 +19,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mavericks-engine/mavericks/ee/sso"
+	"github.com/mavericks-engine/mavericks/internal/buildinfo"
 	"github.com/mavericks-engine/mavericks/internal/calculation"
 	"github.com/mavericks-engine/mavericks/internal/connectorclients"
 	"github.com/mavericks-engine/mavericks/internal/dormancy"
@@ -132,6 +133,13 @@ type cfg struct {
 	// instead of an invitation e-mail (internal/gateway/temporary_passwords.go).
 	// Ignored with SIGNUP_ENABLED or PLAYGROUND.
 	TemporaryPasswords bool `mapstructure:"TEMPORARY_PASSWORDS"`
+	// UpdateCheck lets the gateway ask GitHub once a day which release is
+	// the newest, for the Security check; off, a person compares. Off by
+	// default: the operator chooses whether the server calls out.
+	UpdateCheck bool `mapstructure:"UPDATE_CHECK"`
+	// UpdateCheckURL is where it asks (buildinfo.LatestReleaseAPI when
+	// unset): a mirror of GitHub's answer for a server that may not reach it.
+	UpdateCheckURL string `mapstructure:"UPDATE_CHECK_URL"`
 	// ReconcileSoffice is the LibreOffice program (soffice) a workbook
 	// reconciliation recalculates a case with (internal/reconcile). Unset,
 	// cases that change the workbook's inputs are skipped; the images do
@@ -187,10 +195,17 @@ func main() {
 		os.Exit(connectorclients.Main(os.Args[2:], os.Stdout, os.Stderr))
 	}
 	log := logger.New("gateway")
-	if limit, ok := memlimit.Set(); ok {
-		log.Info().Int64("bytes", limit).Msg("Go memory limit set from the container's")
+	// `security-check` prints a report and leaves: nothing of a server's
+	// start-up (memory limit, profiler) is said or started for it.
+	cli := len(os.Args) > 1 && os.Args[1] == "security-check"
+	if cli {
+		log = log.Level(zerolog.ErrorLevel)
+	} else {
+		if limit, ok := memlimit.Set(); ok {
+			log.Info().Int64("bytes", limit).Msg("Go memory limit set from the container's")
+		}
+		startProfiler(log)
 	}
-	startProfiler(log)
 	ctx := context.Background()
 
 	var c cfg
@@ -215,7 +230,17 @@ func main() {
 		log.Fatal().Msg("DATABASE_URL is not set: name the database this gateway runs on (dev.sh sets the dev stack's)")
 		os.Exit(1)
 	}
+	// The image's other tool: the installation's Security check, printed for
+	// ./setup.sh check and kubectl exec. It reads; it runs no migration.
+	if cli {
+		os.Exit(runSecurityCheck(ctx, c))
+	}
 	log.Info().Str("database", databaseLabel(c.DatabaseURL)).Msg("database")
+	log.Info().Str("version", buildinfo.Version).Msg("release")
+	updates := gateway.NewUpdateCheck(c.UpdateCheck, c.UpdateCheckURL)
+	if updates != nil {
+		log.Info().Msg("the Security check asks GitHub once a day for the newest release (UPDATE_CHECK)")
+	}
 	// OpenTelemetry exports traces and metrics to the collector at
 	// OTEL_EXPORTER_OTLP_ENDPOINT, and only when one is named: it used to
 	// default to localhost:4317, where no deployment runs a collector, and
@@ -490,6 +515,7 @@ func main() {
 			Router:             router,
 			Signup:             signupCfg,
 			TemporaryPasswords: c.TemporaryPasswords,
+			UpdateCheck:        updates,
 			ReconcileSoffice:   c.ReconcileSoffice,
 			Legal: gateway.LegalConfig{
 				Entity: c.LegalEntity, Address: c.LegalAddress, Email: c.LegalEmail,
@@ -558,7 +584,7 @@ func main() {
 	// timer for the shared database; with a database per tenant, a Waker's,
 	// so a quiet tenant's loops sleep instead of polling it.
 	securityWatch := gateway.SecurityWatchDeps{Control: pool, Keycloak: kc, Signup: signupCfg, MCP: mcpConfig(c, log), TemporaryPasswords: c.TemporaryPasswords,
-		PublicURL: c.ConsoleURL, KeycloakPublic: firstNonEmptyString(c.KeycloakIssuer, c.KeycloakURL)}
+		PublicURL: c.ConsoleURL, KeycloakPublic: firstNonEmptyString(c.KeycloakIssuer, c.KeycloakURL), Updates: updates}
 	go gateway.RunInstallationSecurityWatch(schedCtx, securityWatch, log.With().Str("job", "security-watch").Logger())
 	startBackground := func(bgCtx context.Context, dbPool *pgxpool.Pool, customerID string, blog zerolog.Logger, id string, gate wake.Gate) {
 		go workflow.RunScheduler(bgCtx, workflow.NewStore(dbPool), blog,
@@ -762,4 +788,22 @@ func splitPairs(v string) map[string]string {
 		}
 	}
 	return out
+}
+
+// runSecurityCheck prints the installation's checks, as platform
+// administrators see them on the Security check page: 1 when one failed.
+func runSecurityCheck(ctx context.Context, c cfg) int {
+	pool, err := db.Connect(ctx, c.DatabaseURL)
+	if err != nil {
+		_, _ = fmt.Fprintf(os.Stdout, "  FAIL  the database could not be reached: %v\n", err)
+		return 1
+	}
+	defer pool.Close()
+	deps := gateway.SecurityWatchDeps{
+		Control: pool, Signup: gateway.SignupConfig{Enabled: c.SignupEnabled, Playground: c.Playground},
+		MCP: mcpConfig(c, zerolog.Nop()), TemporaryPasswords: c.TemporaryPasswords,
+		PublicURL: c.ConsoleURL, KeycloakPublic: firstNonEmptyString(c.KeycloakIssuer, c.KeycloakURL),
+		Updates: gateway.NewUpdateCheck(c.UpdateCheck, c.UpdateCheckURL),
+	}
+	return gateway.PrintInstallationChecks(ctx, deps, c.LegalHosting, strings.EqualFold(c.TenantDBMode, "dedicated"), os.Stdout)
 }

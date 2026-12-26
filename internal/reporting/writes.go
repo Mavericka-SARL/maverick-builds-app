@@ -144,6 +144,9 @@ func (s *Session) WriteCells(ctx context.Context, p Pinned, cells []CellWrite, d
 		} `json:"refused"`
 	}
 	_ = json.Unmarshal(resp.Body, &answer)
+	if e := policyRefusal(resp); e != nil {
+		return nil, e
+	}
 	switch resp.Status {
 	case http.StatusOK:
 		if answer.RevisionID != p.RevisionID {
@@ -261,6 +264,9 @@ func (s *Session) UpdateRecord(ctx context.Context, p Pinned, tableID, recordID 
 		} `json:"problems"`
 	}
 	_ = json.Unmarshal(resp.Body, &answer)
+	if e := policyRefusal(resp); e != nil {
+		return nil, e
+	}
 	switch resp.Status {
 	case http.StatusOK:
 		if answer.Record.ID != recordID {

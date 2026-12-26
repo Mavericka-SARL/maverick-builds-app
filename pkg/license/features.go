@@ -32,6 +32,10 @@ const (
 	// every tenant inherits until it sets its own; without it each tenant
 	// only ever has its own.
 	FeatureDeploymentSettings Feature = "deployment_settings"
+	// FeatureSecurityReport is the Security check as a dated report to hand
+	// over: a CSV and a page to print or save as PDF (docs/SECURITY_CHECK.md).
+	// The checks themselves are in every edition.
+	FeatureSecurityReport Feature = "security_report"
 )
 
 // Info describes a feature for the console and the documentation.
@@ -57,6 +61,7 @@ var catalogOrder = []Info{
 	{Key: FeatureWhiteLabel, Name: "White-labelling", Description: "Custom logo, colours and domain for the console."},
 	{Key: FeatureTenantAIKeys, Name: "Tenant AI keys", Description: "One AI provider key per tenant, managed by the tenant admin, used by every developer."},
 	{Key: FeatureDeploymentSettings, Name: "Deployment settings", Description: "Deployment-wide defaults for notification delivery, audit retention and the AI key, inherited by every tenant that has not set its own."},
+	{Key: FeatureSecurityReport, Name: "Security report", Description: "The Security check as a dated report for auditors and questionnaires: a CSV, and a page to print or save as PDF."},
 }
 
 // Schedule is a frozen statement of the features each paid edition
@@ -82,6 +87,12 @@ var schedules = []Schedule{
 	{ID: "2026-10", Editions: map[Edition][]Feature{
 		EditionCommercial: {FeatureWhiteLabel},
 		EditionEnterprise: {FeatureSSO, FeatureSCIM, FeatureCellHistory, FeatureAuditExport, FeatureUsageAnalytics, FeatureWhiteLabel, FeatureTenantAIKeys, FeatureDeploymentSettings},
+	}},
+	// The Security report joins Enterprise (owner, 2026-12-26). Keys sold
+	// under 2026-10 get it only when reissued under this schedule.
+	{ID: "2026-12", Editions: map[Edition][]Feature{
+		EditionCommercial: {FeatureWhiteLabel},
+		EditionEnterprise: {FeatureSSO, FeatureSCIM, FeatureCellHistory, FeatureAuditExport, FeatureUsageAnalytics, FeatureWhiteLabel, FeatureTenantAIKeys, FeatureDeploymentSettings, FeatureSecurityReport},
 	}},
 }
 

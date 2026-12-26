@@ -80,7 +80,13 @@ const (
 	// EventSecurityCheckConfirmed: a person confirmed something on the
 	// Security check page that only a person can verify.
 	EventSecurityCheckConfirmed EventType = "security_check.confirmed"
-	EventNotificationTestSent   EventType = "notification.test_sent"
+	// EventSecurityReportDownloaded: an administrator downloaded the
+	// Security check as a report (docs/SECURITY_CHECK.md).
+	EventSecurityReportDownloaded EventType = "security_check.report"
+	// EventTenantAIPolicyUpdated: a tenant's AI switch was set: on, off, or
+	// only through chosen providers (docs/AI_KEYS.md).
+	EventTenantAIPolicyUpdated EventType = "tenant_ai_policy.updated"
+	EventNotificationTestSent  EventType = "notification.test_sent"
 	// Whether people may change grid data from a chat connection
 	// (ChatGPT, Claude) in a tenant.
 	EventConnectorSettingsUpdated EventType = "connector.settings_updated"

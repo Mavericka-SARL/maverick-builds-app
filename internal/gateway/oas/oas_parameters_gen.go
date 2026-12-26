@@ -9900,6 +9900,71 @@ func decodeGetRelatedRecordsParams(args [1]string, argsEscaped bool, r *http.Req
 	return params, nil
 }
 
+// GetSecurityReportParams is parameters of getSecurityReport operation.
+type GetSecurityReportParams struct {
+	Format GetSecurityReportFormat
+}
+
+func unpackGetSecurityReportParams(packed middleware.Parameters) (params GetSecurityReportParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "format",
+			In:   "query",
+		}
+		params.Format = packed[key].(GetSecurityReportFormat)
+	}
+	return params
+}
+
+func decodeGetSecurityReportParams(args [0]string, argsEscaped bool, r *http.Request) (params GetSecurityReportParams, _ error) {
+	q := uri.NewQueryDecoder(r.URL.Query())
+	// Decode query: format.
+	if err := func() error {
+		cfg := uri.QueryParameterDecodingConfig{
+			Name:    "format",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.HasParam(cfg); err == nil {
+			if err := q.DecodeParam(cfg, func(d uri.Decoder) error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.Format = GetSecurityReportFormat(c)
+				return nil
+			}); err != nil {
+				return err
+			}
+			if err := func() error {
+				if err := params.Format.Validate(); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "format",
+			In:   "query",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
 // GetTimeWindowParams is parameters of getTimeWindow operation.
 type GetTimeWindowParams struct {
 	RevisionID   uuid.UUID

@@ -137,6 +137,8 @@ admin_curl_opts() {
 # the server itself, at LOCAL_ADMIN. A value that is not an address would stop
 # the proxy, and everything behind it, so it is refused before it gets there.
 LOCAL_ADMIN=https://localhost:18443
+# The signature checker ./setup.sh check runs (Sigstore's own image).
+COSIGN_IMAGE="ghcr.io/sigstore/cosign/cosign:v2.4.1"
 admin_is_local() { [ "$(env_get KEYCLOAK_ADMIN_FROM)" = 127.0.0.1 ]; }
 need_admin_from() {
   local bad
@@ -807,6 +809,45 @@ cmd_check() {
 
   if [ "$(env_get MCP_ENABLED)" = "true" ]; then
     check "Claude and ChatGPT connector (refuses an anonymous call)" 401 "$console/mcp"
+  fi
+
+  echo "Versions:"
+  local id image
+  for svc in gateway keycloak; do
+    id="$(docker compose ps -q "$svc" 2>/dev/null | head -1)"
+    image="$( [ -n "$id" ] && docker inspect --format '{{.Config.Image}}' "$id" 2>/dev/null || true)"
+    printf '  %-6s%s: %s\n' "$( [ -n "$image" ] && echo ok || echo FAIL)" "$svc" "${image:-not running}"
+    [ -n "$image" ] || failed=1
+  done
+  echo "  ok    database: $(docker compose exec -T postgres postgres --version </dev/null 2>/dev/null | tr -d '\r' || echo unknown)"
+  # Signed by the release workflow of the public repository (docs/SELF_HOSTING.md,
+  # "Checking the images are ours"); releases before the first signed one, and
+  # images built here, have no signature.
+  id="$(docker compose ps -q gateway 2>/dev/null | head -1)"
+  image="$( [ -n "$id" ] && docker inspect --format '{{.Config.Image}}' "$id" 2>/dev/null || true)"
+  case "$image" in
+    ghcr.io/mavericka-sarl/*)
+      if docker run --rm "$COSIGN_IMAGE" verify --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+          --certificate-identity-regexp '^https://github.com/Mavericka-SARL/maverick-builds-app/\.github/workflows/ci\.yml@refs/tags/' \
+          "$image" >/dev/null 2>&1 </dev/null; then
+        echo "  ok    the gateway image is signed by the release workflow"
+      else
+        echo "  warn  no signature of ours found on $image (none before the first signed release; see Checking the images are ours)"
+      fi ;;
+    "") ;;
+    *) echo "  ok    the gateway image is built here ($image): nothing to check a signature against" ;;
+  esac
+
+  # The installation's Security check, as platform administrators see it in
+  # the console. A gateway image without its release label is from an earlier
+  # release, which has no such command: /app would start a second server.
+  echo "Security check (the console shows the same, and asks there what only a person can confirm):"
+  id="$(docker compose ps -q gateway 2>/dev/null | head -1)"
+  image="$( [ -n "$id" ] && docker inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}}' "$id" 2>/dev/null || true)"
+  if [ -n "$image" ] && [ "$image" != "<no value>" ]; then
+    docker compose exec -T gateway /app security-check </dev/null || failed=1
+  else
+    echo "  warn  the gateway is from an earlier release — run ./setup.sh upgrade"
   fi
 
   echo "Backups:"

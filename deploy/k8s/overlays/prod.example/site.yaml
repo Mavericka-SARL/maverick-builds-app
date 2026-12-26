@@ -32,6 +32,9 @@ data:
   # of an invitation e-mail (docs/SELF_HOSTING.md, "Adding users without an
   # SMTP relay"):
   # TEMPORARY_PASSWORDS: "true"
+  # Let the gateway ask GitHub once a day for the newest release, for the
+  # Security check (docs/SECURITY_CHECK.md); off, a person compares:
+  # UPDATE_CHECK: "true"
   # Where the backup watchdog reports a missing or undersized dump.
   ALERT_EMAIL: "ops@example.com"                                # CHANGE
   # The public key the dumps are encrypted to (age1..., docs/SELF_HOSTING.md,

@@ -143,6 +143,30 @@ func withDelegatedWrite(ctx context.Context, via string) context.Context {
 	return context.WithValue(ctx, delegatedWriteKey{}, via)
 }
 
+type delegatedClientKey struct{}
+
+// withDelegatedClient marks a delegated request as a chat connector host's
+// (client: the host's OAuth client), read or write, so the tenant's AI switch
+// can be asked (delegatedReadGate). A model link's reads never carry it.
+func withDelegatedClient(ctx context.Context, client string) context.Context {
+	return context.WithValue(ctx, delegatedClientKey{}, client)
+}
+
+// delegatedClient is the chat connector host a delegated request came from,
+// or "" for a model link's read and every console request.
+func delegatedClient(ctx context.Context) string {
+	if _, ok := delegatedSubject(ctx); !ok {
+		return ""
+	}
+	c, _ := ctx.Value(delegatedClientKey{}).(string)
+	return c
+}
+
+// connectorProviders are the AI providers behind the default connector
+// hosts: what a tenant's AI switch allows or refuses. A host not listed
+// (MCP_CLIENTS of a deployment's own) passes only while AI is on for all.
+var connectorProviders = map[string]string{"chatgpt-connector": "openai", "claude-connector": "anthropic"}
+
 // delegatedWrite is the client a delegated write was made through, if ctx
 // is one.
 func delegatedWrite(ctx context.Context) (string, bool) {
@@ -237,6 +261,21 @@ func (h *handler) delegatedReadGate(next http.Handler) http.Handler {
 			jsonErr(w, fmt.Errorf("forbidden: not a read this connection may make"), http.StatusForbidden)
 			return
 		}
+		// A chat connector sends what it reads to its host's AI provider:
+		// the tenant's AI switch decides whether it may.
+		if client := delegatedClient(r.Context()); client != "" {
+			customer := h.requestCustomerID(r.Context(), r, nil)
+			if customer == "" {
+				if act, err := h.resolveActor(r.Context(), r); err == nil {
+					customer = act.CustomerID
+				}
+			}
+			if err := h.aiPolicyRefusal(r.Context(), customer, connectorProviders[client]); err != nil {
+				w.Header().Set(reporting.AISwitchHeader, "refused")
+				jsonErr(w, err, http.StatusForbidden)
+				return
+			}
+		}
 		next.ServeHTTP(w, r)
 	})
 }
@@ -274,6 +313,13 @@ func (m mcpReader) serve(ctx context.Context, subject, via string, write bool, r
 	rctx = withDelegatedSubject(rctx, subject)
 	if write {
 		rctx = withDelegatedWrite(rctx, via)
+	}
+	// A chat connector host's read or write carries the host, for the
+	// tenant's AI switch; a model link's read has none.
+	if ti := auth.TokenInfoFromContext(ctx); ti != nil {
+		if client, _ := ti.Extra[mcpserver.ClientKey].(string); client != "" {
+			rctx = withDelegatedClient(rctx, client)
+		}
 	}
 
 	u := url.URL{Path: req.Path}

@@ -101,6 +101,8 @@ type handler struct {
 	// (temporary_passwords.go).
 	tempPasswords bool
 	soffice       string
+	// updates asks which release is the newest (UPDATE_CHECK); nil: off.
+	updates *UpdateCheck
 	// lic answers edition and feature questions for gated routes (see
 	// license.go). nil behaves as the community edition, which is what a
 	// handler built without Deps.License gets.
@@ -177,6 +179,9 @@ type Deps struct {
 	// (temporary_passwords.go). Ignored with Signup.Enabled or
 	// Signup.Playground: there tenants do not trust one another.
 	TemporaryPasswords bool
+	// UpdateCheck asks which release is the newest, for the Security check;
+	// nil when the operator did not turn it on.
+	UpdateCheck *UpdateCheck
 	// ReconcileSoffice is the LibreOffice program a workbook reconciliation
 	// recalculates a case with ("": such cases are skipped).
 	ReconcileSoffice string
@@ -261,6 +266,7 @@ func NewHandlerWithDeps(log zerolog.Logger, pool *pgxpool.Pool, jwks *identity.J
 	}
 	h.tempPasswords = deps.TemporaryPasswords && !deps.Signup.Enabled && !deps.Signup.Playground
 	h.soffice = deps.ReconcileSoffice
+	h.updates = deps.UpdateCheck
 	h.plans = deps.Plans
 	if h.plans == nil {
 		h.plans = plan.NewEnforcer(h.db.Control())
@@ -751,6 +757,7 @@ func (h *handler) registerRoutes(mux *http.ServeMux, routes *[]RouteInfo) {
 	// its administrators, the installation's for platform administrators.
 	register("GET", "/api/admin/security-check", "admin", adm(h.securityCheck))
 	register("POST", "/api/admin/security-check/{key}/confirm", "admin", adm(h.confirmSecurityCheck))
+	register("GET", "/api/admin/security-check/report", "admin", adm(h.requireFeature(license.FeatureSecurityReport, h.securityReportFile)))
 
 	register("GET", "/api/notifications/settings", "admin", adm(h.notificationSettings))
 	register("PUT", "/api/notifications/settings", "admin", adm(h.notificationSettings))
@@ -785,6 +792,8 @@ func (h *handler) registerRoutes(mux *http.ServeMux, routes *[]RouteInfo) {
 		}
 	}
 
+	register("GET", "/api/admin/ai-policy", "admin", adm(h.aiPolicy))
+	register("PUT", "/api/admin/ai-policy", "admin", adm(h.aiPolicy))
 	register("GET", "/api/admin/ai-settings", "admin", tenantAI(h.tenantAISettings))
 	register("PUT", "/api/admin/ai-settings", "admin", tenantAI(h.tenantAISettings))
 	register("POST", "/api/admin/ai-settings/test", "admin", tenantAI(h.tenantAITestSettings))

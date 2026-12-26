@@ -64,6 +64,27 @@ connection** button runs the same live tool-calling probe the personal
 settings screen uses, because a key that cannot call tools passes a naive
 "say ok" check and then fails on the assistant's first real turn.
 
+## The AI switch
+
+A workspace's administrators decide whether its data may reach AI providers
+at all, on the **AI keys** page, in every edition:
+
+- **On**: every provider people set up. What a workspace has until somebody
+  chooses.
+- **Only these providers**: the providers ticked, and no other.
+- **Off**: none.
+
+Whose key it is does not matter: the switch has the last word. The assistant
+asks it on every call, after choosing the key, and answers 403 with the
+reason. A workspace AI key is refused at saving when the switch excludes its
+provider. The chat connector's hosts are held to it on every read and write:
+ChatGPT counts as OpenAI, Claude as Anthropic, and a host of a deployment's
+own (`MCP_CLIENTS`) only while AI is on for all. ChatGPT or Claude then
+tells the person why. A model link's reads are not AI and are not affected.
+Each change is in the audit log (`tenant_ai_policy.updated`), and the
+Security check's **Where the data goes** row shows the switch and every
+provider that can receive the workspace's data.
+
 ## How keys are stored
 
 Both tables hold the key AES-256-GCM encrypted under

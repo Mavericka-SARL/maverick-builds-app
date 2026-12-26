@@ -811,6 +811,12 @@ type Handler interface {
 	//
 	// POST /api/developer/dimensions/{dimId}/members/generate
 	GenerateDimensionPeriods(ctx context.Context, req *GeneratePeriodsRequest, params GenerateDimensionPeriodsParams) (GenerateDimensionPeriodsRes, error)
+	// GetAIPolicy implements getAIPolicy operation.
+	//
+	// A tenant's AI switch — AI on, off, or only through chosen providers — for its administrators.
+	//
+	// GET /api/admin/ai-policy
+	GetAIPolicy(ctx context.Context) (GetAIPolicyRes, error)
 	// GetAdminBranding implements getAdminBranding operation.
 	//
 	// This tenant's branding (administrators; feature white_label).
@@ -1091,6 +1097,13 @@ type Handler interface {
 	//
 	// GET /api/admin/security-check
 	GetSecurityCheck(ctx context.Context) (GetSecurityCheckRes, error)
+	// GetSecurityReport implements getSecurityReport operation.
+	//
+	// The Security check as a dated report to hand over, a CSV or a page to print (Enterprise, feature
+	// security_report).
+	//
+	// GET /api/admin/security-check/report
+	GetSecurityReport(ctx context.Context, params GetSecurityReportParams) (GetSecurityReportRes, error)
 	// GetSignupOptions implements getSignupOptions operation.
 	//
 	// Whether public self-service sign-up is open on this deployment and on what terms (public; see
@@ -2130,6 +2143,13 @@ type Handler interface {
 	//
 	// POST /api/notifications/settings/test
 	SendNotificationTestMail(ctx context.Context) (SendNotificationTestMailRes, error)
+	// SetAIPolicy implements setAIPolicy operation.
+	//
+	// Set a tenant's AI switch; the assistant, the tenant's AI key and the chat connector's hosts are
+	// held to it.
+	//
+	// PUT /api/admin/ai-policy
+	SetAIPolicy(ctx context.Context, req *SetAIPolicyReq) (SetAIPolicyRes, error)
 	// SetActiveRevision implements setActiveRevision operation.
 	//
 	// Set a model's active revision by name.

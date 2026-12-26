@@ -286,7 +286,8 @@ func (h *handler) chooseAIKey(r *http.Request, act *actor) (aiKeyChoice, error) 
 	if err != nil {
 		return aiKeyChoice{}, fmt.Errorf("load llm settings: %w", err)
 	}
-	tenant := h.tenantAIKey(r.Context(), h.requestCustomerID(r.Context(), r, act))
+	customerID := h.requestCustomerID(r.Context(), r, act)
+	tenant := h.tenantAIKey(r.Context(), customerID)
 
 	c := aiKeyChoice{settings: settings}
 	switch {
@@ -301,6 +302,10 @@ func (h *handler) chooseAIKey(r *http.Request, act *actor) (aiKeyChoice, error) 
 	}
 	if c.provider == "" {
 		c.provider = "openai"
+	}
+	// The tenant's AI switch has the last word, whoever's key it is.
+	if err := h.aiPolicyRefusal(r.Context(), customerID, c.provider); err != nil {
+		return aiKeyChoice{}, err
 	}
 	envKey := providerEnvKeys[c.provider]
 	if c.apiKey == "" && envKey != "" {
@@ -557,7 +562,7 @@ func (h *handler) aiSendMessage(w http.ResponseWriter, r *http.Request) {
 	// Build the LLM provider.
 	llmProvider, _, llmModel, err := h.buildProviderForRequest(r, a)
 	if err != nil {
-		jsonErr(w, err, http.StatusBadRequest)
+		jsonErr(w, err, aiErrStatus(err, http.StatusBadRequest))
 		return
 	}
 	log.Printf("AI chat: model=%q userID=%s", llmModel, a.UserID)

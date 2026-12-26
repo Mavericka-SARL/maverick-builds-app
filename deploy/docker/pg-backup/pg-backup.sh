@@ -45,7 +45,14 @@ set -euo pipefail
 BACKUP_BUCKET="${BACKUP_BUCKET:-mavericks-backups}"
 BACKUP_RETENTION_DAYS="${BACKUP_RETENTION_DAYS:-14}"
 
-log() { echo "[pg-backup] $(date -u +%Y-%m-%dT%H:%M:%SZ) $*"; }
+# last is the run's last word, for the report when it stops early.
+last=""
+log() { last="$*"; echo "[pg-backup] $(date -u +%Y-%m-%dT%H:%M:%SZ) $*"; }
+
+# shellcheck source=backup-report.sh
+. "$(dirname "$0")/backup-report.sh"
+dumps=0
+bytes=0
 
 timestamp="$(date -u +%Y%m%dT%H%M%SZ)"
 BACKUP_DATABASES="${BACKUP_DATABASES:-}"
@@ -54,7 +61,17 @@ BACKUP_AGE_RECIPIENT="${BACKUP_AGE_RECIPIENT:-}"
 # Whatever ends the run, no dump is left behind in the container.
 umask 077
 workdir="$(mktemp -d)"
-trap 'rm -rf "$workdir"' EXIT
+# Every run is reported, the one that stops early too (backup-report.sh).
+finish() {
+  local rc=$?
+  rm -rf "$workdir"
+  if [ "$rc" -eq 0 ]; then
+    backup_report backup true "${dumps} dump(s) uploaded" "$dumps" "$bytes"
+  else
+    backup_report backup false "stopped (exit ${rc}) at: ${last}" "$dumps" "$bytes"
+  fi
+}
+trap finish EXIT
 
 if [ -z "$BACKUP_AGE_RECIPIENT" ]; then
   log "dumps are not encrypted (BACKUP_AGE_RECIPIENT is not set)"
@@ -107,6 +124,8 @@ dump_one() {
   fi
   log "uploading $(basename "$file")"
   rclone copyto ${meta[@]+"${meta[@]}"} "$file" "backup:${BACKUP_BUCKET}/pg/$(basename "$file")"
+  dumps=$((dumps + 1))
+  bytes=$((bytes + $(stat -c %s "$file")))
   rm -f "$file"
 }
 

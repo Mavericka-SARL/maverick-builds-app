@@ -69,7 +69,23 @@ const (
 	CodeUnsupported  = "unsupported"
 	CodeUnauthorized = "unauthorized"
 	CodeUnavailable  = "unavailable"
+	// CodeRefusedByPolicy: the workspace's AI switch refuses this host
+	// (docs/AI_KEYS.md). It says nothing about any object.
+	CodeRefusedByPolicy = "refused_by_policy"
 )
+
+// AISwitchHeader marks a 403 as the workspace's AI switch refusing the
+// connection's host: unlike a read the person may not make, it is said as it
+// is, since it reveals nothing about what exists.
+const AISwitchHeader = "X-AI-Switch"
+
+// policyRefusal is the switch's refusal in resp, if it is one.
+func policyRefusal(resp Response) *Error {
+	if resp.Status == http.StatusForbidden && resp.Header.Get(AISwitchHeader) == "refused" {
+		return &Error{Code: CodeRefusedByPolicy, Message: routeMessage(resp.Body)}
+	}
+	return nil
+}
 
 // Error is a refusal shown to the person. Its message never says more than
 // the routes would have said to them.
@@ -152,6 +168,9 @@ func (s *Session) get(ctx context.Context, what string, req Request, out any) (h
 	case http.StatusPaymentRequired:
 		return nil, &Error{Code: CodeUnavailable, Message: "the workspace's edition does not allow this right now"}
 	case http.StatusForbidden, http.StatusNotFound:
+		if e := policyRefusal(resp); e != nil {
+			return nil, e
+		}
 		return nil, notFound(what)
 	case http.StatusBadRequest, http.StatusConflict, http.StatusUnprocessableEntity:
 		return nil, invalid("%s", routeMessage(resp.Body))

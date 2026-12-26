@@ -73,7 +73,7 @@ In a terminal on that machine:
 ```bash
 git clone https://github.com/Mavericka-SARL/maverick-builds-app.git maverickbuilds
 cd maverickbuilds
-git checkout 2026.12.24          # a release: the newest is on the Releases page
+git checkout 2026.12.26          # a release: the newest is on the Releases page
 cd deploy/compose
 ./setup.sh install
 ```
@@ -362,7 +362,7 @@ Certificates cannot be issued until they do.
 ```bash
 git clone https://github.com/Mavericka-SARL/maverick-builds-app.git maverickbuilds
 cd maverickbuilds
-git checkout 2026.12.24          # a release: the newest is on the Releases page
+git checkout 2026.12.26          # a release: the newest is on the Releases page
 cd deploy/compose
 ```
 
@@ -481,7 +481,7 @@ checked out:
 
 ```bash
 COMPOSE_FILE=docker-compose.yml:docker-compose.release.yml
-MAVERICKS_RELEASE=2026.12.24
+MAVERICKS_RELEASE=2026.12.26
 ```
 
 To run changes of your own instead, remove both lines and build from
@@ -568,11 +568,29 @@ Configuration:
   ok    e-mail relay set (smtp.example.com)
   ok    Keycloak's admin console is closed to the network
   ok    and opens on this server, at https://localhost:18443/admin
+Versions:
+  ok    gateway: ghcr.io/mavericka-sarl/mavericks/gateway:<release>
+  ok    keycloak: quay.io/keycloak/keycloak:26.8.3
+  ok    database: postgres (PostgreSQL) 16.11
+Security check (the console shows the same, and asks there what only a person can confirm):
+  warn  Backups: No backup has reported to this installation yet: backup jobs report here from this release on.
+        Wait for the night's run, or take a backup now (docker compose exec backup backup-schedule.sh now; …), and look at its log.
+  ask   Encryption keys kept apart from backups: Nobody has confirmed where the copy of the encryption keys is. …
+  ok    HTTPS and certificates: Every address has a valid certificate, and browsers are told to stay on HTTPS.
+  …
 Backups:
   warn  not encrypted: whoever can read the bucket can read them — run ./setup.sh backup-key
   none yet — the first runs at 3:00 UTC; take one now with:
         docker compose exec backup backup-schedule.sh now
 ```
+
+`warn` needs a look, `FAIL` is broken, and `ask` is something only a person
+can confirm: the console's **Security check** page, for a platform
+administrator, records it ([SECURITY_CHECK.md](SECURITY_CHECK.md)). On
+Kubernetes the same check runs in the gateway:
+`kubectl -n mavericks exec deploy/gateway -- /app security-check`, and
+`kubectl -n mavericks get deploy keycloak -o jsonpath='{..image}'` names
+Keycloak's version.
 
 Then open `https://mavericks.example.com` in a browser. It sends you to the
 sign-in page; sign in as the administrator from step 6.
@@ -699,6 +717,13 @@ dumps the platform's database, every tenant database and Keycloak's database
 `BACKUP_RETENTION_DAYS` (14). All dumps of one pass share a timestamp, called
 a *run* below.
 
+Each run tells the platform what it did, and the console's **Security check**
+shows it to platform administrators: when the last backup worked, whether one
+failed, whether the dumps are encrypted and leave this server, and whether
+`ALERT_EMAIL` is set ([SECURITY_CHECK.md](SECURITY_CHECK.md)). It also asks
+someone to confirm, every 180 days, that a backup was restored and checked
+([Restoring](#restoring)).
+
 Deleted data leaves free space in its table's files, which PostgreSQL
 reuses for the table's next rows; storage limits count the data, not the
 files. A deleted revision's calculated results give their disk back at
@@ -801,7 +826,7 @@ read its notes, and put it in the second command:
 
 ```bash
 git fetch --tags
-git checkout 2026.12.24
+git checkout 2026.12.26
 ./setup.sh upgrade
 ```
 
@@ -1283,7 +1308,7 @@ of your own. Then edit it:
    appear several times and must agree everywhere), the storage class, the
    SMTP relay and sender, and the address the backup watchdog alerts.
 2. **`kustomization.yaml`** — its `images:` block pins every image to the
-   release `2026.12.24`; set the release you deploy, or, if you built your
+   release `2026.12.26`; set the release you deploy, or, if you built your
    own images, replace the block with the one `build-images.sh` printed.
 3. **Object storage.** By default Versity S3 Gateway runs in the cluster (`storage`) and holds the
    backups and WAL archive. To keep them outside the cluster, as you should in
@@ -1535,7 +1560,7 @@ dumps are encrypted, give the pod their private key for the time of the restore:
 before, and `kubectl -n mavericks delete secret backup-restore-key` after.
 
 ```bash
-IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2026.12.24     # the one your overlay runs
+IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2026.12.26     # the one your overlay runs
 kubectl -n mavericks scale deployment --replicas=0 \
   -l 'app.kubernetes.io/component in (api-gateway,service,identity)'
 for db in mavericks keycloak; do          # and each tenant_… database, if dedicated
@@ -1576,7 +1601,7 @@ MinIO once the copy has begun (a minute or two in which the platform does not
 answer):
 
 ```bash
-IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2026.12.24     # the one your overlay runs
+IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2026.12.26     # the one your overlay runs
 kubectl apply -k deploy/k8s/overlays/prod      # storage starts beside MinIO
 kubectl -n mavericks rollout status deployment/storage
 kubectl -n mavericks rollout restart statefulset/postgres && kubectl -n mavericks rollout status statefulset/postgres
@@ -1750,6 +1775,25 @@ kubectl -n mavericks get deploy,statefulset        # gateway, integration, web, 
 
 ---
 
+## Checking the images are ours
+
+Every image of a release is signed when it is published, without a key of
+ours to lose: the signature names the release workflow of the public
+repository at that release's tag, and Sigstore's public log records it.
+Before installing or upgrading, check any image of the release you run:
+
+```bash
+docker run --rm ghcr.io/sigstore/cosign/cosign:v2.4.1 verify \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-identity-regexp '^https://github.com/Mavericka-SARL/maverick-builds-app/\.github/workflows/ci\.yml@refs/tags/' \
+  ghcr.io/mavericka-sarl/mavericks/gateway:<release>
+```
+
+It prints the signature's details, or says `no signatures found` for an image
+that is not ours (and for releases before the first signed one). Each image
+also carries its SBOM, the list of everything in it:
+`docker buildx imagetools inspect ghcr.io/mavericka-sarl/mavericks/gateway:<release> --format '{{json .SBOM}}'`.
+
 ## Security checklist
 
 The console's **Security check** page watches much of this for you: encryption keys,
@@ -1757,7 +1801,8 @@ certificates, sign-up, API tokens and unused accounts
 ([SECURITY_CHECK.md](SECURITY_CHECK.md)). The rest is yours to go through:
 
 - [ ] Only ports 80 and 443 are reachable from outside; SSH only from your own
-      addresses.
+      addresses. The Security check tries the database's and the storage's ports
+      from the server, and asks you to confirm from another network.
 - [ ] `.env` (Compose) or the secrets' values (Kubernetes) are in a password
       manager, and nowhere in git unless sealed.
 - [ ] Backups go to storage outside the server or cluster, and a restore has
@@ -1771,7 +1816,11 @@ certificates, sign-up, API tokens and unused accounts
       during setup: the account menu, then **Password and two-step sign-in**.
 - [ ] Everyone with an administrator role has set up two-step sign-in in the
       same place ([Sign-in policy](#sign-in-policy)).
-- [ ] You know which revision you run, and you upgrade deliberately.
+- [ ] The images you run are ours: `cosign verify` accepts them
+      ([Checking the images are ours](#checking-the-images-are-ours)).
+- [ ] You know which release you run, and you upgrade deliberately. The Security
+      check says when a newer one is out if you set `UPDATE_CHECK=true`, and
+      otherwise asks a platform administrator to compare every 30 days.
 - [ ] Public sign-up stays off unless you mean to offer the platform to
       strangers — and then your terms and privacy notice are published.
 - [ ] `TEMPORARY_PASSWORDS` is on only if you have no SMTP relay, and your
