@@ -906,7 +906,7 @@ cmd_check() {
   image="$( [ -n "$id" ] && docker inspect --format '{{.Config.Image}}' "$id" 2>/dev/null || true)"
   case "$image" in
     ghcr.io/mavericka-sarl/*)
-      if signed "$image"; then
+      if signed "$image" "${image##*:}"; then
         echo "  ok    the gateway image is signed by the release workflow"
       else
         echo "  warn  no signature of ours found on $image (none before the first signed release; see Checking the images are ours)"
