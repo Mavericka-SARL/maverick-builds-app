@@ -34,3 +34,32 @@ func (h *handler) edgeResetPassword(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusTooManyRequests)
 	_, _ = io.WriteString(w, "Too many password reset requests from your address. Try again in a minute.\n")
 }
+
+// signInAttemptsDefault is each visitor's sign-in form submissions a minute
+// when SIGN_IN_ATTEMPTS_PER_MINUTE is not set: enough for an office behind
+// one address signing in at nine (a password and a two-step code each), and
+// a guesser at a minute's worth of passwords no faster than one in two
+// seconds. Keycloak's own lock counts per account; this counts per address,
+// across accounts.
+const signInAttemptsDefault = 30
+
+func signInLimiter(perMinute int) discoverLimiter {
+	if perMinute <= 0 {
+		perMinute = signInAttemptsDefault
+	}
+	return discoverLimiter{rate: float64(perMinute) / 60, burst: float64(perMinute)}
+}
+
+// edgeSignIn serves GET /edge/sign-in, for Caddy as edgeResetPassword is:
+// each submission of the sign-in form (a password, a two-step code) takes one
+// from the visitor's budget; showing the form is free.
+func (h *handler) edgeSignIn(w http.ResponseWriter, r *http.Request) {
+	if !strings.EqualFold(r.Header.Get("X-Forwarded-Method"), http.MethodPost) || h.signInLimit.allow(clientIP(r)) {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	w.Header().Set("Retry-After", "60")
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.WriteHeader(http.StatusTooManyRequests)
+	_, _ = io.WriteString(w, "Too many sign-in attempts from your address. Try again in a minute.\n")
+}

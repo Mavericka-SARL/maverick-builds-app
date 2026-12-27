@@ -61,6 +61,8 @@ type fakeBroker struct {
 	// answers 403, as for an account without view-events.
 	events       []keycloak.Event
 	eventsDenied bool
+	// unlocked are the accounts whose brute-force wait was lifted.
+	unlocked []string
 }
 
 type inviteHold struct {
@@ -128,12 +130,17 @@ func newFakeBroker(t *testing.T) *fakeBroker {
 		case tail == "credentials":
 			creds := []map[string]string{}
 			if u, ok := f.users[sub]; ok && u.HasPassword {
-				creds = append(creds, map[string]string{"type": "password"})
+				creds = append(creds, map[string]string{"id": "pw-" + sub, "type": "password"})
 			}
 			if u, ok := f.users[sub]; ok && u.OTP {
-				creds = append(creds, map[string]string{"type": "otp"})
+				creds = append(creds, map[string]string{"id": "otp-" + sub, "type": "otp"})
 			}
 			_ = json.NewEncoder(w).Encode(creds)
+		case tail == "credentials/otp-"+sub && r.Method == http.MethodDelete:
+			if u, ok := f.users[sub]; ok {
+				u.OTP = false
+			}
+			w.WriteHeader(http.StatusNoContent)
 		case tail == "consents" && r.Method == http.MethodGet:
 			list := f.consents[sub]
 			if list == nil {
@@ -208,6 +215,14 @@ func newFakeBroker(t *testing.T) *fakeBroker {
 			w.WriteHeader(http.StatusNotFound)
 		}
 	})
+	mux.HandleFunc(base+"/attack-detection/brute-force/users/", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if r.Method == http.MethodDelete {
+			f.unlocked = append(f.unlocked, strings.TrimPrefix(r.URL.Path, base+"/attack-detection/brute-force/users/"))
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
 	mux.HandleFunc(base+"/events", func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
@@ -224,6 +239,9 @@ func newFakeBroker(t *testing.T) *fakeBroker {
 			if e.Time >= from && (len(q["type"]) == 0 || slices.Contains(q["type"], e.Type)) {
 				out = append(out, e)
 			}
+		}
+		if q.Get("direction") == "desc" {
+			slices.Reverse(out)
 		}
 		out = out[min(first, len(out)):]
 		out = out[:min(limit, len(out))]

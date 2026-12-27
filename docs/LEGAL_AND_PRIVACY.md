@@ -86,6 +86,7 @@ checkable in this repository:
 | You can take your data out | The model, grid, records and audit export endpoints in `internal/gateway/handler.go` |
 | An audit record of who changed what | `pkg/auditlog`; retention per tenant, else the deployment default (`ee/auditexport`, enterprise) |
 | Sign-ins, failed ones, and password and two-step changes are recorded with the IP address for ninety days | `enabledEventTypes` and `eventsExpiration` in `deploy/compose/keycloak/mavericks-realm.json`; a realm from before them gets both from `scripts/keycloak-realm-hardening.sh` |
+| A workspace's administrators see its people's sign-in records, and five failed sign-ins to one account within fifteen minutes e-mail them and the person, with the IP addresses | The Sign-ins page and `failedSignInBurst`, `failedSignInWindow` in `internal/gateway/sign_ins.go` (`TestPrivacyDocumentNamesTheAdministratorsAsReaders`) |
 | The assistant runs only on a configured key — the tenant's, the developer's own, or the deployment's env key | `buildProviderForRequest` in `internal/gateway/ai_handler.go` |
 | ChatGPT or Claude read only what the person may see (grid names and values, dashboard and workflow text), and change only the cells they may edit and the records they may change, saved as theirs, in the cell or record history and audit log; an administrator can turn writes off (shown only where `MCP_ENABLED`) | `internal/gateway/mcp.go`, `cell_batch.go`, `handler.go` (`recordAction`), `connector_settings.go`; [CHAT_CONNECTOR.md](CHAT_CONNECTOR.md) |
 

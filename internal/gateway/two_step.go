@@ -75,6 +75,13 @@ func (c *twoStepCache) put(m *map[string]twoStepCacheEntry, key string, value bo
 	(*m)[key] = twoStepCacheEntry{value: value, until: until}
 }
 
+// forgetPerson drops what is known of sub's second step: it was just changed.
+func (c *twoStepCache) forgetPerson(sub string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.person, sub)
+}
+
 func (c *twoStepCache) forget(tenant string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()

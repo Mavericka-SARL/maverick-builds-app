@@ -10,11 +10,12 @@ import (
 // A tenant's administrators turn AI off, or allow chosen providers only, and
 // the chat connector's hosts are held to it like the assistant.
 func TestAIPolicySwitch(t *testing.T) {
-	f := newDedicatedFixture(t, Deps{MCP: MCPConfig{Enabled: true, ResourceURL: "http://connector.test/mcp"}})
+	f := newDedicatedFixture(t, Deps{MCP: MCPConfig{Enabled: true, ResourceURL: "http://connector.test/mcp"}, License: enterpriseManager(t)})
 	acme, ws, actx := f.tenant(t, "Acme")
 	f.appIn(t, actx, ws, "Acme Sales")
 	f.seed(t, actx, "tia", "ta@acme.test", "Tia", "tenant_admin", ws)
 	f.seed(t, actx, "bo", "bo@acme.test", "Bo", "business_user", ws)
+	f.seed(t, actx, "dee", "dee@acme.test", "Dee", "developer", ws)
 	tia := call{persona: "tia", tenant: acme}
 	put := func(c call, body any, want int) map[string]any {
 		t.Helper()
@@ -44,6 +45,17 @@ func TestAIPolicySwitch(t *testing.T) {
 	}
 	if _, errText := connector.call("list_models", nil); !strings.Contains(errText, "AI is turned off for this workspace") {
 		t.Errorf("AI off: the connector still reads (%q)", errText)
+	}
+	// Testing a key and listing a provider's models reach the provider too
+	// (2026-12-27): the developer's and the administrator's alike.
+	for _, c := range []struct {
+		who  call
+		path string
+	}{{call{persona: "dee", tenant: acme}, "/api/ai/settings/test"}, {call{persona: "dee", tenant: acme}, "/api/ai/settings/models"}, {tia, "/api/admin/ai-settings/test"}} {
+		code, raw := do(t, f.srv, c.who, http.MethodPost, c.path, map[string]any{"provider": "openai", "api_key": "sk-test"})
+		if code != http.StatusForbidden || !strings.Contains(string(raw), "AI is turned off") {
+			t.Errorf("AI off, %s: %d %s, want 403", c.path, code, raw)
+		}
 	}
 	// The dev host is no known provider: "only" refuses it too.
 	put(tia, map[string]any{"mode": "only", "providers": []string{"anthropic", "openai"}}, http.StatusOK)

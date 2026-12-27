@@ -56,6 +56,7 @@ export function SecurityCheckTab({ openTab }: { openTab: (tab: string) => void }
           </Button>
         </span>
       </div>
+      <FailedChecksByEmail />
       {data.checks.map(c => <CheckRow key={c.key} check={c} openTab={openTab} onConfirm={() => setConfirming(c)} />)}
       {data.scope === "tenant" && <Responsibility page={data} />}
       {confirming && (
@@ -65,6 +66,32 @@ export function SecurityCheckTab({ openTab }: { openTab: (tab: string) => void }
           onDone={(page) => { qc.setQueryData(["security-check"], page); setConfirming(null); }}
         />
       )}
+    </div>
+  );
+}
+
+/** Whether a check that starts to fail is e-mailed too, whatever the
+ *  tenant chose for e-mail: off until an administrator asks for it. */
+function FailedChecksByEmail() {
+  const qc = useQueryClient();
+  const { data } = useQuery({ queryKey: ["security-alerts"], queryFn: api.getSecurityAlerts });
+  const save = useMutation({
+    mutationFn: (on: boolean) => api.updateSecurityAlerts({ failed_checks_by_email: on }),
+    onSuccess: (s) => qc.setQueryData(["security-alerts"], s),
+  });
+  if (!data) return null;
+  return (
+    <div>
+      <label style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+        <input
+          type="checkbox"
+          checked={data.failed_checks_by_email}
+          disabled={save.isPending}
+          onChange={(e) => save.mutate(e.target.checked)}
+        />
+        <Txt>E-mail the administrators when a check starts to fail, whatever is chosen for e-mail</Txt>
+      </label>
+      {save.error && <div style={{ marginTop: 8 }}><InlineAlert tone="danger"><Txt>{(save.error as Error).message.replace(/^\d+: /, "")}</Txt></InlineAlert></div>}
     </div>
   );
 }

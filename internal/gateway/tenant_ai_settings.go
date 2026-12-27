@@ -168,6 +168,10 @@ func (h *handler) tenantAITestSettings(w http.ResponseWriter, r *http.Request) {
 
 	stored, _, _ := aikeys.NewStore(h.db.For(ctx)).Effective(ctx, scope.CustomerID)
 	provider := firstNonEmpty(req.Provider, stored.Provider, "openai")
+	if err := h.aiPolicyRefusal(ctx, scope.CustomerID, provider); err != nil {
+		jsonErr(w, err, aiErrStatus(err, http.StatusForbidden))
+		return
+	}
 	model := firstNonEmpty(req.Model, stored.Model, defaultModel(provider))
 	apiKey := strings.TrimSpace(req.APIKey)
 	if apiKey == "" {

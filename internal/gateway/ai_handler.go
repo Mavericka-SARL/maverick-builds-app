@@ -2632,6 +2632,12 @@ func (h *handler) aiTestSettings(w http.ResponseWriter, r *http.Request) {
 	if provider == "" {
 		provider = "openai"
 	}
+	// A test sends text to the provider too: the workspace's AI switch
+	// decides, as for every other call (2026-12-27).
+	if err := h.aiPolicyRefusal(ctx, h.requestCustomerID(ctx, r, a), provider); err != nil {
+		jsonErr(w, err, aiErrStatus(err, http.StatusForbidden))
+		return
+	}
 	model := req.Model
 	if model == "" {
 		model = settings.Model
@@ -2691,6 +2697,12 @@ func (h *handler) aiListModels(w http.ResponseWriter, r *http.Request) {
 	store := h.aiChatStore(pctx)
 	settings, _ := store.GetSettings(pctx, a.UserID)
 	provider := cmp.Or(req.Provider, settings.Provider, "openai")
+	// Listing the models asks the provider with the key: the workspace's AI
+	// switch decides (2026-12-27).
+	if err := h.aiPolicyRefusal(ctx, h.requestCustomerID(ctx, r, a), provider); err != nil {
+		jsonErr(w, err, aiErrStatus(err, http.StatusForbidden))
+		return
+	}
 	apiKey := req.APIKey
 	if apiKey == "" && (settings.Provider == provider || (settings.Provider == "" && provider == "openai")) {
 		apiKey, _ = store.GetDecryptedAPIKey(pctx, a.UserID)

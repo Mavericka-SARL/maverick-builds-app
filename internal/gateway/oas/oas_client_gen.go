@@ -756,6 +756,15 @@ type Invoker interface {
 	//
 	// GET /edge/reset-password
 	EdgeResetPassword(ctx context.Context, params EdgeResetPasswordParams) (EdgeResetPasswordRes, error)
+	// EdgeSignIn invokes edgeSignIn operation.
+	//
+	// Called by deploy/compose/Caddyfile for every request to the realm's login-actions/authenticate,
+	// with the visitor's address in X-Forwarded-For and the request's method in X-Forwarded-Method. A
+	// submission (a password, a two-step code) takes one from the visitor's budget,
+	// SIGN_IN_ATTEMPTS_PER_MINUTE (30 if not set); anything else is always allowed.
+	//
+	// GET /edge/sign-in
+	EdgeSignIn(ctx context.Context, params EdgeSignInParams) (EdgeSignInRes, error)
 	// EnableAdminUser invokes enableAdminUser operation.
 	//
 	// The reverse of disable, under the same permission (user.enabled in the audit log).
@@ -1110,6 +1119,13 @@ type Invoker interface {
 	//
 	// GET /api/records/{id}/related
 	GetRelatedRecords(ctx context.Context, params GetRelatedRecordsParams) (GetRelatedRecordsRes, error)
+	// GetSecurityAlerts invokes getSecurityAlerts operation.
+	//
+	// Whether a check that starts to fail is e-mailed too — the tenant's for its administrators;
+	// without a named tenant, the installation's for a platform administrator.
+	//
+	// GET /api/admin/security-alerts
+	GetSecurityAlerts(ctx context.Context) (GetSecurityAlertsRes, error)
 	// GetSecurityCheck invokes getSecurityCheck operation.
 	//
 	// The Security check page — a tenant's checks for its administrators; without a named tenant, the
@@ -1971,6 +1987,16 @@ type Invoker interface {
 	//
 	// POST /api/admin/users/{id}/invite
 	ResendAdminUserInvitation(ctx context.Context, params ResendAdminUserInvitationParams) (ResendAdminUserInvitationRes, error)
+	// ResetAdminUserTwoStep invokes resetAdminUserTwoStep operation.
+	//
+	// Removes the account's authenticator apps and passkeys; its password stays, and where two-step
+	// sign-in is required the person sets up a new one at their next sign-in (identity.two_step_reset in
+	// the audit log; the person and the tenant's other administrators are told). Allowed where AdminUser.
+	// permissions.reset_two_step says: never one's own account, and a tenant admin not for an identity
+	// that another tenant holds too.
+	//
+	// DELETE /api/admin/users/{id}/two-step
+	ResetAdminUserTwoStep(ctx context.Context, params ResetAdminUserTwoStepParams) (ResetAdminUserTwoStepRes, error)
 	// RestoreAiSession invokes restoreAiSession operation.
 	//
 	// Bring back the caller's deleted session, with its messages, plan, memory, proposals and files; a
@@ -2523,6 +2549,12 @@ type Invoker interface {
 	//
 	// PUT /api/notifications/settings
 	UpdateNotificationSettings(ctx context.Context, request *NotificationSettings) (UpdateNotificationSettingsRes, error)
+	// UpdateSecurityAlerts invokes updateSecurityAlerts operation.
+	//
+	// E-mail the administrators when a check starts to fail, whatever is chosen for e-mail, or no longer.
+	//
+	// PUT /api/admin/security-alerts
+	UpdateSecurityAlerts(ctx context.Context, request *UpdateSecurityAlertsReq) (UpdateSecurityAlertsRes, error)
 	// UpdateSignInPolicy invokes updateSignInPolicy operation.
 	//
 	// Require two-step sign-in, or no longer; refused to an administrator without it themselves.
@@ -15084,6 +15116,100 @@ func (c *Client) sendEdgeResetPassword(ctx context.Context, params EdgeResetPass
 	return result, nil
 }
 
+// EdgeSignIn invokes edgeSignIn operation.
+//
+// Called by deploy/compose/Caddyfile for every request to the realm's login-actions/authenticate,
+// with the visitor's address in X-Forwarded-For and the request's method in X-Forwarded-Method. A
+// submission (a password, a two-step code) takes one from the visitor's budget,
+// SIGN_IN_ATTEMPTS_PER_MINUTE (30 if not set); anything else is always allowed.
+//
+// GET /edge/sign-in
+func (c *Client) EdgeSignIn(ctx context.Context, params EdgeSignInParams) (EdgeSignInRes, error) {
+	res, err := c.sendEdgeSignIn(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendEdgeSignIn(ctx context.Context, params EdgeSignInParams) (res EdgeSignInRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("edgeSignIn"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/edge/sign-in"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, EdgeSignInOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/edge/sign-in"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "X-Forwarded-Method",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.XForwardedMethod.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeEdgeSignInResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // EnableAdminUser invokes enableAdminUser operation.
 //
 // The reverse of disable, under the same permission (user.enabled in the audit log).
@@ -15390,6 +15516,23 @@ func (c *Client) sendExportAudit(ctx context.Context, params ExportAuditParams) 
 
 	stage = "EncodeQueryParams"
 	q := uri.NewQueryEncoder()
+	{
+		// Encode "source" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "source",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.Source.Get(); ok {
+				return e.EncodeValue(conv.StringToString(string(val)))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
 	{
 		// Encode "format" parameter.
 		cfg := uri.QueryParameterEncodingConfig{
@@ -21529,6 +21672,114 @@ func (c *Client) sendGetRelatedRecords(ctx context.Context, params GetRelatedRec
 
 	stage = "DecodeResponse"
 	result, err := decodeGetRelatedRecordsResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// GetSecurityAlerts invokes getSecurityAlerts operation.
+//
+// Whether a check that starts to fail is e-mailed too — the tenant's for its administrators;
+// without a named tenant, the installation's for a platform administrator.
+//
+// GET /api/admin/security-alerts
+func (c *Client) GetSecurityAlerts(ctx context.Context) (GetSecurityAlertsRes, error) {
+	res, err := c.sendGetSecurityAlerts(ctx)
+	return res, err
+}
+
+func (c *Client) sendGetSecurityAlerts(ctx context.Context) (res GetSecurityAlertsRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getSecurityAlerts"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/admin/security-alerts"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetSecurityAlertsOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/api/admin/security-alerts"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, GetSecurityAlertsOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetSecurityAlertsResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -35935,6 +36186,136 @@ func (c *Client) sendResendAdminUserInvitation(ctx context.Context, params Resen
 	return result, nil
 }
 
+// ResetAdminUserTwoStep invokes resetAdminUserTwoStep operation.
+//
+// Removes the account's authenticator apps and passkeys; its password stays, and where two-step
+// sign-in is required the person sets up a new one at their next sign-in (identity.two_step_reset in
+// the audit log; the person and the tenant's other administrators are told). Allowed where AdminUser.
+// permissions.reset_two_step says: never one's own account, and a tenant admin not for an identity
+// that another tenant holds too.
+//
+// DELETE /api/admin/users/{id}/two-step
+func (c *Client) ResetAdminUserTwoStep(ctx context.Context, params ResetAdminUserTwoStepParams) (ResetAdminUserTwoStepRes, error) {
+	res, err := c.sendResetAdminUserTwoStep(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendResetAdminUserTwoStep(ctx context.Context, params ResetAdminUserTwoStepParams) (res ResetAdminUserTwoStepRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("resetAdminUserTwoStep"),
+		semconv.HTTPRequestMethodKey.String("DELETE"),
+		semconv.URLTemplateKey.String("/api/admin/users/{id}/two-step"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ResetAdminUserTwoStepOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/api/admin/users/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/two-step"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "DELETE", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, ResetAdminUserTwoStepOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeResetAdminUserTwoStepResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // RestoreAiSession invokes restoreAiSession operation.
 //
 // Bring back the caller's deleted session, with its messages, plan, memory, proposals and files; a
@@ -45847,6 +46228,116 @@ func (c *Client) sendUpdateNotificationSettings(ctx context.Context, request *No
 
 	stage = "DecodeResponse"
 	result, err := decodeUpdateNotificationSettingsResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// UpdateSecurityAlerts invokes updateSecurityAlerts operation.
+//
+// E-mail the administrators when a check starts to fail, whatever is chosen for e-mail, or no longer.
+//
+// PUT /api/admin/security-alerts
+func (c *Client) UpdateSecurityAlerts(ctx context.Context, request *UpdateSecurityAlertsReq) (UpdateSecurityAlertsRes, error) {
+	res, err := c.sendUpdateSecurityAlerts(ctx, request)
+	return res, err
+}
+
+func (c *Client) sendUpdateSecurityAlerts(ctx context.Context, request *UpdateSecurityAlertsReq) (res UpdateSecurityAlertsRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("updateSecurityAlerts"),
+		semconv.HTTPRequestMethodKey.String("PUT"),
+		semconv.URLTemplateKey.String("/api/admin/security-alerts"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, UpdateSecurityAlertsOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/api/admin/security-alerts"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "PUT", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeUpdateSecurityAlertsRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, UpdateSecurityAlertsOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeUpdateSecurityAlertsResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}

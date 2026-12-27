@@ -1914,6 +1914,20 @@ func encodeUpdateNotificationSettingsRequest(
 	return nil
 }
 
+func encodeUpdateSecurityAlertsRequest(
+	req *UpdateSecurityAlertsReq,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
 func encodeUpdateSignInPolicyRequest(
 	req *UpdateSignInPolicyReq,
 	r *http.Request,

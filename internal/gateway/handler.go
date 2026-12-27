@@ -143,6 +143,10 @@ type handler struct {
 	// resetLimit throttles "Forgot password?" submissions per visitor for the
 	// Compose stack's Caddy (edge_ratelimit.go).
 	resetLimit discoverLimiter
+	// signInLimit throttles sign-in form submissions per visitor, the same way.
+	signInLimit discoverLimiter
+	// mailRelay is Deps.MailRelay.
+	mailRelay string
 	// legalCfg is who operates this deployment and which documents it
 	// publishes (legal.go).
 	legalCfg LegalConfig
@@ -181,6 +185,13 @@ type Deps struct {
 	// (temporary_passwords.go). Ignored with Signup.Enabled or
 	// Signup.Playground: there tenants do not trust one another.
 	TemporaryPasswords bool
+	// SignInAttemptsPerMinute is each address's budget of sign-in form
+	// submissions through the Compose stack's Caddy (edge_ratelimit.go);
+	// 0 means signInAttemptsDefault.
+	SignInAttemptsPerMinute int
+	// MailRelay is the SMTP host mail goes through, for the Security check;
+	// empty: none is set.
+	MailRelay string
 	// UpdateCheck asks which release is the newest, for the Security check;
 	// nil when the operator did not turn it on.
 	UpdateCheck *UpdateCheck
@@ -265,8 +276,10 @@ func NewHandlerWithDeps(log zerolog.Logger, pool *pgxpool.Pool, jwks *identity.J
 		legalCfg:    deps.Legal,
 		signupLimit: discoverLimiter{rate: signupRate, burst: signupBurst},
 		resetLimit:  discoverLimiter{rate: resetPasswordRate, burst: resetPasswordBurst},
+		signInLimit: signInLimiter(deps.SignInAttemptsPerMinute),
 	}
 	h.tempPasswords = deps.TemporaryPasswords && !deps.Signup.Enabled && !deps.Signup.Playground
+	h.mailRelay = strings.TrimSpace(deps.MailRelay)
 	h.soffice = deps.ReconcileSoffice
 	h.updates = deps.UpdateCheck
 	h.plans = deps.Plans
@@ -405,6 +418,7 @@ func (h *handler) registerRoutes(mux *http.ServeMux, routes *[]RouteInfo) {
 	// pending the same treatment in a later batch.
 	register("GET", "/healthz", "public", h.healthz)
 	register("GET", "/edge/reset-password", "public", h.edgeResetPassword)
+	register("GET", "/edge/sign-in", "public", h.edgeSignIn)
 	register("GET", "/api/dev/personas", "any", cors(h.devPersonaList))
 	register("GET", "/api/apps", "any", cors(h.userApps))
 	register("GET", "/api/demo", "any", cors(h.demo))
@@ -685,6 +699,7 @@ func (h *handler) registerRoutes(mux *http.ServeMux, routes *[]RouteInfo) {
 	register("GET", "/api/admin/users/{id}/api-tokens", "user_admin", userAdm(h.adminUserAction))
 	register("DELETE", "/api/admin/users/{id}/api-tokens/{token}", "user_admin", userAdm(h.adminUserAction))
 	register("POST", "/api/admin/users/{id}/disable", "user_admin", userAdm(h.adminUserAction))
+	register("DELETE", "/api/admin/users/{id}/two-step", "user_admin", userAdm(h.adminUserAction))
 	register("POST", "/api/admin/users/{id}/enable", "user_admin", userAdm(h.adminUserAction))
 	register("POST", "/api/admin/users/{id}/roles", "user_admin", userAdm(h.adminUserAction))
 	register("DELETE", "/api/admin/users/{id}/roles/{role}", "user_admin", userAdm(h.adminUserAction))
@@ -768,6 +783,8 @@ func (h *handler) registerRoutes(mux *http.ServeMux, routes *[]RouteInfo) {
 	// Two-step sign-in required of a tenant's people, or of everyone (two_step.go).
 	register("GET", "/api/admin/sign-in-policy", "admin", adm(h.signInPolicyHandler))
 	register("PUT", "/api/admin/sign-in-policy", "admin", adm(h.signInPolicyHandler))
+	register("GET", "/api/admin/security-alerts", "admin", adm(h.securityAlertsHandler))
+	register("PUT", "/api/admin/security-alerts", "admin", adm(h.securityAlertsHandler))
 
 	register("GET", "/api/notifications/settings", "admin", adm(h.notificationSettings))
 	register("PUT", "/api/notifications/settings", "admin", adm(h.notificationSettings))
@@ -16635,6 +16652,11 @@ func (h *handler) adminUserAction(w http.ResponseWriter, r *http.Request) {
 
 	// POST /api/admin/users/{id}/disable and /enable — suspend an account,
 	// or let it sign in again (adminSetAccountEnabled).
+	// DELETE /api/admin/users/{id}/two-step — a lost phone (adminResetTwoStep).
+	if len(parts) == 2 && parts[1] == "two-step" && r.Method == http.MethodDelete {
+		h.adminResetTwoStep(ctx, w, act, tiers, userID)
+		return
+	}
 	if len(parts) == 2 && (parts[1] == "disable" || parts[1] == "enable") && r.Method == http.MethodPost {
 		h.adminSetAccountEnabled(ctx, w, act, tiers, userID, parts[1] == "enable")
 		return

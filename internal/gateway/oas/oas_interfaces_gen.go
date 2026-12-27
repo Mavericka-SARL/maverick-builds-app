@@ -317,6 +317,10 @@ type EdgeResetPasswordRes interface {
 	edgeResetPasswordRes()
 }
 
+type EdgeSignInRes interface {
+	edgeSignInRes()
+}
+
 type EnableAdminUserRes interface {
 	enableAdminUserRes()
 }
@@ -475,6 +479,10 @@ type GetRecordHistoryRes interface {
 
 type GetRelatedRecordsRes interface {
 	getRelatedRecordsRes()
+}
+
+type GetSecurityAlertsRes interface {
+	getSecurityAlertsRes()
 }
 
 type GetSecurityCheckRes interface {
@@ -825,6 +833,10 @@ type ResendAdminUserInvitationRes interface {
 	resendAdminUserInvitationRes()
 }
 
+type ResetAdminUserTwoStepRes interface {
+	resetAdminUserTwoStepRes()
+}
+
 type RestoreAiSessionRes interface {
 	restoreAiSessionRes()
 }
@@ -1111,6 +1123,10 @@ type UpdateMyPreferencesRes interface {
 
 type UpdateNotificationSettingsRes interface {
 	updateNotificationSettingsRes()
+}
+
+type UpdateSecurityAlertsRes interface {
+	updateSecurityAlertsRes()
 }
 
 type UpdateSignInPolicyRes interface {

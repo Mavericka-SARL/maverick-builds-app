@@ -25,13 +25,14 @@ Nobody else can open it. It is part of every edition.
 | Check | Points out |
 |---|---|
 | Administrator access | More than three administrators who are also more than one in five of the accounts; administrators and developers not here for 90 days; no administrator at all |
-| Two-step sign-in of administrators | Administrators and developers who sign in with a password alone. It is a recommendation: nobody is made to set it up. Each person turns it on for themselves, in the account menu under **Password and two-step sign-in**; **Your two-step sign-in** on this row leads there too. With single sign-on the second step is your identity provider's, and somebody confirms it is there (180 days) |
+| Two-step sign-in of administrators | Administrators and developers who sign in with a password alone: attention, or failed where two-step sign-in is required (the console stops them, their API tokens are not stopped). Nobody is made to set it up unless it is required (**Sign-ins**, below). Each person turns it on for themselves, in the account menu under **Password and two-step sign-in**; **Your two-step sign-in** on this row leads there too. With single sign-on the second step is your identity provider's, and somebody confirms it is there (180 days) |
 | API tokens | Tokens not used for 90 days, and tokens valid for more than 90 days |
 | Who can join without an invitation | Single sign-on that makes accounts for a public e-mail domain such as gmail.com (failed), or with more than a business user's access |
 | Inactive accounts | Accounts not used for 90 days, and invitations not accepted for 30 |
 | Integrations and AI providers | What is connected: connections to other systems, AI keys, and who connected ChatGPT or Claude; connections not used for 90 days |
 | Where the data goes: hosting and AI | Where the installation keeps data (as its operator states it, `LEGAL_HOSTING`), the workspace's AI switch ([AI_KEYS.md](AI_KEYS.md#the-ai-switch)), and each AI provider that can receive its data, through whose key or connection. Attention while providers can receive data and nobody has chosen which |
 | Access reviewed by a person | A person confirms that the list of people and roles is right (90 days) |
+| Webhooks | Where the tenant's notifications are posted (the address, without its path), and attention when it is reached over `http://` or the posts carry no signature. The signing secret is stored sealed under the deployment's key |
 
 ## The checks of the installation
 
@@ -47,6 +48,8 @@ Nobody else can open it. It is part of every edition.
 | Only ports 80 and 443 open to the network | A person scans the server from another network, or reads the firewall's rules, and confirms (180 days) |
 | Where the installation sends data | Every place outside the installation it sends data to, as far as the gateway knows: the e-mail relay, the backups' storage, AI providers with the installation's or the workspaces' keys, the chat connector's hosts, the update check, a telemetry collector, and the workspaces' connections to other systems. For the records of who processes the data |
 | Release and updates | The release this installation runs, and its PostgreSQL. With `UPDATE_CHECK=true` the gateway asks GitHub once a day for the newest release: an older one needs attention, and one older than the newest with security fixes fails. Without it, a person compares with the releases page and confirms (30 days). A build that is not a release has nothing to compare with |
+| Sign-in records | Whether the gateway reads the sign-in service's events (failed when it may not: `view-events`), and how far its copy is behind the newest: attention from 10 minutes, or when the last copy stopped with more to read; failed from an hour. The alert of repeated failed sign-ins is as late as the copy |
+| E-mail relay | Attention when no mail relay is set (`SMTP_HOST`): security alerts then reach administrators only in the console, and password links and invitations are not sent |
 
 On the hosted Playground a tenant cannot see or mend the servers: the page says who
 looks after them and when their checks last ran.
@@ -111,6 +114,19 @@ Keycloak account holds the read-only `view-events` right
 (`./setup.sh keycloak`, or `scripts/keycloak-provisioning-setup.sh`); until then
 the page says the events are not read.
 
+Each copy moves forward from the newest event it holds, up to 10,000 a minute,
+then reads the five minutes before that again in part, for an event that arrived
+late. A flood of failed sign-ins larger than that leaves the copy behind for as
+long as it lasts; it catches up afterwards, and the Security check's **Sign-in
+records** row says how far behind it is meanwhile.
+
+**Too many sign-in attempts from one address.** Keycloak locks an account after
+ten wrong passwords; one address trying many accounts is limited before Keycloak:
+30 submissions of the sign-in form a minute (a password or a two-step code), then
+"Too many sign-in attempts" for a minute. With Docker Compose, Caddy asks the
+gateway (`SIGN_IN_ATTEMPTS_PER_MINUTE` in `.env`); on Kubernetes, Traefik's
+`sign-in-ratelimit` middleware does it.
+
 ## What administrators are told by themselves
 
 Within a minute or so, in the notification centre and by e-mail, whatever the
@@ -119,16 +135,32 @@ tenant chose for e-mail, when the installation can send it
 
 - **a new administrator or developer**: every other administrator is told;
 - **a new API token**: every administrator and the person it acts as are told;
+- **two-step sign-in reset by an administrator** (a lost phone): the person and
+  every other administrator are told;
+- **one address failing to sign in to five or more of the tenant's accounts within 15
+  minutes** (one password tried at many accounts, which each account's own lock
+  does not see): every administrator is told, once while it lasts. Across the
+  installation, ten or more names from one address, names nobody has included,
+  tell the platform administrators;
+- **an administrator removing their authenticator app or passkey** on their
+  account page: every administrator and the person are told;
+- **an administrator signing in from a new network** (Enterprise, feature
+  `new_network_alert`): a network, the same /24 or /48, none of their sign-ins of
+  the last 90 days came from; every administrator and the person are told. A
+  first sign-in on record is not news;
 - **five failed sign-ins to one account within 15 minutes**: every administrator
   and the person are told, with the addresses they came from; for the same
-  account again an hour later at the soonest.
+  account again an hour later at the soonest. A workspace with its own database
+  that nobody is using is woken for it.
 
 The gateway compares who holds access now with what it saw before, instead of
 relying on the pages that give it. So a role or a token written straight into the
 database is noticed too. What is there when it first looks is not reported.
 
 The checks also run every day by themselves, and administrators are told when one
-**starts** to fail — once, not every day. A tenant nobody uses is not woken for it:
+**starts** to fail — once, not every day. On the page, **E-mail the administrators when a check
+starts to fail** sends that by e-mail as well, whatever the tenant chose for
+e-mail; off until somebody turns it on. A tenant nobody uses is not woken for it:
 its checks run when somebody comes.
 
 ## For developers

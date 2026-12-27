@@ -31,10 +31,13 @@ const (
 	signInKeep = 90 * 24 * time.Hour
 	// signInOverlap is read again each time: an event is written when its
 	// sign-in ends, so one that started earlier can arrive after a later one.
-	signInOverlap  = 5 * time.Minute
-	signInPageSize = 500
+	// At most signInOverlapPages of it, after the copy has moved forward: a
+	// flood of failed sign-ins inside it must not hold the copy where it is.
+	signInOverlap      = 5 * time.Minute
+	signInOverlapPages = 2
+	signInPageSize     = 500
 	// signInPagesPerPull bounds one pull; an installation turning this on with
-	// months of events catches up over a few minutes.
+	// months of events, or one under a flood, catches up over a few minutes.
 	signInPagesPerPull = 20
 
 	// Repeated failed sign-ins (the owner's rule, 2026-12-26): this many to
@@ -51,13 +54,14 @@ const (
 // the page so an installation whose gateway may not read them says so.
 var signInReading struct {
 	sync.Mutex
-	at  time.Time // the last copy that worked
-	err string    // the last copy's error, "" when it worked
+	at     time.Time // the last copy that worked
+	err    string    // the last copy's error, "" when it worked
+	behind bool      // the last copy stopped at its page limit: more wait
 }
 
 // noteSignInReading records a copy, and says whether its outcome differs from
 // the last one's: what is worth a line in the log.
-func noteSignInReading(now time.Time, err error) bool {
+func noteSignInReading(now time.Time, err error, behind bool) bool {
 	signInReading.Lock()
 	defer signInReading.Unlock()
 	msg := ""
@@ -65,46 +69,106 @@ func noteSignInReading(now time.Time, err error) bool {
 		msg = err.Error()
 	} else {
 		signInReading.at = now
+		signInReading.behind = behind
 	}
 	changed := msg != signInReading.err
 	signInReading.err = msg
 	return changed
 }
 
+// signInReadingNow is this replica's last copy: when it worked, its error,
+// and whether it stopped with more to read.
+func signInReadingNow() (time.Time, string, bool) {
+	signInReading.Lock()
+	defer signInReading.Unlock()
+	return signInReading.at, signInReading.err, signInReading.behind
+}
+
 // pullSignIns copies the realm's sign-in events that are new since the last
 // copy, and forgets those older than signInKeep. Whether Keycloak may be read
 // is logged when it changes, not every minute; other errors are returned.
+//
+// The copy moves forward from the newest event it holds, whatever the minutes
+// before it hold: until 2026-12-27 it began signInOverlap earlier, so more than
+// a pull's worth of events inside those five minutes (a flood of failed
+// sign-ins, about 33 a second) held it there for good, and with it every
+// alert of failed sign-ins. The overlap is read after, and only in part.
 func (s *securityChecker) pullSignIns(ctx context.Context, now time.Time, log zerolog.Logger) error {
 	if s.kc == nil || s.control == nil {
 		return nil
 	}
-	var from time.Time
-	if err := s.control.QueryRow(ctx, `SELECT COALESCE(max(at), $1) FROM platform.sign_in_event`, now.Add(-signInKeep)).Scan(&from); err != nil {
+	var newest time.Time
+	if err := s.control.QueryRow(ctx, `SELECT COALESCE(max(at), $1) FROM platform.sign_in_event`, now.Add(-signInKeep)).Scan(&newest); err != nil {
 		return err
 	}
-	from = from.Add(-signInOverlap)
-	for page := 0; page < signInPagesPerPull; page++ {
-		events, err := s.kc.Events(ctx, from, keycloak.SignInEventTypes, page*signInPageSize, signInPageSize)
-		if err != nil {
-			if noteSignInReading(now, err) && ctx.Err() == nil {
-				log.Warn().Err(err).Msg("security watch: sign-in events are not read (the gateway's Keycloak account needs view-events: ./setup.sh keycloak)")
-			}
-			return nil
+	// dateFrom is inclusive: the newest millisecond's events come again and
+	// are kept once.
+	behind, err := s.copySignIns(ctx, newest, signInPagesPerPull)
+	if err == nil {
+		_, err = s.copySignIns(ctx, newest.Add(-signInOverlap), signInOverlapPages)
+	}
+	var kcErr *keycloakReadError
+	if errors.As(err, &kcErr) {
+		if noteSignInReading(now, kcErr.err, false) && ctx.Err() == nil {
+			log.Warn().Err(kcErr.err).Msg("security watch: sign-in events are not read (the gateway's Keycloak account needs view-events: ./setup.sh keycloak)")
 		}
-		if err := keepSignIns(ctx, s.control, events); err != nil {
-			return err
-		}
-		if len(events) < signInPageSize {
-			break
-		}
+		return nil
+	}
+	if err != nil {
+		return err
 	}
 	if _, err := s.control.Exec(ctx, `DELETE FROM platform.sign_in_event WHERE at < $1`, now.Add(-signInKeep)); err != nil {
 		return err
 	}
-	if noteSignInReading(now, nil) {
+	if noteSignInReading(now, nil, behind) {
 		log.Info().Msg("security watch: sign-in events are read")
 	}
+	if behind && ctx.Err() == nil {
+		log.Warn().Time("copied_to", newest).Msg("security watch: more sign-in events wait than one pull copies (a flood of sign-ins?): the copy catches up minute by minute")
+	}
 	return nil
+}
+
+// signInCopy is how the copy stands, for the Security check: this replica's
+// last copy, the newest event copied, and the newest the realm holds.
+func (s *securityChecker) signInCopy(ctx context.Context) securitycheck.SignInCopy {
+	if s.kc == nil || s.control == nil {
+		return securitycheck.SignInCopy{}
+	}
+	c := securitycheck.SignInCopy{Realm: true}
+	c.ReadAt, c.ReadError, c.Behind = signInReadingNow()
+	var copied *time.Time
+	if err := s.control.QueryRow(ctx, `SELECT max(at) FROM platform.sign_in_event`).Scan(&copied); err == nil {
+		c.Copied = copied
+	}
+	if at, ok, err := s.kc.NewestEvent(ctx, keycloak.SignInEventTypes); err == nil && ok {
+		c.Newest = &at
+	}
+	return c
+}
+
+// keycloakReadError is Keycloak refusing, or failing, to give the events:
+// logged once, shown on the Sign-ins page and the Security check.
+type keycloakReadError struct{ err error }
+
+func (e *keycloakReadError) Error() string { return e.err.Error() }
+
+// copySignIns copies up to pages pages of events from from on, and says
+// whether the last page was full: more may wait.
+func (s *securityChecker) copySignIns(ctx context.Context, from time.Time, pages int) (bool, error) {
+	for page := 0; page < pages; page++ {
+		events, err := s.kc.Events(ctx, from, keycloak.SignInEventTypes, page*signInPageSize, signInPageSize)
+		if err != nil {
+			return false, &keycloakReadError{err}
+		}
+		if err := keepSignIns(ctx, s.control, events); err != nil {
+			return false, err
+		}
+		if len(events) < signInPageSize {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 // keepSignIns writes events, each once: every replica copies them.

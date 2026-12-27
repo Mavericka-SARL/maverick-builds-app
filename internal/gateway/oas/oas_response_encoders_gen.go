@@ -3814,6 +3814,25 @@ func encodeEdgeResetPasswordResponse(response EdgeResetPasswordRes, w http.Respo
 	}
 }
 
+func encodeEdgeSignInResponse(response EdgeSignInRes, w http.ResponseWriter, span trace.Span) error {
+	switch response := response.(type) {
+	case *EdgeSignInNoContent:
+		w.WriteHeader(204)
+		span.SetStatus(codes.Ok, http.StatusText(204))
+
+		return nil
+
+	case *EdgeSignInTooManyRequests:
+		w.WriteHeader(429)
+		span.SetStatus(codes.Error, http.StatusText(429))
+
+		return nil
+
+	default:
+		return errors.Errorf("unexpected response type: %T", response)
+	}
+}
+
 func encodeEnableAdminUserResponse(response EnableAdminUserRes, w http.ResponseWriter, span trace.Span) error {
 	switch response := response.(type) {
 	case *EnableAdminUserOK:
@@ -5513,6 +5532,32 @@ func encodeGetRelatedRecordsResponse(response GetRelatedRecordsRes, w http.Respo
 		if _, err := e.WriteTo(w); err != nil {
 			return errors.Wrap(err, "write")
 		}
+
+		return nil
+
+	default:
+		return errors.Errorf("unexpected response type: %T", response)
+	}
+}
+
+func encodeGetSecurityAlertsResponse(response GetSecurityAlertsRes, w http.ResponseWriter, span trace.Span) error {
+	switch response := response.(type) {
+	case *SecurityAlertSettings:
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(200)
+		span.SetStatus(codes.Ok, http.StatusText(200))
+
+		e := new(jx.Encoder)
+		response.Encode(e)
+		if _, err := e.WriteTo(w); err != nil {
+			return errors.Wrap(err, "write")
+		}
+
+		return nil
+
+	case *GetSecurityAlertsForbidden:
+		w.WriteHeader(403)
+		span.SetStatus(codes.Error, http.StatusText(403))
 
 		return nil
 
@@ -9623,6 +9668,50 @@ func encodeResendAdminUserInvitationResponse(response ResendAdminUserInvitationR
 	}
 }
 
+func encodeResetAdminUserTwoStepResponse(response ResetAdminUserTwoStepRes, w http.ResponseWriter, span trace.Span) error {
+	switch response := response.(type) {
+	case *ResetAdminUserTwoStepOK:
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(200)
+		span.SetStatus(codes.Ok, http.StatusText(200))
+
+		e := new(jx.Encoder)
+		response.Encode(e)
+		if _, err := e.WriteTo(w); err != nil {
+			return errors.Wrap(err, "write")
+		}
+
+		return nil
+
+	case *ResetAdminUserTwoStepForbidden:
+		w.WriteHeader(403)
+		span.SetStatus(codes.Error, http.StatusText(403))
+
+		return nil
+
+	case *ResetAdminUserTwoStepNotFound:
+		w.WriteHeader(404)
+		span.SetStatus(codes.Error, http.StatusText(404))
+
+		return nil
+
+	case *ResetAdminUserTwoStepConflict:
+		w.WriteHeader(409)
+		span.SetStatus(codes.Error, http.StatusText(409))
+
+		return nil
+
+	case *ResetAdminUserTwoStepBadGateway:
+		w.WriteHeader(502)
+		span.SetStatus(codes.Error, http.StatusText(502))
+
+		return nil
+
+	default:
+		return errors.Errorf("unexpected response type: %T", response)
+	}
+}
+
 func encodeRestoreAiSessionResponse(response RestoreAiSessionRes, w http.ResponseWriter, span trace.Span) error {
 	switch response := response.(type) {
 	case *AiSession:
@@ -12694,6 +12783,38 @@ func encodeUpdateNotificationSettingsResponse(response UpdateNotificationSetting
 		return nil
 
 	case *UpdateNotificationSettingsForbidden:
+		w.WriteHeader(403)
+		span.SetStatus(codes.Error, http.StatusText(403))
+
+		return nil
+
+	default:
+		return errors.Errorf("unexpected response type: %T", response)
+	}
+}
+
+func encodeUpdateSecurityAlertsResponse(response UpdateSecurityAlertsRes, w http.ResponseWriter, span trace.Span) error {
+	switch response := response.(type) {
+	case *SecurityAlertSettings:
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(200)
+		span.SetStatus(codes.Ok, http.StatusText(200))
+
+		e := new(jx.Encoder)
+		response.Encode(e)
+		if _, err := e.WriteTo(w); err != nil {
+			return errors.Wrap(err, "write")
+		}
+
+		return nil
+
+	case *UpdateSecurityAlertsBadRequest:
+		w.WriteHeader(400)
+		span.SetStatus(codes.Error, http.StatusText(400))
+
+		return nil
+
+	case *UpdateSecurityAlertsForbidden:
 		w.WriteHeader(403)
 		span.SetStatus(codes.Error, http.StatusText(403))
 

@@ -1038,6 +1038,18 @@ func (UnimplementedHandler) EdgeResetPassword(ctx context.Context, params EdgeRe
 	return r, ht.ErrNotImplemented
 }
 
+// EdgeSignIn implements edgeSignIn operation.
+//
+// Called by deploy/compose/Caddyfile for every request to the realm's login-actions/authenticate,
+// with the visitor's address in X-Forwarded-For and the request's method in X-Forwarded-Method. A
+// submission (a password, a two-step code) takes one from the visitor's budget,
+// SIGN_IN_ATTEMPTS_PER_MINUTE (30 if not set); anything else is always allowed.
+//
+// GET /edge/sign-in
+func (UnimplementedHandler) EdgeSignIn(ctx context.Context, params EdgeSignInParams) (r EdgeSignInRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // EnableAdminUser implements enableAdminUser operation.
 //
 // The reverse of disable, under the same permission (user.enabled in the audit log).
@@ -1540,6 +1552,16 @@ func (UnimplementedHandler) GetRecordHistory(ctx context.Context, params GetReco
 //
 // GET /api/records/{id}/related
 func (UnimplementedHandler) GetRelatedRecords(ctx context.Context, params GetRelatedRecordsParams) (r GetRelatedRecordsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// GetSecurityAlerts implements getSecurityAlerts operation.
+//
+// Whether a check that starts to fail is e-mailed too — the tenant's for its administrators;
+// without a named tenant, the installation's for a platform administrator.
+//
+// GET /api/admin/security-alerts
+func (UnimplementedHandler) GetSecurityAlerts(ctx context.Context) (r GetSecurityAlertsRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -2762,6 +2784,19 @@ func (UnimplementedHandler) ResendAdminUserInvitation(ctx context.Context, param
 	return r, ht.ErrNotImplemented
 }
 
+// ResetAdminUserTwoStep implements resetAdminUserTwoStep operation.
+//
+// Removes the account's authenticator apps and passkeys; its password stays, and where two-step
+// sign-in is required the person sets up a new one at their next sign-in (identity.two_step_reset in
+// the audit log; the person and the tenant's other administrators are told). Allowed where AdminUser.
+// permissions.reset_two_step says: never one's own account, and a tenant admin not for an identity
+// that another tenant holds too.
+//
+// DELETE /api/admin/users/{id}/two-step
+func (UnimplementedHandler) ResetAdminUserTwoStep(ctx context.Context, params ResetAdminUserTwoStepParams) (r ResetAdminUserTwoStepRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // RestoreAiSession implements restoreAiSession operation.
 //
 // Bring back the caller's deleted session, with its messages, plan, memory, proposals and files; a
@@ -3549,6 +3584,15 @@ func (UnimplementedHandler) UpdateMyPreferences(ctx context.Context, req *Prefer
 //
 // PUT /api/notifications/settings
 func (UnimplementedHandler) UpdateNotificationSettings(ctx context.Context, req *NotificationSettings) (r UpdateNotificationSettingsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// UpdateSecurityAlerts implements updateSecurityAlerts operation.
+//
+// E-mail the administrators when a check starts to fail, whatever is chosen for e-mail, or no longer.
+//
+// PUT /api/admin/security-alerts
+func (UnimplementedHandler) UpdateSecurityAlerts(ctx context.Context, req *UpdateSecurityAlertsReq) (r UpdateSecurityAlertsRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

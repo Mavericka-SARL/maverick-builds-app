@@ -180,3 +180,24 @@ spec:
           - path: /realms/mavericks/login-actions/reset-credentials
             pathType: Prefix
             backend: { service: { name: keycloak, port: { number: 8080 } } }
+---
+# The sign-in form's rate-limited route (base/ingress.yaml) on the auth host.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: mavericks-auth-sign-in
+  namespace: mavericks
+  annotations:
+    # The middlewares of this namespace (base/ingress.yaml).
+    traefik.ingress.kubernetes.io/router.middlewares: mavericks-staging-sign-in-ratelimit@kubernetescrd,mavericks-staging-hsts@kubernetescrd
+spec:
+  tls:
+    - hosts: [auth-staging.example.com]
+      secretName: mavericks-staging-auth-tls
+  rules:
+    - host: auth-staging.example.com
+      http:
+        paths:
+          - path: /realms/mavericks/login-actions/authenticate
+            pathType: Prefix
+            backend: { service: { name: keycloak, port: { number: 8080 } } }

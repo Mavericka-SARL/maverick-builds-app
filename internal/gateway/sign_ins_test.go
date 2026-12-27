@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/rs/zerolog"
 
+	"github.com/mavericks-engine/mavericks/internal/securitycheck"
 	"github.com/mavericks-engine/mavericks/pkg/keycloak"
 )
 
@@ -189,5 +191,92 @@ func TestSignInRecordsAndFailedSignInAlert(t *testing.T) {
 	var olgaTold int
 	if err := f.reader.db.For(octx).QueryRow(f.ctx, `SELECT count(*) FROM notification.notification WHERE template_id = $1`, securitySignInTemplate).Scan(&olgaTold); err != nil || olgaTold != 0 {
 		t.Errorf("Other was told %d times (%v)", olgaTold, err)
+	}
+}
+
+// A flood of failed sign-ins does not stop the copy (2026-12-27): more events
+// inside the five minutes the copy used to read again than one pull takes
+// held it there for good, and with it every alert. Now it moves forward, says
+// on the Security check that it is behind, catches up, and a burst on a real
+// account after the flood still reaches the workspace's administrators, whose
+// workspace is woken for it although nobody uses it.
+func TestSignInCopyGetsPastAFlood(t *testing.T) {
+	f := newDedicatedFixture(t, Deps{})
+	acme, ws, actx := f.tenant(t, "Acme")
+	f.seed(t, actx, "ann", "ann@acme.test", "Ann", "tenant_admin", ws)
+	f.seed(t, actx, "bob", "bob@acme.test", "Bob", "business_user", ws)
+
+	now := time.Now()
+	flood := 12000 // more than one pull's 20 pages of 500
+	events := make([]keycloak.Event, 0, flood+failedSignInBurst)
+	start := now.Add(-4 * time.Minute).UnixMilli()
+	for i := range flood { // two minutes of guesses at a name nobody has
+		events = append(events, keycloak.Event{ID: fmt.Sprintf("flood-%05d", i), Time: start + int64(i)*10, Type: "LOGIN_ERROR",
+			ClientID: "mavericks-web", IPAddress: "198.51.100.9", Error: "user_not_found", Details: map[string]string{"username": "admin"}})
+	}
+	for i := range failedSignInBurst { // then Bob's password, after the flood
+		events = append(events, keycloak.Event{ID: fmt.Sprintf("bob-%d", i), Time: now.Add(-time.Minute).UnixMilli() + int64(i), Type: "LOGIN_ERROR",
+			ClientID: "mavericks-web", UserID: "bob", IPAddress: "198.51.100.9", Error: "invalid_user_credentials", Details: map[string]string{"username": "bob"}})
+	}
+	f.broker.mu.Lock()
+	f.broker.events = events
+	f.broker.mu.Unlock()
+
+	s := SecurityWatchDeps{Control: f.control, Keycloak: f.broker.client()}.checker()
+	copied := func() (n int) {
+		t.Helper()
+		if err := f.control.QueryRow(f.ctx, `SELECT count(*) FROM platform.sign_in_event`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	row := func() securitycheck.Check {
+		t.Helper()
+		return securitycheck.SignInRecords(s.signInCopy(f.ctx))
+	}
+
+	if err := s.pullSignIns(f.ctx, time.Now(), zerolog.Nop()); err != nil {
+		t.Fatal(err)
+	}
+	if n := copied(); n != signInPagesPerPull*signInPageSize {
+		t.Fatalf("the first pull copied %d events, want one pull's %d", n, signInPagesPerPull*signInPageSize)
+	}
+	if c := row(); c.Status != securitycheck.Attention || !strings.Contains(c.Found, "behind") {
+		t.Fatalf("while behind, the Security check says %s: %s", c.Status, c.Found)
+	}
+	if err := s.pullSignIns(f.ctx, time.Now(), zerolog.Nop()); err != nil {
+		t.Fatal(err)
+	}
+	if n := copied(); n != len(events) {
+		t.Fatalf("after the second pull %d of %d events are copied: the flood holds the copy", n, len(events))
+	}
+	if c := row(); c.Status != securitycheck.Passed {
+		t.Fatalf("caught up, the Security check says %s: %s", c.Status, c.Found)
+	}
+
+	// The installation's watch wakes Acme for Bob's burst, once an hour.
+	var woken []string
+	visited := map[string]time.Time{}
+	visit := func(id string) { woken = append(woken, id) }
+	if err := visitTenantsUnderAttempts(f.ctx, f.control, visit, visited, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := visitTenantsUnderAttempts(f.ctx, f.control, visit, visited, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if len(woken) != 1 || woken[0] != acme {
+		t.Fatalf("woken: %v, want Acme (%s) once", woken, acme)
+	}
+
+	// Acme's watch, woken, tells Ann and Bob of the burst on Bob's account.
+	if err := s.watchTenant(f.ctx, f.reader.db.For(actx), acme, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	var told int
+	if err := f.reader.db.For(actx).QueryRow(f.ctx, `SELECT count(*) FROM notification.notification WHERE template_id = $1 AND channel = 'in_app'`, securitySignInTemplate).Scan(&told); err != nil {
+		t.Fatal(err)
+	}
+	if told != 2 {
+		t.Fatalf("%d in-app alerts of Bob's failed sign-ins, want 2 (Ann, and Bob)", told)
 	}
 }

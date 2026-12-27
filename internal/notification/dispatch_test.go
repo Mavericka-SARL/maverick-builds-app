@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/mavericks-engine/mavericks/internal/secretbox"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -505,5 +506,27 @@ func TestUrgentNotificationIsMailedWhateverTheTenantChose(t *testing.T) {
 	}
 	if sent := mailer.all(); len(sent) != 1 || sent[0].To != "jo@example.test" || !strings.Contains(sent[0].Subject, "5 failed sign-ins") {
 		t.Errorf("sent: %+v", sent)
+	}
+}
+
+// The webhook's signing secret is stored sealed under the deployment's key
+// (2026-12-27), and opens again for the dispatcher.
+func TestWebhookSecretIsStoredSealed(t *testing.T) {
+	t.Setenv(secretbox.EnvVar, strings.Repeat("k", secretbox.MinKeyLength))
+	ctx := context.Background()
+	store, pool, userID := setupStore(t)
+	tenant := tenantOf(t, store, userID)
+	if _, err := store.UpdateSettings(ctx, tenant, Settings{WebhookEnabled: true, WebhookURL: "https://hooks.example.test/x", WebhookSecret: "first"}); err != nil {
+		t.Fatal(err)
+	}
+	var raw string
+	if err := pool.QueryRow(ctx, `SELECT webhook_secret FROM notification.settings WHERE customer_id = $1::uuid`, tenant).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(raw, secretbox.Prefix) || strings.Contains(raw, "first") {
+		t.Fatalf("stored as %q, want it sealed", raw)
+	}
+	if got, _, err := store.GetSettings(ctx, tenant); err != nil || got.webhookSecretValue != "first" {
+		t.Fatalf("opened as %q (%v)", got.webhookSecretValue, err)
 	}
 }

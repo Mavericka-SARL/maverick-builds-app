@@ -28,6 +28,7 @@ function Panel() {
   const qc = useQueryClient();
   const { data: settings } = useQuery({ queryKey: ["audit-settings"], queryFn: api.getAuditSettings });
   const [format, setFormat] = useState<"csv" | "jsonl">("csv");
+  const [source, setSource] = useState<"audit" | "sign_ins">("audit");
   const [since, setSince] = useState("");
   const [until, setUntil] = useState("");
   const [days, setDays] = useState<number | null>(null);
@@ -37,8 +38,8 @@ function Panel() {
 
   const download = useMutation({
     mutationFn: async () => {
-      const { blob, filename } = await api.exportAudit({ format, since: since || undefined, until: until || undefined });
-      downloadBlob(blob, filename || `audit.${format}`);
+      const { blob, filename } = await api.exportAudit({ format, source, since: since || undefined, until: until || undefined });
+      downloadBlob(blob, filename || `${source === "sign_ins" ? "sign-ins" : "audit"}.${format}`);
     },
   });
   const save = useMutation({
@@ -56,9 +57,17 @@ function Panel() {
         <div style={{ fontWeight: 700, marginBottom: 4 }}>Export</div>
         <p className="mvx-admin-muted" style={{ marginTop: 0 }}>
           Everything in your scope, oldest first — not just the rows below. JSON Lines is what a SIEM collector pulls; it
-          ends with a cursor line when there is more, which the collector passes back as <code>after=</code>.
+          ends with a cursor line when there is more, which the collector passes back as <code>after=</code>. Sign-ins
+          are a source of their own (<code>source=sign_ins</code>), with their own cursor. A collector can use a
+          read-only API token of an administrator.
         </p>
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-end" }}>
+          <Field label="What">
+            <Select value={source} onChange={(e) => setSource(e.target.value as "audit" | "sign_ins")} aria-label="Export what">
+              <option value="audit">Audit events</option>
+              <option value="sign_ins">Sign-ins</option>
+            </Select>
+          </Field>
           <Field label="Format">
             <Select value={format} onChange={(e) => setFormat(e.target.value as "csv" | "jsonl")} aria-label="Export format">
               <option value="csv">CSV</option>

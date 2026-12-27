@@ -34,6 +34,10 @@
 #   ./setup.sh new-key NAME [--done]        change SECRETS_ENCRYPTION_KEY or
 #                                           INTEGRATION_CRED_KEY: the old one is
 #                                           kept as NAME_PREVIOUS until --done
+#   ./setup.sh reset-two-step EMAIL         a lost phone, when no administrator
+#                                           can reset it in the console: removes
+#                                           the account's authenticator apps
+#                                           and passkeys, lifts any lock
 #
 # Every step but restore and new-key is safe to repeat. Run it on the server itself: it
 # reaches the stack through the proxy on 127.0.0.1, with the real host names,
@@ -143,7 +147,7 @@ LOCAL_ADMIN=https://localhost:18443
 # The checker itself is fixed by digest, so the image that checks ours cannot
 # be swapped under its name either.
 COSIGN_IMAGE="ghcr.io/sigstore/cosign/cosign:v2.4.1@sha256:b03690aa52bfe94054187142fba24dc54137650682810633901767d8a3e15b31"
-SIGNER='^https://github.com/Mavericka-SARL/maverick-builds-app/\.github/workflows/ci\.yml@refs/tags/'
+SIGNER='https://github.com/Mavericka-SARL/maverick-builds-app/.github/workflows/ci.yml@refs/tags/'
 
 admin_is_local() { [ "$(env_get KEYCLOAK_ADMIN_FROM)" = 127.0.0.1 ]; }
 need_admin_from() {
@@ -219,6 +223,23 @@ ask() {
   printf -v "$1" '%s' "$answer"
 }
 
+# offer_update_check: whether the gateway may ask GitHub once a day for the
+# newest release (UPDATE_CHECK, off until chosen). Asked at a terminal; an
+# installation without one keeps it off unless UPDATE_CHECK is set.
+offer_update_check() {
+  if [ -z "${UPDATE_CHECK:-}" ] && [ -t 0 ]; then
+    cat >&2 <<'EOF'
+
+Should the platform look once a day whether a newer release is out? It asks
+GitHub, which sees only this server's address. The Security check then says
+when a release with security fixes is waiting, and platform administrators see
+a red banner until it is installed. UPDATE_CHECK in .env changes it later.
+EOF
+    ask UPDATE_CHECK "y or n" y
+  fi
+  case "${UPDATE_CHECK:-}" in y|Y|yes|true) UPDATE_CHECK=true ;; *) UPDATE_CHECK=false ;; esac
+}
+
 need_machine() {
   local tool version memory port where
   for tool in docker curl openssl python3; do
@@ -279,7 +300,9 @@ EOF
   case "$INSTALL_KIND" in
     1|simple) cmd_simple ;;
     2|full)
+      offer_update_check
       cmd_env
+      env_set UPDATE_CHECK "$UPDATE_CHECK"
       log "the steps in full: docs/SELF_HOSTING.md, \"Full installation\", from Step 3 on" ;;
     *) die "answer 1 or 2" ;;
   esac
@@ -350,10 +373,12 @@ EOF
   [ "${#ADMIN_PASSWORD}" -ge 12 ] || die "the password needs 12 characters or more"
   [ "$ADMIN_PASSWORD" != "$ADMIN_EMAIL" ] || die "the password cannot be the e-mail address"
 
+  offer_update_check
   echo >&2
   log "1 of 5: settings and random secrets (.env)"
   cmd_env 2> /dev/null
   env_set CONSOLE_HOST "$console"; env_set AUTH_HOST "$auth"; env_set CADDY_CERTS "$certs"
+  env_set UPDATE_CHECK "$UPDATE_CHECK"
   [ -n "$(env_get SMTP_HOST)" ] || env_set TEMPORARY_PASSWORDS true
   # Set above for this run, or by whoever runs it: .env is what counts from here.
   unset CONSOLE_HOST AUTH_HOST
@@ -420,11 +445,12 @@ download() { # the command to run again
   die "the download did not finish. Check the internet connection and run ./setup.sh $1 again: what is here already is kept"
 }
 
-# signed IMAGE: the release workflow of the public repository signed it
-# (docs/SELF_HOSTING.md, "Checking the images are ours").
+# signed IMAGE RELEASE: the release workflow of the public repository signed
+# it, at that release's tag and no other (docs/SELF_HOSTING.md, "Checking the
+# images are ours"): an older release's image under the new name is refused.
 signed() {
   docker run --rm "$COSIGN_IMAGE" verify --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-    --certificate-identity-regexp "$SIGNER" "$1" > /dev/null 2>&1 < /dev/null
+    --certificate-identity "$SIGNER$2" "$1" > /dev/null 2>&1 < /dev/null
 }
 
 # Every image of ours that the stack names, as downloaded, checked against the
@@ -442,7 +468,8 @@ verify_images() { # the command to run again
     case "$image" in ghcr.io/mavericka-sarl/*) ;; *) continue ;; esac
     n=$((n + 1))
     ref="$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$image" 2> /dev/null | grep -m1 "^${image%:*}@" || true)"
-    if [ -z "$ref" ] || ! signed "$ref"; then UNSIGNED="$UNSIGNED ${image##*/}"; fi
+    # The release is the image's tag: the name the stack asked for.
+    if [ -z "$ref" ] || ! signed "$ref" "${image##*:}"; then UNSIGNED="$UNSIGNED ${image##*/}"; fi
   done
   if [ -z "$UNSIGNED" ]; then
     [ "$n" = 0 ] || log "all $n images are signed by the release workflow"
@@ -1082,5 +1109,7 @@ case "${1:-}" in
   restore)  shift; cmd_restore "$@" ;;
   new-key)  shift; cmd_new_key "$@" ;;
   pull)     cmd_pull ;;
-  *)        sed -n '2,43p' "$HERE/setup.sh" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  reset-two-step) shift; [ $# -eq 1 ] || die "usage: ./setup.sh reset-two-step EMAIL"
+            docker compose exec -T gateway /app reset-two-step "$1" </dev/null ;;
+  *)        sed -n '2,47p' "$HERE/setup.sh" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

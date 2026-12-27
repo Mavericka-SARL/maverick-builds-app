@@ -133,6 +133,11 @@ type cfg struct {
 	// instead of an invitation e-mail (internal/gateway/temporary_passwords.go).
 	// Ignored with SIGNUP_ENABLED or PLAYGROUND.
 	TemporaryPasswords bool `mapstructure:"TEMPORARY_PASSWORDS"`
+	// SignInAttemptsPerMinute is how many sign-in form submissions (a
+	// password or a two-step code) one address may make a minute through the
+	// Compose stack's Caddy (internal/gateway/edge_ratelimit.go); 0 is the
+	// default, 30. On Kubernetes Traefik limits them (deploy/k8s/base/ingress.yaml).
+	SignInAttemptsPerMinute int `mapstructure:"SIGN_IN_ATTEMPTS_PER_MINUTE"`
 	// UpdateCheck lets the gateway ask GitHub once a day which release is
 	// the newest, for the Security check; off, a person compares. Off by
 	// default: the operator chooses whether the server calls out.
@@ -197,7 +202,7 @@ func main() {
 	log := logger.New("gateway")
 	// `security-check` prints a report and leaves: nothing of a server's
 	// start-up (memory limit, profiler) is said or started for it.
-	cli := len(os.Args) > 1 && os.Args[1] == "security-check"
+	cli := len(os.Args) > 1 && (os.Args[1] == "security-check" || os.Args[1] == "reset-two-step")
 	if cli {
 		log = log.Level(zerolog.ErrorLevel)
 	} else {
@@ -232,6 +237,9 @@ func main() {
 	}
 	// The image's other tool: the installation's Security check, printed for
 	// ./setup.sh check and kubectl exec. It reads; it runs no migration.
+	if cli && os.Args[1] == "reset-two-step" {
+		os.Exit(runResetTwoStep(ctx, c, os.Args[2:], os.Stdout))
+	}
 	if cli {
 		os.Exit(runSecurityCheck(ctx, c))
 	}
@@ -508,15 +516,17 @@ func main() {
 	// (internal/gateway/compress.go).
 	handler := otelhttp.NewHandler(gateway.Compress(
 		gateway.NewHandlerWithDeps(log, pool, jwks, gateway.Deps{
-			Plans:              planEnforcer,
-			TenantDeleter:      tenantDeleter,
-			Keycloak:           kc,
-			License:            lic,
-			Router:             router,
-			Signup:             signupCfg,
-			TemporaryPasswords: c.TemporaryPasswords,
-			UpdateCheck:        updates,
-			ReconcileSoffice:   c.ReconcileSoffice,
+			Plans:                   planEnforcer,
+			TenantDeleter:           tenantDeleter,
+			Keycloak:                kc,
+			License:                 lic,
+			Router:                  router,
+			Signup:                  signupCfg,
+			TemporaryPasswords:      c.TemporaryPasswords,
+			SignInAttemptsPerMinute: c.SignInAttemptsPerMinute,
+			MailRelay:               c.SMTPHost,
+			UpdateCheck:             updates,
+			ReconcileSoffice:        c.ReconcileSoffice,
 			Legal: gateway.LegalConfig{
 				Entity: c.LegalEntity, Address: c.LegalAddress, Email: c.LegalEmail,
 				Jurisdiction: c.LegalJurisdiction, Hosting: c.LegalHosting, Updated: c.LegalUpdated,
@@ -584,7 +594,11 @@ func main() {
 	// timer for the shared database; with a database per tenant, a Waker's,
 	// so a quiet tenant's loops sleep instead of polling it.
 	securityWatch := gateway.SecurityWatchDeps{Control: pool, Keycloak: kc, Signup: signupCfg, MCP: mcpConfig(c, log), TemporaryPasswords: c.TemporaryPasswords,
-		PublicURL: c.ConsoleURL, KeycloakPublic: firstNonEmptyString(c.KeycloakIssuer, c.KeycloakURL), Updates: updates}
+		PublicURL: c.ConsoleURL, KeycloakPublic: firstNonEmptyString(c.KeycloakIssuer, c.KeycloakURL), Updates: updates,
+		NewNetworkAlerts: func() bool { return lic.Has(license.FeatureNewNetworkAlert) }, MailRelay: c.SMTPHost}
+	if router != nil {
+		securityWatch.Visit = router.Visit
+	}
 	go gateway.RunInstallationSecurityWatch(schedCtx, securityWatch, log.With().Str("job", "security-watch").Logger())
 	startBackground := func(bgCtx context.Context, dbPool *pgxpool.Pool, customerID string, blog zerolog.Logger, id string, gate wake.Gate) {
 		go workflow.RunScheduler(bgCtx, workflow.NewStore(dbPool), blog,
@@ -804,7 +818,7 @@ func runSecurityCheck(ctx context.Context, c cfg) int {
 		Control: pool, Signup: gateway.SignupConfig{Enabled: c.SignupEnabled, Playground: c.Playground},
 		MCP: mcpConfig(c, zerolog.Nop()), TemporaryPasswords: c.TemporaryPasswords,
 		PublicURL: c.ConsoleURL, KeycloakPublic: firstNonEmptyString(c.KeycloakIssuer, c.KeycloakURL),
-		Updates: gateway.NewUpdateCheck(c.UpdateCheck, c.UpdateCheckURL),
+		Updates: gateway.NewUpdateCheck(c.UpdateCheck, c.UpdateCheckURL), MailRelay: c.SMTPHost,
 	}
 	return gateway.PrintInstallationChecks(ctx, deps, c.LegalHosting, strings.EqualFold(c.TenantDBMode, "dedicated"), os.Stdout)
 }

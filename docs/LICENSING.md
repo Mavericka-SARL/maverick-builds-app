@@ -74,6 +74,7 @@ once, in `pkg/license/features.go`, and reported by `GET /api/license`.
 | `tenant_ai_keys` | Tenant-level AI provider keys | Enterprise |
 | `deployment_settings` | Deployment-wide defaults for notification delivery, audit retention and the AI key, inherited by tenants without their own | Enterprise |
 | `security_report` | The Security check as a dated report for auditors and questionnaires: a CSV, and a page to print or save as PDF. The checks themselves are in every edition | Enterprise (from schedule `2026-12`) |
+| `new_network_alert` | Administrators, and the person, are told when an administrator signs in from a network (the same /24, or /48 for IPv6) none of their sign-ins of the last 90 days came from. The other security alerts are in every edition | Enterprise (from schedule `2027-01`) |
 
 A key can name extra features beyond its edition's defaults, for tailored
 contracts. Keys carry no numeric limits: what a *tenant* may use is a question of
@@ -94,6 +95,7 @@ later therefore does not silently extend keys sold before it.
 |---|---|---|
 | `2026-10` | `white_label` | `sso`, `scim`, `cell_history`, `audit_export`, `usage_analytics`, `white_label`, `tenant_ai_keys`, `deployment_settings` |
 | `2026-12` | `white_label` | the above, and `security_report` |
+| `2027-01` | `white_label` | the above, and `new_network_alert` (frozen with the release after 2026.12.27, named for the month after because `2026-12` was already released) |
 
 - A key that names no schedule (every key issued before 2026-10-07) reads as
   `2026-10`, which is exactly what those keys unlocked when they were issued.

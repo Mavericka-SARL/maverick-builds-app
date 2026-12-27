@@ -356,6 +356,12 @@ export interface SecurityCheckRow {
 }
 
 /** Whether two-step sign-in is required (GET/PUT /api/admin/sign-in-policy). */
+/** GET/PUT /api/admin/security-alerts. */
+export interface SecurityAlertSettings {
+  scope: "tenant" | "installation";
+  failed_checks_by_email: boolean;
+}
+
 export interface SignInPolicy {
   scope: "tenant" | "installation";
   require_two_step: boolean;
@@ -1511,6 +1517,8 @@ export interface AdminUserPermissions {
   /** In reinvite's place on a deployment that gives new accounts a
    *  temporary password instead of an invitation e-mail. */
   temporary_password?: boolean;
+  /** Remove the account's authenticator apps and passkeys (a lost phone). */
+  reset_two_step?: boolean;
 }
 
 export interface AdminUser {
@@ -3469,6 +3477,11 @@ export const api = {
     apiFetch<ConnectorSettings>("/api/admin/connector-settings", { method: "PUT", body: JSON.stringify(body) }),
   /** The Security check page: the checks run as it is asked. */
   getSecurityCheck: () => apiFetch<SecurityCheckPage>("/api/admin/security-check"),
+  // Whether a check that starts to fail is e-mailed too (GET/PUT, the
+  // tenant's or, a platform admin with no tenant chosen, the installation's).
+  getSecurityAlerts: () => apiFetch<SecurityAlertSettings>("/api/admin/security-alerts"),
+  updateSecurityAlerts: (body: { failed_checks_by_email: boolean }) =>
+    apiFetch<SecurityAlertSettings>("/api/admin/security-alerts", { method: "PUT", body: JSON.stringify(body) }),
   getSignInPolicy: () => apiFetch<SignInPolicy>("/api/admin/sign-in-policy"),
   updateSignInPolicy: (body: { require_two_step: boolean }) =>
     apiFetch<SignInPolicy>("/api/admin/sign-in-policy", { method: "PUT", body: JSON.stringify(body) }),
@@ -3532,8 +3545,9 @@ export const api = {
   /** Drops the tenant's own retention so it inherits the deployment's again. */
   clearAuditSettings: () => apiFetch<AuditSettings>("/api/admin/audit/settings", { method: "DELETE" }),
   /** Download the audit export; the server names the file. */
-  exportAudit: (params: { format: "csv" | "jsonl"; since?: string; until?: string; category?: string }) => {
+  exportAudit: (params: { format: "csv" | "jsonl"; source?: "audit" | "sign_ins"; since?: string; until?: string; category?: string }) => {
     const q = new URLSearchParams({ format: params.format });
+    if (params.source && params.source !== "audit") q.set("source", params.source);
     if (params.since) q.set("since", params.since);
     if (params.until) q.set("until", params.until);
     if (params.category) q.set("category", params.category);
@@ -3879,6 +3893,10 @@ export const api = {
   // sign in again — where permissions.disable says.
   setAdminUserEnabled: (id: string, enabled: boolean) =>
     apiFetch<{ status: string; disabled: boolean }>(`/api/admin/users/${id}/${enabled ? "enable" : "disable"}`, { method: "POST" }),
+  // A lost phone: the account's authenticator apps and passkeys are removed,
+  // where permissions.reset_two_step says.
+  resetAdminUserTwoStep: (id: string) =>
+    apiFetch<{ status: string; removed: number }>(`/api/admin/users/${id}/two-step`, { method: "DELETE" }),
   grantUserAppAccess: (id: string, appId: string) =>
     apiFetch<{ status: string }>(`/api/admin/users/${id}/access/apps/${appId}`, { method: "POST" }),
   revokeUserAppAccess: (id: string, appId: string) =>

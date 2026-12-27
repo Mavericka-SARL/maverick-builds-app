@@ -5686,6 +5686,68 @@ func decodeEdgeResetPasswordParams(args [0]string, argsEscaped bool, r *http.Req
 	return params, nil
 }
 
+// EdgeSignInParams is parameters of edgeSignIn operation.
+type EdgeSignInParams struct {
+	XForwardedMethod OptString `json:",omitempty,omitzero"`
+}
+
+func unpackEdgeSignInParams(packed middleware.Parameters) (params EdgeSignInParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "X-Forwarded-Method",
+			In:   "header",
+		}
+		if v, ok := packed[key]; ok {
+			params.XForwardedMethod = v.(OptString)
+		}
+	}
+	return params
+}
+
+func decodeEdgeSignInParams(args [0]string, argsEscaped bool, r *http.Request) (params EdgeSignInParams, _ error) {
+	h := uri.NewHeaderDecoder(r.Header)
+	// Decode header: X-Forwarded-Method.
+	if err := func() error {
+		cfg := uri.HeaderParameterDecodingConfig{
+			Name:    "X-Forwarded-Method",
+			Explode: false,
+		}
+		if err := h.HasParam(cfg); err == nil {
+			if err := h.DecodeParam(cfg, func(d uri.Decoder) error {
+				var paramsDotXForwardedMethodVal string
+				if err := func() error {
+					val, err := d.DecodeValue()
+					if err != nil {
+						return err
+					}
+
+					c, err := conv.ToString(val)
+					if err != nil {
+						return err
+					}
+
+					paramsDotXForwardedMethodVal = c
+					return nil
+				}(); err != nil {
+					return err
+				}
+				params.XForwardedMethod.SetTo(paramsDotXForwardedMethodVal)
+				return nil
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "X-Forwarded-Method",
+			In:   "header",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
 // EnableAdminUserParams is parameters of enableAdminUser operation.
 type EnableAdminUserParams struct {
 	ID uuid.UUID
@@ -5818,6 +5880,8 @@ func decodeEndConnectorConnectionParams(args [1]string, argsEscaped bool, r *htt
 
 // ExportAuditParams is parameters of exportAudit operation.
 type ExportAuditParams struct {
+	// Audit (the default): audit events; sign_ins: the sign-in records, with a cursor of their own.
+	Source OptExportAuditSource `json:",omitempty,omitzero"`
 	Format OptExportAuditFormat `json:",omitempty,omitzero"`
 	// A date (2006-01-02) or RFC 3339 time.
 	Since OptString `json:",omitempty,omitzero"`
@@ -5832,6 +5896,15 @@ type ExportAuditParams struct {
 }
 
 func unpackExportAuditParams(packed middleware.Parameters) (params ExportAuditParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "source",
+			In:   "query",
+		}
+		if v, ok := packed[key]; ok {
+			params.Source = v.(OptExportAuditSource)
+		}
+	}
 	{
 		key := middleware.ParameterKey{
 			Name: "format",
@@ -5900,6 +5973,62 @@ func unpackExportAuditParams(packed middleware.Parameters) (params ExportAuditPa
 
 func decodeExportAuditParams(args [0]string, argsEscaped bool, r *http.Request) (params ExportAuditParams, _ error) {
 	q := uri.NewQueryDecoder(r.URL.Query())
+	// Decode query: source.
+	if err := func() error {
+		cfg := uri.QueryParameterDecodingConfig{
+			Name:    "source",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.HasParam(cfg); err == nil {
+			if err := q.DecodeParam(cfg, func(d uri.Decoder) error {
+				var paramsDotSourceVal ExportAuditSource
+				if err := func() error {
+					val, err := d.DecodeValue()
+					if err != nil {
+						return err
+					}
+
+					c, err := conv.ToString(val)
+					if err != nil {
+						return err
+					}
+
+					paramsDotSourceVal = ExportAuditSource(c)
+					return nil
+				}(); err != nil {
+					return err
+				}
+				params.Source.SetTo(paramsDotSourceVal)
+				return nil
+			}); err != nil {
+				return err
+			}
+			if err := func() error {
+				if value, ok := params.Source.Get(); ok {
+					if err := func() error {
+						if err := value.Validate(); err != nil {
+							return err
+						}
+						return nil
+					}(); err != nil {
+						return err
+					}
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "source",
+			In:   "query",
+			Err:  err,
+		}
+	}
 	// Decode query: format.
 	if err := func() error {
 		cfg := uri.QueryParameterDecodingConfig{
@@ -15758,6 +15887,71 @@ func unpackResendAdminUserInvitationParams(packed middleware.Parameters) (params
 }
 
 func decodeResendAdminUserInvitationParams(args [1]string, argsEscaped bool, r *http.Request) (params ResendAdminUserInvitationParams, _ error) {
+	// Decode path: id.
+	if err := func() error {
+		param := args[0]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[0])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "id",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToUUID(val)
+				if err != nil {
+					return err
+				}
+
+				params.ID = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "id",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
+// ResetAdminUserTwoStepParams is parameters of resetAdminUserTwoStep operation.
+type ResetAdminUserTwoStepParams struct {
+	ID uuid.UUID
+}
+
+func unpackResetAdminUserTwoStepParams(packed middleware.Parameters) (params ResetAdminUserTwoStepParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "id",
+			In:   "path",
+		}
+		params.ID = packed[key].(uuid.UUID)
+	}
+	return params
+}
+
+func decodeResetAdminUserTwoStepParams(args [1]string, argsEscaped bool, r *http.Request) (params ResetAdminUserTwoStepParams, _ error) {
 	// Decode path: id.
 	if err := func() error {
 		param := args[0]

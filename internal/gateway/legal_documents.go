@@ -273,7 +273,7 @@ func privacyDocument(l LegalConfig, product string, chatConnector bool) legalDoc
 			{"3. Why we hold it, and on what basis", []legalBlock{
 				points(
 					"To provide the service you or your organisation asked for — signing you in, showing you your workspace, sending invitations and notifications. This is necessary to perform our contract with you.",
-					"To keep the service secure and accountable — the request log, the sign-in records and the audit record let us investigate a problem or a misuse and show who changed what. This is our legitimate interest, and for many of our customers a requirement they must meet themselves.",
+					"To keep the service secure and accountable — the request log, the sign-in records and the audit record let us, and your workspace's administrators, investigate a problem or a misuse and show who changed what. This is our legitimate interest, and for many of our customers a requirement they must meet themselves.",
 					"To communicate with you about the service — a change to these documents, a security notice, a workspace that has reached its limit. This is necessary for the contract, and these are not marketing messages.",
 				),
 				para("We do not profile you, we do not advertise to you, and we do not sell or rent personal data to anyone."),
@@ -285,6 +285,10 @@ func privacyDocument(l LegalConfig, product string, chatConnector bool) legalDoc
 			{"5. Who else sees it", []legalBlock{
 				para("The service is run by us and by a small number of providers who process data on our instructions under a written agreement:"),
 				points(recipients...),
+				// The Sign-ins page and the alert of repeated failed sign-ins
+				// (sign_ins.go): the numbers are failedSignInBurst and
+				// failedSignInWindow, which a test holds to these words.
+				para("Your workspace's administrators see the sign-in records of the people in their workspace: when each sign-in, failed sign-in or change to a password or two-step sign-in happened, the IP address it came from, the application used, and why a sign-in failed. When there are five failed sign-ins to your account within fifteen minutes, they and you are told by e-mail, with the IP addresses the attempts came from."),
 				para("Beyond those, we disclose personal data only where the law requires it of us. We do not transfer it to anyone else, and no personal data is used to train a machine-learning model."),
 			}},
 			{"6. Artificial intelligence features", ai},

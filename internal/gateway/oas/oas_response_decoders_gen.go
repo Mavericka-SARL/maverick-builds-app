@@ -9136,6 +9136,18 @@ func decodeEdgeResetPasswordResponse(resp *http.Response) (res EdgeResetPassword
 	return res, validate.UnexpectedStatusCodeWithResponse(resp)
 }
 
+func decodeEdgeSignInResponse(resp *http.Response) (res EdgeSignInRes, _ error) {
+	switch resp.StatusCode {
+	case 204:
+		// Code 204.
+		return &EdgeSignInNoContent{}, nil
+	case 429:
+		// Code 429.
+		return &EdgeSignInTooManyRequests{}, nil
+	}
+	return res, validate.UnexpectedStatusCodeWithResponse(resp)
+}
+
 func decodeEnableAdminUserResponse(resp *http.Response) (res EnableAdminUserRes, _ error) {
 	switch resp.StatusCode {
 	case 200:
@@ -12933,6 +12945,59 @@ func decodeGetRelatedRecordsResponse(resp *http.Response) (res GetRelatedRecords
 		default:
 			return res, validate.InvalidContentType(ct)
 		}
+	}
+	return res, validate.UnexpectedStatusCodeWithResponse(resp)
+}
+
+func decodeGetSecurityAlertsResponse(resp *http.Response) (res GetSecurityAlertsRes, _ error) {
+	switch resp.StatusCode {
+	case 200:
+		// Code 200.
+		ct, _, err := mime.ParseMediaType(resp.Header.Get("Content-Type"))
+		if err != nil {
+			return res, errors.Wrap(err, "parse media type")
+		}
+		switch {
+		case ct == "application/json":
+			buf, err := io.ReadAll(resp.Body)
+			if err != nil {
+				return res, err
+			}
+			d := jx.DecodeBytes(buf)
+
+			var response SecurityAlertSettings
+			if err := func() error {
+				if err := response.Decode(d); err != nil {
+					return err
+				}
+				if err := d.Skip(); err != io.EOF {
+					return errors.New("unexpected trailing data")
+				}
+				return nil
+			}(); err != nil {
+				err = &ogenerrors.DecodeBodyError{
+					ContentType: ct,
+					Body:        buf,
+					Err:         err,
+				}
+				return res, err
+			}
+			// Validate response.
+			if err := func() error {
+				if err := response.Validate(); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return res, errors.Wrap(err, "validate")
+			}
+			return &response, nil
+		default:
+			return res, validate.InvalidContentType(ct)
+		}
+	case 403:
+		// Code 403.
+		return &GetSecurityAlertsForbidden{}, nil
 	}
 	return res, validate.UnexpectedStatusCodeWithResponse(resp)
 }
@@ -23334,6 +23399,59 @@ func decodeResendAdminUserInvitationResponse(resp *http.Response) (res ResendAdm
 	return res, validate.UnexpectedStatusCodeWithResponse(resp)
 }
 
+func decodeResetAdminUserTwoStepResponse(resp *http.Response) (res ResetAdminUserTwoStepRes, _ error) {
+	switch resp.StatusCode {
+	case 200:
+		// Code 200.
+		ct, _, err := mime.ParseMediaType(resp.Header.Get("Content-Type"))
+		if err != nil {
+			return res, errors.Wrap(err, "parse media type")
+		}
+		switch {
+		case ct == "application/json":
+			buf, err := io.ReadAll(resp.Body)
+			if err != nil {
+				return res, err
+			}
+			d := jx.DecodeBytes(buf)
+
+			var response ResetAdminUserTwoStepOK
+			if err := func() error {
+				if err := response.Decode(d); err != nil {
+					return err
+				}
+				if err := d.Skip(); err != io.EOF {
+					return errors.New("unexpected trailing data")
+				}
+				return nil
+			}(); err != nil {
+				err = &ogenerrors.DecodeBodyError{
+					ContentType: ct,
+					Body:        buf,
+					Err:         err,
+				}
+				return res, err
+			}
+			return &response, nil
+		default:
+			return res, validate.InvalidContentType(ct)
+		}
+	case 403:
+		// Code 403.
+		return &ResetAdminUserTwoStepForbidden{}, nil
+	case 404:
+		// Code 404.
+		return &ResetAdminUserTwoStepNotFound{}, nil
+	case 409:
+		// Code 409.
+		return &ResetAdminUserTwoStepConflict{}, nil
+	case 502:
+		// Code 502.
+		return &ResetAdminUserTwoStepBadGateway{}, nil
+	}
+	return res, validate.UnexpectedStatusCodeWithResponse(resp)
+}
+
 func decodeRestoreAiSessionResponse(resp *http.Response) (res RestoreAiSessionRes, _ error) {
 	switch resp.StatusCode {
 	case 200:
@@ -29811,6 +29929,62 @@ func decodeUpdateNotificationSettingsResponse(resp *http.Response) (res UpdateNo
 	case 403:
 		// Code 403.
 		return &UpdateNotificationSettingsForbidden{}, nil
+	}
+	return res, validate.UnexpectedStatusCodeWithResponse(resp)
+}
+
+func decodeUpdateSecurityAlertsResponse(resp *http.Response) (res UpdateSecurityAlertsRes, _ error) {
+	switch resp.StatusCode {
+	case 200:
+		// Code 200.
+		ct, _, err := mime.ParseMediaType(resp.Header.Get("Content-Type"))
+		if err != nil {
+			return res, errors.Wrap(err, "parse media type")
+		}
+		switch {
+		case ct == "application/json":
+			buf, err := io.ReadAll(resp.Body)
+			if err != nil {
+				return res, err
+			}
+			d := jx.DecodeBytes(buf)
+
+			var response SecurityAlertSettings
+			if err := func() error {
+				if err := response.Decode(d); err != nil {
+					return err
+				}
+				if err := d.Skip(); err != io.EOF {
+					return errors.New("unexpected trailing data")
+				}
+				return nil
+			}(); err != nil {
+				err = &ogenerrors.DecodeBodyError{
+					ContentType: ct,
+					Body:        buf,
+					Err:         err,
+				}
+				return res, err
+			}
+			// Validate response.
+			if err := func() error {
+				if err := response.Validate(); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return res, errors.Wrap(err, "validate")
+			}
+			return &response, nil
+		default:
+			return res, validate.InvalidContentType(ct)
+		}
+	case 400:
+		// Code 400.
+		return &UpdateSecurityAlertsBadRequest{}, nil
+	case 403:
+		// Code 403.
+		return &UpdateSecurityAlertsForbidden{}, nil
 	}
 	return res, validate.UnexpectedStatusCodeWithResponse(resp)
 }

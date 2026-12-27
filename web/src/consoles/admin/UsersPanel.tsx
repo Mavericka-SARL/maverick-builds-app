@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { pasteHint, useCellPaste } from "../../ui/cellPaste";
 import { roleLabel } from "../../ui/roleLabel";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { KeyRound, KeySquare, Mail, Pencil, Plus, Trash2, UserCheck, UserMinus, UserX, X } from "lucide-react";
+import { KeyRound, KeySquare, Mail, Pencil, Plus, Smartphone, Trash2, UserCheck, UserMinus, UserX, X } from "lucide-react";
 import {
   api,
   type AccessRemovalResult,
@@ -356,6 +356,14 @@ export function UsersPanel({
       inv();
       setNotice({ tone: "success", text: enabled ? `${u.display_name} can sign in again.` : `${u.display_name} can no longer sign in.` });
     },
+    onError: failed,
+  });
+  const resetTwoStep = useMutation({
+    mutationFn: (u: AdminUser) => atUser(u.id, () => api.resetAdminUserTwoStep(u.id)),
+    onMutate: () => setNotice(null),
+    onSuccess: (res, u) => setNotice(res.removed > 0
+      ? { tone: "success", text: `${u.display_name}'s authenticator app or passkey is removed. At their next sign-in they set up a new one where two-step sign-in is required.` }
+      : { tone: "success", text: `${u.display_name} had no authenticator app or passkey to remove.` }),
     onError: failed,
   });
   const removeFromTenant = useMutation({
@@ -1062,6 +1070,22 @@ export function UsersPanel({
                           <UserX size={14} aria-hidden="true" />
                         </IconButton>
                       ))}
+                      {permissionsOf(u).reset_two_step && (
+                        <IconButton
+                          aria-label={`Reset two-step sign-in of ${u.display_name}`}
+                          title="Reset two-step sign-in: for a lost phone"
+                          size={28}
+                          disabled={resetTwoStep.isPending}
+                          onClick={() => confirm({
+                            title: "Reset two-step sign-in?",
+                            body: `"${u.display_name}"'s authenticator app and passkeys are removed: use it when they lost their phone, after making sure it is really them who asks. Their password stays. They and the other administrators are told.`,
+                            confirmLabel: "Reset two-step sign-in",
+                            onConfirm: () => resetTwoStep.mutate(u),
+                          })}
+                        >
+                          <Smartphone size={14} aria-hidden="true" />
+                        </IconButton>
+                      )}
                       {/* Another organisation's account (or one with none)
                           is not this administrator's to delete — only what
                           it holds here is theirs to take back. */}

@@ -22,11 +22,13 @@ import (
 
 	"github.com/mavericks-engine/mavericks/internal/buildinfo"
 	"github.com/mavericks-engine/mavericks/internal/integration"
+	"github.com/mavericks-engine/mavericks/internal/notification"
 	"github.com/mavericks-engine/mavericks/internal/secretbox"
 	"github.com/mavericks-engine/mavericks/internal/securitycheck"
 	"github.com/mavericks-engine/mavericks/internal/tokenhash"
 	"github.com/mavericks-engine/mavericks/pkg/auditlog"
 	"github.com/mavericks-engine/mavericks/pkg/keycloak"
+	"github.com/mavericks-engine/mavericks/pkg/license"
 )
 
 // securityChecker gathers what the rules of internal/securitycheck look at.
@@ -51,6 +53,11 @@ type securityChecker struct {
 	// it (LEGAL_HOSTING); dedicated: a database per tenant.
 	hosting   string
 	dedicated bool
+	// newNetworkAlerts says whether the licence includes the alert of an
+	// administrator signing in from a new network (Enterprise); nil: no.
+	newNetworkAlerts func() bool
+	// mailRelay is the SMTP host mail goes through; empty: none is set.
+	mailRelay string
 }
 
 func (h *handler) securityChecker() *securityChecker {
@@ -58,6 +65,8 @@ func (h *handler) securityChecker() *securityChecker {
 		control: h.db.Control(), kc: h.kc, signup: h.signupCfg, mcp: h.mcp, temporaryPasswords: h.tempPasswords,
 		addresses: []string{h.publicURL, h.kcPublicURL}, probe: probeHTTPS, updates: h.updates, expose: probeExposure,
 		hosting: strings.TrimSpace(h.legalCfg.Hosting), dedicated: h.db.Router() != nil,
+		newNetworkAlerts: func() bool { return h.lic != nil && h.lic.Has(license.FeatureNewNetworkAlert) },
+		mailRelay:        h.mailRelay,
 	}
 }
 
@@ -81,6 +90,26 @@ const securityPeopleSQL = `
 	ORDER BY lower(u.display_name), lower(u.email)`
 
 // tenantChecks runs the checks of one tenant; db is the tenant's database.
+// webhookOf is where the tenant's notifications are posted.
+func (s *securityChecker) webhookOf(ctx context.Context, db *pgxpool.Pool, tenant string) securitycheck.Webhook {
+	set, found, err := notification.NewStore(db).GetSettings(ctx, tenant)
+	if err != nil || !found {
+		return securitycheck.Webhook{}
+	}
+	return securitycheck.Webhook{Enabled: set.WebhookEnabled, URL: set.WebhookURL, Secret: set.HasWebhookSecret}
+}
+
+// twoStepRequired says whether the tenant, or the installation for every
+// tenant, requires two-step sign-in (two_step.go's sign_in_policy rows).
+func (s *securityChecker) twoStepRequired(ctx context.Context, db *pgxpool.Pool, tenant string) bool {
+	var on bool
+	_ = db.QueryRow(ctx, `SELECT COALESCE((SELECT require_two_step FROM platform.sign_in_policy WHERE customer_id = $1::uuid), false)`, tenant).Scan(&on)
+	if !on && s.control != nil {
+		_ = s.control.QueryRow(ctx, `SELECT COALESCE((SELECT require_two_step FROM platform.sign_in_policy WHERE customer_id IS NULL), false)`).Scan(&on)
+	}
+	return on
+}
+
 func (s *securityChecker) tenantChecks(ctx context.Context, db *pgxpool.Pool, tenant string, now time.Time) ([]securitycheck.Check, error) {
 	rows, err := db.Query(ctx, securityPeopleSQL, tenant)
 	if err != nil {
@@ -112,13 +141,14 @@ func (s *securityChecker) tenantChecks(ctx context.Context, db *pgxpool.Pool, te
 	s.assistants(ctx, people, &outside)
 	return []securitycheck.Check{
 		securitycheck.Administrators(now, people),
-		securitycheck.TwoStep(people, s.signIns(ctx, people), join.SSO, conf["two_step"], now),
+		securitycheck.TwoStep(people, s.signIns(ctx, people), join.SSO, conf["two_step"], now, s.twoStepRequired(ctx, db, tenant)),
 		securitycheck.APITokens(now, tokens),
 		securitycheck.OpenDoors(join),
 		securitycheck.InactiveAccounts(now, people),
 		securitycheck.Integrations(now, outside),
 		securitycheck.DataAndAI(s.dataAI(ctx, db, tenant, outside)),
 		securitycheck.AccessReview(conf["access_review"], now),
+		securitycheck.Webhooks(s.webhookOf(ctx, db, tenant)),
 	}, nil
 }
 
@@ -355,6 +385,8 @@ func (s *securityChecker) installationChecks(ctx context.Context, now time.Time)
 		securitycheck.Exposed(exposure),
 		securitycheck.Firewall(conf["firewall"], now),
 		securitycheck.Outbound(s.outbound(ctx, backups)),
+		securitycheck.SignInRecords(s.signInCopy(ctx)),
+		securitycheck.MailRelay(s.mailRelay, s.temporaryPasswords),
 	}, nil
 }
 

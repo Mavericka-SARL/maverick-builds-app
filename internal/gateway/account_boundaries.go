@@ -23,6 +23,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -90,6 +91,10 @@ type accountPermissions struct {
 	// TemporaryPassword stands in for Reinvite on a deployment that gives
 	// temporary passwords instead of invitation e-mails (withUserPermissions).
 	TemporaryPassword bool `json:"temporary_password"`
+	// ResetTwoStep removes the account's authenticator apps and passkeys,
+	// for a lost phone: never one's own (the account page does that), nor,
+	// for a tenant admin, an account that is a tenant admin elsewhere too.
+	ResetTwoStep bool `json:"reset_two_step"`
 }
 
 // homeTenant classifies customerID against the tenants the caller holds a
@@ -137,7 +142,7 @@ func accountIsCallers(customerID string, scopeAll bool, scope []string) bool {
 func accountPermissionsFor(act *actor, tiers adminTiers, f accountFacts) (string, accountPermissions) {
 	home := homeTenant(f.CustomerID, tiers.all, tiers.ids())
 	if tiers.platform {
-		return home, accountPermissions{Rename: true, Delete: !f.Self, Disable: !f.Self, Reinvite: true}
+		return home, accountPermissions{Rename: true, Delete: !f.Self, Disable: !f.Self, Reinvite: true, ResetTwoStep: !f.Self}
 	}
 	if f.PlatformAdmin || f.PlatformWide {
 		return home, accountPermissions{}
@@ -156,7 +161,8 @@ func accountPermissionsFor(act *actor, tiers adminTiers, f accountFacts) (string
 	}
 	change := own && (f.Self || revokesEvery(tiers.rolesIn(f.CustomerID), roles))
 	last := fellow && f.LastTenantAdmin
-	p := accountPermissions{Rename: change, Delete: change && !f.Self && !last, Disable: change && !f.Self && !last, Reinvite: change}
+	p := accountPermissions{Rename: change, Delete: change && !f.Self && !last, Disable: change && !f.Self && !last, Reinvite: change,
+		ResetTwoStep: change && !f.Self && !f.TenantAdminElsewhere}
 	admin := tiers.adminIDs()
 	p.RemoveFromTenant = !tiers.all && !f.Self && f.HoldsInScope && !slices.Contains(admin, f.CustomerID) &&
 		revokesEvery([]string{"tenant_admin"}, f.ScopeRoles)
@@ -1151,6 +1157,72 @@ func oneLineName(s string) string {
 // application row is marked (resolveActor refuses a disabled account) and,
 // unless another tenant's database holds the same identity, the
 // identity-provider account too, so no new token is issued.
+// adminResetTwoStep serves DELETE /api/admin/users/{id}/two-step: a person
+// who lost their phone gets their authenticator apps and passkeys removed, and
+// sets up a new one at their next sign-in where two-step sign-in is required.
+// The person and the tenant's other administrators are told; it is audited.
+// A tenant admin may not reset an identity that belongs to another tenant too:
+// the authenticator guards that tenant as well, so a platform admin does it.
+func (h *handler) adminResetTwoStep(ctx context.Context, w http.ResponseWriter, act *actor, tiers adminTiers, userID string) {
+	if !h.accountActionAllowed(ctx, w, act, tiers, userID, "reset two-step sign-in",
+		func(p accountPermissions) bool { return p.ResetTwoStep }) {
+		return
+	}
+	var sub, email, name, tenant string
+	if err := h.db.QueryRow(ctx, `SELECT keycloak_sub, email, display_name, COALESCE(customer_id::text, '') FROM identity.user WHERE id=$1::uuid`, userID).
+		Scan(&sub, &email, &name, &tenant); err != nil {
+		jsonErr(w, fmt.Errorf("user not found"), http.StatusNotFound)
+		return
+	}
+	if h.kc == nil || sub == "" || strings.HasPrefix(sub, "admin-created-") {
+		jsonErr(w, fmt.Errorf("this account has no sign-in of its own here: nothing to reset"), http.StatusConflict)
+		return
+	}
+	if !tiers.platform && h.identityHeldElsewhere(ctx, sub) {
+		jsonErr(w, fmt.Errorf("forbidden: this person also belongs to another workspace, which their two-step sign-in guards too; a platform administrator can reset it"), http.StatusForbidden)
+		return
+	}
+	removed, err := h.kc.RemoveSecondFactors(ctx, sub)
+	if err != nil {
+		jsonErr(w, fmt.Errorf("the identity provider refused: %w", err), http.StatusBadGateway)
+		return
+	}
+	h.twoStep.forgetPerson(sub)
+	if err := auditlog.Write(ctx, h.db.For(ctx), auditlog.Fields{
+		Category: auditlog.CategoryAdmin, EventType: auditlog.EventTwoStepReset,
+		ActorUserID: act.UserID, ActorRole: strings.Join(act.Roles, ","),
+		ResourceType: "identity_user", ResourceID: userID,
+		Metadata: map[string]string{"email": email, "removed": strconv.Itoa(removed)},
+	}); err != nil {
+		jsonErr(w, err, http.StatusInternalServerError)
+		return
+	}
+	if removed > 0 && tenant != "" {
+		h.tellTwoStepReset(ctx, act, tenant, userID, name)
+	}
+	jsonOK(w, map[string]any{"status": "ok", "removed": removed})
+}
+
+// tellTwoStepReset tells the person, and the tenant's other administrators,
+// that an administrator removed the person's second step: if it was not asked
+// for, someone is taking the account over.
+func (h *handler) tellTwoStepReset(ctx context.Context, act *actor, tenant, userID, name string) {
+	db := h.db.For(ctx)
+	rows, err := db.Query(ctx, securityPeopleSQL, tenant)
+	if err != nil {
+		return
+	}
+	people, err := pgx.CollectRows(rows, scanSecurityPerson)
+	if err != nil {
+		return
+	}
+	tellAdmins(ctx, db, people, act.UserID, userID, securityTwoStepResetTemplate,
+		"Two-step sign-in of "+oneLineName(name)+" was reset",
+		oneLineName(act.Name)+" removed the authenticator app or passkey of "+oneLineName(name)+
+			". At their next sign-in they set up a new one where two-step sign-in is required. If nobody asked for this, "+
+			"disable the account and look at its sign-ins on the Sign-ins page.")
+}
+
 func (h *handler) adminSetAccountEnabled(ctx context.Context, w http.ResponseWriter, act *actor, tiers adminTiers, userID string, enabled bool) {
 	action := "disable"
 	if enabled {

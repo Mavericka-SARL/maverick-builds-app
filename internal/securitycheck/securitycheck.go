@@ -228,8 +228,11 @@ type SignIn struct {
 // a recommendation: nobody is made to set it up. external says the tenant has
 // single sign-on, where the second step is the company's own: somebody has to
 // say it is there.
-func TwoStep(people []Person, how map[string]SignIn, external bool, conf *Confirmation, now time.Time) Check {
-	c := Check{Key: "two_step", Title: "Two-step sign-in of administrators", Risk: High, Link: "users", Doc: "SELF_HOSTING.md#sign-in-policy"}
+// required says the tenant or the installation requires two-step sign-in
+// (two_step.go): then an administrator without it fails the check, since the
+// console stops them but their API tokens are not stopped.
+func TwoStep(people []Person, how map[string]SignIn, external bool, conf *Confirmation, now time.Time, required bool) Check {
+	c := Check{Key: "two_step", Title: "Two-step sign-in of administrators", Risk: High, Link: "users", Doc: "SECURITY_CHECK.md#sign-ins"}
 	if how == nil {
 		c.Status, c.Found = NotApplicable, "No identity provider is connected, as on a development stack."
 		c.list(nil)
@@ -262,13 +265,17 @@ func TwoStep(people []Person, how map[string]SignIn, external bool, conf *Confir
 		c.Confirmation = conf
 	}
 	switch {
+	case without > 0 && required:
+		c.Status = Failed
+		c.Found = "Two-step sign-in is required, and " + plural(without, "person", "people") + " with administrator or developer access still sign in with a password alone: the console stops them until they set it up, but their API tokens are not stopped."
+		c.Fix = "Make sure each sets it up (the account menu, Password and two-step sign-in), or reset it on People if they lost their phone; revoke the API tokens of anyone who cannot."
 	case without > 0:
 		c.Status = Attention
 		c.Found = plural(without, "person", "people") + " with administrator or developer access signs in with a password alone."
 		if without > 1 {
 			c.Found = plural(without, "person", "people") + " with administrator or developer access sign in with a password alone."
 		}
-		c.Fix = "Ask them to turn it on: the account menu at the top right, then Password and two-step sign-in. It takes an authenticator app on a phone."
+		c.Fix = "Ask them to turn it on: the account menu at the top right, then Password and two-step sign-in. It takes an authenticator app on a phone. Or require it of everyone: Sign-ins, Two-step sign-in."
 	case unread > 0:
 		c.Status, c.Found = Attention, "The sign-in service did not answer for "+plural(unread, "person", "people")+"."
 		c.Fix = "Open this page again later. If it stays, the sign-in service needs a look."

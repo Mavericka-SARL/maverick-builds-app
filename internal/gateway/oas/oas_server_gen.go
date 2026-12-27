@@ -736,6 +736,15 @@ type Handler interface {
 	//
 	// GET /edge/reset-password
 	EdgeResetPassword(ctx context.Context, params EdgeResetPasswordParams) (EdgeResetPasswordRes, error)
+	// EdgeSignIn implements edgeSignIn operation.
+	//
+	// Called by deploy/compose/Caddyfile for every request to the realm's login-actions/authenticate,
+	// with the visitor's address in X-Forwarded-For and the request's method in X-Forwarded-Method. A
+	// submission (a password, a two-step code) takes one from the visitor's budget,
+	// SIGN_IN_ATTEMPTS_PER_MINUTE (30 if not set); anything else is always allowed.
+	//
+	// GET /edge/sign-in
+	EdgeSignIn(ctx context.Context, params EdgeSignInParams) (EdgeSignInRes, error)
 	// EnableAdminUser implements enableAdminUser operation.
 	//
 	// The reverse of disable, under the same permission (user.enabled in the audit log).
@@ -1090,6 +1099,13 @@ type Handler interface {
 	//
 	// GET /api/records/{id}/related
 	GetRelatedRecords(ctx context.Context, params GetRelatedRecordsParams) (GetRelatedRecordsRes, error)
+	// GetSecurityAlerts implements getSecurityAlerts operation.
+	//
+	// Whether a check that starts to fail is e-mailed too — the tenant's for its administrators;
+	// without a named tenant, the installation's for a platform administrator.
+	//
+	// GET /api/admin/security-alerts
+	GetSecurityAlerts(ctx context.Context) (GetSecurityAlertsRes, error)
 	// GetSecurityCheck implements getSecurityCheck operation.
 	//
 	// The Security check page — a tenant's checks for its administrators; without a named tenant, the
@@ -1951,6 +1967,16 @@ type Handler interface {
 	//
 	// POST /api/admin/users/{id}/invite
 	ResendAdminUserInvitation(ctx context.Context, params ResendAdminUserInvitationParams) (ResendAdminUserInvitationRes, error)
+	// ResetAdminUserTwoStep implements resetAdminUserTwoStep operation.
+	//
+	// Removes the account's authenticator apps and passkeys; its password stays, and where two-step
+	// sign-in is required the person sets up a new one at their next sign-in (identity.two_step_reset in
+	// the audit log; the person and the tenant's other administrators are told). Allowed where AdminUser.
+	// permissions.reset_two_step says: never one's own account, and a tenant admin not for an identity
+	// that another tenant holds too.
+	//
+	// DELETE /api/admin/users/{id}/two-step
+	ResetAdminUserTwoStep(ctx context.Context, params ResetAdminUserTwoStepParams) (ResetAdminUserTwoStepRes, error)
 	// RestoreAiSession implements restoreAiSession operation.
 	//
 	// Bring back the caller's deleted session, with its messages, plan, memory, proposals and files; a
@@ -2503,6 +2529,12 @@ type Handler interface {
 	//
 	// PUT /api/notifications/settings
 	UpdateNotificationSettings(ctx context.Context, req *NotificationSettings) (UpdateNotificationSettingsRes, error)
+	// UpdateSecurityAlerts implements updateSecurityAlerts operation.
+	//
+	// E-mail the administrators when a check starts to fail, whatever is chosen for e-mail, or no longer.
+	//
+	// PUT /api/admin/security-alerts
+	UpdateSecurityAlerts(ctx context.Context, req *UpdateSecurityAlertsReq) (UpdateSecurityAlertsRes, error)
 	// UpdateSignInPolicy implements updateSignInPolicy operation.
 	//
 	// Require two-step sign-in, or no longer; refused to an administrator without it themselves.

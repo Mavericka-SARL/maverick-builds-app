@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/mavericks-engine/mavericks/ee/auditexport"
 	"github.com/mavericks-engine/mavericks/pkg/auditlog"
 	"github.com/mavericks-engine/mavericks/pkg/tenantdb"
@@ -37,6 +39,15 @@ func (h *handler) auditExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	qs := r.URL.Query()
+	switch qs.Get("source") {
+	case "", "audit":
+	case "sign_ins":
+		h.exportSignIns(w, r, act)
+		return
+	default:
+		jsonErr(w, fmt.Errorf("source must be audit or sign_ins"), http.StatusBadRequest)
+		return
+	}
 	format := auditexport.Format(strings.ToLower(qs.Get("format")))
 	if format == "" {
 		format = auditexport.FormatCSV
@@ -178,6 +189,108 @@ func (h *handler) auditExport(w http.ResponseWriter, r *http.Request) {
 			ResourceType: "audit_log", ResourceID: "export",
 			Metadata: map[string]string{"format": string(format), "since": qs.Get("since"), "until": qs.Get("until"),
 				"category": q.Category, "event_type": q.EventType, "events": strconv.Itoa(res.Count)},
+		})
+	}
+}
+
+// exportSignIns serves GET /api/admin/audit/export?source=sign_ins: the
+// sign-in records the Sign-ins page shows, in the export's formats and with a
+// cursor of their own — a tenant's people's for its administrators, every
+// account's for a platform administrator who names no tenant. Collectors
+// pull it beside the audit events (docs/AUDIT_EXPORT.md).
+func (h *handler) exportSignIns(w http.ResponseWriter, r *http.Request, act *actor) {
+	ctx := r.Context()
+	_, tenant, ok := h.securityScope(w, r)
+	if !ok {
+		return
+	}
+	qs := r.URL.Query()
+	format := auditexport.Format(strings.ToLower(qs.Get("format")))
+	if format == "" {
+		format = auditexport.FormatCSV
+	}
+	if format != auditexport.FormatCSV && format != auditexport.FormatJSONL {
+		jsonErr(w, fmt.Errorf("format must be csv or jsonl"), http.StatusBadRequest)
+		return
+	}
+	q := auditexport.SignInQuery{After: qs.Get("after"), Tenant: tenant}
+	q.Limit, _ = strconv.Atoi(qs.Get("limit"))
+	for name, dst := range map[string]**time.Time{"since": &q.Since, "until": &q.Until} {
+		v := qs.Get(name)
+		if v == "" {
+			continue
+		}
+		var parsed bool
+		for _, layout := range []string{time.RFC3339, "2006-01-02"} {
+			if t, err := time.Parse(layout, v); err == nil {
+				if name == "until" && layout == "2006-01-02" {
+					t = t.Add(24 * time.Hour) // a bare date: the whole of that day
+				}
+				*dst, parsed = &t, true
+				break
+			}
+		}
+		if !parsed {
+			jsonErr(w, fmt.Errorf("%s must be a date (2006-01-02) or an RFC 3339 time", name), http.StatusBadRequest)
+			return
+		}
+	}
+	if q.After != "" {
+		if _, _, err := auditexport.DecodeSignInCursor(q.After); err != nil {
+			jsonErr(w, err, http.StatusBadRequest)
+			return
+		}
+	}
+	if tenant != "" {
+		q.Subs, q.People = []string{}, map[string]auditexport.Person{}
+		rows, err := h.db.For(ctx).Query(ctx, securityPeopleSQL, tenant)
+		if err != nil {
+			jsonErr(w, err, http.StatusInternalServerError)
+			return
+		}
+		people, err := pgx.CollectRows(rows, scanSecurityPerson)
+		if err != nil {
+			jsonErr(w, err, http.StatusInternalServerError)
+			return
+		}
+		for _, p := range people {
+			if p.Sub != "" {
+				q.Subs = append(q.Subs, p.Sub)
+				q.People[p.Sub] = auditexport.Person{ID: p.ID, Name: p.Name, Email: p.Email}
+			}
+		}
+	}
+	label := "all"
+	if tenant != "" {
+		label = tenant[:8]
+	}
+	switch format {
+	case auditexport.FormatCSV:
+		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="sign-ins-%s-%s.csv"`, label, time.Now().UTC().Format("20060102-150405")))
+	default:
+		w.Header().Set("Content-Type", "application/x-ndjson; charset=utf-8")
+	}
+	cw := &countingWriter{w: w}
+	res, err := auditexport.StreamSignIns(ctx, h.db.Control(), q, format, cw)
+	if err != nil {
+		if cw.n == 0 {
+			jsonErr(w, err, http.StatusInternalServerError)
+			return
+		}
+		h.log.Warn().Err(err).Msg("sign-in export failed mid-stream")
+		return
+	}
+	if format == auditexport.FormatJSONL && res.NextCursor != "" {
+		_ = json.NewEncoder(w).Encode(map[string]string{"next_cursor": res.NextCursor})
+	}
+	if q.After == "" {
+		auditlog.Log(ctx, h.db.For(ctx), h.log, auditlog.Fields{
+			Category: auditlog.CategoryAdmin, EventType: auditlog.EventAuditExported,
+			ActorUserID: act.UserID, ActorRole: strings.Join(act.Roles, ","),
+			ResourceType: "audit_log", ResourceID: "export",
+			Metadata: map[string]string{"source": "sign_ins", "format": string(format), "since": qs.Get("since"), "until": qs.Get("until"),
+				"events": strconv.Itoa(res.Count)},
 		})
 	}
 }

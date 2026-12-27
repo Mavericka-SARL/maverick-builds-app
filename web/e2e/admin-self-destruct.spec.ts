@@ -45,7 +45,7 @@ async function openUsersTab(page: Page, selfAssignments = [platformGrant]) {
       created_at: "2026-08-16T00:00:00Z",
       assignments: [{ role: "developer", workspace_id: "", workspace_name: "", customer_name: "" }],
       app_ids: [], model_ids: [],
-      home_tenant: "own", permissions: { rename: true, delete: true, disable: true, reinvite: true, remove_from_tenant: false },
+      home_tenant: "own", permissions: { rename: true, delete: true, disable: true, reinvite: true, remove_from_tenant: false, reset_two_step: true },
     },
   ])));
 
@@ -85,4 +85,20 @@ test("a second admin role makes your own platform_admin chip removable again", a
 
   await expect(page.getByLabel(/another administrator has to remove it/)).toHaveCount(0);
   await expect(page.getByLabel("Remove platform admin")).toBeEnabled();
+});
+
+// A lost phone: where the gateway allows it (permissions.reset_two_step), the
+// row offers Reset two-step sign-in, asks first, and calls DELETE …/two-step.
+test("a lost phone is reset from the person's row, after asking", async ({ page }) => {
+  let called = "";
+  await page.route(`**/api/admin/users/${OTHER_ID}/two-step`, (route) => {
+    called = route.request().method();
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: "ok", removed: 1 }) });
+  });
+  await openUsersTab(page);
+  await expect(page.getByRole("button", { name: "Reset two-step sign-in of Admin" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Reset two-step sign-in of Someone Else" }).click();
+  await page.getByRole("button", { name: "Reset two-step sign-in", exact: true }).click();
+  await expect(page.getByText("Someone Else's authenticator app or passkey is removed.", { exact: false })).toBeVisible();
+  expect(called).toBe("DELETE");
 });

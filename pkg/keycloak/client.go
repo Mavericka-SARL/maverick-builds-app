@@ -527,6 +527,42 @@ func (c *Client) AwaitsFirstSignIn(ctx context.Context, sub string) (bool, error
 	return true, nil
 }
 
+// SecondFactorTypes are the credentials that make the second step of a
+// sign-in: an authenticator app, a passkey.
+var SecondFactorTypes = []string{"otp", "webauthn", "webauthn-passwordless"}
+
+// RemoveSecondFactors deletes the account's authenticator apps and passkeys,
+// for someone who lost their phone, and says how many it removed. The
+// password stays; where two-step sign-in is required, the person sets up a
+// new one at their next sign-in.
+func (c *Client) RemoveSecondFactors(ctx context.Context, sub string) (int, error) {
+	var creds []struct {
+		ID   string `json:"id"`
+		Type string `json:"type"`
+	}
+	if _, err := c.do(ctx, http.MethodGet, "/users/"+url.PathEscape(sub)+"/credentials", nil, &creds); err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, cr := range creds {
+		if !slices.Contains(SecondFactorTypes, cr.Type) {
+			continue
+		}
+		if _, err := c.do(ctx, http.MethodDelete, "/users/"+url.PathEscape(sub)+"/credentials/"+url.PathEscape(cr.ID), nil, nil); err != nil {
+			return n, err
+		}
+		n++
+	}
+	return n, nil
+}
+
+// Unlock lifts the wait Keycloak puts an account under after too many wrong
+// passwords (its brute-force detection).
+func (c *Client) Unlock(ctx context.Context, sub string) error {
+	_, err := c.do(ctx, http.MethodDelete, "/attack-detection/brute-force/users/"+url.PathEscape(sub), nil, nil)
+	return err
+}
+
 // SetTimeout replaces the 15-second limit on each call to the identity
 // provider; tests use it to reach a timeout without waiting for it.
 func (c *Client) SetTimeout(d time.Duration) { c.http.Timeout = d }

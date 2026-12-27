@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/mavericks-engine/mavericks/internal/secretbox"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -54,7 +55,11 @@ func (s *Store) GetSettings(ctx context.Context, customerID string) (out Setting
 		return Settings{}, false, fmt.Errorf("read notification settings: %w", err)
 	}
 	out.HasWebhookSecret = secret != ""
-	out.webhookSecretValue = secret
+	// Sealed under the deployment's key since 2026-12-27; one stored before
+	// comes back as it is (the gateway seals those at start-up).
+	if out.webhookSecretValue, err = secretbox.Decrypt(secret); err != nil {
+		return Settings{}, false, fmt.Errorf("read notification settings: the webhook secret: %w", err)
+	}
 	return out, true, nil
 }
 
@@ -62,6 +67,12 @@ func (s *Store) GetSettings(ctx context.Context, customerID string) (out Setting
 // empty WebhookSecret keeps the stored one, so a console that never
 // receives the secret can still save the form.
 func (s *Store) UpdateSettings(ctx context.Context, customerID string, in Settings) (Settings, error) {
+	// The webhook's signing secret is kept sealed, as the other stored
+	// secrets are (internal/secretbox).
+	sealed, err := secretbox.Encrypt(in.WebhookSecret)
+	if err != nil {
+		return Settings{}, err
+	}
 	if in.WebhookEnabled {
 		u := strings.TrimSpace(in.WebhookURL)
 		if !strings.HasPrefix(u, "http://") && !strings.HasPrefix(u, "https://") {
@@ -71,7 +82,7 @@ func (s *Store) UpdateSettings(ctx context.Context, customerID string, in Settin
 	if in.ReminderLeadHours < 0 {
 		return Settings{}, fmt.Errorf("reminder lead hours cannot be negative")
 	}
-	_, err := s.db.Exec(ctx, `
+	_, err = s.db.Exec(ctx, `
 		INSERT INTO notification.settings
 		    (customer_id, email_enabled, webhook_enabled, webhook_url, webhook_secret, reminders_enabled, reminder_lead_hours)
 		VALUES (NULLIF($1, '')::uuid, $2, $3, $4, $5, $6, $7)
@@ -83,7 +94,7 @@ func (s *Store) UpdateSettings(ctx context.Context, customerID string, in Settin
 		    reminders_enabled   = EXCLUDED.reminders_enabled,
 		    reminder_lead_hours = EXCLUDED.reminder_lead_hours,
 		    updated_at          = now()
-	`, customerID, in.EmailEnabled, in.WebhookEnabled, strings.TrimSpace(in.WebhookURL), in.WebhookSecret,
+	`, customerID, in.EmailEnabled, in.WebhookEnabled, strings.TrimSpace(in.WebhookURL), sealed,
 		in.RemindersEnabled, in.ReminderLeadHours)
 	if err != nil {
 		return Settings{}, fmt.Errorf("update notification settings: %w", err)

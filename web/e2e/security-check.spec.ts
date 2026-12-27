@@ -139,3 +139,24 @@ test("a release behind the newest leads to what changed", async ({ page }) => {
   await expect(link).toHaveAttribute("href", "https://github.com/Mavericka-SARL/maverick-builds-app/releases/tag/2026.12.24");
   await expect(page.getByText("Never shown")).toHaveCount(0);
 });
+
+test("an administrator asks for failed checks by e-mail", async ({ page }) => {
+  let saved: unknown = null;
+  let on = false;
+  await mockApi(page, {});
+  await page.route((u) => u.pathname === "/api/admin/security-check", (r) => r.fulfill(json(page_(rows()))));
+  await page.route((u) => u.pathname === "/api/admin/security-alerts", async (r) => {
+    if (r.request().method() === "PUT") {
+      saved = r.request().postDataJSON();
+      on = (saved as { failed_checks_by_email: boolean }).failed_checks_by_email;
+    }
+    await r.fulfill(json({ scope: "tenant", failed_checks_by_email: on }));
+  });
+  await loadAs(page, "tenant_admin");
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: "Security check", exact: true }).click();
+  const box = page.getByRole("checkbox", { name: /E-mail the administrators when a check starts to fail/ });
+  await expect(box).not.toBeChecked();
+  await box.click();
+  await expect(box).toBeChecked();
+  expect(saved).toEqual({ failed_checks_by_email: true });
+});

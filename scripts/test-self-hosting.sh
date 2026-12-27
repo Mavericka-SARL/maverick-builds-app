@@ -197,5 +197,11 @@ if ! grep -q '^KEYCLOAK_ADMIN_FROM=127' .env; then
   setting KEYCLOAK_ADMIN_FROM "$(block "### Upgrading" 1 text | sed 's/^[^=]*=//')"; ./setup.sh keycloak > "$WORK/out" 2>&1 < /dev/null || { bad "closing it as the guide says"; tail -4 "$WORK/out"; }
 fi
 closed "closed as the guide says"; opens_here "and it opens on this computer"
+# A lost phone, the only administrator's: the guide's command on the server.
+is "a lost phone is reset on the server" "$(./setup.sh reset-two-step $ME 2>&1 | grep -c '^  ok ')" 1
+# Sign-in attempts per address (last: this address waits a minute afterwards).
+tries() { for _ in $(seq 1 35); do curl -sk -o /dev/null --max-time 10 -w '%{http_code}\n' --resolve "$(value AUTH_HOST):443:127.0.0.1" \
+  -X POST -d username=nobody -d password=wrong "https://$(value AUTH_HOST)/realms/mavericks/login-actions/authenticate"; done; }
+n=$(tries | grep -c '^429$'); is "sign-in attempts are limited per address" "$([ "$n" -ge 5 ] && echo yes || echo "$n refused")" yes
 fi
 echo; [ $FAILED = 0 ] && echo "The guide is right." || echo "The guide, or what it installs, is wrong (above)."; exit $FAILED

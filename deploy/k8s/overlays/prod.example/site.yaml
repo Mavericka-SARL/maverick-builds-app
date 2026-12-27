@@ -210,3 +210,21 @@ spec:
           - path: /realms/mavericks/login-actions/reset-credentials
             pathType: Prefix
             backend: { service: { name: keycloak, port: { number: 8080 } } }
+---
+# The sign-in form's rate-limited route (base/ingress.yaml) on the auth host.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: mavericks-auth-sign-in
+  namespace: mavericks
+spec:
+  tls:
+    - hosts: [auth.mavericks.example.com]                       # CHANGE
+      secretName: mavericks-auth-tls
+  rules:
+    - host: auth.mavericks.example.com                       # CHANGE
+      http:
+        paths:
+          - path: /realms/mavericks/login-actions/authenticate
+            pathType: Prefix
+            backend: { service: { name: keycloak, port: { number: 8080 } } }

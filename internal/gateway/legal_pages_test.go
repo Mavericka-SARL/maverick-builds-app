@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mavericks-engine/mavericks/internal/plan"
 )
@@ -151,8 +152,21 @@ func TestPrivacyDocumentNamesTheSignInRecords(t *testing.T) {
 	}
 	mustContain(t, docText(privacyDocument(acmeLegal, "maverickbuilds.app", false)),
 		"a record of sign-ins, failed sign-ins and changes to your password or two-step sign-in, with the time and your IP address",
-		"the request log, the sign-in records and the audit record let us investigate",
+		"the request log, the sign-in records and the audit record let us, and your workspace's administrators, investigate",
 		"Sign-in records: ninety days, after which they are deleted.")
+}
+
+// The workspace's administrators are a reader of the sign-in records (the
+// Sign-ins page) and of the alert of repeated failed sign-ins: the notice says
+// so, with the alert's own numbers.
+func TestPrivacyDocumentNamesTheAdministratorsAsReaders(t *testing.T) {
+	if failedSignInBurst != 5 || failedSignInWindow != 15*time.Minute {
+		t.Fatalf("the alert is %d failed sign-ins within %s; the notice says five within fifteen minutes", failedSignInBurst, failedSignInWindow)
+	}
+	mustContain(t, docText(privacyDocument(acmeLegal, "maverickbuilds.app", false)),
+		"Your workspace's administrators see the sign-in records of the people in their workspace",
+		"the IP address it came from, the application used, and why a sign-in failed",
+		"five failed sign-ins to your account within fifteen minutes, they and you are told by e-mail, with the IP addresses the attempts came from")
 }
 
 func TestPlanAllowanceProse(t *testing.T) {

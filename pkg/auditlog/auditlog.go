@@ -88,8 +88,13 @@ const (
 	EventTenantAIPolicyUpdated EventType = "tenant_ai_policy.updated"
 	// EventSignInPolicyUpdated: two-step sign-in required, or no longer, of
 	// a tenant's people or (no tenant) everyone on the installation.
-	EventSignInPolicyUpdated  EventType = "sign_in_policy.updated"
-	EventNotificationTestSent EventType = "notification.test_sent"
+	EventSignInPolicyUpdated EventType = "sign_in_policy.updated"
+	// EventTwoStepReset: an administrator removed a person's authenticator
+	// apps and passkeys (a lost phone); the metadata says how many.
+	EventTwoStepReset EventType = "identity.two_step_reset"
+	// EventSecurityAlertsUpdated: whether failed checks are e-mailed too.
+	EventSecurityAlertsUpdated EventType = "security_alerts.updated"
+	EventNotificationTestSent  EventType = "notification.test_sent"
 	// Whether people may change grid data from a chat connection
 	// (ChatGPT, Claude) in a tenant.
 	EventConnectorSettingsUpdated EventType = "connector.settings_updated"

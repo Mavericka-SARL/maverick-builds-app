@@ -36,3 +36,39 @@ func TestEdgeResetPasswordLimitsSubmissionsPerVisitor(t *testing.T) {
 		t.Errorf("another visitor's first submission: %d, want 204", code)
 	}
 }
+
+// GET /edge/sign-in, which Caddy asks before the sign-in form's submissions
+// (a password, a two-step code), limits them per visitor across accounts:
+// SIGN_IN_ATTEMPTS_PER_MINUTE of them, 30 when not set.
+func TestEdgeSignInLimitsAttemptsPerVisitor(t *testing.T) {
+	for _, perMinute := range []int{0, 3} {
+		h := &handler{signInLimit: signInLimiter(perMinute)}
+		budget := perMinute
+		if budget == 0 {
+			budget = signInAttemptsDefault
+		}
+		ask := func(method, ip string) int {
+			t.Helper()
+			r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/edge/sign-in", nil)
+			r.Header.Set("X-Forwarded-Method", method)
+			r.Header.Set("X-Forwarded-For", ip)
+			w := httptest.NewRecorder()
+			h.edgeSignIn(w, r)
+			return w.Code
+		}
+		for i := 0; i < budget; i++ {
+			if code := ask(http.MethodPost, "203.0.113.7"); code != http.StatusNoContent {
+				t.Fatalf("%d a minute: attempt %d answered %d, want 204", perMinute, i+1, code)
+			}
+		}
+		if code := ask(http.MethodPost, "203.0.113.7"); code != http.StatusTooManyRequests {
+			t.Errorf("%d a minute: attempt %d answered %d, want 429", perMinute, budget+1, code)
+		}
+		if code := ask(http.MethodGet, "203.0.113.7"); code != http.StatusNoContent {
+			t.Errorf("showing the form after the budget is spent: %d, want 204", code)
+		}
+		if code := ask(http.MethodPost, "198.51.100.4"); code != http.StatusNoContent {
+			t.Errorf("another visitor's first attempt: %d, want 204", code)
+		}
+	}
+}

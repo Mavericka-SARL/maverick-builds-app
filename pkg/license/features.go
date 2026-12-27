@@ -36,6 +36,10 @@ const (
 	// over: a CSV and a page to print or save as PDF (docs/SECURITY_CHECK.md).
 	// The checks themselves are in every edition.
 	FeatureSecurityReport Feature = "security_report"
+	// FeatureNewNetworkAlert tells a tenant's administrators, and the person,
+	// when an administrator signs in from a network none of their sign-ins of
+	// the last 90 days came from (internal/gateway/security_alerts.go).
+	FeatureNewNetworkAlert Feature = "new_network_alert"
 )
 
 // Info describes a feature for the console and the documentation.
@@ -62,6 +66,7 @@ var catalogOrder = []Info{
 	{Key: FeatureTenantAIKeys, Name: "Tenant AI keys", Description: "One AI provider key per tenant, managed by the tenant admin, used by every developer."},
 	{Key: FeatureDeploymentSettings, Name: "Deployment settings", Description: "Deployment-wide defaults for notification delivery, audit retention and the AI key, inherited by every tenant that has not set its own."},
 	{Key: FeatureSecurityReport, Name: "Security report", Description: "The Security check as a dated report for auditors and questionnaires: a CSV, and a page to print or save as PDF."},
+	{Key: FeatureNewNetworkAlert, Name: "New network alert", Description: "Administrators are told when an administrator signs in from a network none of their sign-ins of the last 90 days came from."},
 }
 
 // Schedule is a frozen statement of the features each paid edition
@@ -93,6 +98,13 @@ var schedules = []Schedule{
 	{ID: "2026-12", Editions: map[Edition][]Feature{
 		EditionCommercial: {FeatureWhiteLabel},
 		EditionEnterprise: {FeatureSSO, FeatureSCIM, FeatureCellHistory, FeatureAuditExport, FeatureUsageAnalytics, FeatureWhiteLabel, FeatureTenantAIKeys, FeatureDeploymentSettings, FeatureSecurityReport},
+	}},
+	// The new network alert joins Enterprise (owner, 2026-12-27). 2026-12
+	// was frozen with release 2026.12.26, so this one is named for the month
+	// after; keys sold under 2026-12 get it when reissued under this one.
+	{ID: "2027-01", Editions: map[Edition][]Feature{
+		EditionCommercial: {FeatureWhiteLabel},
+		EditionEnterprise: {FeatureSSO, FeatureSCIM, FeatureCellHistory, FeatureAuditExport, FeatureUsageAnalytics, FeatureWhiteLabel, FeatureTenantAIKeys, FeatureDeploymentSettings, FeatureSecurityReport, FeatureNewNetworkAlert},
 	}},
 }
 

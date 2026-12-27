@@ -68,19 +68,22 @@ func TestAdministrators(t *testing.T) {
 func TestTwoStep(t *testing.T) {
 	people := []Person{person("ann", true, false, ago(1)), person("dev", false, true, ago(1)), person("bob", false, false, ago(1))}
 	both := map[string]SignIn{"sub-ann": {OTP: true, Password: true}, "sub-dev": {OTP: true, Password: true}}
-	want(t, TwoStep(people, nil, false, nil, now), NotApplicable)
-	want(t, TwoStep(people, both, false, nil, now), Passed, "Every administrator")
-	want(t, TwoStep(people, map[string]SignIn{"sub-ann": {Password: true}, "sub-dev": {OTP: true}}, false, nil, now), Attention, "1 person", "signs in with a password alone", "ann")
-	want(t, TwoStep(people, map[string]SignIn{"sub-ann": {Err: errors.New("timeout")}, "sub-dev": {OTP: true}}, false, nil, now), Attention, "did not answer")
+	want(t, TwoStep(people, nil, false, nil, now, false), NotApplicable)
+	want(t, TwoStep(people, both, false, nil, now, false), Passed, "Every administrator")
+	want(t, TwoStep(people, map[string]SignIn{"sub-ann": {Password: true}, "sub-dev": {OTP: true}}, false, nil, now, false), Attention, "1 person", "signs in with a password alone", "ann")
+	want(t, TwoStep(people, map[string]SignIn{"sub-ann": {Err: errors.New("timeout")}, "sub-dev": {OTP: true}}, false, nil, now, false), Attention, "did not answer")
+	// Required of everyone, and Ann still has a password alone: failed.
+	want(t, TwoStep(people, map[string]SignIn{"sub-ann": {Password: true}, "sub-dev": {OTP: true}}, false, nil, now, true), Failed, "is required", "API tokens")
+	want(t, TwoStep(people, both, false, nil, now, true), Passed)
 	// Bob is no administrator: how he signs in is not asked.
-	want(t, TwoStep(people[2:], map[string]SignIn{}, false, nil, now), NotApplicable)
+	want(t, TwoStep(people[2:], map[string]SignIn{}, false, nil, now, false), NotApplicable)
 	sso := map[string]SignIn{"sub-ann": {}, "sub-dev": {}}
-	want(t, TwoStep(people, sso, false, nil, now), Passed)
-	want(t, TwoStep(people, sso, true, nil, now), Confirm)
-	want(t, TwoStep(people, sso, true, &Confirmation{By: "Ann", On: "2026-12-01", Expires: now.AddDate(0, 0, 10)}, now), Passed)
-	want(t, TwoStep(people, sso, true, &Confirmation{By: "Ann", On: "2026-01-01", Expires: *ago(1)}, now), Confirm)
+	want(t, TwoStep(people, sso, false, nil, now, false), Passed)
+	want(t, TwoStep(people, sso, true, nil, now, false), Confirm)
+	want(t, TwoStep(people, sso, true, &Confirmation{By: "Ann", On: "2026-12-01", Expires: now.AddDate(0, 0, 10)}, now, false), Passed)
+	want(t, TwoStep(people, sso, true, &Confirmation{By: "Ann", On: "2026-01-01", Expires: *ago(1)}, now, false), Confirm)
 	// A confirmation about the company's sign-in does not cover a password.
-	want(t, TwoStep(people, map[string]SignIn{"sub-ann": {Password: true}, "sub-dev": {}}, true, &Confirmation{Expires: now.AddDate(0, 0, 10)}, now), Attention)
+	want(t, TwoStep(people, map[string]SignIn{"sub-ann": {Password: true}, "sub-dev": {}}, true, &Confirmation{Expires: now.AddDate(0, 0, 10)}, now, false), Attention)
 }
 
 func TestAPITokens(t *testing.T) {

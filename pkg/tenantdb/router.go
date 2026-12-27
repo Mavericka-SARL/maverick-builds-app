@@ -89,6 +89,14 @@ func (r *Router) Touch(ctx context.Context, customerID string) {
 	}
 }
 
+// Visit wakes a quiet tenant's background loops for one pass, without
+// recording activity (Waker.Visit).
+func (r *Router) Visit(customerID string) {
+	if w := r.waker.Load(); w != nil {
+		w.Visit(customerID)
+	}
+}
+
 // Gate is the wake.Gate for a tenant's background loops holding pool.
 func (r *Router) Gate(customerID string, pool *pgxpool.Pool) wake.Gate {
 	if w := r.waker.Load(); w != nil {

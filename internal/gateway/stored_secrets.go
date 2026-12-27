@@ -18,6 +18,8 @@ var storedSecrets = []struct{ table, column string }{
 	{"ai_assistant.llm_settings", "api_key_enc"},
 	{"ai_assistant.tenant_llm_settings", "api_key_enc"},
 	{"platform.license_key", "token"},
+	// The webhook's signing secret (2026-12-27): sealed on saving since then.
+	{"notification.settings", "webhook_secret"},
 }
 
 // EncryptStoredSecrets seals every secret written before the deployment had

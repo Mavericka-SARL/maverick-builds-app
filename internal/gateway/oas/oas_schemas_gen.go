@@ -12742,6 +12742,16 @@ type EdgeResetPasswordTooManyRequests struct{}
 
 func (*EdgeResetPasswordTooManyRequests) edgeResetPasswordRes() {}
 
+// EdgeSignInNoContent is response for EdgeSignIn operation.
+type EdgeSignInNoContent struct{}
+
+func (*EdgeSignInNoContent) edgeSignInRes() {}
+
+// EdgeSignInTooManyRequests is response for EdgeSignIn operation.
+type EdgeSignInTooManyRequests struct{}
+
+func (*EdgeSignInTooManyRequests) edgeSignInRes() {}
+
 type EnableAdminUserForbidden Error
 
 func (*EnableAdminUserForbidden) enableAdminUserRes() {}
@@ -13022,6 +13032,47 @@ func (s ExportAuditOKTextCsv) Read(p []byte) (n int, err error) {
 }
 
 func (*ExportAuditOKTextCsv) exportAuditRes() {}
+
+type ExportAuditSource string
+
+const (
+	ExportAuditSourceAudit   ExportAuditSource = "audit"
+	ExportAuditSourceSignIns ExportAuditSource = "sign_ins"
+)
+
+// AllValues returns all ExportAuditSource values.
+func (ExportAuditSource) AllValues() []ExportAuditSource {
+	return []ExportAuditSource{
+		ExportAuditSourceAudit,
+		ExportAuditSourceSignIns,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ExportAuditSource) MarshalText() ([]byte, error) {
+	switch s {
+	case ExportAuditSourceAudit:
+		return []byte(s), nil
+	case ExportAuditSourceSignIns:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ExportAuditSource) UnmarshalText(data []byte) error {
+	switch ExportAuditSource(data) {
+	case ExportAuditSourceAudit:
+		*s = ExportAuditSourceAudit
+		return nil
+	case ExportAuditSourceSignIns:
+		*s = ExportAuditSourceSignIns
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
 
 type ExportFormRecordsBadRequest Error
 
@@ -18089,6 +18140,11 @@ func (s *GetRelatedRecordsOKRelatedItemTable) SetName(val OptString) {
 func (s *GetRelatedRecordsOKRelatedItemTable) SetLabel(val OptString) {
 	s.Label = val
 }
+
+// GetSecurityAlertsForbidden is response for GetSecurityAlerts operation.
+type GetSecurityAlertsForbidden struct{}
+
+func (*GetSecurityAlertsForbidden) getSecurityAlertsRes() {}
 
 // GetSecurityCheckForbidden is response for GetSecurityCheck operation.
 type GetSecurityCheckForbidden struct{}
@@ -29701,6 +29757,52 @@ func (o OptExportAuditFormat) Or(d ExportAuditFormat) ExportAuditFormat {
 	return d
 }
 
+// NewOptExportAuditSource returns new OptExportAuditSource with value set to v.
+func NewOptExportAuditSource(v ExportAuditSource) OptExportAuditSource {
+	return OptExportAuditSource{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptExportAuditSource is optional ExportAuditSource.
+type OptExportAuditSource struct {
+	Value ExportAuditSource
+	Set   bool
+}
+
+// IsSet returns true if OptExportAuditSource was set.
+func (o OptExportAuditSource) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptExportAuditSource) Reset() {
+	var v ExportAuditSource
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptExportAuditSource) SetTo(v ExportAuditSource) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptExportAuditSource) Get() (v ExportAuditSource, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptExportAuditSource) Or(d ExportAuditSource) ExportAuditSource {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptExportFormRecordsFormat returns new OptExportFormRecordsFormat with value set to v.
 func NewOptExportFormRecordsFormat(v ExportFormRecordsFormat) OptExportFormRecordsFormat {
 	return OptExportFormRecordsFormat{
@@ -34591,6 +34693,52 @@ func (o OptScatterChartDataContext) Get() (v ScatterChartDataContext, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o OptScatterChartDataContext) Or(d ScatterChartDataContext) ScatterChartDataContext {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptSecurityAlertSettingsScope returns new OptSecurityAlertSettingsScope with value set to v.
+func NewOptSecurityAlertSettingsScope(v SecurityAlertSettingsScope) OptSecurityAlertSettingsScope {
+	return OptSecurityAlertSettingsScope{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptSecurityAlertSettingsScope is optional SecurityAlertSettingsScope.
+type OptSecurityAlertSettingsScope struct {
+	Value SecurityAlertSettingsScope
+	Set   bool
+}
+
+// IsSet returns true if OptSecurityAlertSettingsScope was set.
+func (o OptSecurityAlertSettingsScope) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptSecurityAlertSettingsScope) Reset() {
+	var v SecurityAlertSettingsScope
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptSecurityAlertSettingsScope) SetTo(v SecurityAlertSettingsScope) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptSecurityAlertSettingsScope) Get() (v SecurityAlertSettingsScope, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptSecurityAlertSettingsScope) Or(d SecurityAlertSettingsScope) SecurityAlertSettingsScope {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -39666,6 +39814,53 @@ type ResendAdminUserInvitationServiceUnavailable Error
 
 func (*ResendAdminUserInvitationServiceUnavailable) resendAdminUserInvitationRes() {}
 
+// ResetAdminUserTwoStepBadGateway is response for ResetAdminUserTwoStep operation.
+type ResetAdminUserTwoStepBadGateway struct{}
+
+func (*ResetAdminUserTwoStepBadGateway) resetAdminUserTwoStepRes() {}
+
+// ResetAdminUserTwoStepConflict is response for ResetAdminUserTwoStep operation.
+type ResetAdminUserTwoStepConflict struct{}
+
+func (*ResetAdminUserTwoStepConflict) resetAdminUserTwoStepRes() {}
+
+// ResetAdminUserTwoStepForbidden is response for ResetAdminUserTwoStep operation.
+type ResetAdminUserTwoStepForbidden struct{}
+
+func (*ResetAdminUserTwoStepForbidden) resetAdminUserTwoStepRes() {}
+
+// ResetAdminUserTwoStepNotFound is response for ResetAdminUserTwoStep operation.
+type ResetAdminUserTwoStepNotFound struct{}
+
+func (*ResetAdminUserTwoStepNotFound) resetAdminUserTwoStepRes() {}
+
+type ResetAdminUserTwoStepOK struct {
+	Status  OptString `json:"status"`
+	Removed OptInt    `json:"removed"`
+}
+
+// GetStatus returns the value of Status.
+func (s *ResetAdminUserTwoStepOK) GetStatus() OptString {
+	return s.Status
+}
+
+// GetRemoved returns the value of Removed.
+func (s *ResetAdminUserTwoStepOK) GetRemoved() OptInt {
+	return s.Removed
+}
+
+// SetStatus sets the value of Status.
+func (s *ResetAdminUserTwoStepOK) SetStatus(val OptString) {
+	s.Status = val
+}
+
+// SetRemoved sets the value of Removed.
+func (s *ResetAdminUserTwoStepOK) SetRemoved(val OptInt) {
+	s.Removed = val
+}
+
+func (*ResetAdminUserTwoStepOK) resetAdminUserTwoStepRes() {}
+
 // RestoreAiSessionNotFound is response for RestoreAiSession operation.
 type RestoreAiSessionNotFound struct{}
 
@@ -40896,6 +41091,77 @@ func (s *ScimTokenDefaultRole) UnmarshalText(data []byte) error {
 		return nil
 	case ScimTokenDefaultRoleDeveloper:
 		*s = ScimTokenDefaultRoleDeveloper
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// Whether a check that starts to fail is e-mailed to the administrators too.
+// Ref: #/components/schemas/SecurityAlertSettings
+type SecurityAlertSettings struct {
+	Scope               OptSecurityAlertSettingsScope `json:"scope"`
+	FailedChecksByEmail OptBool                       `json:"failed_checks_by_email"`
+}
+
+// GetScope returns the value of Scope.
+func (s *SecurityAlertSettings) GetScope() OptSecurityAlertSettingsScope {
+	return s.Scope
+}
+
+// GetFailedChecksByEmail returns the value of FailedChecksByEmail.
+func (s *SecurityAlertSettings) GetFailedChecksByEmail() OptBool {
+	return s.FailedChecksByEmail
+}
+
+// SetScope sets the value of Scope.
+func (s *SecurityAlertSettings) SetScope(val OptSecurityAlertSettingsScope) {
+	s.Scope = val
+}
+
+// SetFailedChecksByEmail sets the value of FailedChecksByEmail.
+func (s *SecurityAlertSettings) SetFailedChecksByEmail(val OptBool) {
+	s.FailedChecksByEmail = val
+}
+
+func (*SecurityAlertSettings) getSecurityAlertsRes()    {}
+func (*SecurityAlertSettings) updateSecurityAlertsRes() {}
+
+type SecurityAlertSettingsScope string
+
+const (
+	SecurityAlertSettingsScopeTenant       SecurityAlertSettingsScope = "tenant"
+	SecurityAlertSettingsScopeInstallation SecurityAlertSettingsScope = "installation"
+)
+
+// AllValues returns all SecurityAlertSettingsScope values.
+func (SecurityAlertSettingsScope) AllValues() []SecurityAlertSettingsScope {
+	return []SecurityAlertSettingsScope{
+		SecurityAlertSettingsScopeTenant,
+		SecurityAlertSettingsScopeInstallation,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s SecurityAlertSettingsScope) MarshalText() ([]byte, error) {
+	switch s {
+	case SecurityAlertSettingsScopeTenant:
+		return []byte(s), nil
+	case SecurityAlertSettingsScopeInstallation:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *SecurityAlertSettingsScope) UnmarshalText(data []byte) error {
+	switch SecurityAlertSettingsScope(data) {
+	case SecurityAlertSettingsScopeTenant:
+		*s = SecurityAlertSettingsScopeTenant
+		return nil
+	case SecurityAlertSettingsScopeInstallation:
+		*s = SecurityAlertSettingsScopeInstallation
 		return nil
 	default:
 		return errors.Errorf("invalid value: %q", data)
@@ -46288,6 +46554,30 @@ func (s *UpdateRecordRequestStatus) UnmarshalText(data []byte) error {
 	default:
 		return errors.Errorf("invalid value: %q", data)
 	}
+}
+
+// UpdateSecurityAlertsBadRequest is response for UpdateSecurityAlerts operation.
+type UpdateSecurityAlertsBadRequest struct{}
+
+func (*UpdateSecurityAlertsBadRequest) updateSecurityAlertsRes() {}
+
+// UpdateSecurityAlertsForbidden is response for UpdateSecurityAlerts operation.
+type UpdateSecurityAlertsForbidden struct{}
+
+func (*UpdateSecurityAlertsForbidden) updateSecurityAlertsRes() {}
+
+type UpdateSecurityAlertsReq struct {
+	FailedChecksByEmail bool `json:"failed_checks_by_email"`
+}
+
+// GetFailedChecksByEmail returns the value of FailedChecksByEmail.
+func (s *UpdateSecurityAlertsReq) GetFailedChecksByEmail() bool {
+	return s.FailedChecksByEmail
+}
+
+// SetFailedChecksByEmail sets the value of FailedChecksByEmail.
+func (s *UpdateSecurityAlertsReq) SetFailedChecksByEmail(val bool) {
+	s.FailedChecksByEmail = val
 }
 
 // UpdateSignInPolicyBadRequest is response for UpdateSignInPolicy operation.

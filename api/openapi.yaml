@@ -107,6 +107,12 @@ components:
           schema: { $ref: "#/components/schemas/Error" }
 
   schemas:
+    SecurityAlertSettings:
+      type: object
+      description: Whether a check that starts to fail is e-mailed to the administrators too
+      properties:
+        scope: { type: string, enum: [tenant, installation] }
+        failed_checks_by_email: { type: boolean }
     SignInPolicy:
       type: object
       description: Whether two-step sign-in is required — of a tenant's people, or of everyone on the installation
@@ -3380,6 +3386,22 @@ paths:
         "204": { description: Pass the request on }
         "429": { description: Too many submissions from this address; the text says so and Retry-After when to try again }
 
+  /edge/sign-in:
+    get:
+      operationId: edgeSignIn
+      summary: Whether the Compose stack's Caddy may pass a sign-in form submission on to Keycloak (forward_auth; internal, not routed publicly)
+      description: >-
+        Called by deploy/compose/Caddyfile for every request to the realm's login-actions/authenticate, with the
+        visitor's address in X-Forwarded-For and the request's method in X-Forwarded-Method. A submission (a
+        password, a two-step code) takes one from the visitor's budget, SIGN_IN_ATTEMPTS_PER_MINUTE (30 if not
+        set); anything else is always allowed.
+      security: []
+      parameters:
+        - { in: header, name: X-Forwarded-Method, required: false, schema: { type: string } }
+      responses:
+        "204": { description: Pass the request on }
+        "429": { description: Too many sign-in attempts from this address; the text says so and Retry-After when to try again }
+
   /healthz:
     get:
       operationId: healthz
@@ -3646,6 +3668,37 @@ paths:
               schema: { type: string }
         "400": { description: Not a format the report comes in }
         "403": { description: Not an administrator of what is asked, or the licence lacks security_report }
+  /api/admin/security-alerts:
+    get:
+      operationId: getSecurityAlerts
+      summary: Whether a check that starts to fail is e-mailed too — the tenant's for its administrators; without a named tenant, the installation's for a platform administrator
+      responses:
+        "200":
+          description: The setting
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SecurityAlertSettings" }
+        "403": { description: Not an administrator of what is asked }
+    put:
+      operationId: updateSecurityAlerts
+      summary: E-mail the administrators when a check starts to fail, whatever is chosen for e-mail, or no longer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [failed_checks_by_email]
+              properties:
+                failed_checks_by_email: { type: boolean }
+      responses:
+        "200":
+          description: The setting as saved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SecurityAlertSettings" }
+        "400": { description: The body lacks failed_checks_by_email }
+        "403": { description: Not an administrator of what is asked }
   /api/admin/sign-in-policy:
     get:
       operationId: getSignInPolicy
@@ -4409,6 +4462,11 @@ paths:
       operationId: exportAudit
       summary: Stream the caller's audit events, oldest first, as a CSV download or JSON Lines for a collector; the same tenant scope as the listing (administrators; enterprise feature audit_export)
       parameters:
+        - name: source
+          in: query
+          required: false
+          description: "audit (the default): audit events; sign_ins: the sign-in records, with a cursor of their own"
+          schema: { type: string, enum: [audit, sign_ins] }
         - { in: query, name: format, required: false, schema: { type: string, enum: [csv, jsonl] } }
         - { in: query, name: since, required: false, schema: { type: string }, description: A date (2006-01-02) or RFC 3339 time, inclusive. }
         - { in: query, name: until, required: false, schema: { type: string }, description: A date (whole day) or RFC 3339 time, exclusive. }
@@ -9481,6 +9539,38 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
 
+  /api/admin/users/{id}/two-step:
+    delete:
+      operationId: resetAdminUserTwoStep
+      tags: [Admin]
+      summary: Reset a person's two-step sign-in (a lost phone)
+      description: >
+        Removes the account's authenticator apps and passkeys; its password
+        stays, and where two-step sign-in is required the person sets up a new
+        one at their next sign-in (identity.two_step_reset in the audit log;
+        the person and the tenant's other administrators are told). Allowed
+        where AdminUser.permissions.reset_two_step says: never one's own
+        account, and a tenant admin not for an identity that another tenant
+        holds too.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Reset; removed is how many authenticators and passkeys were removed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  removed: { type: integer }
+        "403": { description: Not allowed for this account }
+        "404": { description: No such account }
+        "409": { description: The account has no sign-in of its own here }
+        "502": { description: The identity provider refused }
   /api/admin/users/{id}/disable:
     post:
       operationId: disableAdminUser

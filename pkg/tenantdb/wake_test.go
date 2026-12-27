@@ -204,6 +204,45 @@ func TestWakerStartsAwakeAndRecordsActivity(t *testing.T) {
 	}
 }
 
+// Visit wakes a quiet tenant's loops for one pass, as a due time does, and
+// records no activity: what wakes it (failed sign-ins to its accounts) is not
+// somebody using it, and must not keep it from going dormant.
+func TestWakerVisitWakesAQuietTenantWithoutRecordingActivity(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	control := testdb.New(t, migrationfs.FS, ".")
+	quiet := readyTenant(t, control)
+	cfg := fastWake()
+	cfg.StartSpread = time.Hour // no first visit to mistake for the one asked
+	w := tenantdb.NewWaker(control, cfg)
+	w.Start(ctx)
+	gate := w.Gate(quiet, control)
+	done := make(chan bool, 1)
+	go func() { done <- gate.Wait(ctx, 0) }()
+	select {
+	case <-done:
+		t.Fatal("a quiet tenant must wait")
+	case <-time.After(150 * time.Millisecond):
+	}
+	w.Visit(quiet)
+	w.Visit(uuid.NewString()) // a tenant with no loops here: nothing to wake
+	select {
+	case ok := <-done:
+		if !ok {
+			t.Fatal("the visit ended the wait without a pass")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Visit did not wake the quiet tenant's loop")
+	}
+	var recorded bool
+	if err := control.QueryRow(ctx, `SELECT last_active_at IS NOT NULL FROM platform.tenant_database WHERE customer_id = $1::uuid`, quiet).Scan(&recorded); err != nil {
+		t.Fatal(err)
+	}
+	if recorded {
+		t.Fatal("Visit recorded activity: a workspace nobody uses would never go dormant")
+	}
+}
+
 // Without a Waker the router's gate is a plain timer: shared-database
 // deployments and single tenants keep their loops' intervals.
 func TestRouterGateWithoutWakerIsTimer(t *testing.T) {

@@ -35,6 +35,13 @@ test("enterprise: export requests the chosen format and range; retention has a f
   await expect.poll(() => exportURL).toContain("format=jsonl");
   expect(exportURL).toContain("since=2026-09-01");
   expect(exportURL).toContain("until=2026-09-16");
+  expect(exportURL).not.toContain("source=");
+
+  // Sign-ins are a source of their own.
+  exportURL = "";
+  await panel.getByLabel("Export what").selectOption("sign_ins");
+  await panel.getByRole("button", { name: "Export" }).click();
+  await expect.poll(() => exportURL).toContain("source=sign_ins");
 
   await expect(panel.getByLabel("Retention days")).toHaveValue("0");
 });

@@ -106,10 +106,15 @@ func TestEditionFeatureDefaults(t *testing.T) {
 	if got := ent.EffectiveFeatures(); len(got) != len(Catalog()) {
 		t.Fatalf("enterprise under the latest schedule should unlock every catalog feature, got %v", got)
 	}
-	// A key sold before the Security report joined Enterprise does not get it.
+	// A key sold before the Security report joined Enterprise does not get it,
+	// nor the new network alert, which joined after.
 	old := Claims{Edition: EditionEnterprise}
-	if got := old.EffectiveFeatures(); len(got) != len(Catalog())-1 || slices.Contains(got, FeatureSecurityReport) {
-		t.Fatalf("enterprise under 2026-10 = %v, want all but security_report", got)
+	if got := old.EffectiveFeatures(); len(got) != len(Catalog())-2 || slices.Contains(got, FeatureSecurityReport) || slices.Contains(got, FeatureNewNetworkAlert) {
+		t.Fatalf("enterprise under 2026-10 = %v, want all but security_report and new_network_alert", got)
+	}
+	dec := Claims{Edition: EditionEnterprise, Schedule: "2026-12"}
+	if got := dec.EffectiveFeatures(); !slices.Contains(got, FeatureSecurityReport) || slices.Contains(got, FeatureNewNetworkAlert) {
+		t.Fatalf("enterprise under 2026-12 = %v, want security_report and not new_network_alert", got)
 	}
 	com := Claims{Edition: EditionCommercial}
 	if got := com.EffectiveFeatures(); len(got) != 1 || got[0] != FeatureWhiteLabel {
@@ -261,6 +266,10 @@ func TestSchedulesAreFrozen(t *testing.T) {
 		"2026-12": {
 			EditionCommercial: {"white_label"},
 			EditionEnterprise: {"sso", "scim", "cell_history", "audit_export", "usage_analytics", "white_label", "tenant_ai_keys", "deployment_settings", "security_report"},
+		},
+		"2027-01": {
+			EditionCommercial: {"white_label"},
+			EditionEnterprise: {"sso", "scim", "cell_history", "audit_export", "usage_analytics", "white_label", "tenant_ai_keys", "deployment_settings", "security_report", "new_network_alert"},
 		},
 	}
 	if len(schedules) < len(released) {

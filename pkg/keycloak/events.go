@@ -55,3 +55,23 @@ func (c *Client) Events(ctx context.Context, from time.Time, types []string, ski
 	}
 	return out, nil
 }
+
+// NewestEvent is the time of the realm's newest event of types; ok is false
+// when it holds none. The Security check compares it with the newest copied.
+func (c *Client) NewestEvent(ctx context.Context, types []string) (at time.Time, ok bool, err error) {
+	q := url.Values{}
+	for _, t := range types {
+		q.Add("type", t)
+	}
+	q.Set("direction", "desc")
+	q.Set("first", "0")
+	q.Set("max", "1")
+	var out []Event
+	if _, err := c.do(ctx, http.MethodGet, "/events?"+q.Encode(), nil, &out); err != nil {
+		return time.Time{}, false, fmt.Errorf("read the realm's newest sign-in event: %w", err)
+	}
+	if len(out) == 0 {
+		return time.Time{}, false, nil
+	}
+	return out[0].At(), true, nil
+}

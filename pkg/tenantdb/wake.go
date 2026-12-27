@@ -147,6 +147,28 @@ func (w *Waker) Touch(ctx context.Context, customerID string) {
 	}
 }
 
+// Visit wakes a quiet tenant's loops for one pass, as its next due time
+// does, without recording activity: something outside the tenant needs them
+// (repeated failed sign-ins to its accounts), not a person using it, so a
+// workspace nobody uses is not kept from going dormant by it. A tenant whose
+// loops run anyway, or has none in this process, is left alone.
+func (w *Waker) Visit(customerID string) {
+	if w == nil || customerID == "" {
+		return
+	}
+	now := time.Now()
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	s, ok := w.tenants[customerID]
+	if !ok || s.pool == nil || w.awake(s, now) {
+		return
+	}
+	w.wakeLocked(s)
+	s.stale = true
+	s.settleAt = now.Add(w.cfg.Settle)
+	s.gen++
+}
+
 func (w *Waker) record(ctx context.Context, customerID string) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()

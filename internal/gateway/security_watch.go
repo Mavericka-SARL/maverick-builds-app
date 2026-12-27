@@ -28,6 +28,8 @@ const (
 	securityRoleTemplate   = "security_role_added"
 	securityTokenTemplate  = "security_api_token"
 	securityFailedTemplate = "security_check_failed"
+	// securityTwoStepResetTemplate: an administrator removed a person's second step.
+	securityTwoStepResetTemplate = "security_two_step_reset"
 )
 
 // securityResource is what its notifications open: the Security check page.
@@ -51,11 +53,22 @@ type SecurityWatchDeps struct {
 	// Updates is the update check the page uses too, so the two share one
 	// answer a day; nil when it is off.
 	Updates *UpdateCheck
+	// Visit wakes a quiet tenant's background loops for one pass, without
+	// recording activity (tenantdb.Router.Visit): its watch must tell of
+	// repeated failed sign-ins although nobody uses it. Nil where every
+	// tenant's loops run anyway (one shared database).
+	Visit func(customerID string)
+	// NewNetworkAlerts says whether the licence includes the alert of an
+	// administrator signing in from a new network (Enterprise).
+	NewNetworkAlerts func() bool
+	// MailRelay is the SMTP host mail goes through; empty: none is set.
+	MailRelay string
 }
 
 func (d SecurityWatchDeps) checker() *securityChecker {
 	return &securityChecker{control: d.Control, kc: d.Keycloak, signup: d.Signup, mcp: d.MCP, temporaryPasswords: d.TemporaryPasswords,
-		addresses: []string{d.PublicURL, d.KeycloakPublic}, probe: probeHTTPS, updates: d.Updates, expose: probeExposure}
+		addresses: []string{d.PublicURL, d.KeycloakPublic}, probe: probeHTTPS, updates: d.Updates, expose: probeExposure,
+		newNetworkAlerts: d.NewNetworkAlerts, mailRelay: d.MailRelay}
 }
 
 // RunSecurityWatch watches one database until ctx ends: the tenant customerID's
@@ -88,15 +101,63 @@ func RunSecurityWatch(ctx context.Context, db *pgxpool.Pool, customerID string, 
 func RunInstallationSecurityWatch(ctx context.Context, deps SecurityWatchDeps, log zerolog.Logger) {
 	s := deps.checker()
 	gate := wake.Timer{}
+	visited := map[string]time.Time{}
 	for gate.Wait(ctx, SecurityWatchInterval) {
 		// Sign-in events first, so each tenant's watch sees the newest.
 		if err := s.pullSignIns(ctx, time.Now(), log); err != nil && ctx.Err() == nil {
 			log.Warn().Err(err).Msg("security watch: sign-in events not kept")
 		}
+		if deps.Visit != nil {
+			if err := visitTenantsUnderAttempts(ctx, deps.Control, deps.Visit, visited, time.Now()); err != nil && ctx.Err() == nil {
+				log.Warn().Err(err).Msg("security watch: tenants with failed sign-ins not woken")
+			}
+		}
+		if err := tellInstallationAddressAttempts(ctx, deps.Control, time.Now()); err != nil && ctx.Err() == nil {
+			log.Warn().Err(err).Msg("security watch: addresses trying many accounts")
+		}
 		if err := s.dailyChecks(ctx, deps.Control, "", time.Now()); err != nil && ctx.Err() == nil {
 			log.Warn().Err(err).Msg("security watch: the installation")
 		}
 	}
+}
+
+// visitTenantsUnderAttempts wakes the tenants with an account that has had
+// failedSignInBurst failed sign-ins within failedSignInWindow, so their watch
+// tells their administrators although nobody uses the workspace (a tenant's
+// own database sleeps until then). An account is visited for again only after
+// failedSignInQuiet, as it is told of. visited is the caller's, by account.
+func visitTenantsUnderAttempts(ctx context.Context, control *pgxpool.Pool, visit func(string), visited map[string]time.Time, now time.Time) error {
+	if control == nil {
+		return nil
+	}
+	rows, err := control.Query(ctx, `
+		SELECT b.user_sub, d.customer_id::text
+		FROM (SELECT user_sub FROM platform.sign_in_event
+		      WHERE type = 'LOGIN_ERROR' AND user_sub IS NOT NULL AND at > $1
+		      GROUP BY user_sub HAVING count(*) >= $2) b
+		JOIN platform.user_directory d ON d.keycloak_sub = b.user_sub`, now.Add(-failedSignInWindow), failedSignInBurst)
+	if err != nil {
+		return err
+	}
+	type hit struct{ sub, tenant string }
+	hits, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (h hit, err error) { return h, r.Scan(&h.sub, &h.tenant) })
+	if err != nil {
+		return err
+	}
+	for sub, at := range visited {
+		if now.Sub(at) >= failedSignInQuiet {
+			delete(visited, sub)
+		}
+	}
+	for _, h := range hits {
+		key := h.sub + " " + h.tenant
+		if _, ok := visited[key]; ok {
+			continue
+		}
+		visited[key] = now
+		visit(h.tenant)
+	}
+	return nil
 }
 
 // watchTenant tells the tenant's administrators what is new since the last
@@ -161,6 +222,15 @@ func (s *securityChecker) watchTenant(ctx context.Context, db *pgxpool.Pool, ten
 		}
 	}
 	if err := s.tellSignInFailures(ctx, db, tenant, people, now); err != nil {
+		return err
+	}
+	if err := s.tellAddressAttempts(ctx, db, tenant, people, now); err != nil {
+		return err
+	}
+	if err := s.tellSecondStepRemoved(ctx, db, tenant, people, now); err != nil {
+		return err
+	}
+	if err := s.tellNewNetwork(ctx, db, tenant, people, now); err != nil {
 		return err
 	}
 	return s.dailyChecks(ctx, db, tenant, now)
@@ -296,8 +366,13 @@ func keepSecurityResults(ctx context.Context, db *pgxpool.Pool, tenant string, c
 			return err
 		}
 		store := notification.NewStore(db)
+		// By e-mail too where the administrators asked for it (security_alerts.go).
+		notify := store.Notify
+		if failedChecksByEmail(ctx, db, tenant) {
+			notify = store.NotifyUrgent
+		}
 		for _, id := range ids {
-			_, _ = store.Notify(ctx, id, securityFailedTemplate, map[string]string{
+			_, _ = notify(ctx, id, securityFailedTemplate, map[string]string{
 				"subject": "Security check failed: " + c.Title, "message": strings.TrimSpace(c.Found + " " + c.Fix),
 			}, securityResource, c.Key)
 		}

@@ -73,7 +73,7 @@ In a terminal on that machine:
 ```bash
 git clone https://github.com/Mavericka-SARL/maverick-builds-app.git maverickbuilds
 cd maverickbuilds
-git checkout 2026.12.27          # a release: the newest is on the Releases page
+git checkout 2026.12.27.1          # a release: the newest is on the Releases page
 cd deploy/compose
 ./setup.sh install
 ```
@@ -362,7 +362,7 @@ Certificates cannot be issued until they do.
 ```bash
 git clone https://github.com/Mavericka-SARL/maverick-builds-app.git maverickbuilds
 cd maverickbuilds
-git checkout 2026.12.27          # a release: the newest is on the Releases page
+git checkout 2026.12.27.1          # a release: the newest is on the Releases page
 cd deploy/compose
 ```
 
@@ -484,7 +484,7 @@ checked out:
 
 ```bash
 COMPOSE_FILE=docker-compose.yml:docker-compose.release.yml
-MAVERICKS_RELEASE=2026.12.27
+MAVERICKS_RELEASE=2026.12.27.1
 ```
 
 To run changes of your own instead, remove both lines and build from
@@ -829,7 +829,7 @@ read its notes, and put it in the second command:
 
 ```bash
 git fetch --tags
-git checkout 2026.12.27
+git checkout 2026.12.27.1
 ./setup.sh upgrade
 ```
 
@@ -846,6 +846,17 @@ backup-schedule.sh now`, `git checkout`, `./setup.sh env`, the release's name in
 `MAVERICKS_RELEASE` in `.env`, `./setup.sh pull`, `docker compose up -d`,
 `./setup.sh keycloak`, `./setup.sh check`. An installation built from source has no
 `MAVERICKS_RELEASE`, and is built again with `docker compose up -d --build`.
+
+**The privacy notice names workspace administrators as readers of sign-in records
+(after 2026.12.27).** Since 2026.12.27 they see their people's sign-ins and get the
+alert of repeated failed sign-ins; the built-in notice now says so, in sections 3
+and 5. That is a change in substance: set `LEGAL_UPDATED` to the day you deploy it,
+and tell your workspaces' administrators beforehand, as section 10 of the notice
+promises. With your own notice (`LEGAL_PRIVACY_URL`), change that one.
+
+**Sign-in attempts limited per address (after 2026.12.27).** Caddy now asks the
+gateway before passing on a sign-in, as it does for password resets: 30 attempts
+a minute per address, `SIGN_IN_ATTEMPTS_PER_MINUTE` in `.env` to change it.
 
 **Sign-in records and alerts (2026.12.27).** Administrators see their people's
 sign-ins under **Tenant admin › Sign-ins**, and five failed sign-ins to one
@@ -1132,9 +1143,18 @@ A new install starts with these, in Keycloak's `mavericks` realm:
   their account page in Keycloak, where they also change their password. Recommend
   it to everyone with an administrator role. It is asked for with a password: for
   people who sign in with Google or a company account, the second step is set up
-  there. Nobody can set it up for someone else; when a phone is lost, remove the
-  authenticator under **Users › the person › Credentials** in Keycloak's admin
-  console.
+  there. Nobody can set it up for someone else. When a phone is lost, an
+  administrator resets it under **People** (**Reset two-step sign-in**): the person
+  sets up a new one at their next sign-in, and they and the other administrators
+  are told. When the only administrator lost theirs, on the server:
+  `./setup.sh reset-two-step their@address` (on Kubernetes:
+  `kubectl exec deploy/gateway -- /app reset-two-step their@address`), which also
+  lifts the wait after too many wrong passwords.
+- **Sign-in attempts** are limited per address as well: 30 submissions of the
+  sign-in form a minute, then "Too many sign-in attempts" for a minute. Many
+  people behind one address (an office) may need more:
+  `SIGN_IN_ATTEMPTS_PER_MINUTE` in `.env`; on Kubernetes, the
+  `sign-in-ratelimit` middleware in your overlay.
 - **Sign-ins**, failed ones, password and two-step changes, and what
   administrators change in Keycloak are recorded for 90 days: **Events** in
   Keycloak's admin console, and each tenant's people's under **Tenant admin ›
@@ -1322,7 +1342,7 @@ of your own. Then edit it:
    appear several times and must agree everywhere), the storage class, the
    SMTP relay and sender, and the address the backup watchdog alerts.
 2. **`kustomization.yaml`** — its `images:` block pins every image to the
-   release `2026.12.27`; set the release you deploy, or, if you built your
+   release `2026.12.27.1`; set the release you deploy, or, if you built your
    own images, replace the block with the one `build-images.sh` printed.
 3. **Object storage.** By default Versity S3 Gateway runs in the cluster (`storage`) and holds the
    backups and WAL archive. To keep them outside the cluster, as you should in
@@ -1574,7 +1594,7 @@ dumps are encrypted, give the pod their private key for the time of the restore:
 before, and `kubectl -n mavericks delete secret backup-restore-key` after.
 
 ```bash
-IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2026.12.27     # the one your overlay runs
+IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2026.12.27.1     # the one your overlay runs
 kubectl -n mavericks scale deployment --replicas=0 \
   -l 'app.kubernetes.io/component in (api-gateway,service,identity)'
 for db in mavericks keycloak; do          # and each tenant_… database, if dedicated
@@ -1605,6 +1625,20 @@ a restore.
 Never deploy `latest`: a pod that restarts for any reason pulls whatever was
 pushed last.
 
+**The privacy notice names workspace administrators as readers of sign-in records
+(after 2026.12.27).** Since 2026.12.27 they see their people's sign-ins and get the
+alert of repeated failed sign-ins; the built-in notice now says so, in sections 3
+and 5. That is a change in substance: set `LEGAL_UPDATED` to the day you deploy it,
+and tell your workspaces' administrators beforehand, as section 10 of the notice
+promises. With your own notice (`LEGAL_PRIVACY_URL`), change that one.
+
+**Sign-in attempts limited per address (after 2026.12.27).** A new Ingress,
+`mavericks-auth-sign-in`, sends the sign-in form's submissions through Traefik's
+`sign-in-ratelimit` (30 a minute per address). Like `mavericks-auth-reset`, it
+needs your auth host and secret: copy that patch in your overlay under the new
+name, with the path `/realms/mavericks/login-actions/authenticate`, as
+`overlays/prod.example/site.yaml` shows. Without it the limit is not applied.
+
 **Sign-in records and alerts (2026.12.27).** The gateway reads Keycloak's
 sign-in events for the Sign-ins page and the alert of repeated failed
 sign-ins. Run `scripts/keycloak-provisioning-setup.sh` once, as when you set the
@@ -1621,7 +1655,7 @@ MinIO once the copy has begun (a minute or two in which the platform does not
 answer):
 
 ```bash
-IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2026.12.27     # the one your overlay runs
+IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2026.12.27.1     # the one your overlay runs
 kubectl apply -k deploy/k8s/overlays/prod      # storage starts beside MinIO
 kubectl -n mavericks rollout status deployment/storage
 kubectl -n mavericks rollout restart statefulset/postgres && kubectl -n mavericks rollout status statefulset/postgres
@@ -1805,12 +1839,13 @@ Before installing or upgrading, check any image of the release you run:
 ```bash
 docker run --rm ghcr.io/sigstore/cosign/cosign:v2.4.1 verify \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  --certificate-identity-regexp '^https://github.com/Mavericka-SARL/maverick-builds-app/\.github/workflows/ci\.yml@refs/tags/' \
+  --certificate-identity 'https://github.com/Mavericka-SARL/maverick-builds-app/.github/workflows/ci.yml@refs/tags/<release>' \
   ghcr.io/mavericka-sarl/mavericks/gateway:<release>
 ```
 
-It prints the signature's details, or says `no signatures found` for an image
-that is not ours (and for releases before the first signed one).
+Put the same release in both places. It prints the signature's details, or
+refuses an image that is not ours, one signed for another release (an older
+image under a new name), and the releases before the first signed one.
 
 With Docker Compose this happens by itself: `./setup.sh simple`, `./setup.sh
 pull` and `./setup.sh upgrade` check every image of ours they download, by the
@@ -1851,7 +1886,9 @@ certificates, sign-up, API tokens and unused accounts
 - [ ] You know which release you run, and you upgrade deliberately. The Security
       check says when a newer one is out if you set `UPDATE_CHECK=true` (and a
       red banner tells platform administrators when it has security fixes), and
-      otherwise asks a platform administrator to compare every 30 days. To hear
+      otherwise asks a platform administrator to compare every 30 days. The
+      simple setup and the full installation ask whether to turn it on; without
+      a terminal, `UPDATE_CHECK=true` in front of the command does. To hear
       of security fixes by e-mail, watch the public repository on GitHub for
       security alerts ([SECURITY.md](../SECURITY.md)).
 - [ ] Public sign-up stays off unless you mean to offer the platform to

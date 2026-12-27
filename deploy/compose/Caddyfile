@@ -79,6 +79,15 @@
 		uri /edge/reset-password
 	}
 
+	# Sign-in form submissions (a password, a two-step code) per visitor, the
+	# same way: Keycloak locks an account after failures, this limits one
+	# address trying many accounts. SIGN_IN_ATTEMPTS_PER_MINUTE (.env), 30 if
+	# not set.
+	@sign_in path_regexp ^/realms/[^/]+/login-actions/authenticate
+	forward_auth @sign_in gateway:8080 {
+		uri /edge/sign-in
+	}
+
 	reverse_proxy keycloak:8080
 }
 

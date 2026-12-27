@@ -59,8 +59,8 @@ func TestSecurityCheckPage(t *testing.T) {
 	ann := call{persona: "ann", tenant: acme}
 
 	p, by := page(ann, http.MethodGet, path, nil, http.StatusOK)
-	if p.Scope != "tenant" || len(p.Checks) != 8 || by["data_ai"].Key == "" {
-		t.Fatalf("scope %s with %d checks, want the tenant's eight", p.Scope, len(p.Checks))
+	if p.Scope != "tenant" || len(p.Checks) != 9 || by["data_ai"].Key == "" || by["webhooks"].Status != securitycheck.NotApplicable {
+		t.Fatalf("scope %s with %d checks, want the tenant's nine, no webhook", p.Scope, len(p.Checks))
 	}
 	// Bob connected ChatGPT, and nobody chose which AI providers may have
 	// the workspace's data.
@@ -94,7 +94,7 @@ func TestSecurityCheckPage(t *testing.T) {
 	p, by = page(f.pa, http.MethodGet, path, nil, http.StatusOK)
 	// A test binary is no release: there is nothing to compare it with. No
 	// backup has reported yet.
-	if p.Scope != "installation" || len(p.Checks) != 10 || by["outbound"].Status != securitycheck.Passed || by["exposure"].Status != securitycheck.NotApplicable || by["firewall"].Status != securitycheck.Confirm || by["encryption_keys"].Key == "" || by["key_backup"].Status != securitycheck.Confirm ||
+	if p.Scope != "installation" || len(p.Checks) != 12 || by["mail_relay"].Key == "" || by["sign_in_records"].Key == "" || by["outbound"].Status != securitycheck.Passed || by["exposure"].Status != securitycheck.NotApplicable || by["firewall"].Status != securitycheck.Confirm || by["encryption_keys"].Key == "" || by["key_backup"].Status != securitycheck.Confirm ||
 		by["release"].Status != securitycheck.NotApplicable || by["backups"].Status != securitycheck.Attention || by["restore_test"].Status != securitycheck.Confirm {
 		t.Errorf("installation: scope %s, %v", p.Scope, p.Checks)
 	}

@@ -49,12 +49,33 @@ as `after=` for the next page and stop when a response ends without one.
 The cursor is the position after an event (its time and id), so it is
 stable across events with the same timestamp and across restarts. Poll on a
 schedule with the last cursor you stored; nothing is missed and nothing is
-repeated. Authenticate as an administrator: a Keycloak access token for an
-account holding the `tenant_admin` (or `platform_admin`) role. With a
+repeated. Authenticate as an administrator: a **read-only API token** of an
+account holding the `tenant_admin` (or `platform_admin`) role is the usual way
+(the account menu, **API tokens**, access "read"; `Authorization: Bearer
+mvx_…`). It reads the export and nothing it can change, and does not expire
+mid-pull as a Keycloak access token does. A token acts as its person: when
+they leave, make the collector a new one. With a
 database per tenant a cursor follows one database, so a platform admin's
 paged pull names the tenant in `X-Tenant-Id` (`control-plane` for the platform's
 own events); one naming none is refused with 409. Run one collector per
 tenant.
+
+### Sign-ins
+
+`source=sign_ins` exports the sign-in records the **Sign-ins** page shows —
+sign-ins, failed ones and why, password and two-step changes, with the address
+— in the same formats and the same row shape as audit events: `category`
+`sign_in`, `event_type` `sign_in.login`, `sign_in.login_error` and so on, the
+person as the actor, and `ip_address`, `client_id`, `error` and `username` in
+`metadata`. They have a cursor of their own: a collector pulls
+`source=sign_ins` beside the audit events, each with its own `after=`. A
+tenant's administrators get their people's; a platform administrator naming no
+tenant every account's, names nobody has included. Kept 90 days, as the sign-in
+service keeps them.
+
+```
+GET /api/admin/audit/export?source=sign_ins&format=jsonl&since=2026-12-01&limit=10000
+```
 
 ## Retention
 

@@ -120,8 +120,9 @@ func TestLicenseInfoEndpoint(t *testing.T) {
 			t.Fatalf("code=%d status=%+v", code, st)
 		}
 		// A key that names no schedule reads as 2026-10: everything but
-		// what later schedules added (security_report, 2026-12).
-		if len(st.Features) != len(license.Catalog())-1 {
+		// what later schedules added (security_report, 2026-12;
+		// new_network_alert, 2027-01).
+		if len(st.Features) != len(license.Catalog())-2 {
 			t.Fatalf("enterprise features = %v", st.Features)
 		}
 	})
