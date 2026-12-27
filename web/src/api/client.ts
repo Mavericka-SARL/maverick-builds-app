@@ -355,6 +355,38 @@ export interface SecurityCheckRow {
   confirmation?: { by: string; on: string; note?: string; expires_at: string };
 }
 
+/** Whether two-step sign-in is required (GET/PUT /api/admin/sign-in-policy). */
+export interface SignInPolicy {
+  scope: "tenant" | "installation";
+  require_two_step: boolean;
+  installation_requires?: boolean;
+  without_two_step: { id: string; name: string; email: string }[];
+  unknown?: number;
+}
+
+/** One sign-in record (GET /api/admin/sign-ins): the sign-in service's event. */
+export interface SignInRecord {
+  id: string;
+  at: string;
+  type: string;
+  person_id?: string;
+  name?: string;
+  email?: string;
+  username?: string;
+  client?: string;
+  ip_address?: string;
+  error?: string;
+}
+export interface SignInRecordsPage {
+  scope: "tenant" | "installation";
+  records: SignInRecord[];
+  next?: string;
+  people?: { id: string; name: string; email: string }[];
+  kept_days: number;
+  read_at?: string;
+  read_error?: string;
+}
+
 export interface SecurityCheckPage {
   scope: "tenant" | "installation";
   checked_at: string;
@@ -524,6 +556,10 @@ export interface Me {
   /** This deployment gives every new account a temporary password instead of
    *  an invitation e-mail (TEMPORARY_PASSWORDS): there is no choice to offer. */
   temporary_passwords?: boolean;
+  /** This person must set up two-step sign-in before anything else works. */
+  two_step_required?: boolean;
+  /** A platform administrator's installation lacks security fixes a newer release has. */
+  security_update?: { running: string; fixed_in: string; newest: string; url: string };
 }
 
 export interface Preferences {
@@ -3058,6 +3094,9 @@ async function apiFetch<T>(
       localStorage.removeItem("selected_model_id");
       return retry();
     }
+    // Two-step sign-in became required while this page was open: the
+    // console shows how to set it up (AuthProvider) instead of an error.
+    if (res.status === 403 && body.code === "two_step_required") window.dispatchEvent(new Event(TWO_STEP_REQUIRED_EVENT));
     // Structured error bodies (e.g. import's per-row validation errors) are
     // attached to the thrown Error rather than discarded, so any caller that
     // needs more than the message can read err.body — generic to every
@@ -3067,6 +3106,9 @@ async function apiFetch<T>(
   revalidate?.onTag(res.headers.get("ETag") ?? "");
   return res.json() as Promise<T>;
 }
+
+/** Sent on window when the gateway refuses a request until two-step sign-in is set up. */
+export const TWO_STEP_REQUIRED_EVENT = "mvx:two-step-required";
 
 /** Thrown by apiFetch on a non-2xx response; carries the parsed JSON error body. */
 export interface ApiError extends Error {
@@ -3427,6 +3469,18 @@ export const api = {
     apiFetch<ConnectorSettings>("/api/admin/connector-settings", { method: "PUT", body: JSON.stringify(body) }),
   /** The Security check page: the checks run as it is asked. */
   getSecurityCheck: () => apiFetch<SecurityCheckPage>("/api/admin/security-check"),
+  getSignInPolicy: () => apiFetch<SignInPolicy>("/api/admin/sign-in-policy"),
+  updateSignInPolicy: (body: { require_two_step: boolean }) =>
+    apiFetch<SignInPolicy>("/api/admin/sign-in-policy", { method: "PUT", body: JSON.stringify(body) }),
+  /** Sign-in records, newest first: a tenant's people's, or every account's for a platform administrator. */
+  getSignIns: (q: { person?: string; failed?: boolean; before?: string }) => {
+    const p = new URLSearchParams();
+    if (q.person) p.set("person", q.person);
+    if (q.failed) p.set("failed", "1");
+    if (q.before) p.set("before", q.before);
+    const qs = p.toString();
+    return apiFetch<SignInRecordsPage>(`/api/admin/sign-ins${qs ? `?${qs}` : ""}`);
+  },
   /** The Security check as a dated report (Enterprise): a CSV, or a page to print. */
   downloadSecurityReport: (format: "csv" | "html") => apiFetchBlob(`/api/admin/security-check/report?format=${format}`),
   confirmSecurityCheck: (key: string, body: { on: string; note: string }) =>

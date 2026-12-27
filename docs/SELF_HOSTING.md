@@ -73,7 +73,7 @@ In a terminal on that machine:
 ```bash
 git clone https://github.com/Mavericka-SARL/maverick-builds-app.git maverickbuilds
 cd maverickbuilds
-git checkout 2026.12.26          # a release: the newest is on the Releases page
+git checkout 2026.12.27          # a release: the newest is on the Releases page
 cd deploy/compose
 ./setup.sh install
 ```
@@ -362,7 +362,7 @@ Certificates cannot be issued until they do.
 ```bash
 git clone https://github.com/Mavericka-SARL/maverick-builds-app.git maverickbuilds
 cd maverickbuilds
-git checkout 2026.12.26          # a release: the newest is on the Releases page
+git checkout 2026.12.27          # a release: the newest is on the Releases page
 cd deploy/compose
 ```
 
@@ -468,12 +468,15 @@ made again.
 ### Step 4 — Start
 
 ```bash
-docker compose pull
+./setup.sh pull
 docker compose up -d
 ```
 
-If the download stops with an error (`failed to resolve reference`, `EOF`), the
-connection broke off: run the two commands again. What is there already is kept.
+`./setup.sh pull` downloads the release's images and checks that each one is
+signed by our release workflow ([Checking the images are
+ours](#checking-the-images-are-ours)) before anything starts. If the download
+stops with an error (`failed to resolve reference`, `EOF`), the connection broke
+off: run the two commands again. What is there already is kept.
 
 `.env` runs the release's published images, for x86-64 and ARM alike: it
 names them with two lines that `.env.example` sets for the release you
@@ -481,7 +484,7 @@ checked out:
 
 ```bash
 COMPOSE_FILE=docker-compose.yml:docker-compose.release.yml
-MAVERICKS_RELEASE=2026.12.26
+MAVERICKS_RELEASE=2026.12.27
 ```
 
 To run changes of your own instead, remove both lines and build from
@@ -826,7 +829,7 @@ read its notes, and put it in the second command:
 
 ```bash
 git fetch --tags
-git checkout 2026.12.26
+git checkout 2026.12.27
 ./setup.sh upgrade
 ```
 
@@ -840,9 +843,17 @@ check out, so it works from any earlier one too.
 
 The same by hand, if you want to see each step: `docker compose exec backup
 backup-schedule.sh now`, `git checkout`, `./setup.sh env`, the release's name in
-`MAVERICKS_RELEASE` in `.env`, `docker compose pull`, `docker compose up -d`,
+`MAVERICKS_RELEASE` in `.env`, `./setup.sh pull`, `docker compose up -d`,
 `./setup.sh keycloak`, `./setup.sh check`. An installation built from source has no
 `MAVERICKS_RELEASE`, and is built again with `docker compose up -d --build`.
+
+**Sign-in records and alerts (2026.12.27).** Administrators see their people's
+sign-ins under **Tenant admin › Sign-ins**, and five failed sign-ins to one
+account within 15 minutes tell them, and the person, by e-mail. The gateway
+reads Keycloak's sign-in events for it: `./setup.sh upgrade` gives its Keycloak
+account the read-only `view-events` right (by hand: `./setup.sh keycloak`).
+Security alerts (a new administrator, a new API token, failed sign-ins) now go by
+e-mail whatever the workspace chose for e-mail, when the installation can send it.
 
 **The object storage is Versity S3 Gateway (2026.12.24).** MinIO, which this
 stack ran until 2026.12.23, is archived; the `storage` container takes its
@@ -1114,7 +1125,9 @@ A new install starts with these, in Keycloak's `mavericks` realm:
   address, and are not one of the last three. Ten wrong ones lock the account
   for up to 15 minutes.
 - **Two-step sign-in** with an authenticator app is available to everyone and
-  required of nobody. Each person sets it up for themselves: the account menu at
+  required of nobody until an administrator requires it: of a tenant's people
+  under **Tenant admin › Sign-ins**, or, as a platform administrator with no tenant
+  chosen, of everyone. Each person sets it up for themselves: the account menu at
   the top right of the console, then **Password and two-step sign-in**. That opens
   their account page in Keycloak, where they also change their password. Recommend
   it to everyone with an administrator role. It is asked for with a password: for
@@ -1124,7 +1137,8 @@ A new install starts with these, in Keycloak's `mavericks` realm:
   console.
 - **Sign-ins**, failed ones, password and two-step changes, and what
   administrators change in Keycloak are recorded for 90 days: **Events** in
-  Keycloak's admin console. Sign-in records hold the IP address: the built-in
+  Keycloak's admin console, and each tenant's people's under **Tenant admin ›
+  Sign-ins** in the console. Sign-in records hold the IP address: the built-in
   privacy notice names them, and one of your own should too.
 
 To change any of it, use Keycloak's admin console; `./setup.sh keycloak` keeps a
@@ -1308,7 +1322,7 @@ of your own. Then edit it:
    appear several times and must agree everywhere), the storage class, the
    SMTP relay and sender, and the address the backup watchdog alerts.
 2. **`kustomization.yaml`** — its `images:` block pins every image to the
-   release `2026.12.26`; set the release you deploy, or, if you built your
+   release `2026.12.27`; set the release you deploy, or, if you built your
    own images, replace the block with the one `build-images.sh` printed.
 3. **Object storage.** By default Versity S3 Gateway runs in the cluster (`storage`) and holds the
    backups and WAL archive. To keep them outside the cluster, as you should in
@@ -1560,7 +1574,7 @@ dumps are encrypted, give the pod their private key for the time of the restore:
 before, and `kubectl -n mavericks delete secret backup-restore-key` after.
 
 ```bash
-IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2026.12.26     # the one your overlay runs
+IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2026.12.27     # the one your overlay runs
 kubectl -n mavericks scale deployment --replicas=0 \
   -l 'app.kubernetes.io/component in (api-gateway,service,identity)'
 for db in mavericks keycloak; do          # and each tenant_… database, if dedicated
@@ -1591,6 +1605,12 @@ a restore.
 Never deploy `latest`: a pod that restarts for any reason pulls whatever was
 pushed last.
 
+**Sign-in records and alerts (2026.12.27).** The gateway reads Keycloak's
+sign-in events for the Sign-ins page and the alert of repeated failed
+sign-ins. Run `scripts/keycloak-provisioning-setup.sh` once, as when you set the
+realm up: it gives the gateway's Keycloak account the read-only `view-events`
+right. Until then the page says the events are not read.
+
 **The object storage is Versity S3 Gateway (2026.12.24).** In the cluster,
 `storage` ([`infra/storage.yaml`](../deploy/k8s/base/infra/storage.yaml))
 replaces MinIO. If yours ran MinIO in the cluster (no `minio-remove.yaml` in
@@ -1601,7 +1621,7 @@ MinIO once the copy has begun (a minute or two in which the platform does not
 answer):
 
 ```bash
-IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2026.12.26     # the one your overlay runs
+IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2026.12.27     # the one your overlay runs
 kubectl apply -k deploy/k8s/overlays/prod      # storage starts beside MinIO
 kubectl -n mavericks rollout status deployment/storage
 kubectl -n mavericks rollout restart statefulset/postgres && kubectl -n mavericks rollout status statefulset/postgres
@@ -1790,7 +1810,17 @@ docker run --rm ghcr.io/sigstore/cosign/cosign:v2.4.1 verify \
 ```
 
 It prints the signature's details, or says `no signatures found` for an image
-that is not ours (and for releases before the first signed one). Each image
+that is not ours (and for releases before the first signed one).
+
+With Docker Compose this happens by itself: `./setup.sh simple`, `./setup.sh
+pull` and `./setup.sh upgrade` check every image of ours they download, by the
+digest they downloaded, before anything new starts, and stop when one is not
+signed: an upgrade then leaves the running release as it was. Releases before
+2026.12.26 are not signed, and a server that cannot reach Sigstore
+(`rekor.sigstore.dev`) cannot check; `SKIP_SIGNATURE_CHECK=1` in front of the
+command goes on without it. On Kubernetes, run the command above for each image
+before applying a new release, or let an admission policy (Sigstore's
+policy-controller, Kyverno) require the signature. Each image
 also carries its SBOM, the list of everything in it:
 `docker buildx imagetools inspect ghcr.io/mavericka-sarl/mavericks/gateway:<release> --format '{{json .SBOM}}'`.
 
@@ -1819,8 +1849,11 @@ certificates, sign-up, API tokens and unused accounts
 - [ ] The images you run are ours: `cosign verify` accepts them
       ([Checking the images are ours](#checking-the-images-are-ours)).
 - [ ] You know which release you run, and you upgrade deliberately. The Security
-      check says when a newer one is out if you set `UPDATE_CHECK=true`, and
-      otherwise asks a platform administrator to compare every 30 days.
+      check says when a newer one is out if you set `UPDATE_CHECK=true` (and a
+      red banner tells platform administrators when it has security fixes), and
+      otherwise asks a platform administrator to compare every 30 days. To hear
+      of security fixes by e-mail, watch the public repository on GitHub for
+      security alerts ([SECURITY.md](../SECURITY.md)).
 - [ ] Public sign-up stays off unless you mean to offer the platform to
       strangers — and then your terms and privacy notice are published.
 - [ ] `TEMPORARY_PASSWORDS` is on only if you have no SMTP relay, and your

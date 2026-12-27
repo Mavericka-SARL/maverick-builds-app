@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import keycloak, { signInSettingsUrl } from "./keycloak";
-import { api } from "../api/client";
+import { api, TWO_STEP_REQUIRED_EVENT } from "../api/client";
 import { AuthContext } from "./context";
 import { config } from "../config";
 import { useBrand } from "../branding/brand";
@@ -159,6 +159,14 @@ function ProdAuthProvider({ children }: { children: ReactNode }) {
   const [needsSignIn, setNeedsSignIn] = useState(false);
   const [googleOffered, setGoogleOffered] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
+  // Two-step sign-in is required here and this person has none yet: the
+  // console shows how to set it up, and nothing else (two_step.go).
+  const [twoStep, setTwoStep] = useState(false);
+  useEffect(() => {
+    const on = () => setTwoStep(true);
+    window.addEventListener(TWO_STEP_REQUIRED_EVENT, on);
+    return () => window.removeEventListener(TWO_STEP_REQUIRED_EVENT, on);
+  }, []);
   // Sign-in could not even start. Left alone this was a blank page: a
   // sign-in service that is down, or one that does not accept this console's
   // address (a self-hosted CONSOLE_HOST changed after Keycloak's first start).
@@ -205,6 +213,7 @@ function ProdAuthProvider({ children }: { children: ReactNode }) {
         api.getMe()
           .then((me) => {
             if (Array.isArray(me.roles) && me.roles.length > 0) setUserRoles([...new Set(me.roles)]);
+            if (me.two_step_required) setTwoStep(true);
           })
           .catch((err: Error) => {
             // A first single sign-on login the tenant does not allow answers
@@ -260,6 +269,16 @@ function ProdAuthProvider({ children }: { children: ReactNode }) {
   }
   if (needsSignIn && !authenticated) return <SignIn onPassword={() => void keycloak.login()} google={googleOffered} />;
   if (!authenticated) return null;
+  if (twoStep) {
+    return (
+      <PublicPage testId="two-step-required">
+        <h1>Set up two-step sign-in</h1>
+        <p>Everyone here signs in with a code from an authenticator app as well as their password. Set it up once, with an app such as Google Authenticator or Microsoft Authenticator on your phone; from then on you type its code when you sign in.</p>
+        <button className="mvx-public__button" type="button" onClick={() => void keycloak.login({ action: "CONFIGURE_TOTP", redirectUri: window.location.origin + "/" })}>Set up two-step sign-in</button>
+        <button className="mvx-public__button mvx-public__button--ghost" type="button" onClick={() => keycloak.logout()}>Sign out</button>
+      </PublicPage>
+    );
+  }
   if (refused) {
     return (
       <PublicPage testId="sign-in-refused">

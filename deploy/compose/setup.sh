@@ -11,6 +11,8 @@
 # The full installation, step by step:
 #
 #   ./setup.sh env                          create .env; generate every secret
+#   ./setup.sh pull                         download the release's images and
+#                                           check each one's signature
 #   ./setup.sh keycloak                     after `docker compose up -d`: the
 #                                           provisioning account, the console's
 #                                           address, sign-in hardening and
@@ -138,7 +140,11 @@ admin_curl_opts() {
 # the proxy, and everything behind it, so it is refused before it gets there.
 LOCAL_ADMIN=https://localhost:18443
 # The signature checker ./setup.sh check runs (Sigstore's own image).
-COSIGN_IMAGE="ghcr.io/sigstore/cosign/cosign:v2.4.1"
+# The checker itself is fixed by digest, so the image that checks ours cannot
+# be swapped under its name either.
+COSIGN_IMAGE="ghcr.io/sigstore/cosign/cosign:v2.4.1@sha256:b03690aa52bfe94054187142fba24dc54137650682810633901767d8a3e15b31"
+SIGNER='^https://github.com/Mavericka-SARL/maverick-builds-app/\.github/workflows/ci\.yml@refs/tags/'
+
 admin_is_local() { [ "$(env_get KEYCLOAK_ADMIN_FROM)" = 127.0.0.1 ]; }
 need_admin_from() {
   local bad
@@ -187,7 +193,7 @@ Next:
      mavericks.localhost, auth.mavericks.localhost, CADDY_CERTS=local_certs and
      TEMPORARY_PASSWORDS=true.
   2. Save a copy of it in a password manager — backups are useless without it.
-  3. docker compose pull && docker compose up -d
+  3. ./setup.sh pull && docker compose up -d
   4. ./setup.sh keycloak
   5. ./setup.sh admin you@example.com "Your Name"
   6. ./setup.sh check
@@ -353,6 +359,7 @@ EOF
   unset CONSOLE_HOST AUTH_HOST
   log "2 of 5: downloading the platform (about 1 GB the first time), and the backups' key"
   download simple
+  verify_images || die "$(unsigned_message simple)"
   # Backups are encrypted from the first one on. Only the public key stays
   # here; the private one is shown once, at the end.
   local backup_key=""
@@ -413,6 +420,48 @@ download() { # the command to run again
   die "the download did not finish. Check the internet connection and run ./setup.sh $1 again: what is here already is kept"
 }
 
+# signed IMAGE: the release workflow of the public repository signed it
+# (docs/SELF_HOSTING.md, "Checking the images are ours").
+signed() {
+  docker run --rm "$COSIGN_IMAGE" verify --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+    --certificate-identity-regexp "$SIGNER" "$1" > /dev/null 2>&1 < /dev/null
+}
+
+# Every image of ours that the stack names, as downloaded, checked against the
+# release workflow's signature before anything new runs: the digest pulled is
+# the one checked, so what is checked is what starts. Third-party images
+# (Keycloak) are not ours to sign. On a refusal nothing new has started.
+verify_images() { # the command to run again
+  if [ "${SKIP_SIGNATURE_CHECK:-}" = 1 ]; then
+    log "signatures not checked (SKIP_SIGNATURE_CHECK=1)"
+    return 0
+  fi
+  local image ref n=0
+  UNSIGNED=""
+  for image in $(docker compose config --images 2> /dev/null | sort -u); do
+    case "$image" in ghcr.io/mavericka-sarl/*) ;; *) continue ;; esac
+    n=$((n + 1))
+    ref="$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$image" 2> /dev/null | grep -m1 "^${image%:*}@" || true)"
+    if [ -z "$ref" ] || ! signed "$ref"; then UNSIGNED="$UNSIGNED ${image##*/}"; fi
+  done
+  if [ -z "$UNSIGNED" ]; then
+    [ "$n" = 0 ] || log "all $n images are signed by the release workflow"
+    return 0
+  fi
+  return 1
+}
+
+# The release's images, downloaded and checked; nothing is started.
+cmd_pull() {
+  need_env
+  download pull
+  verify_images || die "$(unsigned_message pull)"
+}
+
+unsigned_message() { # the command to run again
+  echo "not signed by the release workflow of github.com/Mavericka-SARL/maverick-builds-app:${UNSIGNED}. Nothing new was started. Releases before 2026.12.26 are not signed, and a server that cannot reach Sigstore (rekor.sigstore.dev) cannot check: to go on without the check, run SKIP_SIGNATURE_CHECK=1 ./setup.sh $1 (docs/SELF_HOSTING.md, Checking the images are ours)"
+}
+
 # From one release to the next, in the order that cannot be got wrong: the
 # secrets the release added (its files refuse every command without them), the
 # backup while the old version still runs, the images the checked-out release
@@ -442,6 +491,9 @@ cmd_upgrade() {
     env_set MAVERICKS_RELEASE "$to"
     log "3 of 5: downloading ${to}"
     download upgrade
+    # .env goes back to the release that runs: a later `docker compose up`
+    # must not start what was refused.
+    verify_images || { env_set MAVERICKS_RELEASE "$from"; die "$(unsigned_message upgrade) ${from} goes on running."; }
     log "4 of 5: starting it"
     docker compose up -d --quiet-pull 2>&1 | grep -iE 'error|failed' >&2 || true
   else
@@ -827,9 +879,7 @@ cmd_check() {
   image="$( [ -n "$id" ] && docker inspect --format '{{.Config.Image}}' "$id" 2>/dev/null || true)"
   case "$image" in
     ghcr.io/mavericka-sarl/*)
-      if docker run --rm "$COSIGN_IMAGE" verify --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-          --certificate-identity-regexp '^https://github.com/Mavericka-SARL/maverick-builds-app/\.github/workflows/ci\.yml@refs/tags/' \
-          "$image" >/dev/null 2>&1 </dev/null; then
+      if signed "$image"; then
         echo "  ok    the gateway image is signed by the release workflow"
       else
         echo "  warn  no signature of ours found on $image (none before the first signed release; see Checking the images are ours)"
@@ -1031,5 +1081,6 @@ case "${1:-}" in
   backup-key) shift; cmd_backup_key "$@" ;;
   restore)  shift; cmd_restore "$@" ;;
   new-key)  shift; cmd_new_key "$@" ;;
-  *)        sed -n '2,41p' "$HERE/setup.sh" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  pull)     cmd_pull ;;
+  *)        sed -n '2,43p' "$HERE/setup.sh" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

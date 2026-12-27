@@ -591,6 +591,7 @@ func main() {
 			schedulerPollInterval, schedulerMisfireThreshold, id, gate)
 		store := notification.NewStore(dbPool)
 		dispatcher := &notification.Dispatcher{Store: store, Mailer: mailer, Log: blog,
+			HTTP: gateway.WebhookClient(devMode),
 			// A white-labelled tenant's mail carries its own name; on other
 			// editions the name is empty and the platform's own is used.
 			BrandName: func(ctx context.Context, recipientUserID string) string {

@@ -86,7 +86,10 @@ const (
 	// EventTenantAIPolicyUpdated: a tenant's AI switch was set: on, off, or
 	// only through chosen providers (docs/AI_KEYS.md).
 	EventTenantAIPolicyUpdated EventType = "tenant_ai_policy.updated"
-	EventNotificationTestSent  EventType = "notification.test_sent"
+	// EventSignInPolicyUpdated: two-step sign-in required, or no longer, of
+	// a tenant's people or (no tenant) everyone on the installation.
+	EventSignInPolicyUpdated  EventType = "sign_in_policy.updated"
+	EventNotificationTestSent EventType = "notification.test_sent"
 	// Whether people may change grid data from a chat connection
 	// (ChatGPT, Claude) in a tenant.
 	EventConnectorSettingsUpdated EventType = "connector.settings_updated"

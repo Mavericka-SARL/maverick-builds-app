@@ -23,10 +23,11 @@ type UpdateCheck struct {
 	client *http.Client
 	now    func() time.Time
 
-	mu    sync.Mutex
-	asked time.Time
-	last  publishedRelease
-	err   error
+	mu     sync.Mutex
+	asked  time.Time
+	last   publishedRelease
+	err    error
+	asking bool // Known has a question on its way
 }
 
 // publishedRelease is what the newest release says about itself.
@@ -117,4 +118,62 @@ func (u *UpdateCheck) ask(ctx context.Context) (publishedRelease, error) {
 		rel.SecuritySince, _ = buildinfo.Canonical(m[1])
 	}
 	return rel, nil
+}
+
+// Known is the newest release as last learned, without waiting for an
+// answer: what /api/me shows on every page. A gateway that has not asked yet,
+// or whose answer is a day old, asks in the background, past the end of the
+// request that noticed; the next page has it.
+func (u *UpdateCheck) Known(ctx context.Context) (publishedRelease, bool) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	stale := u.asked.IsZero() || u.now().Sub(u.asked) >= updateEvery || (u.err != nil && u.now().Sub(u.asked) >= updateRetryAfter)
+	if stale && !u.asking {
+		u.asking = true
+		go func() {
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+			defer cancel()
+			_, _, _ = u.Latest(ctx)
+			u.mu.Lock()
+			u.asking = false
+			u.mu.Unlock()
+		}()
+	}
+	return u.last, u.last.Name != ""
+}
+
+// securityUpdate is what the console's red banner says to a platform
+// administrator: the installation lacks security fixes (docs/SECURITY.md).
+type securityUpdate struct {
+	Running string `json:"running"`
+	// FixedIn is the newest release with security fixes; Newest the newest.
+	FixedIn string `json:"fixed_in"`
+	Newest  string `json:"newest"`
+	URL     string `json:"url"`
+}
+
+// securityUpdateFor is the banner of an installation running running, nil
+// when it has every security fix that latest knows of.
+func securityUpdateFor(running string, latest publishedRelease) *securityUpdate {
+	if !buildinfo.IsRelease(running) || latest.SecuritySince == "" || buildinfo.Compare(running, latest.SecuritySince) >= 0 {
+		return nil
+	}
+	url := latest.URL
+	if url == "" {
+		url = buildinfo.ReleasesPage
+	}
+	return &securityUpdate{Running: running, FixedIn: latest.SecuritySince, Newest: latest.Name, URL: url}
+}
+
+// securityUpdateNotice is the banner for this gateway, when the operator
+// turned the update check on.
+func (h *handler) securityUpdateNotice(ctx context.Context, act *actor) *securityUpdate {
+	if h.updates == nil || !act.hasRole("platform_admin") || !buildinfo.IsRelease(buildinfo.Version) {
+		return nil
+	}
+	latest, ok := h.updates.Known(ctx)
+	if !ok {
+		return nil
+	}
+	return securityUpdateFor(buildinfo.Version, latest)
 }

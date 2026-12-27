@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -56,6 +57,10 @@ type fakeBroker struct {
 	// closed, signalling started first: a slow mail relay, and the moment a
 	// client can give up on the request that is waiting for it.
 	holdInvite *inviteHold
+	// events are the realm's sign-in events (GET /events); eventsDenied
+	// answers 403, as for an account without view-events.
+	events       []keycloak.Event
+	eventsDenied bool
 }
 
 type inviteHold struct {
@@ -202,6 +207,27 @@ func newFakeBroker(t *testing.T) *fakeBroker {
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
+	})
+	mux.HandleFunc(base+"/events", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if f.eventsDenied {
+			http.Error(w, `{"error":"unknown_error"}`, http.StatusForbidden)
+			return
+		}
+		q := r.URL.Query()
+		from, _ := strconv.ParseInt(q.Get("dateFrom"), 10, 64)
+		first, _ := strconv.Atoi(q.Get("first"))
+		limit, _ := strconv.Atoi(q.Get("max"))
+		out := []keycloak.Event{}
+		for _, e := range f.events { // kept oldest first, as asked with direction=asc
+			if e.Time >= from && (len(q["type"]) == 0 || slices.Contains(q["type"], e.Type)) {
+				out = append(out, e)
+			}
+		}
+		out = out[min(first, len(out)):]
+		out = out[:min(limit, len(out))]
+		_ = json.NewEncoder(w).Encode(out)
 	})
 	mux.HandleFunc(base+"/identity-provider/import-config", func(w http.ResponseWriter, r *http.Request) {
 		var body map[string]string

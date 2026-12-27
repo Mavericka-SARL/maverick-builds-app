@@ -1104,6 +1104,20 @@ type Handler interface {
 	//
 	// GET /api/admin/security-check/report
 	GetSecurityReport(ctx context.Context, params GetSecurityReportParams) (GetSecurityReportRes, error)
+	// GetSignInPolicy implements getSignInPolicy operation.
+	//
+	// Whether two-step sign-in is required — of a tenant's people for its administrators; without a
+	// named tenant, of everyone for a platform administrator.
+	//
+	// GET /api/admin/sign-in-policy
+	GetSignInPolicy(ctx context.Context) (GetSignInPolicyRes, error)
+	// GetSignIns implements getSignIns operation.
+	//
+	// Sign-in records, newest first, kept 90 days — a tenant's people's for its administrators;
+	// without a named tenant, every account's for a platform administrator.
+	//
+	// GET /api/admin/sign-ins
+	GetSignIns(ctx context.Context, params GetSignInsParams) (GetSignInsRes, error)
 	// GetSignupOptions implements getSignupOptions operation.
 	//
 	// Whether public self-service sign-up is open on this deployment and on what terms (public; see
@@ -2489,6 +2503,12 @@ type Handler interface {
 	//
 	// PUT /api/notifications/settings
 	UpdateNotificationSettings(ctx context.Context, req *NotificationSettings) (UpdateNotificationSettingsRes, error)
+	// UpdateSignInPolicy implements updateSignInPolicy operation.
+	//
+	// Require two-step sign-in, or no longer; refused to an administrator without it themselves.
+	//
+	// PUT /api/admin/sign-in-policy
+	UpdateSignInPolicy(ctx context.Context, req *UpdateSignInPolicyReq) (UpdateSignInPolicyRes, error)
 	// UpdateSsoSettings implements updateSsoSettings operation.
 	//
 	// Register or update the tenant's identity provider in Keycloak and save the settings

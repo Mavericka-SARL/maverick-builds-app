@@ -271,6 +271,12 @@ type meResponse struct {
 	// temporary password instead of an invitation e-mail
 	// (TEMPORARY_PASSWORDS), so the console offers no choice between them.
 	TemporaryPasswords bool `json:"temporary_passwords,omitempty"`
+	// TwoStepRequired: this person must set up two-step sign-in before
+	// anything else works (two_step.go); the console sends them to do it.
+	TwoStepRequired bool `json:"two_step_required,omitempty"`
+	// SecurityUpdate: a platform administrator's installation lacks security
+	// fixes a newer release has; the console shows it in red (update_check.go).
+	SecurityUpdate *securityUpdate `json:"security_update,omitempty"`
 }
 
 // ── administration ───────────────────────────────────────────────────────────

@@ -7,6 +7,11 @@ notification centre, the bell in each console. A tenant can additionally have
 each one delivered by e-mail to the recipient, or posted as JSON to a webhook,
 and can have overdue workflow tasks remind the people who can act on them.
 
+Security alerts are the exception: a new administrator, a new API token and
+repeated failed sign-ins ([SECURITY_CHECK.md](SECURITY_CHECK.md)) go by e-mail
+whatever the tenant chose, whenever the installation has a mail relay
+(`notification.notification.urgent`, migration 222).
+
 ## What produces a notification
 
 | Producer | Template | Points at |
@@ -141,6 +146,16 @@ When a signing secret is set, the request carries
 `X-Mavericks-Signature: sha256=<hex HMAC of the exact body>`. Verify it with
 the same secret before trusting a delivery. Any 2xx response counts as
 delivered; anything else is retried.
+
+The address must be one the internet reaches, not one inside the server's own
+network: a loopback, private, link-local or cloud metadata address, or a URL
+with a name and password in it, is refused when the settings are saved. The
+delivery checks the address it actually connects to, and every redirect, so a
+name that resolves inside the network is refused too: the same rules as the
+REST connectors. A webhook saved earlier with such an address is no longer
+delivered, and its delivery record says why. `http://` addresses are still
+accepted; `https://` is better, since the signing secret proves the sender but
+does not hide the content.
 
 ## Delivery, retries and failure
 

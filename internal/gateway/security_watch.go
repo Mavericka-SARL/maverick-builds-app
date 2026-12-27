@@ -83,11 +83,16 @@ func RunSecurityWatch(ctx context.Context, db *pgxpool.Pool, customerID string, 
 	}
 }
 
-// RunInstallationSecurityWatch runs the installation's own checks every day.
+// RunInstallationSecurityWatch copies the realm's sign-in events every minute
+// (sign_ins.go) and runs the installation's own checks every day.
 func RunInstallationSecurityWatch(ctx context.Context, deps SecurityWatchDeps, log zerolog.Logger) {
 	s := deps.checker()
 	gate := wake.Timer{}
 	for gate.Wait(ctx, SecurityWatchInterval) {
+		// Sign-in events first, so each tenant's watch sees the newest.
+		if err := s.pullSignIns(ctx, time.Now(), log); err != nil && ctx.Err() == nil {
+			log.Warn().Err(err).Msg("security watch: sign-in events not kept")
+		}
 		if err := s.dailyChecks(ctx, deps.Control, "", time.Now()); err != nil && ctx.Err() == nil {
 			log.Warn().Err(err).Msg("security watch: the installation")
 		}
@@ -154,6 +159,9 @@ func (s *securityChecker) watchTenant(ctx context.Context, db *pgxpool.Pool, ten
 				fmt.Sprintf("The API token “%s” was made for %s (%s). It %s without signing in. If nobody meant to, revoke it in Users, in the person's menu.",
 					oneLineName(owners[id].name), personName(p), p.Email, map[bool]string{true: "reads and changes data as them", false: "reads data as them"}[owners[id].write]))
 		}
+	}
+	if err := s.tellSignInFailures(ctx, db, tenant, people, now); err != nil {
+		return err
 	}
 	return s.dailyChecks(ctx, db, tenant, now)
 }
@@ -223,12 +231,14 @@ func claimSeen(ctx context.Context, db *pgxpool.Pool, tenant, kind string, refs 
 	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
-// tellAdmins notifies the tenant's administrators but except, and also, too.
+// tellAdmins notifies the tenant's administrators but except, and also, too:
+// in the console and by e-mail, whatever the tenant chose for e-mail (the
+// owner's rule, 2026-12-26), when the installation has a mail relay.
 func tellAdmins(ctx context.Context, db *pgxpool.Pool, people []securitycheck.Person, except, also, template, subject, message string) {
 	store := notification.NewStore(db)
 	for _, p := range people {
 		if (p.Admin && p.ID != except) || p.ID == also {
-			_, _ = store.Notify(ctx, p.ID, template, map[string]string{"subject": subject, "message": message}, securityResource, template)
+			_, _ = store.NotifyUrgent(ctx, p.ID, template, map[string]string{"subject": subject, "message": message}, securityResource, template)
 		}
 	}
 }

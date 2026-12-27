@@ -6,10 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
 	"github.com/mavericks-engine/mavericks/ee/branding"
+	"github.com/mavericks-engine/mavericks/internal/integration"
 	"github.com/mavericks-engine/mavericks/internal/notification"
 	"github.com/mavericks-engine/mavericks/pkg/auditlog"
 	"github.com/mavericks-engine/mavericks/pkg/license"
@@ -48,6 +50,10 @@ func (h *handler) notificationSettings(w http.ResponseWriter, r *http.Request) {
 		var body notification.Settings
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			jsonErr(w, fmt.Errorf("invalid body"), http.StatusBadRequest)
+			return
+		}
+		if err := checkWebhookURL(body.WebhookURL, h.integrationAllowInsecure()); err != nil {
+			jsonErr(w, err, http.StatusBadRequest)
 			return
 		}
 		settings, err := store.UpdateSettings(ctx, scope.CustomerID, body)
@@ -199,3 +205,35 @@ func (h *handler) notificationTestSend(w http.ResponseWriter, r *http.Request) {
 // notificationTestSendTimeout bounds one synchronous test send: longer than
 // a healthy relay ever needs, shorter than the console's patience.
 const notificationTestSendTimeout = 20 * time.Second
+
+// checkWebhookURL holds a webhook's address to the REST connectors' rules
+// (integration.ValidateURL): no loopback, private, link-local or metadata
+// address, no credentials in the URL. Delivery checks the address it
+// actually connects to as well, so a name that resolves inside the network
+// is refused there. http:// stays allowed for webhooks, as it always was;
+// only the address rules are new. dev lets local test receivers in.
+func checkWebhookURL(raw string, dev bool) error {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return fmt.Errorf("the webhook address does not parse")
+	}
+	if u.Scheme == "http" {
+		u.Scheme = "https"
+	}
+	if _, err := integration.ValidateURL(u.String(), dev); err != nil {
+		return fmt.Errorf("the webhook address is not allowed: %w", err)
+	}
+	return nil
+}
+
+// WebhookClient is the client notification webhooks go out through: the REST
+// connectors' guarded one, which refuses any address inside the server's own
+// network at every connection and redirect, whatever name led there. dev lets
+// local test receivers in, as for the connectors.
+func WebhookClient(dev bool) *http.Client {
+	return integration.NewSafeClient(&integration.Limits{RequestTimeout: 15 * time.Second, MaxRedirects: 3}, dev)
+}

@@ -195,7 +195,9 @@ func TestDispatcherDeliversEmailAndWebhook(t *testing.T) {
 	}
 
 	mailer := &fakeMailer{}
-	d := &Dispatcher{Store: store, Mailer: mailer, Log: logger.New("test")}
+	// The test server listens on 127.0.0.1, which the gateway's guarded
+	// client refuses: its own client stands in here.
+	d := &Dispatcher{Store: store, Mailer: mailer, Log: logger.New("test"), HTTP: srv.Client()}
 	makeDue(t, pool)
 	delivered, err := d.RunOnce(ctx)
 	if err != nil {
@@ -438,5 +440,70 @@ func TestEmailBodyLinksToTheConsole(t *testing.T) {
 	}
 	if got := run.EmailBody("", ""); got != "Approve the figures." {
 		t.Errorf("no CONSOLE_URL: body = %q, want the message alone", got)
+	}
+}
+
+// A dispatcher built without a guarded client posts no webhook at all: it
+// never falls back to a plain client that would reach the server's own
+// network (2026-12-26).
+func TestDispatcherWithoutAGuardedClientSendsNoWebhook(t *testing.T) {
+	ctx := context.Background()
+	store, pool, userID := setupStore(t)
+	hits := 0
+	var mu sync.Mutex
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		hits++
+		mu.Unlock()
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer srv.Close()
+	if _, err := store.UpdateSettings(ctx, tenantOf(t, store, userID), Settings{WebhookEnabled: true, WebhookURL: srv.URL}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Notify(ctx, userID, "workflow_step_notification",
+		map[string]string{"subject": "Approval needed", "message": "x"}, "workflow_instance", "wf-8"); err != nil {
+		t.Fatal(err)
+	}
+	makeDue(t, pool)
+	if _, err := (&Dispatcher{Store: store, Mailer: &fakeMailer{}, Log: logger.New("test")}).RunOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if hits != 0 {
+		t.Fatalf("a webhook went out without a guarded client (%d)", hits)
+	}
+	if rows := outboundRows(t, pool); !strings.Contains(rows, "no guarded HTTP client") {
+		t.Fatalf("the webhook row does not say why: %s", rows)
+	}
+}
+
+// A security alert goes by e-mail although the tenant sends no e-mail: the
+// owner's rule (2026-12-26). Anything else stays in the console.
+func TestUrgentNotificationIsMailedWhateverTheTenantChose(t *testing.T) {
+	store, pool, userID := setupStore(t)
+	ctx := context.Background()
+	if _, err := store.Notify(ctx, userID, "workflow_task", map[string]string{"subject": "A task"}, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.NotifyUrgent(ctx, userID, "security_failed_sign_ins", map[string]string{"subject": "5 failed sign-ins", "message": "m"}, "security_check", "x"); err != nil {
+		t.Fatal(err)
+	}
+	var outbound string
+	if err := pool.QueryRow(ctx, `SELECT string_agg(channel::text || ':' || template_id || ':' || urgent::text, ',') FROM notification.notification WHERE channel <> 'in_app'`).Scan(&outbound); err != nil {
+		t.Fatal(err)
+	}
+	if outbound != "email:security_failed_sign_ins:true" {
+		t.Fatalf("outbound rows: %q, want the urgent e-mail only", outbound)
+	}
+	makeDue(t, pool)
+	mailer := &fakeMailer{}
+	d := &Dispatcher{Store: store, Mailer: mailer, Log: logger.New("test")}
+	if n, err := d.RunOnce(ctx); err != nil || n != 1 {
+		t.Fatalf("delivered %d (%v), want 1", n, err)
+	}
+	if sent := mailer.all(); len(sent) != 1 || sent[0].To != "jo@example.test" || !strings.Contains(sent[0].Subject, "5 failed sign-ins") {
+		t.Errorf("sent: %+v", sent)
 	}
 }

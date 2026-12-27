@@ -1563,6 +1563,26 @@ func (UnimplementedHandler) GetSecurityReport(ctx context.Context, params GetSec
 	return r, ht.ErrNotImplemented
 }
 
+// GetSignInPolicy implements getSignInPolicy operation.
+//
+// Whether two-step sign-in is required — of a tenant's people for its administrators; without a
+// named tenant, of everyone for a platform administrator.
+//
+// GET /api/admin/sign-in-policy
+func (UnimplementedHandler) GetSignInPolicy(ctx context.Context) (r GetSignInPolicyRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// GetSignIns implements getSignIns operation.
+//
+// Sign-in records, newest first, kept 90 days — a tenant's people's for its administrators;
+// without a named tenant, every account's for a platform administrator.
+//
+// GET /api/admin/sign-ins
+func (UnimplementedHandler) GetSignIns(ctx context.Context, params GetSignInsParams) (r GetSignInsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // GetSignupOptions implements getSignupOptions operation.
 //
 // Whether public self-service sign-up is open on this deployment and on what terms (public; see
@@ -3529,6 +3549,15 @@ func (UnimplementedHandler) UpdateMyPreferences(ctx context.Context, req *Prefer
 //
 // PUT /api/notifications/settings
 func (UnimplementedHandler) UpdateNotificationSettings(ctx context.Context, req *NotificationSettings) (r UpdateNotificationSettingsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// UpdateSignInPolicy implements updateSignInPolicy operation.
+//
+// Require two-step sign-in, or no longer; refused to an administrator without it themselves.
+//
+// PUT /api/admin/sign-in-policy
+func (UnimplementedHandler) UpdateSignInPolicy(ctx context.Context, req *UpdateSignInPolicyReq) (r UpdateSignInPolicyRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

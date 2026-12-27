@@ -9,6 +9,8 @@
 #   FROM=2026.12.18.2 scripts/...           the published release to upgrade from
 #                                           (the one before the guide's, if not set)
 #   PARTS=34 scripts/...                    only the full installation and upgrading
+#   SKIP_SIGNATURE_CHECK=1 scripts/...      images built here, before the release
+#                                           is published (they carry no signature)
 #
 # It needs Docker, ports 80, 443 and 18443, and no installation of the platform
 # on this machine (it stops if there is one, and removes only its own). The
@@ -21,6 +23,9 @@ WORK="$(mktemp -d "${TMPDIR:-/tmp}/self-hosting.XXXXXX")"; FAILED=0; HERE=""
 ok() { echo "  ok    $1"; }
 bad() { echo "  FAIL  $1"; FAILED=1; }
 is() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1: got [$2], wanted [$3]"; fi; }
+# signed NAME: the last command checked every image's signature (images built
+# here, before a release is published, need SKIP_SIGNATURE_CHECK=1).
+signed() { [ "${SKIP_SIGNATURE_CHECK:-}" = 1 ] || is "$1" "$(grep -c 'images are signed by the release workflow' "$WORK/out")" 1; }
 remove() { [ -z "$HERE" ] || (cd "$HERE" && docker compose down -v --remove-orphans > /dev/null 2>&1); docker rm -f mvx-guide-mail > /dev/null 2>&1; }
 finish() { [ "${KEEP:-}" = 1 ] && { echo "left running in $HERE"; return; }; remove; rm -rf "$WORK"; }
 [ -z "$(docker volume ls -q --filter name='^mavericks_postgres')" ] || { echo "this machine has an installation already: nothing done"; exit 2; }
@@ -102,6 +107,7 @@ echo "1. The simple setup"
 cd "$WORK" || exit 1; export INSTALL_KIND=1 INSTALL_WHERE=1 ADMIN_EMAIL=$ME ADMIN_NAME="Anna Berg" ADMIN_PASSWORD=$PW
 HERE="$WORK/maverickbuilds/deploy/compose"
 follow "the commands under \"2. Install\"" "### 2. Install" 1 "s#https://github.com/[^ ]+#$SRC#; s#^git checkout [^ ]+#git checkout -q $(git -C "$SRC" rev-parse HEAD)#" || { finish; exit 1; }
+signed "it checked every image's signature"
 unset INSTALL_KIND INSTALL_WHERE ADMIN_EMAIL ADMIN_NAME ADMIN_PASSWORD; cd "$HERE" || exit 1
 grep -q "^Ready: https://mavericks.localhost" "$WORK/out" && ok "it ends with Ready: and the address" || bad "no Ready: line"
 grep -hoE '^AGE-SECRET-KEY-[A-Z0-9-]+' "$WORK/out" > "$WORK/key"; [ -s "$WORK/key" ] && ok "it shows the backups' private key, once" || bad "no private key shown"
@@ -151,6 +157,7 @@ follow "Step 3" "### Step 3 — Configure" 1
 block "### Trying it on your own computer" 1 >> .env
 # The guide says to run it again when a download breaks off.
 (follow "Step 4" "### Step 4 — Start" 1) > "$WORK/step4" && cat "$WORK/step4" || { sleep 15; follow "Step 4, the second time" "### Step 4 — Start" 1; }
+signed "./setup.sh pull checked every image's signature"
 follow "Step 4: encrypting the backups" "### Step 4 — Start" 3
 grep -qE '^AGE-SECRET-KEY-' "$WORK/out" && ok "it shows the backups' private key" || bad "Step 4 showed no private key"
 follow "Step 5" "### Step 5 — Finish setting up sign-in" 1
@@ -171,6 +178,7 @@ git clone -q "$PUBLIC" maverickbuilds && cd maverickbuilds && git checkout -q "$
 docker compose pull -q > /dev/null 2>&1; docker compose up -d > "$WORK/out" 2>&1 && ./setup.sh keycloak >> "$WORK/out" 2>&1 && ADMIN_PASSWORD=$PW ./setup.sh admin $ME "Anna Berg" >> "$WORK/out" 2>&1 || { bad "installing $FROM"; tail -5 "$WORK/out"; exit 1; }
 signs_in "signs in on $FROM" $ME "$PW"; was="$(value MAVERICKS_RELEASE)"; scoped="$(docker compose logs keycloak 2> /dev/null | grep -c full-scope-allowed)"
 follow "the guide's commands" "### Upgrading" 1 "s#^git fetch --tags#git fetch -q $SRC HEAD#; s#^git checkout .*#git checkout -q FETCH_HEAD#"
+signed "the upgrade checked every image's signature"
 since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 is "the images are the new release's" "$(docker inspect -f '{{.Config.Image}}' "$(docker compose ps -q gateway)" | sed 's/.*://')" "$(sed -n 's/^MAVERICKS_RELEASE=//p' .env.example)"
 [ "$was" != "$(value MAVERICKS_RELEASE)" ] && ok "from $was to $(value MAVERICKS_RELEASE)" || bad "still on $was"

@@ -66,3 +66,51 @@ func TestUpdateCheck(t *testing.T) {
 		t.Errorf("only a release name is taken, the page is made here: %+v %v", rel, err)
 	}
 }
+
+// Known answers at once with what was learned, and asks in the background
+// the first time; the banner shows only when the installation lacks fixes.
+func TestUpdateCheckKnownAndTheSecurityBanner(t *testing.T) {
+	var asked atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		asked.Add(1)
+		_, _ = w.Write([]byte(`{"tag_name":"2026.12.27","body":"<!-- security-fixes: 2026.12.27 -->"}`))
+	}))
+	defer srv.Close()
+	u := NewUpdateCheck(true, srv.URL)
+	if _, ok := u.Known(context.Background()); ok {
+		t.Fatal("known before any answer")
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	var rel publishedRelease
+	for ok := false; !ok; rel, ok = u.Known(context.Background()) {
+		if time.Now().After(deadline) {
+			t.Fatal("the background question never came back")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if rel.SecuritySince != "2026.12.27" || asked.Load() != 1 {
+		t.Fatalf("known %+v after %d questions", rel, asked.Load())
+	}
+	for range 3 {
+		u.Known(context.Background())
+	}
+	if asked.Load() != 1 {
+		t.Errorf("asked %d times, want once a day", asked.Load())
+	}
+
+	for _, c := range []struct {
+		running string
+		banner  bool
+	}{{"2026.12.24", true}, {"2026.12.26.1", true}, {"2026.12.27", false}, {"2026.12.28", false}, {"dev", false}} {
+		b := securityUpdateFor(c.running, rel)
+		if (b != nil) != c.banner {
+			t.Errorf("%s: banner %+v, want %v", c.running, b, c.banner)
+		}
+		if b != nil && (b.FixedIn != "2026.12.27" || b.Running != c.running || !strings.HasSuffix(b.URL, "/releases/tag/2026.12.27")) {
+			t.Errorf("%s: %+v", c.running, b)
+		}
+	}
+	if securityUpdateFor("2026.12.24", publishedRelease{Name: "2026.12.27"}) != nil {
+		t.Error("a banner without the security marker")
+	}
+}

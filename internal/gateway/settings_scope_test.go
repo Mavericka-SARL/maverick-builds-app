@@ -98,6 +98,14 @@ func TestSettingsAreScopedPerTenant(t *testing.T) {
 		}
 	}
 
+	t.Run("a webhook address inside the server's network is refused", func(t *testing.T) {
+		srv := serve(nil)
+		code, body := callJSON(t, srv, "sc-ta-a", http.MethodPut, "/api/notifications/settings", map[string]any{"webhook_enabled": true, "webhook_url": "http://169.254.169.254/latest/meta-data/"})
+		if code != http.StatusBadRequest || !strings.Contains(body["error"].(string), "not allowed") {
+			t.Fatalf("metadata address: %d %v", code, body)
+		}
+	})
+
 	t.Run("community: each tenant has only its own row, nothing is inherited", func(t *testing.T) {
 		srv := serve(nil)
 		if code, body := callJSON(t, srv, "sc-ta-a", http.MethodPut, "/api/notifications/settings", map[string]any{"webhook_enabled": true, "webhook_url": "https://a.example.test/hook"}); code != 200 || body["scope"].(map[string]any)["customer_id"] != custA {

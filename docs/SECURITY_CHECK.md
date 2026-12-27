@@ -85,13 +85,43 @@ the day and the note are kept, and the audit log has the confirmation
 (`security_check.confirmed`). When it expires the check asks again. It needs a
 person signed in to the console: an API token cannot confirm.
 
+## Sign-ins
+
+**Tenant admin › Sign-ins** lists the sign-ins of the tenant's people, newest
+first: who, when, from which address, to which application, and why a sign-in
+failed (a wrong password, an account that is disabled or made to wait after too
+many failures). It also shows password resets and changes, and two-step sign-in set
+up or removed. Records are kept 90 days, as long as the sign-in service keeps
+them. A platform administrator who chooses no tenant sees every account's,
+including sign-ins tried with a name that has no account.
+
+**Two-step sign-in required.** On the same page an administrator can require
+the tenant's people to sign in with a code from an authenticator app as well as
+their password; a platform administrator who chooses no tenant, everyone on the
+installation. Someone who signs in with a password and has no authenticator app
+or passkey is then shown how to set one up, and can use nothing else until they
+have; from then on the sign-in service asks for the code every time. The page
+lists who that is. An administrator without two-step sign-in cannot require it
+of others. API tokens are no sign-in and are not affected, nor are people who
+sign in only through Google or single sign-on: their provider's two-step
+sign-in applies. Each change is in the audit log.
+
+The gateway copies the sign-in service's events every minute. For that its
+Keycloak account holds the read-only `view-events` right
+(`./setup.sh keycloak`, or `scripts/keycloak-provisioning-setup.sh`); until then
+the page says the events are not read.
+
 ## What administrators are told by themselves
 
-Within a minute or so, in the notification centre (and by e-mail when the tenant
-sends notifications by e-mail, see [NOTIFICATIONS.md](NOTIFICATIONS.md)):
+Within a minute or so, in the notification centre and by e-mail, whatever the
+tenant chose for e-mail, when the installation can send it
+([NOTIFICATIONS.md](NOTIFICATIONS.md)):
 
 - **a new administrator or developer**: every other administrator is told;
-- **a new API token**: every administrator and the person it acts as are told.
+- **a new API token**: every administrator and the person it acts as are told;
+- **five failed sign-ins to one account within 15 minutes**: every administrator
+  and the person are told, with the addresses they came from; for the same
+  account again an hour later at the soonest.
 
 The gateway compares who holds access now with what it saw before, instead of
 relying on the pages that give it. So a role or a token written straight into the
@@ -108,6 +138,12 @@ its checks run when somebody comes.
 `internal/gateway/security_watch.go` is the watch. The tables are
 `platform.security_confirmation`, `platform.security_result` and
 `platform.security_seen` (migration 218), a tenant's rows in its own database.
+`internal/gateway/sign_ins.go` copies the sign-in events into
+`platform.sign_in_event` in the control database (migration 222) and serves
+the Sign-ins page; each tenant's watch reads its own people's failures from there.
+`internal/gateway/two_step.go` keeps the requirement in `platform.sign_in_policy`
+(migration 223): a tenant's row in its own database, the installation's (no
+tenant) in the control database.
 
 The gateway cannot see the backup job or its storage, so each run reports what
 it did to `platform.backup_report` in the control database (migration 220,

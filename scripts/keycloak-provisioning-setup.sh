@@ -77,7 +77,9 @@ fi
 #
 # Deliberately NOT realm-admin: this credential lives in the gateway, and the
 # blast radius of it leaking should stop at user administration for one realm.
-# view-realm is read-only realm configuration, not the ability to change it.
+# view-realm is read-only realm configuration, not the ability to change it;
+# view-events reads the realm's sign-in events, for the Sign-ins page and the
+# alert of repeated failed sign-ins (internal/gateway/sign_ins.go).
 SA_ID="$(curl -sf -H "Authorization: Bearer $T" "${API}/clients/${UUID}/service-account-user" \
   | python3 -c 'import sys,json; print(json.load(sys.stdin)["id"])')"
 RM_ID="$(curl -sf -H "Authorization: Bearer $T" "${API}/clients?clientId=realm-management" \
@@ -86,10 +88,10 @@ RM_ID="$(curl -sf -H "Authorization: Bearer $T" "${API}/clients?clientId=realm-m
 ROLES_JSON="$(curl -sf -H "Authorization: Bearer $T" "${API}/clients/${RM_ID}/roles" \
   | python3 -c '
 import sys, json
-want = {"manage-users", "view-users", "view-realm", "view-identity-providers", "manage-identity-providers"}
+want = {"manage-users", "view-users", "view-realm", "view-identity-providers", "manage-identity-providers", "view-events"}
 print(json.dumps([{"id": r["id"], "name": r["name"]} for r in json.load(sys.stdin) if r["name"] in want]))')"
 
-log "granting manage-users, view-users and view-realm to the service account"
+log "granting manage-users, view-users, view-realm, view-events and the identity-provider roles to the service account"
 curl -sf -o /dev/null -X POST "${API}/users/${SA_ID}/role-mappings/clients/${RM_ID}" \
   -H "Authorization: Bearer $T" -H "Content-Type: application/json" \
   -d "$ROLES_JSON"

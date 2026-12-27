@@ -59,7 +59,9 @@ import (
 )
 
 type handler struct {
-	log zerolog.Logger
+	// twoStep remembers who must have two-step sign-in (two_step.go).
+	twoStep twoStepCache
+	log     zerolog.Logger
 	// mux is the route table registerRoutes built, for in-process calls
 	// made as the caller (callAsCaller).
 	mux *http.ServeMux
@@ -283,7 +285,9 @@ func NewHandlerWithDeps(log zerolog.Logger, pool *pgxpool.Pool, jwks *identity.J
 	// reads run through this same chain (mcpReader), behind delegatedReadGate.
 	// A personal API token is resolved to its person before routing, which
 	// needs to know whose request it is.
-	api := appIDMiddleware(h.apiTokenAuth(h.tenantRouting(h.delegatedReadGate(h.planGuard(mux)))))
+	// The two-step gate needs the routed tenant, and stands before the plan
+	// guard: a person who must set up two-step sign-in is told that first.
+	api := appIDMiddleware(h.apiTokenAuth(h.tenantRouting(h.delegatedReadGate(h.twoStepGate(h.planGuard(mux))))))
 	if deps.TenantDeleter != nil {
 		deps.TenantDeleter.h = h
 	}
@@ -758,6 +762,12 @@ func (h *handler) registerRoutes(mux *http.ServeMux, routes *[]RouteInfo) {
 	register("GET", "/api/admin/security-check", "admin", adm(h.securityCheck))
 	register("POST", "/api/admin/security-check/{key}/confirm", "admin", adm(h.confirmSecurityCheck))
 	register("GET", "/api/admin/security-check/report", "admin", adm(h.requireFeature(license.FeatureSecurityReport, h.securityReportFile)))
+	// Sign-in records: a tenant's people's for its administrators, every
+	// account's for a platform administrator (sign_ins.go).
+	register("GET", "/api/admin/sign-ins", "admin", adm(h.signIns))
+	// Two-step sign-in required of a tenant's people, or of everyone (two_step.go).
+	register("GET", "/api/admin/sign-in-policy", "admin", adm(h.signInPolicyHandler))
+	register("PUT", "/api/admin/sign-in-policy", "admin", adm(h.signInPolicyHandler))
 
 	register("GET", "/api/notifications/settings", "admin", adm(h.notificationSettings))
 	register("PUT", "/api/notifications/settings", "admin", adm(h.notificationSettings))
@@ -2051,7 +2061,8 @@ func (h *handler) me(w http.ResponseWriter, r *http.Request) {
 		cid = h.requestCustomerID(ctx, r, act)
 	}
 	jsonOK(w, meResponse{actor: act, Plan: h.planStateFor(ctx, cid), ContactURL: h.signupCfg.ContactURL, Preferences: h.preferencesFor(personalCtx(ctx, act), act.UserID),
-		JoinNewTenant: !act.onControl && h.joinNewTenantRefusal(act) == "", TemporaryPasswords: h.tempPasswords})
+		JoinNewTenant: !act.onControl && h.joinNewTenantRefusal(act) == "", TemporaryPasswords: h.tempPasswords,
+		TwoStepRequired: h.twoStepBlocks(ctx, r, act, true), SecurityUpdate: h.securityUpdateNotice(ctx, act)})
 }
 
 func (h *handler) demo(w http.ResponseWriter, r *http.Request) {

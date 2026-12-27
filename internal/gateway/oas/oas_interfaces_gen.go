@@ -485,6 +485,14 @@ type GetSecurityReportRes interface {
 	getSecurityReportRes()
 }
 
+type GetSignInPolicyRes interface {
+	getSignInPolicyRes()
+}
+
+type GetSignInsRes interface {
+	getSignInsRes()
+}
+
 type GetSsoSettingsRes interface {
 	getSsoSettingsRes()
 }
@@ -1103,6 +1111,10 @@ type UpdateMyPreferencesRes interface {
 
 type UpdateNotificationSettingsRes interface {
 	updateNotificationSettingsRes()
+}
+
+type UpdateSignInPolicyRes interface {
+	updateSignInPolicyRes()
 }
 
 type UpdateSsoSettingsRes interface {

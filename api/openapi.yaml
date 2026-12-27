@@ -107,6 +107,55 @@ components:
           schema: { $ref: "#/components/schemas/Error" }
 
   schemas:
+    SignInPolicy:
+      type: object
+      description: Whether two-step sign-in is required — of a tenant's people, or of everyone on the installation
+      properties:
+        scope: { type: string, enum: [tenant, installation] }
+        require_two_step: { type: boolean }
+        installation_requires: { type: boolean, description: "The installation requires it of everyone, whatever the tenant's own setting" }
+        without_two_step:
+          type: array
+          description: The tenant's people who sign in with a password and have no authenticator app or passkey
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              name: { type: string }
+              email: { type: string }
+        unknown: { type: integer, description: People the sign-in service could not be asked about }
+    SignInRecordsPage:
+      type: object
+      description: Sign-in records, newest first — a tenant's people's for its administrators, every account's for a platform administrator without a tenant chosen
+      properties:
+        scope: { type: string, enum: [tenant, installation] }
+        records:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              at: { type: string, format: date-time }
+              type: { type: string, description: "Keycloak's event type: LOGIN, LOGIN_ERROR, LOGOUT, UPDATE_PASSWORD, UPDATE_TOTP, …" }
+              person_id: { type: string }
+              name: { type: string }
+              email: { type: string }
+              username: { type: string, description: What was typed to sign in }
+              client: { type: string, description: The application signed in to }
+              ip_address: { type: string }
+              error: { type: string, description: "Why a sign-in failed: invalid_user_credentials, user_disabled, user_temporarily_disabled, …" }
+        next: { type: string, description: The before cursor of the following page; absent on the last }
+        people:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              name: { type: string }
+              email: { type: string }
+        kept_days: { type: integer }
+        read_at: { type: string, format: date-time, description: When this gateway last copied the events from Keycloak }
+        read_error: { type: string, description: Why the last copy failed; absent when it worked }
     SecurityCheckPage:
       type: object
       required: [scope, checked_at, checks]
@@ -3597,6 +3646,56 @@ paths:
               schema: { type: string }
         "400": { description: Not a format the report comes in }
         "403": { description: Not an administrator of what is asked, or the licence lacks security_report }
+  /api/admin/sign-in-policy:
+    get:
+      operationId: getSignInPolicy
+      summary: Whether two-step sign-in is required — of a tenant's people for its administrators; without a named tenant, of everyone for a platform administrator
+      responses:
+        "200":
+          description: The setting, and who it would stop
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SignInPolicy" }
+        "403": { description: Not an administrator of what is asked }
+    put:
+      operationId: updateSignInPolicy
+      summary: Require two-step sign-in, or no longer; refused to an administrator without it themselves
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [require_two_step]
+              properties:
+                require_two_step: { type: boolean }
+      responses:
+        "200":
+          description: The setting as saved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SignInPolicy" }
+        "400": { description: The body lacks require_two_step }
+        "403": { description: Not an administrator of what is asked, or an API token }
+        "409": { description: The administrator has no two-step sign-in themselves }
+  /api/admin/sign-ins:
+    get:
+      operationId: getSignIns
+      summary: Sign-in records, newest first, kept 90 days — a tenant's people's for its administrators; without a named tenant, every account's for a platform administrator
+      parameters:
+        - { name: person, in: query, schema: { type: string }, description: One person's records (a tenant's person id) }
+        - { name: failed, in: query, schema: { type: string, enum: ["1"] }, description: Failed ones only }
+        - { name: before, in: query, schema: { type: string }, description: A page's next cursor }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
+      responses:
+        "200":
+          description: The records
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SignInRecordsPage" }
+        "400": { description: A limit or cursor that is not valid }
+        "403": { description: Not an administrator of what is asked }
+        "404": { description: No such person in this tenant }
   /api/admin/security-check/{key}/confirm:
     post:
       operationId: confirmSecurityCheck

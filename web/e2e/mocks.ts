@@ -480,7 +480,7 @@ export const notificationSettings = {
   mailer_configured: false,
 };
 
-export async function mockApi(page: Page, overrides: { license?: unknown; tenantAI?: unknown; sso?: unknown; scimTokens?: unknown; brand?: unknown; plan?: unknown; plans?: unknown; signup?: unknown; legal?: unknown; legalDocuments?: Record<string, unknown> } = {}) {
+export async function mockApi(page: Page, overrides: { license?: unknown; tenantAI?: unknown; sso?: unknown; scimTokens?: unknown; brand?: unknown; plan?: unknown; plans?: unknown; signup?: unknown; legal?: unknown; legalDocuments?: Record<string, unknown>; securityUpdate?: unknown } = {}) {
   await page.route("**", async (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname;
@@ -561,6 +561,8 @@ export async function mockApi(page: Page, overrides: { license?: unknown; tenant
         ...ctx.actor, roles: personaRoles[persona] ?? ctx.actor.roles,
         // A tenant member on a plan worth mentioning; platform admins have none.
         ...(overrides.plan && persona !== "platform_admin" ? { plan: overrides.plan, contact_url: "https://example.test/pricing" } : {}),
+        // An installation behind on security fixes, which only platform admins hear of.
+        ...(overrides.securityUpdate && persona === "platform_admin" ? { security_update: overrides.securityUpdate } : {}),
       });
     }
     if (path === "/api/developer/model") return ok({ app_name: "Planning", model_name: "Finance Model", model_id: "model-1", metrics });

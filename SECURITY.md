@@ -38,7 +38,13 @@ notes also carry, unseen on the page, the newest release with security fixes:
 so an installation older than that one lacks fixes, even when the release in
 between had none. The console's **Security check** reads it when the operator
 sets `UPDATE_CHECK=true` ([SECURITY_CHECK.md](docs/SECURITY_CHECK.md)), and
-fails until the installation is upgraded.
+fails until the installation is upgraded; platform administrators also see a
+red banner at the top of every page of the console until then.
+
+Each release with security fixes also gets a GitHub security advisory in this
+repository: what was wrong, which releases are affected and what to do. To hear
+of one by e-mail, watch the repository on GitHub: **Watch › Custom › Security
+alerts**. Advisories are listed under the repository's **Security** tab.
 
 Every image of a release is signed (keyless, through GitHub's identity, in
 Sigstore's public log) and carries its SBOM; see "Checking the images are

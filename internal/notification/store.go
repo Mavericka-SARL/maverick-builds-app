@@ -43,6 +43,10 @@ func (s *Store) Pool() *pgxpool.Pool { return s.pool }
 // to the object this notification is about (mirrors audit_event's
 // resource_type/resource_id design).
 func (s *Store) Send(ctx context.Context, recipientUserID, templateID string, channel notificationv1.NotificationChannel, templateVars map[string]string, resourceType, resourceID string) (string, error) {
+	return s.send(ctx, recipientUserID, templateID, channel, templateVars, resourceType, resourceID, false)
+}
+
+func (s *Store) send(ctx context.Context, recipientUserID, templateID string, channel notificationv1.NotificationChannel, templateVars map[string]string, resourceType, resourceID string, urgent bool) (string, error) {
 	if templateVars == nil {
 		templateVars = map[string]string{}
 	}
@@ -60,10 +64,10 @@ func (s *Store) Send(ctx context.Context, recipientUserID, templateID string, ch
 	var id string
 	err := s.db.QueryRow(ctx, `
 		INSERT INTO notification.notification
-		    (recipient_user_id, channel, template_id, template_vars, resource_type, resource_id)
-		VALUES ($1::uuid, $2::notification.channel, $3, $4, $5, $6)
+		    (recipient_user_id, channel, template_id, template_vars, resource_type, resource_id, urgent)
+		VALUES ($1::uuid, $2::notification.channel, $3, $4, $5, $6, $7)
 		RETURNING id::text
-	`, recipientUserID, channelStr, templateID, varsJSON, resTypeArg, resIDArg).Scan(&id)
+	`, recipientUserID, channelStr, templateID, varsJSON, resTypeArg, resIDArg, urgent).Scan(&id)
 	if err != nil {
 		return "", err
 	}
@@ -248,6 +252,18 @@ var ErrRecipientDisabled = errors.New("the recipient's account is disabled")
 // person removed from the tenant kept receiving workflow mail, which carries
 // the workflow's name and message.
 func (s *Store) Notify(ctx context.Context, recipientUserID, templateID string, templateVars map[string]string, resourceType, resourceID string) (string, error) {
+	return s.notify(ctx, recipientUserID, templateID, templateVars, resourceType, resourceID, false)
+}
+
+// NotifyUrgent is Notify for an alert its recipient must hear of even when
+// their tenant sends no e-mail: the security watch's. The e-mail is queued
+// whatever the tenant chose; without a mail relay it fails, saying so, and
+// the notification in the console stands.
+func (s *Store) NotifyUrgent(ctx context.Context, recipientUserID, templateID string, templateVars map[string]string, resourceType, resourceID string) (string, error) {
+	return s.notify(ctx, recipientUserID, templateID, templateVars, resourceType, resourceID, true)
+}
+
+func (s *Store) notify(ctx context.Context, recipientUserID, templateID string, templateVars map[string]string, resourceType, resourceID string, urgent bool) (string, error) {
 	var disabled bool
 	if err := s.db.QueryRow(ctx, `SELECT disabled_at IS NOT NULL FROM identity.user WHERE id = $1::uuid`, recipientUserID).Scan(&disabled); err == nil && disabled {
 		return "", ErrRecipientDisabled
@@ -259,17 +275,26 @@ func (s *Store) Notify(ctx context.Context, recipientUserID, templateID string, 
 	}
 	// Outbound channels are the recipient's tenant's choice (migration
 	// 091); a notification that belongs to no tenant stays in-app.
+	email := func() {
+		_, _ = s.send(ctx, recipientUserID, templateID,
+			notificationv1.NotificationChannel_NOTIFICATION_CHANNEL_EMAIL, templateVars, resourceType, resourceID, urgent)
+	}
 	cid := s.CustomerOf(ctx, recipientUserID, resourceType, resourceID)
 	if cid == "" {
+		if urgent {
+			email()
+		}
 		return id, nil
 	}
 	settings, _, sErr := s.Effective(ctx, cid, DeploymentDefaults)
 	if sErr != nil {
+		if urgent {
+			email()
+		}
 		return id, nil //nolint:nilerr // the in-app notification stands on its own
 	}
-	if settings.EmailEnabled {
-		_, _ = s.Send(ctx, recipientUserID, templateID,
-			notificationv1.NotificationChannel_NOTIFICATION_CHANNEL_EMAIL, templateVars, resourceType, resourceID)
+	if settings.EmailEnabled || urgent {
+		email()
 	}
 	if settings.WebhookEnabled && settings.WebhookURL != "" {
 		_, _ = s.Send(ctx, recipientUserID, templateID,

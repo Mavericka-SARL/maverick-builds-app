@@ -10,6 +10,7 @@ import { requestDashboard } from "../consoles/business/dashboardRequest";
 import { shortcutsUserKey, useShortcuts, type DashboardShortcut } from "../shell/shortcuts";
 import { PersonaSwitcher } from "../shell/PersonaSwitcher";
 import { PlanBanner } from "../shell/PlanBanner";
+import { SecurityUpdateBanner } from "../shell/SecurityUpdateBanner";
 import { UserMenu } from "../shell/UserMenu";
 import { useBusinessSection } from "../consoles/business/BusinessConsole";
 import { useModelSwitches } from "../consoles/business/modelSelection";
@@ -200,6 +201,7 @@ export default function UnifiedConsole() {
       contextItems={owner?.contextItems ?? []}
       sidebarFooter={<PersonaSwitcher />}
     >
+      <SecurityUpdateBanner />
       <PlanBanner />
       {/* A model switch opens the page again in the new model; the sidebar
           and header stay (consoles/business/modelSelection). */}

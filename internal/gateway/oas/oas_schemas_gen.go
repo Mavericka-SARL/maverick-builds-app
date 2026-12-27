@@ -18178,6 +18178,60 @@ func (s GetSecurityReportOKTextHTML) Read(p []byte) (n int, err error) {
 
 func (*GetSecurityReportOKTextHTML) getSecurityReportRes() {}
 
+// GetSignInPolicyForbidden is response for GetSignInPolicy operation.
+type GetSignInPolicyForbidden struct{}
+
+func (*GetSignInPolicyForbidden) getSignInPolicyRes() {}
+
+// GetSignInsBadRequest is response for GetSignIns operation.
+type GetSignInsBadRequest struct{}
+
+func (*GetSignInsBadRequest) getSignInsRes() {}
+
+type GetSignInsFailed string
+
+const (
+	GetSignInsFailed1 GetSignInsFailed = "1"
+)
+
+// AllValues returns all GetSignInsFailed values.
+func (GetSignInsFailed) AllValues() []GetSignInsFailed {
+	return []GetSignInsFailed{
+		GetSignInsFailed1,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s GetSignInsFailed) MarshalText() ([]byte, error) {
+	switch s {
+	case GetSignInsFailed1:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *GetSignInsFailed) UnmarshalText(data []byte) error {
+	switch GetSignInsFailed(data) {
+	case GetSignInsFailed1:
+		*s = GetSignInsFailed1
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// GetSignInsForbidden is response for GetSignIns operation.
+type GetSignInsForbidden struct{}
+
+func (*GetSignInsForbidden) getSignInsRes() {}
+
+// GetSignInsNotFound is response for GetSignIns operation.
+type GetSignInsNotFound struct{}
+
+func (*GetSignInsNotFound) getSignInsRes() {}
+
 // GetSsoSettingsForbidden is response for GetSsoSettings operation.
 type GetSsoSettingsForbidden struct{}
 
@@ -31395,6 +31449,52 @@ func (o OptGetRelatedRecordsOKRelatedItemTable) Or(d GetRelatedRecordsOKRelatedI
 	return d
 }
 
+// NewOptGetSignInsFailed returns new OptGetSignInsFailed with value set to v.
+func NewOptGetSignInsFailed(v GetSignInsFailed) OptGetSignInsFailed {
+	return OptGetSignInsFailed{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptGetSignInsFailed is optional GetSignInsFailed.
+type OptGetSignInsFailed struct {
+	Value GetSignInsFailed
+	Set   bool
+}
+
+// IsSet returns true if OptGetSignInsFailed was set.
+func (o OptGetSignInsFailed) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptGetSignInsFailed) Reset() {
+	var v GetSignInsFailed
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptGetSignInsFailed) SetTo(v GetSignInsFailed) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptGetSignInsFailed) Get() (v GetSignInsFailed, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptGetSignInsFailed) Or(d GetSignInsFailed) GetSignInsFailed {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptGetWorkflowDefinitionOKStepsItemRoutes returns new OptGetWorkflowDefinitionOKStepsItemRoutes with value set to v.
 func NewOptGetWorkflowDefinitionOKStepsItemRoutes(v GetWorkflowDefinitionOKStepsItemRoutes) OptGetWorkflowDefinitionOKStepsItemRoutes {
 	return OptGetWorkflowDefinitionOKStepsItemRoutes{
@@ -34583,6 +34683,98 @@ func (o OptSettingsScope) Get() (v SettingsScope, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o OptSettingsScope) Or(d SettingsScope) SettingsScope {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptSignInPolicyScope returns new OptSignInPolicyScope with value set to v.
+func NewOptSignInPolicyScope(v SignInPolicyScope) OptSignInPolicyScope {
+	return OptSignInPolicyScope{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptSignInPolicyScope is optional SignInPolicyScope.
+type OptSignInPolicyScope struct {
+	Value SignInPolicyScope
+	Set   bool
+}
+
+// IsSet returns true if OptSignInPolicyScope was set.
+func (o OptSignInPolicyScope) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptSignInPolicyScope) Reset() {
+	var v SignInPolicyScope
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptSignInPolicyScope) SetTo(v SignInPolicyScope) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptSignInPolicyScope) Get() (v SignInPolicyScope, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptSignInPolicyScope) Or(d SignInPolicyScope) SignInPolicyScope {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptSignInRecordsPageScope returns new OptSignInRecordsPageScope with value set to v.
+func NewOptSignInRecordsPageScope(v SignInRecordsPageScope) OptSignInRecordsPageScope {
+	return OptSignInRecordsPageScope{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptSignInRecordsPageScope is optional SignInRecordsPageScope.
+type OptSignInRecordsPageScope struct {
+	Value SignInRecordsPageScope
+	Set   bool
+}
+
+// IsSet returns true if OptSignInRecordsPageScope was set.
+func (o OptSignInRecordsPageScope) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptSignInRecordsPageScope) Reset() {
+	var v SignInRecordsPageScope
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptSignInRecordsPageScope) SetTo(v SignInRecordsPageScope) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptSignInRecordsPageScope) Get() (v SignInRecordsPageScope, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptSignInRecordsPageScope) Or(d SignInRecordsPageScope) SignInRecordsPageScope {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -41636,6 +41828,431 @@ func (s *SettingsScope) SetDeploymentSettingsAvailable(val bool) {
 	s.DeploymentSettingsAvailable = val
 }
 
+// Whether two-step sign-in is required — of a tenant's people, or of everyone on the installation.
+// Ref: #/components/schemas/SignInPolicy
+type SignInPolicy struct {
+	Scope          OptSignInPolicyScope `json:"scope"`
+	RequireTwoStep OptBool              `json:"require_two_step"`
+	// The installation requires it of everyone, whatever the tenant's own setting.
+	InstallationRequires OptBool `json:"installation_requires"`
+	// The tenant's people who sign in with a password and have no authenticator app or passkey.
+	WithoutTwoStep []SignInPolicyWithoutTwoStepItem `json:"without_two_step"`
+	// People the sign-in service could not be asked about.
+	Unknown OptInt `json:"unknown"`
+}
+
+// GetScope returns the value of Scope.
+func (s *SignInPolicy) GetScope() OptSignInPolicyScope {
+	return s.Scope
+}
+
+// GetRequireTwoStep returns the value of RequireTwoStep.
+func (s *SignInPolicy) GetRequireTwoStep() OptBool {
+	return s.RequireTwoStep
+}
+
+// GetInstallationRequires returns the value of InstallationRequires.
+func (s *SignInPolicy) GetInstallationRequires() OptBool {
+	return s.InstallationRequires
+}
+
+// GetWithoutTwoStep returns the value of WithoutTwoStep.
+func (s *SignInPolicy) GetWithoutTwoStep() []SignInPolicyWithoutTwoStepItem {
+	return s.WithoutTwoStep
+}
+
+// GetUnknown returns the value of Unknown.
+func (s *SignInPolicy) GetUnknown() OptInt {
+	return s.Unknown
+}
+
+// SetScope sets the value of Scope.
+func (s *SignInPolicy) SetScope(val OptSignInPolicyScope) {
+	s.Scope = val
+}
+
+// SetRequireTwoStep sets the value of RequireTwoStep.
+func (s *SignInPolicy) SetRequireTwoStep(val OptBool) {
+	s.RequireTwoStep = val
+}
+
+// SetInstallationRequires sets the value of InstallationRequires.
+func (s *SignInPolicy) SetInstallationRequires(val OptBool) {
+	s.InstallationRequires = val
+}
+
+// SetWithoutTwoStep sets the value of WithoutTwoStep.
+func (s *SignInPolicy) SetWithoutTwoStep(val []SignInPolicyWithoutTwoStepItem) {
+	s.WithoutTwoStep = val
+}
+
+// SetUnknown sets the value of Unknown.
+func (s *SignInPolicy) SetUnknown(val OptInt) {
+	s.Unknown = val
+}
+
+func (*SignInPolicy) getSignInPolicyRes()    {}
+func (*SignInPolicy) updateSignInPolicyRes() {}
+
+type SignInPolicyScope string
+
+const (
+	SignInPolicyScopeTenant       SignInPolicyScope = "tenant"
+	SignInPolicyScopeInstallation SignInPolicyScope = "installation"
+)
+
+// AllValues returns all SignInPolicyScope values.
+func (SignInPolicyScope) AllValues() []SignInPolicyScope {
+	return []SignInPolicyScope{
+		SignInPolicyScopeTenant,
+		SignInPolicyScopeInstallation,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s SignInPolicyScope) MarshalText() ([]byte, error) {
+	switch s {
+	case SignInPolicyScopeTenant:
+		return []byte(s), nil
+	case SignInPolicyScopeInstallation:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *SignInPolicyScope) UnmarshalText(data []byte) error {
+	switch SignInPolicyScope(data) {
+	case SignInPolicyScopeTenant:
+		*s = SignInPolicyScopeTenant
+		return nil
+	case SignInPolicyScopeInstallation:
+		*s = SignInPolicyScopeInstallation
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+type SignInPolicyWithoutTwoStepItem struct {
+	ID    OptString `json:"id"`
+	Name  OptString `json:"name"`
+	Email OptString `json:"email"`
+}
+
+// GetID returns the value of ID.
+func (s *SignInPolicyWithoutTwoStepItem) GetID() OptString {
+	return s.ID
+}
+
+// GetName returns the value of Name.
+func (s *SignInPolicyWithoutTwoStepItem) GetName() OptString {
+	return s.Name
+}
+
+// GetEmail returns the value of Email.
+func (s *SignInPolicyWithoutTwoStepItem) GetEmail() OptString {
+	return s.Email
+}
+
+// SetID sets the value of ID.
+func (s *SignInPolicyWithoutTwoStepItem) SetID(val OptString) {
+	s.ID = val
+}
+
+// SetName sets the value of Name.
+func (s *SignInPolicyWithoutTwoStepItem) SetName(val OptString) {
+	s.Name = val
+}
+
+// SetEmail sets the value of Email.
+func (s *SignInPolicyWithoutTwoStepItem) SetEmail(val OptString) {
+	s.Email = val
+}
+
+// Sign-in records, newest first — a tenant's people's for its administrators, every account's for
+// a platform administrator without a tenant chosen.
+// Ref: #/components/schemas/SignInRecordsPage
+type SignInRecordsPage struct {
+	Scope   OptSignInRecordsPageScope      `json:"scope"`
+	Records []SignInRecordsPageRecordsItem `json:"records"`
+	// The before cursor of the following page; absent on the last.
+	Next     OptString                     `json:"next"`
+	People   []SignInRecordsPagePeopleItem `json:"people"`
+	KeptDays OptInt                        `json:"kept_days"`
+	// When this gateway last copied the events from Keycloak.
+	ReadAt OptDateTime `json:"read_at"`
+	// Why the last copy failed; absent when it worked.
+	ReadError OptString `json:"read_error"`
+}
+
+// GetScope returns the value of Scope.
+func (s *SignInRecordsPage) GetScope() OptSignInRecordsPageScope {
+	return s.Scope
+}
+
+// GetRecords returns the value of Records.
+func (s *SignInRecordsPage) GetRecords() []SignInRecordsPageRecordsItem {
+	return s.Records
+}
+
+// GetNext returns the value of Next.
+func (s *SignInRecordsPage) GetNext() OptString {
+	return s.Next
+}
+
+// GetPeople returns the value of People.
+func (s *SignInRecordsPage) GetPeople() []SignInRecordsPagePeopleItem {
+	return s.People
+}
+
+// GetKeptDays returns the value of KeptDays.
+func (s *SignInRecordsPage) GetKeptDays() OptInt {
+	return s.KeptDays
+}
+
+// GetReadAt returns the value of ReadAt.
+func (s *SignInRecordsPage) GetReadAt() OptDateTime {
+	return s.ReadAt
+}
+
+// GetReadError returns the value of ReadError.
+func (s *SignInRecordsPage) GetReadError() OptString {
+	return s.ReadError
+}
+
+// SetScope sets the value of Scope.
+func (s *SignInRecordsPage) SetScope(val OptSignInRecordsPageScope) {
+	s.Scope = val
+}
+
+// SetRecords sets the value of Records.
+func (s *SignInRecordsPage) SetRecords(val []SignInRecordsPageRecordsItem) {
+	s.Records = val
+}
+
+// SetNext sets the value of Next.
+func (s *SignInRecordsPage) SetNext(val OptString) {
+	s.Next = val
+}
+
+// SetPeople sets the value of People.
+func (s *SignInRecordsPage) SetPeople(val []SignInRecordsPagePeopleItem) {
+	s.People = val
+}
+
+// SetKeptDays sets the value of KeptDays.
+func (s *SignInRecordsPage) SetKeptDays(val OptInt) {
+	s.KeptDays = val
+}
+
+// SetReadAt sets the value of ReadAt.
+func (s *SignInRecordsPage) SetReadAt(val OptDateTime) {
+	s.ReadAt = val
+}
+
+// SetReadError sets the value of ReadError.
+func (s *SignInRecordsPage) SetReadError(val OptString) {
+	s.ReadError = val
+}
+
+func (*SignInRecordsPage) getSignInsRes() {}
+
+type SignInRecordsPagePeopleItem struct {
+	ID    OptString `json:"id"`
+	Name  OptString `json:"name"`
+	Email OptString `json:"email"`
+}
+
+// GetID returns the value of ID.
+func (s *SignInRecordsPagePeopleItem) GetID() OptString {
+	return s.ID
+}
+
+// GetName returns the value of Name.
+func (s *SignInRecordsPagePeopleItem) GetName() OptString {
+	return s.Name
+}
+
+// GetEmail returns the value of Email.
+func (s *SignInRecordsPagePeopleItem) GetEmail() OptString {
+	return s.Email
+}
+
+// SetID sets the value of ID.
+func (s *SignInRecordsPagePeopleItem) SetID(val OptString) {
+	s.ID = val
+}
+
+// SetName sets the value of Name.
+func (s *SignInRecordsPagePeopleItem) SetName(val OptString) {
+	s.Name = val
+}
+
+// SetEmail sets the value of Email.
+func (s *SignInRecordsPagePeopleItem) SetEmail(val OptString) {
+	s.Email = val
+}
+
+type SignInRecordsPageRecordsItem struct {
+	ID OptString   `json:"id"`
+	At OptDateTime `json:"at"`
+	// Keycloak's event type: LOGIN, LOGIN_ERROR, LOGOUT, UPDATE_PASSWORD, UPDATE_TOTP, ….
+	Type     OptString `json:"type"`
+	PersonID OptString `json:"person_id"`
+	Name     OptString `json:"name"`
+	Email    OptString `json:"email"`
+	// What was typed to sign in.
+	Username OptString `json:"username"`
+	// The application signed in to.
+	Client    OptString `json:"client"`
+	IPAddress OptString `json:"ip_address"`
+	// Why a sign-in failed: invalid_user_credentials, user_disabled, user_temporarily_disabled, ….
+	Error OptString `json:"error"`
+}
+
+// GetID returns the value of ID.
+func (s *SignInRecordsPageRecordsItem) GetID() OptString {
+	return s.ID
+}
+
+// GetAt returns the value of At.
+func (s *SignInRecordsPageRecordsItem) GetAt() OptDateTime {
+	return s.At
+}
+
+// GetType returns the value of Type.
+func (s *SignInRecordsPageRecordsItem) GetType() OptString {
+	return s.Type
+}
+
+// GetPersonID returns the value of PersonID.
+func (s *SignInRecordsPageRecordsItem) GetPersonID() OptString {
+	return s.PersonID
+}
+
+// GetName returns the value of Name.
+func (s *SignInRecordsPageRecordsItem) GetName() OptString {
+	return s.Name
+}
+
+// GetEmail returns the value of Email.
+func (s *SignInRecordsPageRecordsItem) GetEmail() OptString {
+	return s.Email
+}
+
+// GetUsername returns the value of Username.
+func (s *SignInRecordsPageRecordsItem) GetUsername() OptString {
+	return s.Username
+}
+
+// GetClient returns the value of Client.
+func (s *SignInRecordsPageRecordsItem) GetClient() OptString {
+	return s.Client
+}
+
+// GetIPAddress returns the value of IPAddress.
+func (s *SignInRecordsPageRecordsItem) GetIPAddress() OptString {
+	return s.IPAddress
+}
+
+// GetError returns the value of Error.
+func (s *SignInRecordsPageRecordsItem) GetError() OptString {
+	return s.Error
+}
+
+// SetID sets the value of ID.
+func (s *SignInRecordsPageRecordsItem) SetID(val OptString) {
+	s.ID = val
+}
+
+// SetAt sets the value of At.
+func (s *SignInRecordsPageRecordsItem) SetAt(val OptDateTime) {
+	s.At = val
+}
+
+// SetType sets the value of Type.
+func (s *SignInRecordsPageRecordsItem) SetType(val OptString) {
+	s.Type = val
+}
+
+// SetPersonID sets the value of PersonID.
+func (s *SignInRecordsPageRecordsItem) SetPersonID(val OptString) {
+	s.PersonID = val
+}
+
+// SetName sets the value of Name.
+func (s *SignInRecordsPageRecordsItem) SetName(val OptString) {
+	s.Name = val
+}
+
+// SetEmail sets the value of Email.
+func (s *SignInRecordsPageRecordsItem) SetEmail(val OptString) {
+	s.Email = val
+}
+
+// SetUsername sets the value of Username.
+func (s *SignInRecordsPageRecordsItem) SetUsername(val OptString) {
+	s.Username = val
+}
+
+// SetClient sets the value of Client.
+func (s *SignInRecordsPageRecordsItem) SetClient(val OptString) {
+	s.Client = val
+}
+
+// SetIPAddress sets the value of IPAddress.
+func (s *SignInRecordsPageRecordsItem) SetIPAddress(val OptString) {
+	s.IPAddress = val
+}
+
+// SetError sets the value of Error.
+func (s *SignInRecordsPageRecordsItem) SetError(val OptString) {
+	s.Error = val
+}
+
+type SignInRecordsPageScope string
+
+const (
+	SignInRecordsPageScopeTenant       SignInRecordsPageScope = "tenant"
+	SignInRecordsPageScopeInstallation SignInRecordsPageScope = "installation"
+)
+
+// AllValues returns all SignInRecordsPageScope values.
+func (SignInRecordsPageScope) AllValues() []SignInRecordsPageScope {
+	return []SignInRecordsPageScope{
+		SignInRecordsPageScopeTenant,
+		SignInRecordsPageScopeInstallation,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s SignInRecordsPageScope) MarshalText() ([]byte, error) {
+	switch s {
+	case SignInRecordsPageScopeTenant:
+		return []byte(s), nil
+	case SignInRecordsPageScopeInstallation:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *SignInRecordsPageScope) UnmarshalText(data []byte) error {
+	switch SignInRecordsPageScope(data) {
+	case SignInRecordsPageScopeTenant:
+		*s = SignInRecordsPageScopeTenant
+		return nil
+	case SignInRecordsPageScopeInstallation:
+		*s = SignInRecordsPageScopeInstallation
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
 // SignupBadGateway is response for Signup operation.
 type SignupBadGateway struct{}
 
@@ -45671,6 +46288,35 @@ func (s *UpdateRecordRequestStatus) UnmarshalText(data []byte) error {
 	default:
 		return errors.Errorf("invalid value: %q", data)
 	}
+}
+
+// UpdateSignInPolicyBadRequest is response for UpdateSignInPolicy operation.
+type UpdateSignInPolicyBadRequest struct{}
+
+func (*UpdateSignInPolicyBadRequest) updateSignInPolicyRes() {}
+
+// UpdateSignInPolicyConflict is response for UpdateSignInPolicy operation.
+type UpdateSignInPolicyConflict struct{}
+
+func (*UpdateSignInPolicyConflict) updateSignInPolicyRes() {}
+
+// UpdateSignInPolicyForbidden is response for UpdateSignInPolicy operation.
+type UpdateSignInPolicyForbidden struct{}
+
+func (*UpdateSignInPolicyForbidden) updateSignInPolicyRes() {}
+
+type UpdateSignInPolicyReq struct {
+	RequireTwoStep bool `json:"require_two_step"`
+}
+
+// GetRequireTwoStep returns the value of RequireTwoStep.
+func (s *UpdateSignInPolicyReq) GetRequireTwoStep() bool {
+	return s.RequireTwoStep
+}
+
+// SetRequireTwoStep sets the value of RequireTwoStep.
+func (s *UpdateSignInPolicyReq) SetRequireTwoStep(val bool) {
+	s.RequireTwoStep = val
 }
 
 // UpdateSsoSettingsBadGateway is response for UpdateSsoSettings operation.

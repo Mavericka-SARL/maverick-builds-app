@@ -8,6 +8,7 @@ import (
 	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -65,6 +66,9 @@ type Message struct {
 	// platform's name, never the brand of the recipient's tenant
 	// (BrandName), which had nothing to do with it.
 	OtherTenant bool
+	// Urgent is an alert that goes by e-mail whatever the tenant chose for
+	// e-mail (NotifyUrgent).
+	Urgent bool
 }
 
 // Subject is the notification's subject line, falling back to something
@@ -312,7 +316,10 @@ func (s *Store) brandTenantOf(ctx context.Context, userID string) string {
 type Dispatcher struct {
 	Store  *Store
 	Mailer Mailer
-	// HTTP is used for webhooks; nil means a client with a 15s timeout.
+	// HTTP delivers webhooks. It must refuse destinations inside the
+	// server's own network (the gateway passes integration.NewSafeClient,
+	// the REST connectors' guarded client); nil refuses every webhook, so a
+	// dispatcher built without one never posts through an unguarded client.
 	HTTP *http.Client
 	Log  zerolog.Logger
 	// Batch is how many notifications one pass claims (default 50).
@@ -335,12 +342,8 @@ type BrandedMailer interface {
 	SendAs(ctx context.Context, fromName, to, displayName, subject, body string) error
 }
 
-func (d *Dispatcher) httpClient() *http.Client {
-	if d.HTTP != nil {
-		return d.HTTP
-	}
-	return &http.Client{Timeout: 15 * time.Second}
-}
+// errNoWebhookClient: a dispatcher without a guarded client sends no webhook.
+var errNoWebhookClient = errors.New("webhooks are not delivered: this dispatcher has no guarded HTTP client")
 
 // Run delivers every due notification, then repeats on interval until ctx
 // ends. One of these runs per database.
@@ -423,7 +426,7 @@ func (d *Dispatcher) RunOnce(ctx context.Context) (int, error) {
 func (d *Dispatcher) deliver(ctx context.Context, settings Settings, m Message) error {
 	switch m.Channel {
 	case "email":
-		if !settings.EmailEnabled {
+		if !settings.EmailEnabled && !m.Urgent {
 			return fmt.Errorf("e-mail notifications are turned off")
 		}
 		if d.Mailer == nil {
@@ -473,7 +476,10 @@ func (d *Dispatcher) postWebhook(ctx context.Context, settings Settings, m Messa
 		mac.Write(body)
 		req.Header.Set("X-Mavericks-Signature", "sha256="+hex.EncodeToString(mac.Sum(nil)))
 	}
-	resp, err := d.httpClient().Do(req)
+	if d.HTTP == nil {
+		return errNoWebhookClient
+	}
+	resp, err := d.HTTP.Do(req)
 	if err != nil {
 		return err
 	}
@@ -519,7 +525,8 @@ func (s *Store) claimOutbound(ctx context.Context, limit int) ([]Message, error)
 		RETURNING n.id::text, n.channel::text, n.recipient_user_id::text, n.template_id,
 		          n.template_vars, COALESCE(n.resource_type,''), COALESCE(n.resource_id,''), n.created_at,
 		          COALESCE((SELECT email FROM identity.user u WHERE u.id = n.recipient_user_id), ''),
-		          COALESCE((SELECT display_name FROM identity.user u WHERE u.id = n.recipient_user_id), '')
+		          COALESCE((SELECT display_name FROM identity.user u WHERE u.id = n.recipient_user_id), ''),
+		          n.urgent
 	`, limit)
 	if err != nil {
 		return nil, fmt.Errorf("claim outbound notifications: %w", err)
@@ -530,7 +537,7 @@ func (s *Store) claimOutbound(ctx context.Context, limit int) ([]Message, error)
 		var m Message
 		var varsJSON []byte
 		if err := rows.Scan(&m.ID, &m.Channel, &m.RecipientID, &m.TemplateID, &varsJSON,
-			&m.ResourceType, &m.ResourceID, &m.CreatedAt, &m.Email, &m.DisplayName); err != nil {
+			&m.ResourceType, &m.ResourceID, &m.CreatedAt, &m.Email, &m.DisplayName, &m.Urgent); err != nil {
 			return nil, err
 		}
 		_ = json.Unmarshal(varsJSON, &m.Vars)
