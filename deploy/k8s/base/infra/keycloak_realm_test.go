@@ -90,7 +90,7 @@ func TestKeycloakRealmSignInDefaults(t *testing.T) {
 			t.Errorf("%s: administrator events never expire", name)
 		}
 		types, _ := realm["enabledEventTypes"].([]any)
-		for _, want := range []string{"LOGIN", "LOGIN_ERROR", "LOGOUT", "RESET_PASSWORD", "UPDATE_PASSWORD", "UPDATE_TOTP", "REMOVE_TOTP"} {
+		for _, want := range []string{"LOGIN", "LOGIN_ERROR", "LOGOUT", "RESET_PASSWORD", "UPDATE_PASSWORD", "UPDATE_TOTP", "REMOVE_TOTP", "UPDATE_CREDENTIAL", "REMOVE_CREDENTIAL"} {
 			if !slices.Contains(types, any(want)) {
 				t.Errorf("%s: %s is not recorded", name, want)
 			}

@@ -202,7 +202,7 @@ func termsDocument(l LegalConfig, product string, p *legalPlanFacts) legalDocume
 					"do not use it to store or process unlawful content, or content you have no right to process",
 					"do not try to circumvent the limits of your edition, to reach another organisation's workspace, or to disrupt the service for others",
 					"do not resell or sublicense access to the service without a written agreement with us",
-					"do not probe or attack the service; security research is welcome, but write to us first",
+					"do not probe or attack the service; security research is welcome, but write to us first. To have the software tested by a firm, test an installation of your own: the penetration testing guide (docs/PENETRATION_TESTING.md at github.com/Mavericka-SARL/maverick-builds-app) says how",
 				),
 				para("If something you need is blocked, ask us rather than working around it."),
 			}},

@@ -53,3 +53,20 @@ jobs:
           node-version: "24"
           package-manager-cache: false
       - run: npm audit --package-lock-only --omit=dev --audit-level=high
+
+  security-txt:
+    # The website's security.txt (RFC 9116) carries an Expires date: this
+    # fails from sixty days before it, so the failure e-mail is the reminder
+    # to move it a year on (scripts/check-security-txt.sh). Where the work is
+    # done only, as the two above.
+    name: security.txt expiry
+    if: github.event_name != 'schedule' || toJSON(github.event.repository.private) != 'false'
+    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-24.04' }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+      - run: bash scripts/check-security-txt.sh "${SECURITY_TXT_URL:-https://maverickbuilds.app/.well-known/security.txt}" 60
+        env:
+          SECURITY_TXT_URL: ${{ vars.SECURITY_TXT_URL }}

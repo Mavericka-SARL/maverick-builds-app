@@ -81237,11 +81237,18 @@ func (s *ResetAdminUserTwoStepOK) encodeFields(e *jx.Encoder) {
 			s.Removed.Encode(e)
 		}
 	}
+	{
+		if s.SignedOut.Set {
+			e.FieldStart("signed_out")
+			s.SignedOut.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfResetAdminUserTwoStepOK = [2]string{
+var jsonFieldsNameOfResetAdminUserTwoStepOK = [3]string{
 	0: "status",
 	1: "removed",
+	2: "signed_out",
 }
 
 // Decode decodes ResetAdminUserTwoStepOK from json.
@@ -81271,6 +81278,16 @@ func (s *ResetAdminUserTwoStepOK) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"removed\"")
+			}
+		case "signed_out":
+			if err := func() error {
+				s.SignedOut.Reset()
+				if err := s.SignedOut.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"signed_out\"")
 			}
 		default:
 			return d.Skip()

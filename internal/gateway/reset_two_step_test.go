@@ -89,4 +89,33 @@ func TestResetTwoStep(t *testing.T) {
 	if told[bob] != 1 || told[carl] != 1 || told[ann] != 0 {
 		t.Errorf("told of Bob's reset: %v; want Bob and Carl, not Ann who did it", told)
 	}
+
+	// Whoever holds the lost phone is signed out everywhere (2026-12-28).
+	f.broker.mu.Lock()
+	signedOut := strings.Join(f.broker.signedOut, ",")
+	f.broker.mu.Unlock()
+	if signedOut != "bob,dan" {
+		t.Errorf("signed out: %s, want Bob and Dan, whose second steps were reset", signedOut)
+	}
+
+	// A reset that stops part of the way is recorded and told as one that
+	// went through, and says what is left.
+	erin := f.seed(t, actx, "erin", "erin@acme.test", "Erin", "business_user", ws)
+	f.broker.mu.Lock()
+	f.broker.users["erin"].OTP, f.broker.users["erin"].Passkey, f.broker.users["erin"].PasskeyStuck = true, true, true
+	f.broker.mu.Unlock()
+	code, raw = do(t, f.srv, asAnn, http.MethodDelete, "/api/admin/users/"+erin+"/two-step", nil)
+	if code != http.StatusBadGateway || !strings.Contains(string(raw), "after removing 1") {
+		t.Fatalf("a reset stopped part of the way: %d %s", code, raw)
+	}
+	var failed, removed string
+	if err := db.QueryRow(f.ctx, `SELECT metadata->>'failed', metadata->>'removed' FROM audit.audit_event
+		WHERE event_type = 'identity.two_step_reset' AND resource_id = $1`, erin).Scan(&failed, &removed); err != nil || failed == "" || removed != "1" {
+		t.Errorf("the stopped reset's audit event: failed %q, removed %q (%v)", failed, removed, err)
+	}
+	var erinTold int
+	if err := db.QueryRow(f.ctx, `SELECT count(*) FROM notification.notification WHERE template_id = 'security_two_step_reset'
+		AND channel = 'in_app' AND template_vars->>'subject' LIKE '%Erin%'`).Scan(&erinTold); err != nil || erinTold != 2 {
+		t.Errorf("told of Erin's stopped reset: %d (%v), want Erin and Carl", erinTold, err)
+	}
 }

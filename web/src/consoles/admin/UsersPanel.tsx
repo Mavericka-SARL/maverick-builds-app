@@ -1078,7 +1078,7 @@ export function UsersPanel({
                           disabled={resetTwoStep.isPending}
                           onClick={() => confirm({
                             title: "Reset two-step sign-in?",
-                            body: `"${u.display_name}"'s authenticator app and passkeys are removed: use it when they lost their phone, after making sure it is really them who asks. Their password stays. They and the other administrators are told.`,
+                            body: `"${u.display_name}"'s authenticator app and passkeys are removed: use it when they lost their phone, after making sure it is really them who asks. Their password stays; they are signed out everywhere. They and the other administrators are told.`,
                             confirmLabel: "Reset two-step sign-in",
                             onConfirm: () => resetTwoStep.mutate(u),
                           })}

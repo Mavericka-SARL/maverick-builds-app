@@ -8931,7 +8931,9 @@ func (h *handler) auditScope(ctx context.Context, act *actor) (cond string, args
 }
 
 // auditTenantsCond is true for an audit event of one of the tenants $1
-// names: its application's, or — with no application — its actor's.
+// names: its application's, or — with no application — its actor's, or —
+// with no actor either, a change the server itself made to a person (a
+// second step removed with its command) — the person's.
 const auditTenantsCond = `(
 		    app.customer_id::text = ANY($1)
 		    OR EXISTS (
@@ -8939,6 +8941,9 @@ const auditTenantsCond = `(
 		        WHERE w_scope.id = app.workspace_id AND w_scope.customer_id::text = ANY($1)
 		    )
 		    OR (ae.application_id IS NULL AND u.customer_id::text = ANY($1))
+		    OR (ae.application_id IS NULL AND ae.actor_user_id IS NULL AND ae.resource_type = 'identity_user'
+		        AND EXISTS (SELECT 1 FROM identity.user r_scope
+		                    WHERE r_scope.id::text = ae.resource_id AND r_scope.customer_id::text = ANY($1)))
 		)`
 
 // ── /api/admin/workspaces ─────────────────────────────────────────────────────

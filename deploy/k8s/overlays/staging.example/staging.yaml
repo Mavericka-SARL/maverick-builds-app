@@ -198,6 +198,6 @@ spec:
     - host: auth-staging.example.com
       http:
         paths:
-          - path: /realms/mavericks/login-actions/authenticate
+          - path: /realms/mavericks/login-actions
             pathType: Prefix
             backend: { service: { name: keycloak, port: { number: 8080 } } }

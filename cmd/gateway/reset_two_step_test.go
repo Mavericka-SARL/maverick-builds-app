@@ -9,13 +9,21 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/mavericks-engine/mavericks/internal/testdb"
+	migrationfs "github.com/mavericks-engine/mavericks/migrations"
+	"github.com/mavericks-engine/mavericks/pkg/keycloak"
 )
 
 // `/app reset-two-step <e-mail>` removes the account's authenticator apps and
-// passkeys, keeps its password, and lifts Keycloak's lock.
+// passkeys, keeps its password, signs the account out everywhere, lifts
+// Keycloak's lock, and leaves the reset for the watches to record and tell
+// (internal/gateway: TestServerTwoStepResetIsRecordedAndTold). A reset that
+// stops part of the way is left there too.
 func TestResetTwoStepCommand(t *testing.T) {
 	var mu sync.Mutex
-	var deleted, unlocked []string
+	var deleted, unlocked, signedOut []string
+	failAt := ""
 	const base = "/admin/realms/mavericks"
 	mux := http.NewServeMux()
 	mux.HandleFunc("/realms/mavericks/protocol/openid-connect/token", func(w http.ResponseWriter, _ *http.Request) {
@@ -33,7 +41,18 @@ func TestResetTwoStepCommand(t *testing.T) {
 	})
 	mux.HandleFunc(base+"/users/ann/credentials/", func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
-		deleted = append(deleted, strings.TrimPrefix(r.URL.Path, base+"/users/ann/credentials/"))
+		defer mu.Unlock()
+		id := strings.TrimPrefix(r.URL.Path, base+"/users/ann/credentials/")
+		if id == failAt {
+			http.Error(w, `{"error":"unknown_error"}`, http.StatusInternalServerError)
+			return
+		}
+		deleted = append(deleted, id)
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc(base+"/users/ann/logout", func(w http.ResponseWriter, _ *http.Request) {
+		mu.Lock()
+		signedOut = append(signedOut, "ann")
 		mu.Unlock()
 		w.WriteHeader(http.StatusNoContent)
 	})
@@ -45,22 +64,52 @@ func TestResetTwoStepCommand(t *testing.T) {
 	})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
-	var c cfg
-	c.KeycloakURL, c.KeycloakRealm = srv.URL, "mavericks"
-	c.KeycloakAdminClientID, c.KeycloakAdminClientSecret = "mavericks-admin", "s"
+	pool := testdb.New(t, migrationfs.FS, ".")
+	kc := keycloak.New(srv.URL, "mavericks", "mavericks-admin", "s", "")
+	ctx := context.Background()
+	left := func() (n int, removed int, failure string) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, `SELECT count(*), COALESCE(max(removed), 0), COALESCE(max(error), '')
+			FROM platform.server_two_step_reset WHERE user_sub = 'ann'`).Scan(&n, &removed, &failure); err != nil {
+			t.Fatal(err)
+		}
+		return n, removed, failure
+	}
 
 	var out bytes.Buffer
-	if code := runResetTwoStep(context.Background(), c, []string{"ann@acme.test"}, &out); code != 0 {
+	if code := resetTwoStep(ctx, pool, kc, "ann@acme.test", &out); code != 0 {
 		t.Fatalf("exit %d: %s", code, out.String())
 	}
-	if strings.Join(deleted, ",") != "o1,w1" || strings.Join(unlocked, ",") != "ann" || !strings.Contains(out.String(), "removed 2") {
-		t.Fatalf("deleted %v, unlocked %v, said %q: want the app and the passkey, the password kept", deleted, unlocked, out.String())
+	if strings.Join(deleted, ",") != "o1,w1" || strings.Join(unlocked, ",") != "ann" || strings.Join(signedOut, ",") != "ann" || !strings.Contains(out.String(), "removed 2") {
+		t.Fatalf("deleted %v, unlocked %v, signed out %v, said %q: want the app and the passkey, the password kept, and the account signed out", deleted, unlocked, signedOut, out.String())
 	}
+	if n, removed, failure := left(); n != 1 || removed != 2 || failure != "" {
+		t.Fatalf("left %d resets (removed %d, error %q), want one of 2", n, removed, failure)
+	}
+
+	// Stopped after the app: left with what was removed and why it stopped.
 	out.Reset()
-	if code := runResetTwoStep(context.Background(), c, []string{"nobody@acme.test"}, &out); code != 1 || !strings.Contains(out.String(), "no account") {
+	mu.Lock()
+	deleted, failAt = nil, "w1"
+	mu.Unlock()
+	if code := resetTwoStep(ctx, pool, kc, "ann@acme.test", &out); code != 1 || !strings.Contains(out.String(), "removed 1") {
+		t.Fatalf("a reset stopped part of the way: exit %d, %q", code, out.String())
+	}
+	var removed int
+	var failure string
+	if err := pool.QueryRow(ctx, `SELECT removed, error FROM platform.server_two_step_reset WHERE user_sub = 'ann' ORDER BY at DESC LIMIT 1`).Scan(&removed, &failure); err != nil {
+		t.Fatal(err)
+	}
+	if removed != 1 || failure == "" {
+		t.Fatalf("the stopped reset is left as removed %d, error %q: want 1 and why", removed, failure)
+	}
+
+	out.Reset()
+	if code := resetTwoStep(ctx, pool, kc, "nobody@acme.test", &out); code != 1 || !strings.Contains(out.String(), "no account") {
 		t.Fatalf("an unknown address: exit %d, %q", code, out.String())
 	}
-	if code := runResetTwoStep(context.Background(), c, nil, &out); code != 2 {
+	var c cfg
+	if code := runResetTwoStep(ctx, c, nil, &out); code != 2 {
 		t.Fatalf("no address: exit %d", code)
 	}
 }

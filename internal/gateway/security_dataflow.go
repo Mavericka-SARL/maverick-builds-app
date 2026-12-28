@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -135,6 +136,27 @@ func (s *securityChecker) outbound(ctx context.Context, backups securitycheck.Ba
 	if e := strings.TrimSpace(os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT")); e != "" {
 		dests = append(dests, securitycheck.Destination{Host: hostOf(e), What: "traces and metrics of the gateway"})
 	}
+	// Workspaces' webhooks (2026-12-28): each address, with how many
+	// workspaces post their notifications there.
+	if rows, err := s.control.Query(ctx, `SELECT webhook_url FROM notification.settings WHERE webhook_enabled AND webhook_url <> ''`); err == nil {
+		perHost, order := map[string]int{}, []string{}
+		for rows.Next() {
+			var u string
+			if rows.Scan(&u) == nil {
+				h := hostOf(u)
+				if perHost[h] == 0 {
+					order = append(order, h)
+				}
+				perHost[h]++
+			}
+		}
+		rows.Close()
+		slices.Sort(order)
+		for _, h := range order {
+			dests = append(dests, securitycheck.Destination{Host: h,
+				What: "notifications of " + countOf(perHost[h], "workspace", "workspaces") + ", posted to its webhook: what happened, to which record or step, and who did it"})
+		}
+	}
 	var connections int
 	_ = s.control.QueryRow(ctx, `SELECT count(*) FROM model.integration_connection`).Scan(&connections)
 	if connections > 0 {
@@ -143,7 +165,7 @@ func (s *securityChecker) outbound(ctx context.Context, backups securitycheck.Ba
 	}
 	partial := ""
 	if s.dedicated {
-		partial = "with a database per workspace, the AI keys and connections a workspace keeps in its own database show on that workspace's Security check"
+		partial = "with a database per workspace, the AI keys, connections and webhooks a workspace keeps in its own database show on that workspace's Security check"
 	}
 	return dests, partial
 }

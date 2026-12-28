@@ -236,7 +236,7 @@ func (h *handler) exportSignIns(w http.ResponseWriter, r *http.Request, act *act
 		}
 	}
 	if q.After != "" {
-		if _, _, err := auditexport.DecodeSignInCursor(q.After); err != nil {
+		if _, err := auditexport.DecodeSignInCursor(q.After); err != nil {
 			jsonErr(w, err, http.StatusBadRequest)
 			return
 		}

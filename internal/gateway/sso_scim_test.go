@@ -33,9 +33,12 @@ type fakeKCUser struct {
 	Enabled            bool
 	// HasPassword: the account completed its invitation.
 	HasPassword bool
-	// OTP: the account has an authenticator app.
-	OTP        bool
-	Attributes map[string][]string
+	// OTP: the account has an authenticator app; Passkey a passkey, whose
+	// removal fails with PasskeyStuck.
+	OTP          bool
+	Passkey      bool
+	PasskeyStuck bool
+	Attributes   map[string][]string
 }
 
 type fakeBroker struct {
@@ -61,8 +64,12 @@ type fakeBroker struct {
 	// answers 403, as for an account without view-events.
 	events       []keycloak.Event
 	eventsDenied bool
-	// unlocked are the accounts whose brute-force wait was lifted.
-	unlocked []string
+	// unlocked are the accounts whose brute-force wait was lifted;
+	// signedOut those signed out everywhere.
+	unlocked, signedOut []string
+	// eventTypes is the realm's enabledEventTypes (GET /events/config); nil
+	// is the realm file's of this release.
+	eventTypes []string
 }
 
 type inviteHold struct {
@@ -135,11 +142,25 @@ func newFakeBroker(t *testing.T) *fakeBroker {
 			if u, ok := f.users[sub]; ok && u.OTP {
 				creds = append(creds, map[string]string{"id": "otp-" + sub, "type": "otp"})
 			}
+			if u, ok := f.users[sub]; ok && u.Passkey {
+				creds = append(creds, map[string]string{"id": "passkey-" + sub, "type": "webauthn-passwordless"})
+			}
 			_ = json.NewEncoder(w).Encode(creds)
 		case tail == "credentials/otp-"+sub && r.Method == http.MethodDelete:
 			if u, ok := f.users[sub]; ok {
 				u.OTP = false
 			}
+			w.WriteHeader(http.StatusNoContent)
+		case tail == "credentials/passkey-"+sub && r.Method == http.MethodDelete:
+			if u, ok := f.users[sub]; ok && u.PasskeyStuck {
+				http.Error(w, `{"error":"unknown_error"}`, http.StatusInternalServerError)
+				return
+			} else if ok {
+				u.Passkey = false
+			}
+			w.WriteHeader(http.StatusNoContent)
+		case tail == "logout" && r.Method == http.MethodPost:
+			f.signedOut = append(f.signedOut, sub)
 			w.WriteHeader(http.StatusNoContent)
 		case tail == "consents" && r.Method == http.MethodGet:
 			list := f.consents[sub]
@@ -246,6 +267,19 @@ func newFakeBroker(t *testing.T) *fakeBroker {
 		out = out[min(first, len(out)):]
 		out = out[:min(limit, len(out))]
 		_ = json.NewEncoder(w).Encode(out)
+	})
+	mux.HandleFunc(base+"/events/config", func(w http.ResponseWriter, _ *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if f.eventsDenied {
+			http.Error(w, `{"error":"unknown_error"}`, http.StatusForbidden)
+			return
+		}
+		types := f.eventTypes
+		if types == nil {
+			types = keycloak.SignInEventTypes
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"eventsEnabled": true, "enabledEventTypes": types})
 	})
 	mux.HandleFunc(base+"/identity-provider/import-config", func(w http.ResponseWriter, r *http.Request) {
 		var body map[string]string

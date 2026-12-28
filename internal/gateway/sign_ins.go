@@ -36,9 +36,13 @@ const (
 	signInOverlap      = 5 * time.Minute
 	signInOverlapPages = 2
 	signInPageSize     = 500
-	// signInPagesPerPull bounds one pull; an installation turning this on with
-	// months of events, or one under a flood, catches up over a few minutes.
-	signInPagesPerPull = 20
+	// signInPullFor bounds one pull: it copies page after page until it has
+	// caught up, or for this long, inside the watch's minute. Under a flood
+	// (2026-12-28: twenty pages a minute fell behind any flood above 170
+	// events a second, for as long as it lasted) a pull goes on until it
+	// has caught up or its time is spent, and the next pull goes on from
+	// there.
+	signInPullFor = 40 * time.Second
 
 	// Repeated failed sign-ins (the owner's rule, 2026-12-26): this many to
 	// one account within the window tell its tenant's administrators and the
@@ -101,11 +105,15 @@ func (s *securityChecker) pullSignIns(ctx context.Context, now time.Time, log ze
 	if err := s.control.QueryRow(ctx, `SELECT COALESCE(max(at), $1) FROM platform.sign_in_event`, now.Add(-signInKeep)).Scan(&newest); err != nil {
 		return err
 	}
+	pullFor := s.pullFor
+	if pullFor <= 0 {
+		pullFor = signInPullFor
+	}
 	// dateFrom is inclusive: the newest millisecond's events come again and
 	// are kept once.
-	behind, err := s.copySignIns(ctx, newest, signInPagesPerPull)
+	behind, err := s.copySignIns(ctx, newest, 0, time.Now().Add(pullFor))
 	if err == nil {
-		_, err = s.copySignIns(ctx, newest.Add(-signInOverlap), signInOverlapPages)
+		_, err = s.copySignIns(ctx, newest.Add(-signInOverlap), signInOverlapPages, time.Time{})
 	}
 	var kcErr *keycloakReadError
 	if errors.As(err, &kcErr) {
@@ -124,7 +132,7 @@ func (s *securityChecker) pullSignIns(ctx context.Context, now time.Time, log ze
 		log.Info().Msg("security watch: sign-in events are read")
 	}
 	if behind && ctx.Err() == nil {
-		log.Warn().Time("copied_to", newest).Msg("security watch: more sign-in events wait than one pull copies (a flood of sign-ins?): the copy catches up minute by minute")
+		log.Warn().Time("copied_from", newest).Msg("security watch: more sign-in events wait than one pull copies in its time (a flood of sign-ins?): the next pull goes on from here")
 	}
 	return nil
 }
@@ -144,6 +152,9 @@ func (s *securityChecker) signInCopy(ctx context.Context) securitycheck.SignInCo
 	if at, ok, err := s.kc.NewestEvent(ctx, keycloak.SignInEventTypes); err == nil && ok {
 		c.Newest = &at
 	}
+	if missing, err := s.kc.UnrecordedEventTypes(ctx, keycloak.SignInEventTypes); err == nil {
+		c.Unrecorded = missing
+	}
 	return c
 }
 
@@ -153,11 +164,15 @@ type keycloakReadError struct{ err error }
 
 func (e *keycloakReadError) Error() string { return e.err.Error() }
 
-// copySignIns copies up to pages pages of events from from on, and says
-// whether the last page was full: more may wait.
-func (s *securityChecker) copySignIns(ctx context.Context, from time.Time, pages int) (bool, error) {
-	for page := 0; page < pages; page++ {
-		events, err := s.kc.Events(ctx, from, keycloak.SignInEventTypes, page*signInPageSize, signInPageSize)
+// copySignIns copies events from from on, page after page: up to pages
+// pages (0: no bound), and until until (zero: no bound). It says whether it
+// stopped with more to read. Each page starts at the last one's newest
+// event, so a long catch-up asks Keycloak for no deep offsets; the events of
+// that millisecond come again and are kept once.
+func (s *securityChecker) copySignIns(ctx context.Context, from time.Time, pages int, until time.Time) (bool, error) {
+	skip := 0
+	for page := 0; pages <= 0 || page < pages; page++ {
+		events, err := s.kc.Events(ctx, from, keycloak.SignInEventTypes, skip, signInPageSize)
 		if err != nil {
 			return false, &keycloakReadError{err}
 		}
@@ -166,6 +181,14 @@ func (s *securityChecker) copySignIns(ctx context.Context, from time.Time, pages
 		}
 		if len(events) < signInPageSize {
 			return false, nil
+		}
+		if last := events[len(events)-1].At(); last.After(from) {
+			from, skip = last, 0
+		} else { // a whole page in one millisecond: page past it
+			skip += len(events)
+		}
+		if ctx.Err() != nil || (!until.IsZero() && time.Now().After(until)) {
+			return true, nil
 		}
 	}
 	return true, nil
@@ -215,26 +238,13 @@ func (s *securityChecker) tellSignInFailures(ctx context.Context, db *pgxpool.Po
 	if len(subs) == 0 {
 		return nil
 	}
-	rows, err := s.control.Query(ctx, `
-		SELECT user_sub, count(*), min(at), max(at), COALESCE(string_agg(DISTINCT NULLIF(ip_address, ''), ', '), '')
-		FROM platform.sign_in_event
-		WHERE type = 'LOGIN_ERROR' AND user_sub = ANY($1) AND at > $2
-		GROUP BY user_sub HAVING count(*) >= $3`, subs, now.Add(-failedSignInWindow), failedSignInBurst)
+	fs, err := recentSignInFailures(ctx, s.control, subs, now)
 	if err != nil {
 		return err
 	}
-	type burst struct {
-		sub         string
-		n           int
-		first, last time.Time
-		ips         string
-	}
-	bursts, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (b burst, err error) {
-		err = row.Scan(&b.sub, &b.n, &b.first, &b.last, &b.ips)
-		return b, err
-	})
-	if err != nil || len(bursts) == 0 {
-		return err
+	bursts := accountBursts(fs)
+	if len(bursts) == 0 {
+		return nil
 	}
 	if _, err := db.Exec(ctx, `DELETE FROM platform.security_seen WHERE customer_id = $1::uuid AND kind = 'sign_in_failures' AND seen_at < $2`,
 		tenant, now.Add(-failedSignInQuiet)); err != nil {
@@ -247,17 +257,17 @@ func (s *securityChecker) tellSignInFailures(ctx context.Context, db *pgxpool.Po
 	for _, b := range bursts {
 		var claimed bool
 		err := db.QueryRow(ctx, `INSERT INTO platform.security_seen (customer_id, kind, ref) VALUES ($1::uuid, 'sign_in_failures', $2)
-			ON CONFLICT DO NOTHING RETURNING true`, tenant, b.sub).Scan(&claimed)
+			ON CONFLICT DO NOTHING RETURNING true`, tenant, b.key).Scan(&claimed)
 		if errors.Is(err, pgx.ErrNoRows) {
 			continue // told within the quiet time, here or by another replica
 		}
 		if err != nil {
 			return err
 		}
-		p := bySub[b.sub]
+		p := bySub[b.key]
 		from := ""
-		if b.ips != "" {
-			from = ", from " + b.ips
+		if len(b.ips) > 0 {
+			from = ", from " + strings.Join(b.ips, ", ")
 		}
 		tellAdmins(ctx, db, people, "", p.ID, securitySignInTemplate,
 			fmt.Sprintf("%d failed sign-ins to the account of %s", b.n, personName(p)),

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"time"
 )
@@ -74,4 +75,30 @@ func (c *Client) NewestEvent(ctx context.Context, types []string) (at time.Time,
 		return time.Time{}, false, nil
 	}
 	return out[0].At(), true, nil
+}
+
+// UnrecordedEventTypes are those of types the realm does not record: all of
+// them when it records no events, none when its list is empty (Keycloak then
+// records every type). Read with view-events.
+func (c *Client) UnrecordedEventTypes(ctx context.Context, types []string) ([]string, error) {
+	var conf struct {
+		EventsEnabled     bool     `json:"eventsEnabled"`
+		EnabledEventTypes []string `json:"enabledEventTypes"`
+	}
+	if _, err := c.do(ctx, http.MethodGet, "/events/config", nil, &conf); err != nil {
+		return nil, fmt.Errorf("read the realm's event settings: %w", err)
+	}
+	if !conf.EventsEnabled {
+		return types, nil
+	}
+	if len(conf.EnabledEventTypes) == 0 {
+		return nil, nil
+	}
+	var out []string
+	for _, t := range types {
+		if !slices.Contains(conf.EnabledEventTypes, t) {
+			out = append(out, t)
+		}
+	}
+	return out, nil
 }

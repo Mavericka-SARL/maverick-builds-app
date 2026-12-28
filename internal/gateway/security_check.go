@@ -58,6 +58,9 @@ type securityChecker struct {
 	newNetworkAlerts func() bool
 	// mailRelay is the SMTP host mail goes through; empty: none is set.
 	mailRelay string
+	// pullFor bounds one copy of the realm's sign-in events; zero is
+	// signInPullFor (tests set it shorter).
+	pullFor time.Duration
 }
 
 func (h *handler) securityChecker() *securityChecker {
@@ -149,6 +152,7 @@ func (s *securityChecker) tenantChecks(ctx context.Context, db *pgxpool.Pool, te
 		securitycheck.DataAndAI(s.dataAI(ctx, db, tenant, outside)),
 		securitycheck.AccessReview(conf["access_review"], now),
 		securitycheck.Webhooks(s.webhookOf(ctx, db, tenant)),
+		securitycheck.PenTest(conf["pen_test"], now, false, s.signup.Playground),
 	}, nil
 }
 
@@ -387,6 +391,7 @@ func (s *securityChecker) installationChecks(ctx context.Context, now time.Time)
 		securitycheck.Outbound(s.outbound(ctx, backups)),
 		securitycheck.SignInRecords(s.signInCopy(ctx)),
 		securitycheck.MailRelay(s.mailRelay, s.temporaryPasswords),
+		securitycheck.PenTest(conf["pen_test"], now, true, false),
 	}, nil
 }
 

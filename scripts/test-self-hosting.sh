@@ -197,11 +197,22 @@ if ! grep -q '^KEYCLOAK_ADMIN_FROM=127' .env; then
   setting KEYCLOAK_ADMIN_FROM "$(block "### Upgrading" 1 text | sed 's/^[^=]*=//')"; ./setup.sh keycloak > "$WORK/out" 2>&1 < /dev/null || { bad "closing it as the guide says"; tail -4 "$WORK/out"; }
 fi
 closed "closed as the guide says"; opens_here "and it opens on this computer"
+# The upgrade brought the realm the kinds of event this release reads: a
+# passkey removed is recorded (2026.12.28).
+kinds="$(docker compose exec -T keycloak sh -c '/opt/keycloak/bin/kcadm.sh config credentials --server http://localhost:8080 --realm master \
+  --user "$KC_BOOTSTRAP_ADMIN_USERNAME" --password "$KC_BOOTSTRAP_ADMIN_PASSWORD" > /dev/null 2>&1 && /opt/keycloak/bin/kcadm.sh get events/config -r mavericks' 2> /dev/null < /dev/null \
+  | python3 -c 'import json, sys; c = json.load(sys.stdin); print(" ".join(t for t in ("REMOVE_CREDENTIAL", "UPDATE_CREDENTIAL") if t in c["enabledEventTypes"]))' 2> /dev/null)"
+is "the realm records a passkey removed" "$kinds" "REMOVE_CREDENTIAL UPDATE_CREDENTIAL"
 # A lost phone, the only administrator's: the guide's command on the server.
-is "a lost phone is reset on the server" "$(./setup.sh reset-two-step $ME 2>&1 | grep -c '^  ok ')" 1
-# Sign-in attempts per address (last: this address waits a minute afterwards).
-tries() { for _ in $(seq 1 35); do curl -sk -o /dev/null --max-time 10 -w '%{http_code}\n' --resolve "$(value AUTH_HOST):443:127.0.0.1" \
-  -X POST -d username=nobody -d password=wrong "https://$(value AUTH_HOST)/realms/mavericks/login-actions/authenticate"; done; }
-n=$(tries | grep -c '^429$'); is "sign-in attempts are limited per address" "$([ "$n" -ge 5 ] && echo yes || echo "$n refused")" yes
+./setup.sh reset-two-step $ME > "$WORK/out" 2>&1 < /dev/null
+is "a lost phone is reset on the server, and it is recorded" "$(grep -c '^  ok ' "$WORK/out") $(grep -c 'recorded: ' "$WORK/out")" "1 1"
+# Sign-in attempts per address, on the sign-in form and on the pages after it
+# (last: this address waits a minute afterwards).
+tries() { for i in $(seq 1 36); do page=authenticate; [ $((i % 2)) = 0 ] && page=required-action
+  printf '%s ' $page; curl -sk -o /dev/null --max-time 10 -w '%{http_code}\n' --resolve "$(value AUTH_HOST):443:127.0.0.1" \
+  -X POST -d username=nobody -d password=wrong "https://$(value AUTH_HOST)/realms/mavericks/login-actions/$page"; done; }
+tries > "$WORK/tries"
+n=$(grep -c '^authenticate 429$' "$WORK/tries"); is "sign-in attempts are limited per address" "$([ "$n" -ge 2 ] && echo yes || echo "$n refused")" yes
+n=$(grep -c '^required-action 429$' "$WORK/tries"); is "and so are the pages after the sign-in form" "$([ "$n" -ge 2 ] && echo yes || echo "$n refused")" yes
 fi
 echo; [ $FAILED = 0 ] && echo "The guide is right." || echo "The guide, or what it installs, is wrong (above)."; exit $FAILED

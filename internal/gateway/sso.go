@@ -202,7 +202,10 @@ const (
 	discoverBurst = 10
 )
 
+// allow takes one from the budget of the visitor at ip: the address, or an
+// IPv6 address's /64 block (visitorOf).
 func (l *discoverLimiter) allow(ip string) bool {
+	ip = visitorOf(ip)
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.buckets == nil {

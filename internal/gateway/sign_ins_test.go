@@ -235,15 +235,20 @@ func TestSignInCopyGetsPastAFlood(t *testing.T) {
 		return securitycheck.SignInRecords(s.signInCopy(f.ctx))
 	}
 
+	// A pull whose time is spent after its first page says it is behind;
+	// the next goes on until it has caught up (2026-12-28: twenty pages a
+	// minute fell behind any longer flood for as long as it lasted).
+	s.pullFor = time.Nanosecond
 	if err := s.pullSignIns(f.ctx, time.Now(), zerolog.Nop()); err != nil {
 		t.Fatal(err)
 	}
-	if n := copied(); n != signInPagesPerPull*signInPageSize {
-		t.Fatalf("the first pull copied %d events, want one pull's %d", n, signInPagesPerPull*signInPageSize)
+	if n := copied(); n < signInPageSize || n >= len(events)/2 {
+		t.Fatalf("the first pull copied %d events, want its first page's %d (and the overlap's)", n, signInPageSize)
 	}
 	if c := row(); c.Status != securitycheck.Attention || !strings.Contains(c.Found, "behind") {
 		t.Fatalf("while behind, the Security check says %s: %s", c.Status, c.Found)
 	}
+	s.pullFor = 0
 	if err := s.pullSignIns(f.ctx, time.Now(), zerolog.Nop()); err != nil {
 		t.Fatal(err)
 	}

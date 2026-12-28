@@ -39837,6 +39837,8 @@ func (*ResetAdminUserTwoStepNotFound) resetAdminUserTwoStepRes() {}
 type ResetAdminUserTwoStepOK struct {
 	Status  OptString `json:"status"`
 	Removed OptInt    `json:"removed"`
+	// The person's sessions were ended everywhere.
+	SignedOut OptBool `json:"signed_out"`
 }
 
 // GetStatus returns the value of Status.
@@ -39849,6 +39851,11 @@ func (s *ResetAdminUserTwoStepOK) GetRemoved() OptInt {
 	return s.Removed
 }
 
+// GetSignedOut returns the value of SignedOut.
+func (s *ResetAdminUserTwoStepOK) GetSignedOut() OptBool {
+	return s.SignedOut
+}
+
 // SetStatus sets the value of Status.
 func (s *ResetAdminUserTwoStepOK) SetStatus(val OptString) {
 	s.Status = val
@@ -39857,6 +39864,11 @@ func (s *ResetAdminUserTwoStepOK) SetStatus(val OptString) {
 // SetRemoved sets the value of Removed.
 func (s *ResetAdminUserTwoStepOK) SetRemoved(val OptInt) {
 	s.Removed = val
+}
+
+// SetSignedOut sets the value of SignedOut.
+func (s *ResetAdminUserTwoStepOK) SetSignedOut(val OptBool) {
+	s.SignedOut = val
 }
 
 func (*ResetAdminUserTwoStepOK) resetAdminUserTwoStepRes() {}

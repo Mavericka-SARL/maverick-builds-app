@@ -79,11 +79,17 @@
 		uri /edge/reset-password
 	}
 
-	# Sign-in form submissions (a password, a two-step code) per visitor, the
-	# same way: Keycloak locks an account after failures, this limits one
-	# address trying many accounts. SIGN_IN_ATTEMPTS_PER_MINUTE (.env), 30 if
-	# not set.
-	@sign_in path_regexp ^/realms/[^/]+/login-actions/authenticate
+	# Every other sign-in page's submissions per visitor, the same way: the
+	# sign-in form (a password, a two-step code, a passkey), and the pages
+	# after it (setting up a second step, a new password, the e-mail check,
+	# signing in with another identity provider). Keycloak locks an account
+	# after failures; this limits one address trying many accounts, and the
+	# mail those pages send. A visitor is an IPv4 address or an IPv6 /64.
+	# SIGN_IN_ATTEMPTS_PER_MINUTE (.env), 30 if not set.
+	@sign_in {
+		path_regexp ^/realms/[^/]+/login-actions/
+		not path_regexp ^/realms/[^/]+/login-actions/reset-credentials
+	}
 	forward_auth @sign_in gateway:8080 {
 		uri /edge/sign-in
 	}

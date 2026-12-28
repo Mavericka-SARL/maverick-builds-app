@@ -758,10 +758,12 @@ type Invoker interface {
 	EdgeResetPassword(ctx context.Context, params EdgeResetPasswordParams) (EdgeResetPasswordRes, error)
 	// EdgeSignIn invokes edgeSignIn operation.
 	//
-	// Called by deploy/compose/Caddyfile for every request to the realm's login-actions/authenticate,
-	// with the visitor's address in X-Forwarded-For and the request's method in X-Forwarded-Method. A
-	// submission (a password, a two-step code) takes one from the visitor's budget,
-	// SIGN_IN_ATTEMPTS_PER_MINUTE (30 if not set); anything else is always allowed.
+	// Called by deploy/compose/Caddyfile for every request to the realm's login-actions pages but the
+	// reset-credentials form (the sign-in form, setting up a second step, a new password, the e-mail
+	// check, another identity provider), with the visitor's address in X-Forwarded-For and the request's
+	// method in X-Forwarded-Method. A submission (POST) takes one from the visitor's budget,
+	// SIGN_IN_ATTEMPTS_PER_MINUTE (30 if not set); anything else is always allowed. A visitor is an IPv4
+	// address or an IPv6 address's /64 block.
 	//
 	// GET /edge/sign-in
 	EdgeSignIn(ctx context.Context, params EdgeSignInParams) (EdgeSignInRes, error)
@@ -1989,11 +1991,12 @@ type Invoker interface {
 	ResendAdminUserInvitation(ctx context.Context, params ResendAdminUserInvitationParams) (ResendAdminUserInvitationRes, error)
 	// ResetAdminUserTwoStep invokes resetAdminUserTwoStep operation.
 	//
-	// Removes the account's authenticator apps and passkeys; its password stays, and where two-step
-	// sign-in is required the person sets up a new one at their next sign-in (identity.two_step_reset in
-	// the audit log; the person and the tenant's other administrators are told). Allowed where AdminUser.
-	// permissions.reset_two_step says: never one's own account, and a tenant admin not for an identity
-	// that another tenant holds too.
+	// Removes the account's authenticator apps and passkeys and signs the person out everywhere; its
+	// password stays, and where two-step sign-in is required the person sets up a new one at their next
+	// sign-in (identity.two_step_reset in the audit log; the person and the tenant's other
+	// administrators are told). A reset that stops part of the way is recorded and told too, and answers
+	// 502 with how many were removed. Allowed where AdminUser.permissions.reset_two_step says: never
+	// one's own account, and a tenant admin not for an identity that another tenant holds too.
 	//
 	// DELETE /api/admin/users/{id}/two-step
 	ResetAdminUserTwoStep(ctx context.Context, params ResetAdminUserTwoStepParams) (ResetAdminUserTwoStepRes, error)
@@ -15118,10 +15121,12 @@ func (c *Client) sendEdgeResetPassword(ctx context.Context, params EdgeResetPass
 
 // EdgeSignIn invokes edgeSignIn operation.
 //
-// Called by deploy/compose/Caddyfile for every request to the realm's login-actions/authenticate,
-// with the visitor's address in X-Forwarded-For and the request's method in X-Forwarded-Method. A
-// submission (a password, a two-step code) takes one from the visitor's budget,
-// SIGN_IN_ATTEMPTS_PER_MINUTE (30 if not set); anything else is always allowed.
+// Called by deploy/compose/Caddyfile for every request to the realm's login-actions pages but the
+// reset-credentials form (the sign-in form, setting up a second step, a new password, the e-mail
+// check, another identity provider), with the visitor's address in X-Forwarded-For and the request's
+// method in X-Forwarded-Method. A submission (POST) takes one from the visitor's budget,
+// SIGN_IN_ATTEMPTS_PER_MINUTE (30 if not set); anything else is always allowed. A visitor is an IPv4
+// address or an IPv6 address's /64 block.
 //
 // GET /edge/sign-in
 func (c *Client) EdgeSignIn(ctx context.Context, params EdgeSignInParams) (EdgeSignInRes, error) {
@@ -36188,11 +36193,12 @@ func (c *Client) sendResendAdminUserInvitation(ctx context.Context, params Resen
 
 // ResetAdminUserTwoStep invokes resetAdminUserTwoStep operation.
 //
-// Removes the account's authenticator apps and passkeys; its password stays, and where two-step
-// sign-in is required the person sets up a new one at their next sign-in (identity.two_step_reset in
-// the audit log; the person and the tenant's other administrators are told). Allowed where AdminUser.
-// permissions.reset_two_step says: never one's own account, and a tenant admin not for an identity
-// that another tenant holds too.
+// Removes the account's authenticator apps and passkeys and signs the person out everywhere; its
+// password stays, and where two-step sign-in is required the person sets up a new one at their next
+// sign-in (identity.two_step_reset in the audit log; the person and the tenant's other
+// administrators are told). A reset that stops part of the way is recorded and told too, and answers
+// 502 with how many were removed. Allowed where AdminUser.permissions.reset_two_step says: never
+// one's own account, and a tenant admin not for an identity that another tenant holds too.
 //
 // DELETE /api/admin/users/{id}/two-step
 func (c *Client) ResetAdminUserTwoStep(ctx context.Context, params ResetAdminUserTwoStepParams) (ResetAdminUserTwoStepRes, error) {

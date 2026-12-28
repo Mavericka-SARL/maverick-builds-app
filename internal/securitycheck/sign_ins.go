@@ -2,6 +2,7 @@ package securitycheck
 
 import (
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -27,6 +28,9 @@ type SignInCopy struct {
 	Behind bool
 	// Copied is the newest event copied, Newest the newest the realm holds.
 	Copied, Newest *time.Time
+	// Unrecorded are the kinds of event the realm does not record, of those
+	// the page and the alerts read: a realm made before they were added.
+	Unrecorded []string
 }
 
 // SignInRecords checks that the realm's sign-in events reach the Sign-ins
@@ -76,6 +80,12 @@ func SignInRecords(c SignInCopy) Check {
 		ch.Status = Failed
 	case late >= SignInLate || c.Behind:
 		ch.Status = Attention
+	case len(c.Unrecorded) > 0:
+		ch.Status = Attention
+		ch.Found = "The sign-in service does not record " + strings.Join(c.Unrecorded, ", ") + ": the realm was made before this release asked for them, " +
+			"so these do not reach the Sign-ins page, and an administrator's passkey removed tells nobody."
+		ch.Fix = "Record them: ./setup.sh keycloak with Docker Compose; on Kubernetes, scripts/keycloak-realm-hardening.sh with the variables of the guide."
+		return ch
 	default:
 		ch.Status = Passed
 		ch.Found = "Sign-ins are copied every minute and are up to date."

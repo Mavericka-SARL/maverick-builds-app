@@ -225,6 +225,6 @@ spec:
     - host: auth.mavericks.example.com                       # CHANGE
       http:
         paths:
-          - path: /realms/mavericks/login-actions/authenticate
+          - path: /realms/mavericks/login-actions
             pathType: Prefix
             backend: { service: { name: keycloak, port: { number: 8080 } } }

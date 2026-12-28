@@ -1158,9 +1158,11 @@ func oneLineName(s string) string {
 // unless another tenant's database holds the same identity, the
 // identity-provider account too, so no new token is issued.
 // adminResetTwoStep serves DELETE /api/admin/users/{id}/two-step: a person
-// who lost their phone gets their authenticator apps and passkeys removed, and
-// sets up a new one at their next sign-in where two-step sign-in is required.
-// The person and the tenant's other administrators are told; it is audited.
+// who lost their phone gets their authenticator apps and passkeys removed, is
+// signed out everywhere, and sets up a new one at their next sign-in where
+// two-step sign-in is required. The person and the tenant's other
+// administrators are told; it is audited, a reset that stops part of the way
+// too.
 // A tenant admin may not reset an identity that belongs to another tenant too:
 // the authenticator guards that tenant as well, so a platform admin does it.
 func (h *handler) adminResetTwoStep(ctx context.Context, w http.ResponseWriter, act *actor, tiers adminTiers, userID string) {
@@ -1182,17 +1184,29 @@ func (h *handler) adminResetTwoStep(ctx context.Context, w http.ResponseWriter, 
 		jsonErr(w, fmt.Errorf("forbidden: this person also belongs to another workspace, which their two-step sign-in guards too; a platform administrator can reset it"), http.StatusForbidden)
 		return
 	}
+	// Recorded and told whatever happens after the first removal: a reset
+	// that stops part of the way (2026-12-28) has still changed the account.
 	removed, err := h.kc.RemoveSecondFactors(ctx, sub)
-	if err != nil {
+	if err != nil && removed == 0 {
 		jsonErr(w, fmt.Errorf("the identity provider refused: %w", err), http.StatusBadGateway)
 		return
+	}
+	md := map[string]string{"email": email, "removed": strconv.Itoa(removed)}
+	if err != nil {
+		md["failed"] = err.Error()
+	}
+	// Whoever holds the lost phone, or took the account, is signed out
+	// everywhere: the reset is meant to stop them.
+	signOutErr := h.kc.SignOut(ctx, sub)
+	if signOutErr != nil {
+		md["sign_out_failed"] = signOutErr.Error()
 	}
 	h.twoStep.forgetPerson(sub)
 	if err := auditlog.Write(ctx, h.db.For(ctx), auditlog.Fields{
 		Category: auditlog.CategoryAdmin, EventType: auditlog.EventTwoStepReset,
 		ActorUserID: act.UserID, ActorRole: strings.Join(act.Roles, ","),
 		ResourceType: "identity_user", ResourceID: userID,
-		Metadata: map[string]string{"email": email, "removed": strconv.Itoa(removed)},
+		Metadata: md,
 	}); err != nil {
 		jsonErr(w, err, http.StatusInternalServerError)
 		return
@@ -1200,7 +1214,15 @@ func (h *handler) adminResetTwoStep(ctx context.Context, w http.ResponseWriter, 
 	if removed > 0 && tenant != "" {
 		h.tellTwoStepReset(ctx, act, tenant, userID, name)
 	}
-	jsonOK(w, map[string]any{"status": "ok", "removed": removed})
+	if err != nil {
+		jsonErr(w, fmt.Errorf("the identity provider stopped after removing %d: %w; try again to remove the rest", removed, err), http.StatusBadGateway)
+		return
+	}
+	if signOutErr != nil {
+		jsonErr(w, fmt.Errorf("removed %d, but the identity provider did not sign the person out: %w; try again", removed, signOutErr), http.StatusBadGateway)
+		return
+	}
+	jsonOK(w, map[string]any{"status": "ok", "removed": removed, "signed_out": true})
 }
 
 // tellTwoStepReset tells the person, and the tenant's other administrators,
@@ -1219,7 +1241,7 @@ func (h *handler) tellTwoStepReset(ctx context.Context, act *actor, tenant, user
 	tellAdmins(ctx, db, people, act.UserID, userID, securityTwoStepResetTemplate,
 		"Two-step sign-in of "+oneLineName(name)+" was reset",
 		oneLineName(act.Name)+" removed the authenticator app or passkey of "+oneLineName(name)+
-			". At their next sign-in they set up a new one where two-step sign-in is required. If nobody asked for this, "+
+			", and signed them out everywhere. At their next sign-in they set up a new one where two-step sign-in is required. If nobody asked for this, "+
 			"disable the account and look at its sign-ins on the Sign-ins page.")
 }
 

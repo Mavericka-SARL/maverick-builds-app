@@ -33,6 +33,7 @@ Nobody else can open it. It is part of every edition.
 | Where the data goes: hosting and AI | Where the installation keeps data (as its operator states it, `LEGAL_HOSTING`), the workspace's AI switch ([AI_KEYS.md](AI_KEYS.md#the-ai-switch)), and each AI provider that can receive its data, through whose key or connection. Attention while providers can receive data and nobody has chosen which |
 | Access reviewed by a person | A person confirms that the list of people and roles is right (90 days) |
 | Webhooks | Where the tenant's notifications are posted (the address, without its path), and attention when it is reached over `http://` or the posts carry no signature. The signing secret is stored sealed under the deployment's key |
+| Penetration test by an outside firm | A person records a test of the installation the workspace runs on, with the firm and where its report is in the note (a year). Not asked on the hosted Playground, a test service: [PENETRATION_TESTING.md](PENETRATION_TESTING.md) says how to have your own installation tested |
 
 ## The checks of the installation
 
@@ -46,10 +47,11 @@ Nobody else can open it. It is part of every edition.
 | Restore tested by a person | A person restored a backup somewhere spare and checked the data, and confirms it (180 days) |
 | Database and admin consoles closed to the network | From the server itself, the gateway tries its public addresses on the ports that stay inside the stack (PostgreSQL 5432, PgBouncer 5433 and 6432, Keycloak 8080 and 8443, the storage or Keycloak's management port 9000, a storage console 9001), and asks the sign-in host's `/admin`, which the proxy refuses (403) to whoever `KEYCLOAK_ADMIN_FROM` does not name. It checks the sign-in host's certificate as a browser would: behind one the server does not trust, `/admin` is not asked, and the row says so. Anything answering fails; what could not be tried needs attention. It cannot see past a firewall in front of the server, hence the next row |
 | Only ports 80 and 443 open to the network | A person scans the server from another network, or reads the firewall's rules, and confirms (180 days) |
-| Where the installation sends data | Every place outside the installation it sends data to, as far as the gateway knows: the e-mail relay, the backups' storage, AI providers with the installation's or the workspaces' keys, the chat connector's hosts, the update check, a telemetry collector, and the workspaces' connections to other systems. For the records of who processes the data |
+| Where the installation sends data | Every place outside the installation it sends data to, as far as the gateway knows: the e-mail relay, the backups' storage, AI providers with the installation's or the workspaces' keys, the chat connector's hosts, the update check, a telemetry collector, the workspaces' webhooks (each address, with how many workspaces post there), and the workspaces' connections to other systems. For the records of who processes the data |
 | Release and updates | The release this installation runs, and its PostgreSQL. With `UPDATE_CHECK=true` the gateway asks GitHub once a day for the newest release: an older one needs attention, and one older than the newest with security fixes fails. Without it, a person compares with the releases page and confirms (30 days). A build that is not a release has nothing to compare with |
-| Sign-in records | Whether the gateway reads the sign-in service's events (failed when it may not: `view-events`), and how far its copy is behind the newest: attention from 10 minutes, or when the last copy stopped with more to read; failed from an hour. The alert of repeated failed sign-ins is as late as the copy |
+| Sign-in records | Whether the gateway reads the sign-in service's events (failed when it may not: `view-events`), and how far its copy is behind the newest: attention from 10 minutes, or when the last copy stopped with more to read; failed from an hour. Attention too when the sign-in service does not record a kind of event the page and the alerts read, as a realm made before release 2026.12.28 does not record a passkey removed (`./setup.sh keycloak` adds it) |
 | E-mail relay | Attention when no mail relay is set (`SMTP_HOST`): security alerts then reach administrators only in the console, and password links and invitations are not sent |
+| Penetration test by an outside firm | A person records a test of the installation, with the firm and where its report is in the note (a year): [PENETRATION_TESTING.md](PENETRATION_TESTING.md) |
 
 On the hosted Playground a tenant cannot see or mend the servers: the page says who
 looks after them and when their checks last ran.
@@ -114,18 +116,35 @@ Keycloak account holds the read-only `view-events` right
 (`./setup.sh keycloak`, or `scripts/keycloak-provisioning-setup.sh`); until then
 the page says the events are not read.
 
-Each copy moves forward from the newest event it holds, up to 10,000 a minute,
-then reads the five minutes before that again in part, for an event that arrived
-late. A flood of failed sign-ins larger than that leaves the copy behind for as
-long as it lasts; it catches up afterwards, and the Security check's **Sign-in
-records** row says how far behind it is meanwhile.
+Each copy moves forward from the newest event it holds, page after page until it
+has caught up or forty seconds have passed, then reads the five minutes before
+that again in part, for an event that arrived late. Only a flood larger than the
+sign-in service can hand over in that time leaves the copy behind, and the next
+copy goes on from there; the Security check's **Sign-in records** row says how
+far behind it is meanwhile.
+
+The alerts below look at what was copied in the last ten minutes, whatever
+its own time: a burst that reaches the gateway late, because the copy was
+behind or the gateway was down, is told when it arrives. The export follows the
+order of the copy as well ([AUDIT_EXPORT.md](AUDIT_EXPORT.md#sign-ins)).
+
+The sign-in service records each kind of event the page and the alerts read: a
+realm made before release 2026.12.28 does not record a passkey removed
+(`REMOVE_CREDENTIAL`) until `./setup.sh keycloak` (on Kubernetes,
+`scripts/keycloak-realm-hardening.sh`) adds the kinds it lacks; the **Sign-in
+records** row says so meanwhile.
 
 **Too many sign-in attempts from one address.** Keycloak locks an account after
 ten wrong passwords; one address trying many accounts is limited before Keycloak:
-30 submissions of the sign-in form a minute (a password or a two-step code), then
-"Too many sign-in attempts" for a minute. With Docker Compose, Caddy asks the
-gateway (`SIGN_IN_ATTEMPTS_PER_MINUTE` in `.env`); on Kubernetes, Traefik's
-`sign-in-ratelimit` middleware does it.
+30 submissions a minute of the sign-in pages (the sign-in form with a password,
+a two-step code or a passkey, and the pages after it: setting up a second step,
+a new password, the e-mail check, signing in with another identity provider),
+then "Too many sign-in attempts" for a minute. The "Forgot password?" form has
+its own five a minute. An IPv6 address counts with its /64 block, which one
+household or server holds whole, in the limits as in the alerts. With Docker
+Compose, Caddy asks the gateway (`SIGN_IN_ATTEMPTS_PER_MINUTE` in `.env`); on
+Kubernetes, Traefik's `sign-in-ratelimit` middleware does it, counting each
+request to those pages.
 
 ## What administrators are told by themselves
 
@@ -135,15 +154,24 @@ tenant chose for e-mail, when the installation can send it
 
 - **a new administrator or developer**: every other administrator is told;
 - **a new API token**: every administrator and the person it acts as are told;
-- **two-step sign-in reset by an administrator** (a lost phone): the person and
-  every other administrator are told;
+- **two-step sign-in reset by an administrator** (a lost phone): the person is
+  signed out everywhere, and the person and every other administrator are told.
+  A reset that stops part of the way is recorded and told too, and says how many
+  were removed;
+- **two-step sign-in reset on the server** (`./setup.sh reset-two-step`, for an
+  administrator who is locked out): within a minute it is in the audit log of
+  each workspace the person belongs to, with "server" as who did it, and the
+  person, those workspaces' administrators and the platform administrators are
+  told;
 - **one address failing to sign in to five or more of the tenant's accounts within 15
   minutes** (one password tried at many accounts, which each account's own lock
-  does not see): every administrator is told, once while it lasts. Across the
-  installation, ten or more names from one address, names nobody has included,
-  tell the platform administrators;
+  does not see), an IPv6 /64 block counting as one address: every administrator
+  is told, once while it lasts. Across the installation, ten or more names from
+  one address, names nobody has included, tell the platform administrators. A
+  workspace with its own database that nobody is using is woken for it;
 - **an administrator removing their authenticator app or passkey** on their
-  account page: every administrator and the person are told;
+  account page: every administrator and the person are told, once for each
+  removal (Keycloak writes two events for an app);
 - **an administrator signing in from a new network** (Enterprise, feature
   `new_network_alert`): a network, the same /24 or /48, none of their sign-ins of
   the last 90 days came from; every administrator and the person are told. A

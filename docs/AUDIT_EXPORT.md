@@ -77,6 +77,13 @@ service keeps them.
 GET /api/admin/audit/export?source=sign_ins&format=jsonl&since=2026-12-01&limit=10000
 ```
 
+A collector's pages of sign-ins (with `limit` or `after`) follow the order in
+which the gateway copied the records, not their own time (since 2026.12.28):
+when the copy falls behind, a record that arrives late still comes after the
+cursor you stored. A page holds the records copied at least 30 seconds before,
+when all that come before them are written. A cursor from an earlier release
+still works. A download without `limit` lists the records by their time.
+
 ## Retention
 
 **Tenant admin › Audit Log › Retention**: how many days of events to keep. `0`

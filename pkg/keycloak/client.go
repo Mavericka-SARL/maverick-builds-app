@@ -556,6 +556,14 @@ func (c *Client) RemoveSecondFactors(ctx context.Context, sub string) (int, erro
 	return n, nil
 }
 
+// SignOut ends every session of the account, in every browser and app: its
+// refresh tokens stop working, so a console signed in elsewhere has to sign
+// in again (an access token it holds lasts its few minutes).
+func (c *Client) SignOut(ctx context.Context, sub string) error {
+	_, err := c.do(ctx, http.MethodPost, "/users/"+url.PathEscape(sub)+"/logout", nil, nil)
+	return err
+}
+
 // Unlock lifts the wait Keycloak puts an account under after too many wrong
 // passwords (its brute-force detection).
 func (c *Client) Unlock(ctx context.Context, sub string) error {

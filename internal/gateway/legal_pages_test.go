@@ -362,3 +362,15 @@ func TestLegalTrailingSlash(t *testing.T) {
 		t.Errorf("/terms itself was redirected (%d)", rec.Code)
 	}
 }
+
+// The terms send whoever wants the software tested to an installation of
+// their own and the guide that says how (2026-12-28); the guide is there.
+func TestTermsPointToThePenetrationTestingGuide(t *testing.T) {
+	text := docText(termsDocument(acmeLegal, "maverickbuilds.app", nil))
+	if !strings.Contains(text, "docs/PENETRATION_TESTING.md") || !strings.Contains(text, "an installation of your own") {
+		t.Fatalf("the terms do not point to the guide: %s", text)
+	}
+	if _, err := os.Stat("../../docs/PENETRATION_TESTING.md"); err != nil {
+		t.Fatalf("the guide the terms name: %v", err)
+	}
+}

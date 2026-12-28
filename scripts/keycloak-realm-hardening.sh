@@ -9,8 +9,8 @@
 # from before these defaults keeps what it had until this runs. The values come
 # from that same file (deploy/compose/keycloak/mavericks-realm.json). What an
 # administrator has already configured is kept: a password policy that exists,
-# events that are already recorded, and an account or sign-in theme of your own.
-# Idempotent.
+# events that are already recorded (the kinds this release reads are added to
+# them), and an account or sign-in theme of your own. Idempotent.
 #
 #   KEYCLOAK_URL=https://auth.example.com \
 #   KEYCLOAK_ADMIN_PASSWORD=... \
@@ -49,7 +49,16 @@ if now.get("passwordPolicy"):
 else:
     take("passwordPolicy")
 if now.get("eventsEnabled"):
-    say("sign-in events are already recorded: kept as they are")
+    # The kinds this release reads that the realm does not record yet are
+    # added (a passkey removed: REMOVE_CREDENTIAL, 2026-12-28); the ones an
+    # administrator added are kept. An empty list records every kind.
+    have = now.get("enabledEventTypes") or []
+    missing = [t for t in want["enabledEventTypes"] if have and t not in have]
+    if missing:
+        out["enabledEventTypes"] = have + missing
+        say("sign-in events: now recorded as well: " + ", ".join(missing))
+    else:
+        say("sign-in events are already recorded: kept as they are")
 else:
     take("eventsEnabled", "eventsExpiration", "enabledEventTypes")
 if now.get("adminEventsEnabled"):

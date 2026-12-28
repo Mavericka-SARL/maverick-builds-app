@@ -115,27 +115,63 @@ func RunInstallationSecurityWatch(ctx context.Context, deps SecurityWatchDeps, l
 		if err := tellInstallationAddressAttempts(ctx, deps.Control, time.Now()); err != nil && ctx.Err() == nil {
 			log.Warn().Err(err).Msg("security watch: addresses trying many accounts")
 		}
+		if err := tellInstallationServerResets(ctx, deps.Control, time.Now()); err != nil && ctx.Err() == nil {
+			log.Warn().Err(err).Msg("security watch: two-step resets made on the server")
+		}
 		if err := s.dailyChecks(ctx, deps.Control, "", time.Now()); err != nil && ctx.Err() == nil {
 			log.Warn().Err(err).Msg("security watch: the installation")
 		}
 	}
 }
 
-// visitTenantsUnderAttempts wakes the tenants with an account that has had
-// failedSignInBurst failed sign-ins within failedSignInWindow, so their watch
-// tells their administrators although nobody uses the workspace (a tenant's
-// own database sleeps until then). An account is visited for again only after
-// failedSignInQuiet, as it is told of. visited is the caller's, by account.
+// visitTenantsUnderAttempts wakes the tenants their watch has news for
+// although nobody uses the workspace (a tenant's own database sleeps until
+// then): an account with failedSignInBurst failed sign-ins within
+// failedSignInWindow, an address that tried addressAccountsTenant accounts
+// or more in that time (accounts of any tenant: the tenant's own watch
+// counts its own), and a second step removed with the server's command. A
+// tenant is visited for the same news again only after failedSignInQuiet.
+// visited is the caller's, by news and tenant.
 func visitTenantsUnderAttempts(ctx context.Context, control *pgxpool.Pool, visit func(string), visited map[string]time.Time, now time.Time) error {
 	if control == nil {
 		return nil
 	}
+	fs, err := recentSignInFailures(ctx, control, nil, now)
+	if err != nil {
+		return err
+	}
+	news := map[string][]string{} // account -> what it is news of
+	for _, b := range accountBursts(fs) {
+		news[b.key] = append(news[b.key], "failures "+b.key)
+	}
+	for _, b := range visitorBursts(fs, addressAccountsTenant, false) {
+		for _, sub := range b.accounts {
+			news[sub] = append(news[sub], "address "+b.key)
+		}
+	}
+	resets, err := control.Query(ctx, `SELECT id::text, user_sub FROM platform.server_two_step_reset WHERE at > $1`, now.Add(-serverResetTold))
+	if err != nil {
+		return err
+	}
+	if err := forEachRow(resets, func(r pgx.CollectableRow) error {
+		var id, sub string
+		if err := r.Scan(&id, &sub); err != nil {
+			return err
+		}
+		news[sub] = append(news[sub], "reset "+id)
+		return nil
+	}); err != nil {
+		return err
+	}
+	if len(news) == 0 {
+		return nil
+	}
+	subs := make([]string, 0, len(news))
+	for sub := range news {
+		subs = append(subs, sub)
+	}
 	rows, err := control.Query(ctx, `
-		SELECT b.user_sub, d.customer_id::text
-		FROM (SELECT user_sub FROM platform.sign_in_event
-		      WHERE type = 'LOGIN_ERROR' AND user_sub IS NOT NULL AND at > $1
-		      GROUP BY user_sub HAVING count(*) >= $2) b
-		JOIN platform.user_directory d ON d.keycloak_sub = b.user_sub`, now.Add(-failedSignInWindow), failedSignInBurst)
+		SELECT keycloak_sub, customer_id::text FROM platform.user_directory WHERE keycloak_sub = ANY($1)`, subs)
 	if err != nil {
 		return err
 	}
@@ -144,20 +180,37 @@ func visitTenantsUnderAttempts(ctx context.Context, control *pgxpool.Pool, visit
 	if err != nil {
 		return err
 	}
-	for sub, at := range visited {
+	for key, at := range visited {
 		if now.Sub(at) >= failedSignInQuiet {
-			delete(visited, sub)
+			delete(visited, key)
 		}
 	}
+	woken := map[string]bool{}
 	for _, h := range hits {
-		key := h.sub + " " + h.tenant
-		if _, ok := visited[key]; ok {
-			continue
+		for _, n := range news[h.sub] {
+			key := n + " " + h.tenant
+			if _, ok := visited[key]; ok {
+				continue
+			}
+			visited[key] = now
+			if !woken[h.tenant] {
+				woken[h.tenant] = true
+				visit(h.tenant)
+			}
 		}
-		visited[key] = now
-		visit(h.tenant)
 	}
 	return nil
+}
+
+// forEachRow calls fn for each row, and closes them.
+func forEachRow(rows pgx.Rows, fn func(pgx.CollectableRow) error) error {
+	defer rows.Close()
+	for rows.Next() {
+		if err := fn(rows); err != nil {
+			return err
+		}
+	}
+	return rows.Err()
 }
 
 // watchTenant tells the tenant's administrators what is new since the last
@@ -231,6 +284,9 @@ func (s *securityChecker) watchTenant(ctx context.Context, db *pgxpool.Pool, ten
 		return err
 	}
 	if err := s.tellNewNetwork(ctx, db, tenant, people, now); err != nil {
+		return err
+	}
+	if err := s.tellServerResets(ctx, db, tenant, people, now); err != nil {
 		return err
 	}
 	return s.dailyChecks(ctx, db, tenant, now)

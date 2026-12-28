@@ -166,6 +166,10 @@ spec:
     average: 5
     period: 1m
     burst: 5
+    # An IPv6 visitor holds a /64 whole: one budget for the block.
+    sourceCriterion:
+      ipStrategy:
+        ipv6Subnet: 64
 ---
 # The reset form's own route, so the limit applies to it and nothing else:
 # Traefik ranks routers by the length of their rule, so this longer path
@@ -202,12 +206,16 @@ spec:
                 port:
                   number: 8080
 ---
-# Sign-in form submissions (a password, a two-step code) per visitor's
-# address. Keycloak's own lock counts failures per account; one address trying
-# many accounts is limited here. Thirty a minute is an office behind one
-# address signing in at nine, and a guesser at one password in two seconds.
-# As above: per Traefik replica, in memory. The Compose stack's Caddy asks the
-# gateway instead (internal/gateway/edge_ratelimit.go, SIGN_IN_ATTEMPTS_PER_MINUTE).
+# The sign-in pages per visitor's address: the sign-in form (a password, a
+# two-step code, a passkey) and the pages after it (setting up a second step,
+# a new password, the e-mail check, another identity provider). Keycloak's own
+# lock counts failures per account; one address trying many accounts is
+# limited here, and so is the mail those pages send. Thirty a minute is an
+# office behind one address signing in at nine, and a guesser at one password
+# in two seconds; Traefik counts each request to these pages, a page shown
+# after a submission too. An IPv6 visitor is its /64 block. As above: per
+# Traefik replica, in memory. The Compose stack's Caddy asks the gateway
+# instead (internal/gateway/edge_ratelimit.go, SIGN_IN_ATTEMPTS_PER_MINUTE).
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
 metadata:
@@ -222,9 +230,13 @@ spec:
     average: 30
     period: 1m
     burst: 30
+    sourceCriterion:
+      ipStrategy:
+        ipv6Subnet: 64
 ---
-# The sign-in form's own route, as the reset form's above: the longer path
-# wins over the auth host's "/". Overlays set the host and secret.
+# The sign-in pages' own route, as the reset form's above: the longer path
+# wins over the auth host's "/", and the reset form's, longer still, over
+# this one. Overlays set the host and secret.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -247,7 +259,7 @@ spec:
     - host: auth.mavericks.example.com
       http:
         paths:
-          - path: /realms/mavericks/login-actions/authenticate
+          - path: /realms/mavericks/login-actions
             pathType: Prefix
             backend:
               service:

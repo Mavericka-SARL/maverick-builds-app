@@ -31,9 +31,17 @@ const (
 	addressAccountsTenant       = 5
 	addressAccountsInstallation = 10
 	// secondStepLookBack and newNetworkLookBack are how far back the watch
-	// looks for those events; each is told once (security_seen).
+	// looks for those events, by when they were copied, so one that arrives
+	// late is told too; each is told once (security_seen).
 	secondStepLookBack = 24 * time.Hour
 	newNetworkLookBack = time.Hour
+	// pairedRemovalWait: Keycloak 26 writes REMOVE_TOTP and REMOVE_CREDENTIAL
+	// for one authenticator app removed, and REMOVE_CREDENTIAL alone for a
+	// passkey. A REMOVE_TOTP is told only when no REMOVE_CREDENTIAL of the
+	// same account came within pairedRemovalSpan of it, and only once it has
+	// been copied this long, so its pair has had the time of a pull to come.
+	pairedRemovalWait = signInPullFor + 5*time.Second
+	pairedRemovalSpan = 10 * time.Second
 	// knownNetworkFor is how far back a network counts as known: as long as
 	// the sign-in records are kept.
 	knownNetworkFor = signInKeep
@@ -67,29 +75,14 @@ func (s *securityChecker) tellAddressAttempts(ctx context.Context, db *pgxpool.P
 	if len(subs) == 0 {
 		return nil
 	}
-	rows, err := s.control.Query(ctx, `
-		SELECT ip_address, array_agg(DISTINCT user_sub), count(*), min(at), max(at)
-		FROM platform.sign_in_event
-		WHERE type = 'LOGIN_ERROR' AND user_sub = ANY($1) AND at > $2 AND ip_address <> ''
-		GROUP BY ip_address HAVING count(DISTINCT user_sub) >= $3`, subs, now.Add(-failedSignInWindow), addressAccountsTenant)
+	fs, err := recentSignInFailures(ctx, s.control, subs, now)
 	if err != nil {
 		return err
 	}
-	type burst struct {
-		ip          string
-		subs        []string
-		n           int
-		first, last time.Time
-	}
-	bursts, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (b burst, err error) {
-		return b, r.Scan(&b.ip, &b.subs, &b.n, &b.first, &b.last)
-	})
-	if err != nil {
-		return err
-	}
+	bursts := visitorBursts(fs, addressAccountsTenant, false)
 	refs := make([]string, len(bursts))
 	for i, b := range bursts {
-		refs[i] = b.ip
+		refs[i] = b.key
 	}
 	news, err := claimSeen(ctx, db, tenant, "address_attempts", refs)
 	if err != nil {
@@ -98,19 +91,19 @@ func (s *securityChecker) tellAddressAttempts(ctx context.Context, db *pgxpool.P
 	var name string
 	_ = db.QueryRow(ctx, `SELECT name FROM core.customer WHERE id = $1::uuid`, tenant).Scan(&name)
 	for _, b := range bursts {
-		if !slices.Contains(news, b.ip) {
+		if !slices.Contains(news, b.key) {
 			continue
 		}
 		var names []string
-		for _, sub := range b.subs {
+		for _, sub := range b.accounts {
 			names = append(names, personName(bySub[sub]))
 		}
 		tellAdmins(ctx, db, people, "", "", securityAddressTemplate,
-			fmt.Sprintf("One address tried %d accounts in “%s”", len(b.subs), oneLineName(name)),
-			fmt.Sprintf("Between %s and %s UTC the address %s failed to sign in %d times to %d accounts of “%s”: %s. "+
+			fmt.Sprintf("One address tried %d accounts in “%s”", len(b.accounts), oneLineName(name)),
+			fmt.Sprintf("Between %s and %s UTC %s failed to sign in %d times to %d accounts of “%s”: %s. "+
 				"Somebody may be trying a password at many accounts. Each account's own lock does not see it; "+
 				"have these people choose new passwords and set up two-step sign-in, or require it. Every attempt is on the Sign-ins page.",
-				b.first.UTC().Format("15:04"), b.last.UTC().Format("15:04"), b.ip, b.n, len(b.subs), oneLineName(name), strings.Join(names, ", ")))
+				b.first.UTC().Format("15:04"), b.last.UTC().Format("15:04"), visitorWords(b.key), b.n, len(b.accounts), oneLineName(name), strings.Join(names, ", ")))
 	}
 	return nil
 }
@@ -123,33 +116,19 @@ func tellInstallationAddressAttempts(ctx context.Context, control *pgxpool.Pool,
 	if control == nil {
 		return nil
 	}
-	rows, err := control.Query(ctx, `
-		SELECT ip_address, count(DISTINCT COALESCE(user_sub, lower(username))), count(*), min(at), max(at)
-		FROM platform.sign_in_event
-		WHERE type = 'LOGIN_ERROR' AND at > $1 AND ip_address <> ''
-		GROUP BY ip_address HAVING count(DISTINCT COALESCE(user_sub, lower(username))) >= $2`, now.Add(-failedSignInWindow), addressAccountsInstallation)
+	fs, err := recentSignInFailures(ctx, control, nil, now)
 	if err != nil {
 		return err
 	}
-	type burst struct {
-		ip          string
-		names, n    int
-		first, last time.Time
-	}
-	bursts, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (b burst, err error) {
-		return b, r.Scan(&b.ip, &b.names, &b.n, &b.first, &b.last)
-	})
-	if err != nil {
-		return err
-	}
+	bursts := visitorBursts(fs, addressAccountsInstallation, true)
 	refs := make([]string, len(bursts))
 	for i, b := range bursts {
-		refs[i] = b.ip
+		refs[i] = b.key
 	}
 	if _, err := control.Exec(ctx, `DELETE FROM platform.installation_seen WHERE kind = 'address_attempts' AND ref <> ALL($1)`, refs); err != nil {
 		return err
 	}
-	rows, err = control.Query(ctx, `
+	rows, err := control.Query(ctx, `
 		INSERT INTO platform.installation_seen (kind, ref) SELECT 'address_attempts', unnest($1::text[])
 		ON CONFLICT DO NOTHING RETURNING ref`, refs)
 	if err != nil {
@@ -165,14 +144,14 @@ func tellInstallationAddressAttempts(ctx context.Context, control *pgxpool.Pool,
 	}
 	store := notification.NewStore(control)
 	for _, b := range bursts {
-		if !slices.Contains(news, b.ip) {
+		if !slices.Contains(news, b.key) {
 			continue
 		}
-		subject := fmt.Sprintf("One address tried %d accounts on this installation", b.names)
-		message := fmt.Sprintf("Between %s and %s UTC the address %s failed to sign in %d times, to %d different names. "+
+		subject := fmt.Sprintf("One address tried %d accounts on this installation", len(b.accounts))
+		message := fmt.Sprintf("Between %s and %s UTC %s failed to sign in %d times, to %d different names. "+
 			"Somebody may be trying a password at many accounts. The Sign-ins page (no tenant chosen) lists every attempt; "+
 			"each tenant whose accounts were among them is told too. Sign-in attempts are limited per address at the proxy.",
-			b.first.UTC().Format("15:04"), b.last.UTC().Format("15:04"), b.ip, b.n, b.names)
+			b.first.UTC().Format("15:04"), b.last.UTC().Format("15:04"), visitorWords(b.key), b.n, len(b.accounts))
 		for _, id := range admins {
 			_, _ = store.NotifyUrgent(ctx, id, securityAddressTemplate, map[string]string{"subject": subject, "message": message}, securityResource, securityAddressTemplate)
 		}
@@ -193,7 +172,8 @@ func platformAdminIDs(ctx context.Context, control *pgxpool.Pool) ([]string, err
 // tellSecondStepRemoved tells a tenant's administrators, and the person, when
 // an administrator's authenticator app or passkey is removed from their
 // account page: whoever holds an administrator's password could do it to keep
-// the account. (A reset by another administrator is told where it is done.)
+// the account. Once for each removal, an app's two events together. (A reset
+// by another administrator is told where it is done.)
 func (s *securityChecker) tellSecondStepRemoved(ctx context.Context, db *pgxpool.Pool, tenant string, people []securitycheck.Person, now time.Time) error {
 	if s.control == nil {
 		return nil
@@ -203,9 +183,15 @@ func (s *securityChecker) tellSecondStepRemoved(ctx context.Context, db *pgxpool
 		return nil
 	}
 	rows, err := s.control.Query(ctx, `
-		SELECT id, user_sub, at, ip_address FROM platform.sign_in_event
-		WHERE type IN ('REMOVE_TOTP', 'REMOVE_CREDENTIAL') AND user_sub = ANY($1) AND at > $2
-		ORDER BY at`, subs, now.Add(-secondStepLookBack))
+		SELECT e.id, e.user_sub, e.at, e.ip_address FROM platform.sign_in_event e
+		WHERE e.user_sub = ANY($1) AND e.copied_at > $2
+		  AND (e.type = 'REMOVE_CREDENTIAL'
+		       OR (e.type = 'REMOVE_TOTP' AND e.copied_at <= $3 AND NOT EXISTS (
+		           SELECT 1 FROM platform.sign_in_event c
+		           WHERE c.type = 'REMOVE_CREDENTIAL' AND c.user_sub = e.user_sub
+		             AND c.at BETWEEN e.at - $4::interval AND e.at + $4::interval)))
+		ORDER BY e.at`, subs, now.Add(-secondStepLookBack), now.Add(-pairedRemovalWait),
+		fmt.Sprintf("%d seconds", int(pairedRemovalSpan.Seconds())))
 	if err != nil {
 		return err
 	}
@@ -262,7 +248,7 @@ func (s *securityChecker) tellNewNetwork(ctx context.Context, db *pgxpool.Pool, 
 		       COALESCE((SELECT array_agg(DISTINCT p.ip_address) FROM platform.sign_in_event p
 		                 WHERE p.type = 'LOGIN' AND p.user_sub = e.user_sub AND p.at < e.at AND p.at > e.at - $3::interval AND p.ip_address <> ''), '{}')
 		FROM platform.sign_in_event e
-		WHERE e.type = 'LOGIN' AND e.user_sub = ANY($1) AND e.at > $2 AND e.ip_address <> ''
+		WHERE e.type = 'LOGIN' AND e.user_sub = ANY($1) AND e.copied_at > $2 AND e.ip_address <> ''
 		ORDER BY e.at`, subs, now.Add(-newNetworkLookBack), fmt.Sprintf("%d seconds", int(knownNetworkFor.Seconds())))
 	if err != nil {
 		return err

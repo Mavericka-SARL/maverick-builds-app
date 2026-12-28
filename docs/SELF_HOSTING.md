@@ -73,7 +73,7 @@ In a terminal on that machine:
 ```bash
 git clone https://github.com/Mavericka-SARL/maverick-builds-app.git maverickbuilds
 cd maverickbuilds
-git checkout 2026.12.27.2          # a release: the newest is on the Releases page
+git checkout 2026.12.28          # a release: the newest is on the Releases page
 cd deploy/compose
 ./setup.sh install
 ```
@@ -362,7 +362,7 @@ Certificates cannot be issued until they do.
 ```bash
 git clone https://github.com/Mavericka-SARL/maverick-builds-app.git maverickbuilds
 cd maverickbuilds
-git checkout 2026.12.27.2          # a release: the newest is on the Releases page
+git checkout 2026.12.28          # a release: the newest is on the Releases page
 cd deploy/compose
 ```
 
@@ -484,7 +484,7 @@ checked out:
 
 ```bash
 COMPOSE_FILE=docker-compose.yml:docker-compose.release.yml
-MAVERICKS_RELEASE=2026.12.27.2
+MAVERICKS_RELEASE=2026.12.28
 ```
 
 To run changes of your own instead, remove both lines and build from
@@ -829,7 +829,7 @@ read its notes, and put it in the second command:
 
 ```bash
 git fetch --tags
-git checkout 2026.12.27.2
+git checkout 2026.12.28
 ./setup.sh upgrade
 ```
 
@@ -846,6 +846,25 @@ backup-schedule.sh now`, `git checkout`, `./setup.sh env`, the release's name in
 `MAVERICKS_RELEASE` in `.env`, `./setup.sh pull`, `docker compose up -d`,
 `./setup.sh keycloak`, `./setup.sh check`. An installation built from source has no
 `MAVERICKS_RELEASE`, and is built again with `docker compose up -d --build`.
+
+**Every sign-in page limited, and passkeys recorded (after 2026.12.27.2).** The
+limit of 30 a minute per address now covers every sign-in page, not the
+password form alone: a two-step code or a passkey, setting up a second step, a
+new password, the e-mail check, another identity provider. An IPv6 address
+counts with its /64 block. Keycloak now records a passkey removed
+(`REMOVE_CREDENTIAL`): `./setup.sh upgrade` adds the kinds of event your realm
+lacks and keeps the ones you added (by hand: `./setup.sh keycloak`; on
+Kubernetes, `scripts/keycloak-realm-hardening.sh`). Until then the Security
+check's **Sign-in records** row says which are missing. On Kubernetes, an
+overlay of your own that names the sign-in route's path
+(`/realms/mavericks/login-actions/authenticate`) takes the base's shorter one,
+`/realms/mavericks/login-actions`. A two-step reset now signs the person out
+everywhere, and one made on the server (`./setup.sh reset-two-step`) is in the
+audit log and told to the administrators. The built-in terms point whoever
+wants the software tested to an installation of their own and
+[PENETRATION_TESTING.md](PENETRATION_TESTING.md) (section 4): it takes nothing
+from anyone, so no notice is due; move `LEGAL_UPDATED` if you want the date to
+show it.
 
 **The privacy notice names workspace administrators as readers of sign-in records
 (after 2026.12.27).** Since 2026.12.27 they see their people's sign-ins and get the
@@ -1145,13 +1164,15 @@ A new install starts with these, in Keycloak's `mavericks` realm:
   people who sign in with Google or a company account, the second step is set up
   there. Nobody can set it up for someone else. When a phone is lost, an
   administrator resets it under **People** (**Reset two-step sign-in**): the person
-  sets up a new one at their next sign-in, and they and the other administrators
-  are told. When the only administrator lost theirs, on the server:
-  `./setup.sh reset-two-step their@address` (on Kubernetes:
+  is signed out everywhere, sets up a new one at their next sign-in, and they and
+  the other administrators are told. When the only administrator lost theirs, on
+  the server: `./setup.sh reset-two-step their@address` (on Kubernetes:
   `kubectl exec deploy/gateway -- /app reset-two-step their@address`), which also
-  lifts the wait after too many wrong passwords.
+  signs them out everywhere and lifts the wait after too many wrong passwords. It
+  is in the audit log, and the person and the administrators are told.
 - **Sign-in attempts** are limited per address as well: 30 submissions of the
-  sign-in form a minute, then "Too many sign-in attempts" for a minute. Many
+  sign-in pages a minute (an IPv6 address counts with its /64 block), then "Too
+  many sign-in attempts" for a minute. Many
   people behind one address (an office) may need more:
   `SIGN_IN_ATTEMPTS_PER_MINUTE` in `.env`; on Kubernetes, the
   `sign-in-ratelimit` middleware in your overlay.
@@ -1342,7 +1363,7 @@ of your own. Then edit it:
    appear several times and must agree everywhere), the storage class, the
    SMTP relay and sender, and the address the backup watchdog alerts.
 2. **`kustomization.yaml`** — its `images:` block pins every image to the
-   release `2026.12.27.2`; set the release you deploy, or, if you built your
+   release `2026.12.28`; set the release you deploy, or, if you built your
    own images, replace the block with the one `build-images.sh` printed.
 3. **Object storage.** By default Versity S3 Gateway runs in the cluster (`storage`) and holds the
    backups and WAL archive. To keep them outside the cluster, as you should in
@@ -1594,7 +1615,7 @@ dumps are encrypted, give the pod their private key for the time of the restore:
 before, and `kubectl -n mavericks delete secret backup-restore-key` after.
 
 ```bash
-IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2026.12.27.2     # the one your overlay runs
+IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2026.12.28     # the one your overlay runs
 kubectl -n mavericks scale deployment --replicas=0 \
   -l 'app.kubernetes.io/component in (api-gateway,service,identity)'
 for db in mavericks keycloak; do          # and each tenant_… database, if dedicated
@@ -1624,6 +1645,25 @@ a restore.
 
 Never deploy `latest`: a pod that restarts for any reason pulls whatever was
 pushed last.
+
+**Every sign-in page limited, and passkeys recorded (after 2026.12.27.2).** The
+limit of 30 a minute per address now covers every sign-in page, not the
+password form alone: a two-step code or a passkey, setting up a second step, a
+new password, the e-mail check, another identity provider. An IPv6 address
+counts with its /64 block. Keycloak now records a passkey removed
+(`REMOVE_CREDENTIAL`): `./setup.sh upgrade` adds the kinds of event your realm
+lacks and keeps the ones you added (by hand: `./setup.sh keycloak`; on
+Kubernetes, `scripts/keycloak-realm-hardening.sh`). Until then the Security
+check's **Sign-in records** row says which are missing. On Kubernetes, an
+overlay of your own that names the sign-in route's path
+(`/realms/mavericks/login-actions/authenticate`) takes the base's shorter one,
+`/realms/mavericks/login-actions`. A two-step reset now signs the person out
+everywhere, and one made on the server (`./setup.sh reset-two-step`) is in the
+audit log and told to the administrators. The built-in terms point whoever
+wants the software tested to an installation of their own and
+[PENETRATION_TESTING.md](PENETRATION_TESTING.md) (section 4): it takes nothing
+from anyone, so no notice is due; move `LEGAL_UPDATED` if you want the date to
+show it.
 
 **The privacy notice names workspace administrators as readers of sign-in records
 (after 2026.12.27).** Since 2026.12.27 they see their people's sign-ins and get the
@@ -1655,7 +1695,7 @@ MinIO once the copy has begun (a minute or two in which the platform does not
 answer):
 
 ```bash
-IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2026.12.27.2     # the one your overlay runs
+IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2026.12.28     # the one your overlay runs
 kubectl apply -k deploy/k8s/overlays/prod      # storage starts beside MinIO
 kubectl -n mavericks rollout status deployment/storage
 kubectl -n mavericks rollout restart statefulset/postgres && kubectl -n mavericks rollout status statefulset/postgres
@@ -1893,5 +1933,8 @@ certificates, sign-up, API tokens and unused accounts
       security alerts ([SECURITY.md](../SECURITY.md)).
 - [ ] Public sign-up stays off unless you mean to offer the platform to
       strangers — and then your terms and privacy notice are published.
+- [ ] An outside firm has tested the installation, and the Security check
+      records it ([PENETRATION_TESTING.md](PENETRATION_TESTING.md) has a brief
+      ready to send). Not required; once a year, or after a large change.
 - [ ] `TEMPORARY_PASSWORDS` is on only if you have no SMTP relay, and your
       administrators are trusted to hand over first passwords.

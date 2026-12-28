@@ -44,7 +44,9 @@
     "UPDATE_PASSWORD",
     "UPDATE_PASSWORD_ERROR",
     "UPDATE_TOTP",
-    "REMOVE_TOTP"
+    "REMOVE_TOTP",
+    "UPDATE_CREDENTIAL",
+    "REMOVE_CREDENTIAL"
   ],
   "adminEventsEnabled": true,
   "adminEventsDetailsEnabled": false,
