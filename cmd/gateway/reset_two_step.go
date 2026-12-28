@@ -15,8 +15,8 @@ import (
 
 // runResetTwoStep is `/app reset-two-step <e-mail>`, for when the only
 // administrator lost their phone and nobody in the console can reset it
-// (./setup.sh reset-two-step, or kubectl exec deploy/gateway -- /app
-// reset-two-step): the account's authenticator apps and passkeys are removed,
+// (./setup.sh reset-two-step, or kubectl -n mavericks exec deploy/gateway --
+// /app reset-two-step): the account's authenticator apps and passkeys are removed,
 // it is signed out everywhere, and Keycloak's wait after too many wrong
 // passwords is lifted. The password stays; where two-step sign-in is
 // required, they set up a new one at their next sign-in. Whoever runs it

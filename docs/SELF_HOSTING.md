@@ -73,7 +73,7 @@ In a terminal on that machine:
 ```bash
 git clone https://github.com/Mavericka-SARL/maverick-builds-app.git maverickbuilds
 cd maverickbuilds
-git checkout 2026.12.28          # a release: the newest is on the Releases page
+git checkout 2026.12.28.1          # a release: the newest is on the Releases page
 cd deploy/compose
 ./setup.sh install
 ```
@@ -100,7 +100,8 @@ from where it was.
    Firefox **Advanced**, then **Accept the Risk and Continue**; in Safari **Show
    Details**, then **visit this website**. Your browser asks twice, because the
    sign-in page has a name of its own. The last lines of the setup show the command
-   that ends the warnings.
+   that ends the warnings. On a Mac before macOS 26, Safari does not find
+   `mavericks.localhost`: open it in Chrome, Edge or Firefox.
 2. Sign in with your e-mail address and password.
 3. **Applications › New tenant**: enter your organisation's name and press
    **Create tenant**. The console opens on the tour.
@@ -317,9 +318,9 @@ CADDY_CERTS=local_certs
 TEMPORARY_PASSWORDS=true
 ```
 
-Chrome, Edge and Safari send every name ending in `.localhost` to the
-computer itself, so these names need nothing more. Other
-names, such as `mavericks.test`, need a line in the hosts file (`/etc/hosts`,
+Chrome, Edge and Firefox send every name ending in `.localhost` to the
+computer itself, so these names need nothing more; Safari does from macOS 26 on
+(on an older Mac, use one of the others). Other names, such as `mavericks.test`, need a line in the hosts file (`/etc/hosts`,
 or on Windows `C:\Windows\System32\drivers\etc\hosts` edited as
 administrator): `127.0.0.1  mavericks.test auth.mavericks.test`.
 
@@ -362,7 +363,7 @@ Certificates cannot be issued until they do.
 ```bash
 git clone https://github.com/Mavericka-SARL/maverick-builds-app.git maverickbuilds
 cd maverickbuilds
-git checkout 2026.12.28          # a release: the newest is on the Releases page
+git checkout 2026.12.28.1          # a release: the newest is on the Releases page
 cd deploy/compose
 ```
 
@@ -484,7 +485,7 @@ checked out:
 
 ```bash
 COMPOSE_FILE=docker-compose.yml:docker-compose.release.yml
-MAVERICKS_RELEASE=2026.12.28
+MAVERICKS_RELEASE=2026.12.28.1
 ```
 
 To run changes of your own instead, remove both lines and build from
@@ -829,7 +830,7 @@ read its notes, and put it in the second command:
 
 ```bash
 git fetch --tags
-git checkout 2026.12.28
+git checkout 2026.12.28.1
 ./setup.sh upgrade
 ```
 
@@ -1167,7 +1168,7 @@ A new install starts with these, in Keycloak's `mavericks` realm:
   is signed out everywhere, sets up a new one at their next sign-in, and they and
   the other administrators are told. When the only administrator lost theirs, on
   the server: `./setup.sh reset-two-step their@address` (on Kubernetes:
-  `kubectl exec deploy/gateway -- /app reset-two-step their@address`), which also
+  `kubectl -n mavericks exec deploy/gateway -- /app reset-two-step their@address`), which also
   signs them out everywhere and lifts the wait after too many wrong passwords. It
   is in the audit log, and the person and the administrators are told.
 - **Sign-in attempts** are limited per address as well: 30 submissions of the
@@ -1363,7 +1364,7 @@ of your own. Then edit it:
    appear several times and must agree everywhere), the storage class, the
    SMTP relay and sender, and the address the backup watchdog alerts.
 2. **`kustomization.yaml`** — its `images:` block pins every image to the
-   release `2026.12.28`; set the release you deploy, or, if you built your
+   release `2026.12.28.1`; set the release you deploy, or, if you built your
    own images, replace the block with the one `build-images.sh` printed.
 3. **Object storage.** By default Versity S3 Gateway runs in the cluster (`storage`) and holds the
    backups and WAL archive. To keep them outside the cluster, as you should in
@@ -1615,7 +1616,7 @@ dumps are encrypted, give the pod their private key for the time of the restore:
 before, and `kubectl -n mavericks delete secret backup-restore-key` after.
 
 ```bash
-IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2026.12.28     # the one your overlay runs
+IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2026.12.28.1     # the one your overlay runs
 kubectl -n mavericks scale deployment --replicas=0 \
   -l 'app.kubernetes.io/component in (api-gateway,service,identity)'
 for db in mavericks keycloak; do          # and each tenant_… database, if dedicated
@@ -1695,7 +1696,7 @@ MinIO once the copy has begun (a minute or two in which the platform does not
 answer):
 
 ```bash
-IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2026.12.28     # the one your overlay runs
+IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2026.12.28.1     # the one your overlay runs
 kubectl apply -k deploy/k8s/overlays/prod      # storage starts beside MinIO
 kubectl -n mavericks rollout status deployment/storage
 kubectl -n mavericks rollout restart statefulset/postgres && kubectl -n mavericks rollout status statefulset/postgres

@@ -198,9 +198,11 @@ Next:
      TEMPORARY_PASSWORDS=true.
   2. Save a copy of it in a password manager — backups are useless without it.
   3. ./setup.sh pull && docker compose up -d
-  4. ./setup.sh keycloak
-  5. ./setup.sh admin you@example.com "Your Name"
-  6. ./setup.sh check
+  4. ./setup.sh backup-key, which encrypts the backups. It shows their private
+     key once: put that in the password manager too.
+  5. ./setup.sh keycloak
+  6. ./setup.sh admin you@example.com "Your Name"
+  7. ./setup.sh check
 EOF
 }
 

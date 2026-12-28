@@ -87,14 +87,26 @@ jobs:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
-      # A publish-and-deploy run does not run the gates again on a commit
-      # whose push run passed them: it waits for that run (concurrency
-      # above), finds it green, and goes on to publish and deploy — the same
-      # tests on the same commit took a second half hour (2026-11-25). Every
-      # gate must have run and passed there: a green push run of a docs-only
-      # commit skipped the Go and web gates, which proves nothing about the
-      # code it carries. Anything else — no such run, one that did not pass,
-      # the API unreadable — runs every gate here, as before.
+      # A publish-and-deploy run does not run the gates again on code they
+      # already passed on. Every run records a fingerprint of the files the
+      # gates read (scripts/ci-changed-areas.sh --fingerprint) as an artifact
+      # named gates-<fingerprint>, below; this run looks for one with its own
+      # fingerprint from a run of this repository that passed every gate and,
+      # if there is one, publishes and deploys without running them. That run
+      # is usually the pull request's: its tested merge has the fingerprint of
+      # the squashed commit, and of the release-pointer commit on top of it,
+      # which changes only install files and documents.
+      #
+      # Looking only for a green push run of this very commit (2026-11-25)
+      # never found one in practice: the deploy is dispatched on the pointer
+      # commit, whose push run skips the gates, and pushing it cancels the
+      # merge commit's push run. All four deploys of 2026-12-27/28 ran every
+      # gate a second time, 20 to 30 minutes each.
+      #
+      # Every gate must have passed in that one run: a run that skipped some
+      # (a docs-only push, a Go-only pull request) proves nothing about their
+      # area. Anything else (no such run, the API unreadable) runs every gate
+      # here, as before.
       #
       # curl and jq, not gh: the self-hosted runners have no gh, and with its
       # errors sent to /dev/null every lookup read as "no green push run", so
@@ -106,44 +118,53 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
+          SELF: ${{ github.run_id }}
         run: |
           set -uo pipefail
           api() {
             curl -fsS --retry 2 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
               -H "X-GitHub-Api-Version: 2022-11-28" "${GITHUB_API_URL:-https://api.github.com}/$1"
           }
-          if ! runs=$(api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$SHA&event=push&status=success&per_page=1"); then
-            echo "the push runs of $SHA could not be read (error above): running every gate" >&2
+          if ! fp=$(scripts/ci-changed-areas.sh --fingerprint "$SHA"); then
+            echo "no fingerprint for $SHA: running every gate" >&2
             echo "tested=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          run=$(jq -r '.workflow_runs[0].id // empty' <<<"$runs" || true)
-          if [ -z "$run" ]; then
-            echo "no green push run of $SHA: running every gate" >&2
+          echo "what the gates read in $SHA has the fingerprint $fp" >&2
+          if ! found=$(api "repos/$REPO/actions/artifacts?name=gates-$fp&per_page=30"); then
+            echo "the runs with that fingerprint could not be read (error above): running every gate" >&2
             echo "tested=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
+          # Runs of this repository only, newest first: a pull request from a
+          # fork runs a workflow of its own and could name an artifact anything.
+          runs=$(jq -r --argjson self "$SELF" '[.artifacts[].workflow_run
+              | select(.head_repository_id == .repository_id and .id != $self) | .id]
+            | unique | reverse | .[]' <<<"$found" || true)
           gates='["Go lint","Go test","Go build (all services)","Go vulnerabilities","ogen generate (verify no drift)","Proto lint","ESLint","TypeScript type check","npm audit","Frontend build","Playwright e2e (smoke 1/2)","Playwright e2e (smoke 2/2)","Playwright e2e (real Keycloak login)"]'
-          if ! jobs=$(api "repos/$REPO/actions/runs/$run/jobs?per_page=100") \
-            || ! missing=$(jq -r --argjson gates "$gates" \
-                '[.jobs[] | select(.conclusion == "success") | .name] as $ok | $gates - $ok | join(", ")' <<<"$jobs"); then
-            missing="its jobs (unreadable)"
-          fi
-          if [ -n "$missing" ]; then
-            echo "push run $run of $SHA did not pass $missing: running every gate" >&2
-            echo "tested=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          echo "push run $run passed every gate on $SHA: publishing without running them again" >&2
-          echo "tested=true" >> "$GITHUB_OUTPUT"
+          for run in $runs; do
+            if ! jobs=$(api "repos/$REPO/actions/runs/$run/jobs?per_page=100") \
+              || ! missing=$(jq -r --argjson gates "$gates" \
+                  '[.jobs[] | select(.conclusion == "success") | .name] as $ok | $gates - $ok | join(", ")' <<<"$jobs"); then
+              missing="its jobs (unreadable)"
+            fi
+            if [ -z "$missing" ]; then
+              echo "run $run passed every gate on code with this fingerprint: publishing without running them again" >&2
+              echo "tested=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "run $run has this fingerprint but did not pass $missing" >&2
+          done
+          echo "no run passed every gate on code with this fingerprint: running every gate" >&2
+          echo "tested=false" >> "$GITHUB_OUTPUT"
       - id: filter
         run: |
           set -euo pipefail
+          # The gates passed on this code in an earlier run. Its documents
+          # may differ (the release-pointer commit changes them), so the
+          # tests that read the documents run here.
           if [ "${{ steps.prior.outputs.tested }}" = "true" ]; then
-            echo "go=false"   >> "$GITHUB_OUTPUT"
-            echo "web=false"  >> "$GITHUB_OUTPUT"
-            echo "docs=false" >> "$GITHUB_OUTPUT"
-            echo "backup=false" >> "$GITHUB_OUTPUT"
+            printf 'go=false\nweb=false\ndocs=true\nbackup=false\n' >> "$GITHUB_OUTPUT"
             exit 0
           fi
           if [ "${{ github.event_name }}" = "pull_request" ]; then
@@ -160,44 +181,24 @@ jobs:
             echo "backup=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          files=$(git diff --name-only "$base" "${{ github.sha }}")
-          echo "changed files:" >&2; echo "$files" >&2
-
-          # The Go gates cover more than *.go: ogen reads the OpenAPI spec and
-          # fails the drift check if it moves without the generated output
-          # following, and tests read the migrations.
-          if echo "$files" | grep -qE '^(cmd/|internal/|pkg/|migrations/|api/|proto/|deploy/docker/)|(^|/)(go\.mod|go\.sum)$|\.go$'; then
-            echo "go=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "go=false" >> "$GITHUB_OUTPUT"
-          fi
-          # Some Go tests read the documents (docs-test below); a change
-          # touching only documents runs those, not the whole Go gate
-          # (decided 2026-10-06).
-          if echo "$files" | grep -qE '^docs/|\.md$'; then
-            echo "docs=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "docs=false" >> "$GITHUB_OUTPUT"
-          fi
-          # The e2e suite fetches the manuals through the dev server
-          # (web/vite.config.ts serves them from docs/).
-          if echo "$files" | grep -qE '^(web/|docs/(formulas|developer)-manual/)'; then
-            echo "web=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "web=false" >> "$GITHUB_OUTPUT"
-          fi
-          # The backup and database images build their tools from source, so
-          # their tests run only when the images or their scripts change.
-          if echo "$files" | grep -qE '^deploy/docker/(pg-backup|postgres-walg)/|^\.github/workflows/'; then
-            echo "backup=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "backup=false" >> "$GITHUB_OUTPUT"
-          fi
-          # A workflow edit can change any gate, so re-run all of them.
-          if echo "$files" | grep -qE '^\.github/workflows/'; then
-            echo "go=true"  >> "$GITHUB_OUTPUT"
-            echo "web=true" >> "$GITHUB_OUTPUT"
-          fi
+          # What each gate reads is defined there, once.
+          scripts/ci-changed-areas.sh "$base" "${{ github.sha }}" >> "$GITHUB_OUTPUT"
+      # This run's fingerprint, for a later publish-and-deploy run to find
+      # (prior above). Not for a run that relied on an earlier one's gates.
+      - id: fingerprint
+        if: steps.prior.outputs.tested != 'true'
+        run: |
+          set -euo pipefail
+          fp=$(scripts/ci-changed-areas.sh --fingerprint HEAD)
+          echo "$fp" > "$RUNNER_TEMP/gates-fingerprint"
+          echo "fp=$fp" >> "$GITHUB_OUTPUT"
+      - if: steps.prior.outputs.tested != 'true'
+        uses: actions/upload-artifact@v6
+        with:
+          name: gates-${{ steps.fingerprint.outputs.fp }}
+          path: ${{ runner.temp }}/gates-fingerprint
+          retention-days: 14
+          if-no-files-found: error
 
   # ── Go ───────────────────────────────────────────────────────────────────────
 

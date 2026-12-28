@@ -4,7 +4,7 @@
  * deployment keeps sign-up closed the page says so instead of a form.
  */
 import { test, expect } from "@playwright/test";
-import { mockApi, signupOptions } from "./mocks";
+import { acmeBrand, mockApi, signupOptions } from "./mocks";
 
 test("a visitor registers and is told to check their mail", async ({ page }) => {
   await mockApi(page);
@@ -77,4 +77,17 @@ test("sign up with Google: offered only where the realm has Google", async ({ pa
   await expect(page.getByTestId("sign-up-legal")).toBeVisible();
   await google.click();
   await page.waitForURL((u) => u.pathname === "/" && u.searchParams.get("sign_in") === "google");
+});
+
+test("the page has its own title, in front of the product name", async ({ page }) => {
+  // Search results show it: the bare product name was the console's title.
+  await mockApi(page);
+  await page.goto("/signup");
+  await expect(page.getByTestId("sign-up")).toContainText("Create your workspace");
+  await expect(page).toHaveTitle("Sign up · maverickbuilds.app");
+
+  // A brand that answers after the page has mounted keeps the page's part.
+  await mockApi(page, { brand: acmeBrand });
+  await page.goto("/signup");
+  await expect(page).toHaveTitle("Sign up · Acme Planning");
 });

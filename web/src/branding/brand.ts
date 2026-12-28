@@ -98,6 +98,31 @@ const DEFAULT_ICONS = Array.from(document.querySelectorAll<HTMLLinkElement>("lin
   type: link.getAttribute("type") ?? "",
 }));
 
+// The title of a page that has its own (sign-up), put in front of the
+// product name. Kept here rather than in the page so that a brand answering
+// after the page has mounted keeps it: the provider's applyBrand runs after
+// the page's effect and would otherwise put back the bare product name.
+let pageTitle = "";
+
+function documentTitle(b: BrandView): string {
+  const name = b.configured && b.product_name ? b.product_name : "maverickbuilds.app";
+  return pageTitle ? `${pageTitle} · ${name}` : name;
+}
+
+/** Gives the document the page's own title ("Sign up · <product>") while
+ *  the calling page is mounted; search results show it. */
+export function usePageTitle(title: string) {
+  const { brand } = useContext(BrandContext);
+  useEffect(() => {
+    pageTitle = title;
+    document.title = documentTitle(brand);
+    return () => {
+      pageTitle = "";
+      document.title = documentTitle(brand);
+    };
+  }, [title, brand]);
+}
+
 /** Applies a brand to the document: title, favicon, colour tokens. */
 export function applyBrand(b: BrandView) {
   const light = b.configured && b.brand_color ? brandTokens(b.brand_color) : null;
@@ -113,7 +138,7 @@ export function applyBrand(b: BrandView) {
   } else {
     style?.remove();
   }
-  document.title = b.configured && b.product_name ? b.product_name : "maverickbuilds.app";
+  document.title = documentTitle(b);
   // Every icon link, not just the first: index.html declares an SVG and an
   // .ico fallback, and leaving one of them pointing at the product's own mark
   // would show it to a tenant that has replaced it. Defaults are the ones the

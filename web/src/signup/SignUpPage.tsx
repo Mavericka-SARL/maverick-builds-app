@@ -5,6 +5,7 @@ import { PublicPage } from "../public/PublicPage";
 import { planAllowance } from "../public/planAllowance";
 import { externalAttrs } from "../public/legalLinks";
 import { GoogleButton } from "../public/GoogleButton";
+import { usePageTitle } from "../branding/brand";
 import "../public/public.css";
 
 const EMPTY: SignupRequest = { company: "", first_name: "", last_name: "", email: "" };
@@ -27,6 +28,7 @@ export function SignUpPage() {
   const { data: legal } = useQuery({ queryKey: ["legal"], queryFn: api.legal });
   const [form, setForm] = useState<SignupRequest>(EMPTY);
   const submit = useMutation({ mutationFn: () => api.signup(form) });
+  usePageTitle("Sign up");
   const set = (patch: Partial<SignupRequest>) => setForm({ ...form, ...patch });
   const ready = form.company.trim().length >= 2 && form.first_name.trim() && form.last_name.trim() && form.email.includes("@");
 

@@ -13,8 +13,10 @@ The full installation, step by step:
 
 ```bash
 ./setup.sh env                           # .env with generated secrets
-$EDITOR .env                             # host names, e-mail relay, release
-docker compose pull && docker compose up -d   # published images (x86-64, ARM)
+$EDITOR .env                             # host names, e-mail relay
+./setup.sh pull                          # published images (x86-64, ARM), signatures checked
+docker compose up -d
+./setup.sh backup-key                    # encrypt the backups; shows the private key once
 ./setup.sh keycloak                      # sign-in service, user provisioning
 ./setup.sh admin you@example.com "Your Name"
 ./setup.sh check
