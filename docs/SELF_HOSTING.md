@@ -1641,22 +1641,26 @@ To grow the volume, patch the claim, not the StatefulSet, whose
 To test that the backups open with their private keys, as the Security
 check's **Backups** row asks every 90 days: the dumps are read through as a
 restore would, and the continuous archive's newest base backup has its first WAL
-segment fetched and decrypted. Nothing is changed. The dumps' key goes to the
-pod as for a restore (below), for the time of the test:
+segment fetched and decrypted. Nothing is changed. Each private key goes in on
+standard input, so it is kept in no file on the cluster and in no Secret: from a
+file as below, or on a Mac straight from the clipboard (`pbpaste |` in front of
+the command instead of `< file` after it):
 
 ```bash
 IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2026.12.29     # the one your overlay runs
-kubectl -n mavericks create secret generic backup-restore-key --from-file=key=backup-key.txt
-kubectl -n mavericks run backup-test --rm -i --restart=Never --image=$IMG \
+kubectl -n mavericks run backup-test --rm -i --quiet --restart=Never --image=$IMG \
   --labels=app=postgres-backup,app.kubernetes.io/part-of=mavericks-engine,app.kubernetes.io/managed-by=kustomize \
-  --overrides='{"spec":{"containers":[{"name":"backup-test","image":"'$IMG'","command":["backup-test.sh","latest"],"volumeMounts":[{"name":"key","mountPath":"/run/backup-key","readOnly":true}],"env":[{"name":"BACKUP_AGE_IDENTITY_FILE","value":"/run/backup-key/key"}],"envFrom":[{"configMapRef":{"name":"mavericks-config"}},{"secretRef":{"name":"mavericks-secrets"}}]}],"volumes":[{"name":"key","secret":{"secretName":"backup-restore-key"}}]}}'
-kubectl -n mavericks delete secret backup-restore-key
+  --overrides='{"spec":{"containers":[{"name":"backup-test","image":"'$IMG'","command":["backup-test.sh","latest"],"stdin":true,"stdinOnce":true,"envFrom":[{"configMapRef":{"name":"mavericks-config"}},{"secretRef":{"name":"mavericks-secrets"}}],"env":[{"name":"DATABASE_URL","value":"postgres://mavericks:$(POSTGRES_PASSWORD)@postgres:5432/mavericks?sslmode=disable"},{"name":"BACKUP_TEST_KEY_PIPED","value":"1"}]}]}}' \
+  < backup-key.txt
 # The continuous archive: WAL-G's private key on standard input (< /dev/null if it is not encrypted)
 kubectl -n mavericks exec -i postgres-0 -c postgres -- walg-test.sh < walg-private.asc
 ```
 
-Each ends with what it opened, and the console shows it. Delete the key files
-again afterwards: they belong in your password manager only.
+`DATABASE_URL` is the backup job's own, through which the test reports to the
+installation so that the Security check sees it: if your overlay gives the job
+another, give the test the same. Each ends with what it opened, and the console
+shows it. Delete any key file afterwards: the keys belong in your password
+manager only.
 
 To restore dumps: stop everything that writes, restore each database, and
 start again. `pg-restore.sh` drops the database and loads the dump into an
