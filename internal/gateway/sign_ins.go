@@ -201,6 +201,7 @@ func keepSignIns(ctx context.Context, db *pgxpool.Pool, events []keycloak.Event)
 	}
 	n := len(events)
 	ids, types, subs, names, clients, ips, errs := make([]string, n), make([]string, n), make([]string, n), make([]string, n), make([]string, n), make([]string, n), make([]string, n)
+	kinds := make([]string, n) // credential_type: what a sign-in method event added or removed
 	ats := make([]time.Time, n)
 	for i, e := range events {
 		ids[i] = e.ID
@@ -208,14 +209,14 @@ func keepSignIns(ctx context.Context, db *pgxpool.Pool, events []keycloak.Event)
 			ids[i] = fmt.Sprintf("%d %s %s %s", e.Time, e.Type, e.UserID, e.IPAddress)
 		}
 		ats[i], types[i], subs[i], names[i] = e.At(), e.Type, e.UserID, e.Details["username"]
-		clients[i], ips[i], errs[i] = e.ClientID, e.IPAddress, e.Error
+		clients[i], ips[i], errs[i], kinds[i] = e.ClientID, e.IPAddress, e.Error, e.Details["credential_type"]
 	}
 	_, err := db.Exec(ctx, `
-		INSERT INTO platform.sign_in_event (id, at, type, user_sub, username, client_id, ip_address, error)
-		SELECT id, at, type, NULLIF(sub, ''), username, client_id, ip, err
-		FROM unnest($1::text[], $2::timestamptz[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[], $8::text[])
-		     AS e(id, at, type, sub, username, client_id, ip, err)
-		ON CONFLICT (id) DO NOTHING`, ids, ats, types, subs, names, clients, ips, errs)
+		INSERT INTO platform.sign_in_event (id, at, type, user_sub, username, client_id, ip_address, error, credential_type)
+		SELECT id, at, type, NULLIF(sub, ''), username, client_id, ip, err, kind
+		FROM unnest($1::text[], $2::timestamptz[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[], $8::text[], $9::text[])
+		     AS e(id, at, type, sub, username, client_id, ip, err, kind)
+		ON CONFLICT (id) DO NOTHING`, ids, ats, types, subs, names, clients, ips, errs, kinds)
 	if err != nil {
 		return fmt.Errorf("keep sign-in events: %w", err)
 	}

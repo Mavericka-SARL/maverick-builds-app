@@ -422,6 +422,14 @@ func securityBackups(ctx context.Context, db *pgxpool.Pool) (securitycheck.Backu
 			b.LastOK = r
 		case job == "backup":
 			b.LastFailed = r
+		case job == "restore_test" && r.OK:
+			b.KeyTestOK = r
+		case job == "restore_test":
+			b.KeyTestFailed = r
+		case job == "archive_test" && r.OK:
+			b.ArchiveTestOK = r
+		case job == "archive_test":
+			b.ArchiveTestFailed = r
 		case r.OK:
 			b.WatchOK = r
 		default:

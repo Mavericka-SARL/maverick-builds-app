@@ -8,7 +8,9 @@
 # no DATABASE_URL (the watchdog on Kubernetes, which never touches the
 # database) reports nothing.
 
-# backup_report <job: backup|watchdog> <ok: true|false> <detail> [dumps] [bytes]
+# backup_report <job: backup|watchdog|restore_test> <ok: true|false> <detail> [dumps] [bytes]
+# (restore_test: backup-test.sh, which says in BACKUP_TEST_ENCRYPTED whether
+# the dumps it opened were encrypted)
 backup_report() {
   [ -n "${DATABASE_URL:-}" ] || return 0
   local target encrypted="" alerts=false err
@@ -16,6 +18,8 @@ backup_report() {
   if [ "$1" = backup ]; then
     encrypted=false
     [ -n "${BACKUP_AGE_RECIPIENT:-}" ] && encrypted=true
+  elif [ "$1" = restore_test ]; then
+    encrypted="${BACKUP_TEST_ENCRYPTED:-}"
   fi
   [ -n "${ALERT_EMAIL:-}" ] && alerts=true
   if ! err="$(PGCONNECT_TIMEOUT=10 psql -X -q -v ON_ERROR_STOP=1 \

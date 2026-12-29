@@ -15,6 +15,10 @@ const (
 	// RestoreConfirmDays is how long a person's word that a restore was
 	// tried counts.
 	RestoreConfirmDays = 180
+	// KeyTestDays is how long a test that the backups open with their
+	// private key (backup-test.sh, walg-test.sh) counts: nothing on the
+	// server holds the key, so only such a test shows it is not lost.
+	KeyTestDays = 90
 )
 
 // BackupRun is what one run of the backup job, or of its watchdog, reported
@@ -32,10 +36,16 @@ type BackupRun struct {
 
 // Backups is what the installation knows about its backups: the newest run
 // that worked and the newest that failed, of the backup job and of its
-// watchdog, and the database's continuous archive (WAL-G).
+// watchdog, of the tests with the private keys (the dumps' and the
+// continuous archive's), and the database's continuous archive (WAL-G).
 type Backups struct {
 	LastOK, LastFailed   *BackupRun
 	WatchOK, WatchFailed *BackupRun
+	// KeyTestOK, KeyTestFailed: a run's dumps opened with their private key
+	// (backup-test.sh); ArchiveTestOK, ArchiveTestFailed: WAL-G's archive
+	// read back, with its key where it is encrypted (walg-test.sh).
+	KeyTestOK, KeyTestFailed         *BackupRun
+	ArchiveTestOK, ArchiveTestFailed *BackupRun
 	// ArchivedAt and ArchiveFailedAt are the database's last archived and
 	// last failed segment; both nil where nothing archives.
 	ArchivedAt, ArchiveFailedAt *time.Time
@@ -157,6 +167,7 @@ func BackupsCheck(now time.Time, b Backups) Check {
 	} else if b.WatchOK != nil {
 		items = append(items, Item{"Last check of a backup", at(b.WatchOK.At) + ": it arrived and reads through"})
 	}
+	keyTests(now, b, &items, problem)
 	c.list(items)
 	c.Status = worst
 	if worst == Passed {
@@ -165,6 +176,46 @@ func BackupsCheck(now time.Time, b Backups) Check {
 	}
 	c.Found, c.Fix = strings.Join(found, " "), strings.Join(fixes, " ")
 	return c
+}
+
+// keyTests adds the tests with the private keys to the Backups row. Nothing
+// on the server holds those keys: a lost or wrong one is found only by such a
+// test, or on the day of a restore (2026-12-28). A failed test fails the row;
+// encrypted dumps with no test within KeyTestDays ask for one. The continuous
+// archive's test is shown when one was made: whether WAL-G encrypts is not
+// known here, so it is asked for in the fix alongside.
+func keyTests(now time.Time, b Backups, items *[]Item, problem func(Status, string, string)) {
+	fix := "Run ./setup.sh backup-test with the private key from your password manager " +
+		"(on Kubernetes, as Testing a backup in the guide shows): it opens the newest backup and changes nothing."
+	if b.ArchivedAt != nil {
+		fix += " Test the continuous archive too: walg-test.sh in the postgres container, with WAL-G's private key where it is encrypted."
+	}
+	if newer(b.KeyTestFailed, b.KeyTestOK) {
+		*items = append(*items, Item{"Last key test", at(b.KeyTestFailed.At) + ": failed, " + b.KeyTestFailed.Detail})
+		problem(Failed, "The last test of a backup with its private key failed: the backups may not be restorable.",
+			"Run the test again with the right private key. If no key you hold opens them, make a new pair (./setup.sh backup-key --replace), so that the next night's backups can be restored.")
+	} else if b.KeyTestOK != nil {
+		*items = append(*items, Item{"Last key test", at(b.KeyTestOK.At) + ": " + b.KeyTestOK.Detail})
+	}
+	if newer(b.ArchiveTestFailed, b.ArchiveTestOK) {
+		*items = append(*items, Item{"Last test of the continuous archive", at(b.ArchiveTestFailed.At) + ": failed, " + b.ArchiveTestFailed.Detail})
+		problem(Failed, "The last test of the continuous archive (WAL-G) failed: it may not be restorable.",
+			"Run walg-test.sh again, with the right private key. If no key you hold opens it, give WAL-G a new key pair, as Backups in the guide shows.")
+	} else if b.ArchiveTestOK != nil {
+		*items = append(*items, Item{"Last test of the continuous archive", at(b.ArchiveTestOK.At) + ": " + b.ArchiveTestOK.Detail})
+	}
+	encrypted := b.LastOK != nil && b.LastOK.Encrypted != nil && *b.LastOK.Encrypted
+	if !encrypted || newer(b.KeyTestFailed, b.KeyTestOK) {
+		return
+	}
+	switch t := b.KeyTestOK; {
+	case t == nil:
+		problem(Attention, "Nothing has shown that the backups open with their private key: a lost or wrong key is found only on the day of a restore.", fix)
+	case t.Encrypted != nil && !*t.Encrypted:
+		problem(Attention, "The last test opened backups from before they were encrypted: nothing has shown that the encrypted ones open with their key.", fix)
+	case now.Sub(t.At) > KeyTestDays*24*time.Hour:
+		problem(Attention, fmt.Sprintf("The backups were last opened with their private key more than %d days ago.", KeyTestDays), fix)
+	}
 }
 
 func contains(list []string, s string) bool {

@@ -741,9 +741,10 @@ type Handler interface {
 	// Called by deploy/compose/Caddyfile for every request to the realm's login-actions pages but the
 	// reset-credentials form (the sign-in form, setting up a second step, a new password, the e-mail
 	// check, another identity provider), with the visitor's address in X-Forwarded-For and the request's
-	// method in X-Forwarded-Method. A submission (POST) takes one from the visitor's budget,
-	// SIGN_IN_ATTEMPTS_PER_MINUTE (30 if not set); anything else is always allowed. A visitor is an IPv4
-	// address or an IPv6 address's /64 block.
+	// method in X-Forwarded-Method. Every request takes one from the visitor's budget,
+	// SIGN_IN_ATTEMPTS_PER_MINUTE (30 if not set), as Traefik counts them on Kubernetes: a submission
+	// (POST) and a link alike, such as the e-mail check's "send the e-mail again", which mails the
+	// account each time. A visitor is an IPv4 address or an IPv6 address's /64 block.
 	//
 	// GET /edge/sign-in
 	EdgeSignIn(ctx context.Context, params EdgeSignInParams) (EdgeSignInRes, error)

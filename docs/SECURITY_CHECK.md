@@ -43,7 +43,7 @@ Nobody else can open it. It is part of every edition.
 | HTTPS and certificates | A certificate that browsers refuse (failed), or with less than 21 days to run (failed below 7), no redirect from `http://`, no HSTS. The gateway opens its own public addresses; one it cannot reach itself needs a look from another network, and is no failure |
 | Public sign-up | `SIGNUP_ENABLED` on an installation that is not the Playground |
 | Encryption keys kept apart from backups | A person confirms it (180 days) |
-| Backups | The newest backup that worked and the newest that failed, as the backup job reports each run: failed when the last run failed or none has worked for two days, attention when a night was missed. Also attention when backups are not encrypted, stay on the installation's own server or cluster, or nobody is told by e-mail (`ALERT_EMAIL`). Where the watchdog runs beside the database (Compose) its verdict counts too, and where the database archives continuously (WAL-G) a failing archive fails |
+| Backups | The newest backup that worked and the newest that failed, as the backup job reports each run: failed when the last run failed or none has worked for two days, attention when a night was missed. Also attention when backups are not encrypted, stay on the installation's own server or cluster, or nobody is told by e-mail (`ALERT_EMAIL`). Where the watchdog runs beside the database (Compose) its verdict counts too, and where the database archives continuously (WAL-G) a failing archive fails. The tests with the private keys, which nothing on the server holds (`./setup.sh backup-test`; on Kubernetes `backup-test.sh` and `walg-test.sh`, [Testing a backup](SELF_HOSTING.md#testing-a-backup)): attention when encrypted dumps were not opened with their key in 90 days, failed when the last test of the dumps or of the archive did not open them |
 | Restore tested by a person | A person restored a backup somewhere spare and checked the data, and confirms it (180 days) |
 | Database and admin consoles closed to the network | From the server itself, the gateway tries its public addresses on the ports that stay inside the stack (PostgreSQL 5432, PgBouncer 5433 and 6432, Keycloak 8080 and 8443, the storage or Keycloak's management port 9000, a storage console 9001), and asks the sign-in host's `/admin`, which the proxy refuses (403) to whoever `KEYCLOAK_ADMIN_FROM` does not name. It checks the sign-in host's certificate as a browser would: behind one the server does not trust, `/admin` is not asked, and the row says so. Anything answering fails; what could not be tried needs attention. It cannot see past a firewall in front of the server, hence the next row |
 | Only ports 80 and 443 open to the network | A person scans the server from another network, or reads the firewall's rules, and confirms (180 days) |
@@ -136,14 +136,15 @@ records** row says so meanwhile.
 
 **Too many sign-in attempts from one address.** Keycloak locks an account after
 ten wrong passwords; one address trying many accounts is limited before Keycloak:
-30 submissions a minute of the sign-in pages (the sign-in form with a password,
+30 requests a minute to the sign-in pages (the sign-in form with a password,
 a two-step code or a passkey, and the pages after it: setting up a second step,
-a new password, the e-mail check, signing in with another identity provider),
+a new password, the e-mail check, signing in with another identity provider;
+their links too, such as "send the e-mail again"),
 then "Too many sign-in attempts" for a minute. The "Forgot password?" form has
 its own five a minute. An IPv6 address counts with its /64 block, which one
 household or server holds whole, in the limits as in the alerts. With Docker
 Compose, Caddy asks the gateway (`SIGN_IN_ATTEMPTS_PER_MINUTE` in `.env`); on
-Kubernetes, Traefik's `sign-in-ratelimit` middleware does it, counting each
+Kubernetes, Traefik's `sign-in-ratelimit` middleware does it. Both count each
 request to those pages.
 
 ## What administrators are told by themselves
@@ -172,6 +173,20 @@ tenant chose for e-mail, when the installation can send it
 - **an administrator removing their authenticator app or passkey** on their
   account page: every administrator and the person are told, once for each
   removal (Keycloak writes two events for an app);
+- **an administrator's password changed, or an authenticator app or passkey
+  added** to their account (on their account page, at a sign-in that asks for
+  it, or by a forgotten-password e-mail): every administrator and the person
+  are told, once for each change, with the address it came from. Someone who
+  holds an administrator's password could add their own second step and keep
+  the account; when it was the person, nothing needs doing;
+- **failed sign-ins spread over many addresses**: 30 or more within 15 minutes
+  at 10 or more of the tenant's accounts, from addresses none of which tried
+  enough accounts to be told of on its own (passwords tried from many
+  addresses at once, a few at each account, which neither the account's alert
+  nor the address's sees): every administrator is told, once while it lasts.
+  The same across the installation, names nobody has included, tells the
+  platform administrators. A workspace with its own database that nobody is
+  using is woken for it, and for a sign-in method added or removed;
 - **an administrator signing in from a new network** (Enterprise, feature
   `new_network_alert`): a network, the same /24 or /48, none of their sign-ins of
   the last 90 days came from; every administrator and the person are told. A

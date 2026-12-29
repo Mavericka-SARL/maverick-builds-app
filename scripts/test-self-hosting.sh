@@ -136,6 +136,13 @@ is "encrypted already: backup-key keeps the key it has" "$(./setup.sh backup-key
 follow "an encrypted backup, and the check lists it" "### Backups" 2
 before="$(sql 'SELECT count(*) FROM identity.user')"; api $ME "$PW" POST /api/admin/users '{"email":"late@northwind.test","first_name":"Late","last_name":"Comer","role":"developer"}' > /dev/null
 export BACKUP_KEY_FILE="$WORK/key" CONFIRM_RESTORE=yes
+follow "a backup opens with its private key" "### Testing a backup" 1
+security() { api $ME "$PW" GET /api/admin/security-check | python3 -c 'import json,sys; t=sys.stdin.read(); c=[c for c in json.loads(t[t.index("{"):])["checks"] if c["key"]=="backups"][0]; print(c["status"], " ".join(i["label"]+": "+i["detail"] for i in c.get("items") or []))'; }
+is "and the Security check shows it" "$(security | grep -c 'Last key test: .*opened with the private key and read through')" 1
+docker compose run --rm --no-deps -T --entrypoint age-keygen backup 2> /dev/null | grep '^AGE-SECRET-KEY-' > "$WORK/wrong-key"
+BACKUP_KEY_FILE="$WORK/wrong-key" ./setup.sh backup-test > "$WORK/out" 2>&1 < /dev/null && bad "another private key opened the backup" || ok "and another private key does not"
+is "which the Security check fails" "$(security | grep -cE '^failed .*Last key test: .*failed, .*did not open with the key given')" 1
+follow "a backup opens with its private key, again" "### Testing a backup" 1
 follow "restoring: the list" "### Restoring" 1 '/latest/d'
 ./setup.sh restore latest > "$WORK/out" 2>&1 < /dev/null && ok "restoring the latest run" || { bad "restoring"; tail -5 "$WORK/out"; }
 unset BACKUP_KEY_FILE CONFIRM_RESTORE; for _ in $(seq 1 60); do ./setup.sh check > /dev/null 2>&1 && break; sleep 2; done
@@ -177,12 +184,16 @@ git clone -q "$PUBLIC" maverickbuilds && cd maverickbuilds && git checkout -q "$
 ./setup.sh env > /dev/null 2>&1; setting CONSOLE_HOST mavericks.localhost; setting AUTH_HOST auth.mavericks.localhost; setting CADDY_CERTS local_certs; setting TEMPORARY_PASSWORDS true
 docker compose pull -q > /dev/null 2>&1; docker compose up -d > "$WORK/out" 2>&1 && ./setup.sh keycloak >> "$WORK/out" 2>&1 && ADMIN_PASSWORD=$PW ./setup.sh admin $ME "Anna Berg" >> "$WORK/out" 2>&1 || { bad "installing $FROM"; tail -5 "$WORK/out"; exit 1; }
 signs_in "signs in on $FROM" $ME "$PW"; was="$(value MAVERICKS_RELEASE)"; scoped="$(docker compose logs keycloak 2> /dev/null | grep -c full-scope-allowed)"
+# An image of an older release, as an earlier upgrade leaves it: the upgrade removes it, and keeps $FROM's.
+gw="$(docker compose config --images 2> /dev/null | grep /gateway:)"; old="$(sed -nE 's#^ *image: (.*/gateway):.*#\1#p' "$SRC/deploy/compose/docker-compose.release.yml" | head -1):2026.01.01"
+docker tag "$gw" "$old" 2> /dev/null
 follow "the guide's commands" "### Upgrading" 1 "s#^git fetch --tags#git fetch -q $SRC HEAD#; s#^git checkout .*#git checkout -q FETCH_HEAD#"
 signed "the upgrade checked every image's signature"
 since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 is "the images are the new release's" "$(docker inspect -f '{{.Config.Image}}' "$(docker compose ps -q gateway)" | sed 's/.*://')" "$(sed -n 's/^MAVERICKS_RELEASE=//p' .env.example)"
 [ "$was" != "$(value MAVERICKS_RELEASE)" ] && ok "from $was to $(value MAVERICKS_RELEASE)" || bad "still on $was"
 is "a backup was taken first" "$(./setup.sh restore 2> /dev/null < /dev/null | grep -cE '[0-9]{8}T[0-9]{6}Z')" 1
+is "an older release's image is removed, $FROM's stay" "$(docker image ls -q "$old" | wc -l | tr -d ' ') $(docker image ls -q "$gw" | wc -l | tr -d ' ')" "0 1"
 signs_in "signs in afterwards, with the same password" $ME "$PW"
 rules() { docker compose exec -T proxy "$@" 2> /dev/null < /dev/null | python3 -c 'import json, sys; print(json.dumps(json.load(sys.stdin), sort_keys=True))'; }
 is "the proxy runs with the new release's rules" "$(rules wget -qO- http://127.0.0.1:2019/config/ | cksum)" "$(rules caddy adapt --config /etc/caddy/Caddyfile | cksum)"
@@ -206,13 +217,19 @@ is "the realm records a passkey removed" "$kinds" "REMOVE_CREDENTIAL UPDATE_CRED
 # A lost phone, the only administrator's: the guide's command on the server.
 ./setup.sh reset-two-step $ME > "$WORK/out" 2>&1 < /dev/null
 is "a lost phone is reset on the server, and it is recorded" "$(grep -c '^  ok ' "$WORK/out") $(grep -c 'recorded: ' "$WORK/out")" "1 1"
-# Sign-in attempts per address, on the sign-in form and on the pages after it
-# (last: this address waits a minute afterwards).
-tries() { for i in $(seq 1 36); do page=authenticate; [ $((i % 2)) = 0 ] && page=required-action
-  printf '%s ' $page; curl -sk -o /dev/null --max-time 10 -w '%{http_code}\n' --resolve "$(value AUTH_HOST):443:127.0.0.1" \
-  -X POST -d username=nobody -d password=wrong "https://$(value AUTH_HOST)/realms/mavericks/login-actions/$page"; done; }
+# Sign-in attempts per address, on the sign-in form, on the pages after it,
+# and their links, such as the e-mail check's "send the e-mail again" (last:
+# this address waits a minute afterwards).
+tries() { for i in $(seq 1 45); do case $((i % 3)) in
+    1) page=authenticate; how="-X POST -d username=nobody -d password=wrong" ;;
+    2) page=required-action; how="-X POST -d username=nobody -d password=wrong" ;;
+    0) page=resend; how="" ;;
+  esac
+  url="https://$(value AUTH_HOST)/realms/mavericks/login-actions/${page/resend/required-action?execution=VERIFY_EMAIL}"
+  printf '%s ' $page; curl -sk -o /dev/null --max-time 10 -w '%{http_code}\n' --resolve "$(value AUTH_HOST):443:127.0.0.1" $how "$url"; done; }
 tries > "$WORK/tries"
 n=$(grep -c '^authenticate 429$' "$WORK/tries"); is "sign-in attempts are limited per address" "$([ "$n" -ge 2 ] && echo yes || echo "$n refused")" yes
 n=$(grep -c '^required-action 429$' "$WORK/tries"); is "and so are the pages after the sign-in form" "$([ "$n" -ge 2 ] && echo yes || echo "$n refused")" yes
+n=$(grep -c '^resend 429$' "$WORK/tries"); is "and their links, such as sending the e-mail check again" "$([ "$n" -ge 2 ] && echo yes || echo "$n refused")" yes
 fi
 echo; [ $FAILED = 0 ] && echo "The guide is right." || echo "The guide, or what it installs, is wrong (above)."; exit $FAILED

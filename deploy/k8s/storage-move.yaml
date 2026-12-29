@@ -1,0 +1,24 @@
+# storage-move — lets the one copy of MinIO's data reach MinIO, for a cluster
+# that ran MinIO before 2026.12.24 (docs/SELF_HOSTING.md, "The object storage
+# is Versity S3 Gateway"). Apply it just before the copy and delete it after:
+#
+#   kubectl apply -f deploy/k8s/storage-move.yaml
+#   ... kubectl -n mavericks run storage-move ... (the guide's command)
+#   kubectl -n mavericks delete networkpolicy storage-move
+#
+# It is not in the base: the nightly backup job has no way to MinIO. It
+# selects the copy's pod alone, by the component label the guide's command
+# gives it; the base's postgres-backup policy gives that pod the new storage
+# and DNS, as it does the backup job.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: storage-move
+  namespace: mavericks
+  labels: {app: postgres-backup, app.kubernetes.io/part-of: mavericks-engine}
+spec:
+  podSelector: {matchLabels: {app: postgres-backup, app.kubernetes.io/component: storage-move}}
+  policyTypes: [Egress]
+  egress:
+    - to: [{podSelector: {matchLabels: {app: minio}}}]
+      ports: [{protocol: TCP, port: 9000}]

@@ -51,10 +51,14 @@ func signInLimiter(perMinute int) discoverLimiter {
 }
 
 // edgeSignIn serves GET /edge/sign-in, for Caddy as edgeResetPassword is:
-// each submission of the sign-in form (a password, a two-step code) takes one
-// from the visitor's budget; showing the form is free.
+// every request to the pages during and after the sign-in form takes one from
+// the visitor's budget, as Traefik counts them on Kubernetes. Submissions (a
+// password, a two-step code) and links alike: a link such as the e-mail
+// check's "send the e-mail again" makes Keycloak mail the account each time
+// (2026-12-28). The form itself is served at the authorization endpoint,
+// outside these pages, so showing it is free.
 func (h *handler) edgeSignIn(w http.ResponseWriter, r *http.Request) {
-	if !strings.EqualFold(r.Header.Get("X-Forwarded-Method"), http.MethodPost) || h.signInLimit.allow(clientIP(r)) {
+	if h.signInLimit.allow(clientIP(r)) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}

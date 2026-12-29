@@ -19699,7 +19699,7 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 						switch method {
 						case "GET":
 							r.name = EdgeSignInOperation
-							r.summary = "Whether the Compose stack's Caddy may pass a sign-in page's submission on to Keycloak (forward_auth; internal, not routed publicly)"
+							r.summary = "Whether the Compose stack's Caddy may pass a request to a sign-in page on to Keycloak (forward_auth; internal, not routed publicly)"
 							r.operationID = "edgeSignIn"
 							r.operationGroup = ""
 							r.pathPattern = "/edge/sign-in"

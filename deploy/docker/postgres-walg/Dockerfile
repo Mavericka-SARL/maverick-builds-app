@@ -131,8 +131,8 @@ COPY --from=walg-builder /out/licenses/ /licenses/wal-g/
 COPY --from=rclone /usr/bin/rclone /usr/local/bin/rclone
 COPY --from=rclone /out/licenses/ /licenses/rclone/
 COPY Dockerfile /licenses/rclone/build.Dockerfile
-COPY basebackup-loop.sh docker-entrypoint-walg.sh ensure-bucket.sh /usr/local/bin/
-RUN chmod +x /usr/local/bin/basebackup-loop.sh /usr/local/bin/docker-entrypoint-walg.sh /usr/local/bin/ensure-bucket.sh
+COPY basebackup-loop.sh docker-entrypoint-walg.sh ensure-bucket.sh walg-test.sh /usr/local/bin/
+RUN chmod +x /usr/local/bin/basebackup-loop.sh /usr/local/bin/docker-entrypoint-walg.sh /usr/local/bin/ensure-bucket.sh /usr/local/bin/walg-test.sh
 
 ENTRYPOINT ["docker-entrypoint-walg.sh"]
 CMD ["postgres"]

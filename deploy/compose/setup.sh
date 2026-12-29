@@ -31,6 +31,10 @@
 #                                           back: every database it holds (asks
 #                                           for the private key of an encrypted
 #                                           run, or reads BACKUP_KEY_FILE)
+#   ./setup.sh backup-test [RUN|latest]     prove that a backup run opens with
+#                                           its private key: reads every dump
+#                                           through and changes nothing (asks
+#                                           for the key, or reads BACKUP_KEY_FILE)
 #   ./setup.sh new-key NAME [--done]        change SECRETS_ENCRYPTION_KEY or
 #                                           INTEGRATION_CRED_KEY: the old one is
 #                                           kept as NAME_PREVIOUS until --done
@@ -534,7 +538,27 @@ cmd_upgrade() {
   log "5 of 5: checking"
   for i in $(seq 1 60); do bash "$HERE/setup.sh" check > /dev/null 2>&1 && break; sleep 3; done
   bash "$HERE/setup.sh" check >&2 || die "not everything answers yet (above). Wait a minute and run ./setup.sh check again"
+  [ -z "$from" ] || [ "$from" = "$to" ] || remove_old_images "$from"
   log "done${from:+: this is ${to}}"
+}
+
+# Every upgrade downloads the release's images, and Docker deletes none by
+# itself: each release left a few GB behind (2026-12-29). Once the new release
+# answers, the images of the stack's repositories that neither it nor the
+# release it replaced names are removed. The one replaced stays, to go back to
+# quickly; an image a container still uses, this stack's or another's, is
+# kept, since Docker refuses to remove it.
+remove_old_images() {
+  local was="$1" keep repos ref n=0
+  keep="$( { docker compose config --images; MAVERICKS_RELEASE="$was" docker compose config --images; } 2> /dev/null | sort -u)"
+  [ -n "$keep" ] || return 0
+  repos="$(sed -E 's/:[^:/]+$//' <<< "$keep" | sort -u)"
+  for ref in $(docker image ls --format '{{.Repository}}:{{.Tag}}' | grep -v ':<none>$'); do
+    grep -qxF -- "${ref%:*}" <<< "$repos" || continue
+    grep -qxF -- "$ref" <<< "$keep" && continue
+    docker image rm "$ref" > /dev/null 2>&1 && n=$((n + 1))
+  done
+  [ "$n" = 0 ] || log "removed ${n} image(s) of earlier releases; ${was}'s stay, to go back to"
 }
 
 # Releases until 2026.12.23 kept the object storage in MinIO (volume
@@ -997,6 +1021,35 @@ EOF
   printf '%s\n' "$private"
 }
 
+# Proves that a backup run opens with its private key (backup-test.sh, in the
+# backup container): every dump of the run is decrypted and read through to
+# its end, and nothing is changed. The result goes to the Security check's
+# Backups row, which asks for a new test after 90 days. Nothing on this server
+# holds the private key: only this shows that the backups can be restored.
+cmd_backup_test() {
+  need_env
+  local run="${1:-latest}" objects runs files key=""
+  objects="$(backup_objects)"
+  in_backup 'command -v backup-test.sh' > /dev/null \
+    || die "the backup container is from an earlier release — run ./setup.sh upgrade first"
+  runs="$(echo "$objects" | sed -nE 's/^backup-.+-([0-9]{8}T[0-9]{6}Z)\.dump(\.age)?$/\1/p' | sort -u)"
+  [ -n "$runs" ] || die "no backups found — see 'docker compose logs backup'"
+  [ "$run" = "latest" ] && run="$(echo "$runs" | tail -1)"
+  files="$(echo "$objects" | grep -E -- "-${run}\.dump(\.age)?$" || true)"
+  [ -n "$files" ] || die "no backup run ${run}: ./setup.sh restore lists them"
+  if echo "$files" | grep -qE '\.age$'; then
+    if [ -n "${BACKUP_KEY_FILE:-}" ]; then
+      key="$(sed -n '/^AGE-SECRET-KEY-/p' "$BACKUP_KEY_FILE")" || die "cannot read ${BACKUP_KEY_FILE}"
+    else
+      read -r -s -p "The run ${run} is encrypted. Paste its private key (AGE-SECRET-KEY-...): " key
+      echo >&2
+    fi
+  fi
+  printf '%s\n' "$key" | docker compose exec -T -e BACKUP_TEST_KEY_PIPED=1 backup backup-test.sh "$run" >&2 \
+    || die "the backup run ${run} did not open: see above. The Security check shows it too"
+  log "the backup run ${run} opens; the Security check's Backups row shows it"
+}
+
 # Changes a key stored values are sealed under (docs/SELF_HOSTING.md, Changing
 # a key). The current value becomes NAME_PREVIOUS, NAME gets a new one, and the
 # gateway, restarted, seals everything again under it. With --done, once the
@@ -1109,9 +1162,10 @@ case "${1:-}" in
   check)    cmd_check ;;
   backup-key) shift; cmd_backup_key "$@" ;;
   restore)  shift; cmd_restore "$@" ;;
+  backup-test) shift; cmd_backup_test "$@" ;;
   new-key)  shift; cmd_new_key "$@" ;;
   pull)     cmd_pull ;;
   reset-two-step) shift; [ $# -eq 1 ] || die "usage: ./setup.sh reset-two-step EMAIL"
             docker compose exec -T gateway /app reset-two-step "$1" </dev/null ;;
-  *)        sed -n '2,47p' "$HERE/setup.sh" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *)        sed -n '2,51p' "$HERE/setup.sh" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

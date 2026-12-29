@@ -78,10 +78,10 @@ spec:
   egress:
     - to: [{podSelector: {matchLabels: {app: postgres}}}]
       ports: [{protocol: TCP, port: 5432}]
-    # app: minio is the store infra/storage.yaml replaced, still running in a
-    # cluster that has not moved its data yet: the move (storage-move.sh,
-    # docs/SELF_HOSTING.md) runs with this label. It goes in a later release.
-    - to: [{podSelector: {matchLabels: {app: storage}}}, {podSelector: {matchLabels: {app: minio}}}]
+    # MinIO, the store infra/storage.yaml replaced, is not reached from here:
+    # the one copy of its data (storage-move.sh) runs with a policy of its
+    # own, applied for the copy only (deploy/k8s/storage-move.yaml).
+    - to: [{podSelector: {matchLabels: {app: storage}}}]
       ports: [{protocol: TCP, port: 9000}]
     - ports: [{protocol: UDP, port: 53}, {protocol: TCP, port: 53}]
 

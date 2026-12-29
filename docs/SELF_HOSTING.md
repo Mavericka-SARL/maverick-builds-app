@@ -73,7 +73,7 @@ In a terminal on that machine:
 ```bash
 git clone https://github.com/Mavericka-SARL/maverick-builds-app.git maverickbuilds
 cd maverickbuilds
-git checkout 2026.12.28.1          # a release: the newest is on the Releases page
+git checkout 2026.12.29          # a release: the newest is on the Releases page
 cd deploy/compose
 ./setup.sh install
 ```
@@ -363,7 +363,7 @@ Certificates cannot be issued until they do.
 ```bash
 git clone https://github.com/Mavericka-SARL/maverick-builds-app.git maverickbuilds
 cd maverickbuilds
-git checkout 2026.12.28.1          # a release: the newest is on the Releases page
+git checkout 2026.12.29          # a release: the newest is on the Releases page
 cd deploy/compose
 ```
 
@@ -485,7 +485,7 @@ checked out:
 
 ```bash
 COMPOSE_FILE=docker-compose.yml:docker-compose.release.yml
-MAVERICKS_RELEASE=2026.12.28.1
+MAVERICKS_RELEASE=2026.12.29
 ```
 
 To run changes of your own instead, remove both lines and build from
@@ -797,6 +797,23 @@ Keep these outside the dumps as well:
 - **The backups' private key.**
 - Nothing more is needed. Certificates are issued again by themselves.
 
+### Testing a backup
+
+Nothing on the server holds the backups' private key, so nothing on it can
+tell whether the key you kept still opens them. Test it now and then with the
+key from your password manager:
+
+```bash
+./setup.sh backup-test                  # the newest run; or: ./setup.sh backup-test 20260925T030000Z
+```
+
+It asks for the private key, opens every dump of the run with it and reads each
+through to its end, as a restore would, and changes nothing. The console's
+Security check shows the result in its **Backups** row: it asks for a test when
+none was made in 90 days, and fails when the last one did not open the backups.
+To read the key from a file instead, put `BACKUP_KEY_FILE=/path/to/key` in front
+of the command. A test is no restore: try that too, once (below).
+
 ### Restoring
 
 ```bash
@@ -830,14 +847,16 @@ read its notes, and put it in the second command:
 
 ```bash
 git fetch --tags
-git checkout 2026.12.28.1
+git checkout 2026.12.29
 ./setup.sh upgrade
 ```
 
 It takes a backup, adds the settings the release brought, downloads and starts it,
 brings the sign-in service up to date and checks that everything answers. People
 are interrupted for a minute or two. If it stops, it says why: put that right and
-run `./setup.sh upgrade` again.
+run `./setup.sh upgrade` again. Once the new release answers, it removes the
+images of the releases before the one it replaced: Docker deletes none by
+itself, and each release's are a few GB. The one replaced stays, to go back to.
 
 Before 2026.12.19.1 there was no `upgrade` command: it comes with the release you
 check out, so it works from any earlier one too.
@@ -847,6 +866,16 @@ backup-schedule.sh now`, `git checkout`, `./setup.sh env`, the release's name in
 `MAVERICKS_RELEASE` in `.env`, `./setup.sh pull`, `docker compose up -d`,
 `./setup.sh keycloak`, `./setup.sh check`. An installation built from source has no
 `MAVERICKS_RELEASE`, and is built again with `docker compose up -d --build`.
+
+**Backups tested, sign-in alerts, old images removed (after 2026.12.29).**
+`./setup.sh backup-test` opens the newest backup with its private key and changes
+nothing ([Testing a backup](#testing-a-backup)); the Security check's **Backups**
+row asks for it every 90 days, so it says "attention" until you run it once.
+Administrators are now told when an administrator's password changes or a second
+step is added to their account, and of failed sign-ins spread over many
+addresses. The sign-in limit counts every request to the sign-in pages, links
+such as "send the e-mail again" too. The first upgrade to it removes the images
+of every release before the one it replaces, which frees a few GB for each.
 
 **Every sign-in page limited, and passkeys recorded (after 2026.12.27.2).** The
 limit of 30 a minute per address now covers every sign-in page, not the
@@ -1171,9 +1200,10 @@ A new install starts with these, in Keycloak's `mavericks` realm:
   `kubectl -n mavericks exec deploy/gateway -- /app reset-two-step their@address`), which also
   signs them out everywhere and lifts the wait after too many wrong passwords. It
   is in the audit log, and the person and the administrators are told.
-- **Sign-in attempts** are limited per address as well: 30 submissions of the
-  sign-in pages a minute (an IPv6 address counts with its /64 block), then "Too
-  many sign-in attempts" for a minute. Many
+- **Sign-in attempts** are limited per address as well: 30 requests to the
+  sign-in pages a minute, their links such as "send the e-mail again" included
+  (an IPv6 address counts with its /64 block), then "Too many sign-in
+  attempts" for a minute. Many
   people behind one address (an office) may need more:
   `SIGN_IN_ATTEMPTS_PER_MINUTE` in `.env`; on Kubernetes, the
   `sign-in-ratelimit` middleware in your overlay.
@@ -1364,7 +1394,7 @@ of your own. Then edit it:
    appear several times and must agree everywhere), the storage class, the
    SMTP relay and sender, and the address the backup watchdog alerts.
 2. **`kustomization.yaml`** — its `images:` block pins every image to the
-   release `2026.12.28.1`; set the release you deploy, or, if you built your
+   release `2026.12.29`; set the release you deploy, or, if you built your
    own images, replace the block with the one `build-images.sh` printed.
 3. **Object storage.** By default Versity S3 Gateway runs in the cluster (`storage`) and holds the
    backups and WAL archive. To keep them outside the cluster, as you should in
@@ -1608,6 +1638,26 @@ To grow the volume, patch the claim, not the StatefulSet, whose
 `kubectl -n mavericks patch pvc postgres-data-postgres-0 -p '{"spec":{"resources":{"requests":{"storage":"50Gi"}}}}'`
 (the storage class must allow expansion; volumes cannot shrink).
 
+To test that the backups open with their private keys, as the Security
+check's **Backups** row asks every 90 days: the dumps are read through as a
+restore would, and the continuous archive's newest base backup has its first WAL
+segment fetched and decrypted. Nothing is changed. The dumps' key goes to the
+pod as for a restore (below), for the time of the test:
+
+```bash
+IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2026.12.29     # the one your overlay runs
+kubectl -n mavericks create secret generic backup-restore-key --from-file=key=backup-key.txt
+kubectl -n mavericks run backup-test --rm -i --restart=Never --image=$IMG \
+  --labels=app=postgres-backup,app.kubernetes.io/part-of=mavericks-engine,app.kubernetes.io/managed-by=kustomize \
+  --overrides='{"spec":{"containers":[{"name":"backup-test","image":"'$IMG'","command":["backup-test.sh","latest"],"volumeMounts":[{"name":"key","mountPath":"/run/backup-key","readOnly":true}],"env":[{"name":"BACKUP_AGE_IDENTITY_FILE","value":"/run/backup-key/key"}],"envFrom":[{"configMapRef":{"name":"mavericks-config"}},{"secretRef":{"name":"mavericks-secrets"}}]}],"volumes":[{"name":"key","secret":{"secretName":"backup-restore-key"}}]}}'
+kubectl -n mavericks delete secret backup-restore-key
+# The continuous archive: WAL-G's private key on standard input (< /dev/null if it is not encrypted)
+kubectl -n mavericks exec -i postgres-0 -c postgres -- walg-test.sh < walg-private.asc
+```
+
+Each ends with what it opened, and the console shows it. Delete the key files
+again afterwards: they belong in your password manager only.
+
 To restore dumps: stop everything that writes, restore each database, and
 start again. `pg-restore.sh` drops the database and loads the dump into an
 empty one; `latest` is the newest dump of the database the URL names. If the
@@ -1616,7 +1666,7 @@ dumps are encrypted, give the pod their private key for the time of the restore:
 before, and `kubectl -n mavericks delete secret backup-restore-key` after.
 
 ```bash
-IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2026.12.28.1     # the one your overlay runs
+IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2026.12.29     # the one your overlay runs
 kubectl -n mavericks scale deployment --replicas=0 \
   -l 'app.kubernetes.io/component in (api-gateway,service,identity)'
 for db in mavericks keycloak; do          # and each tenant_… database, if dedicated
@@ -1646,6 +1696,28 @@ a restore.
 
 Never deploy `latest`: a pod that restarts for any reason pulls whatever was
 pushed last.
+
+**Old images.** Every upgrade pulls the release's images onto the nodes that
+run them, and the kubelet deletes unused ones only once a disk is 85% full, by
+which time the disk alert has come. Have it delete images no container has used
+for 14 days, with a kubelet settings file. On k3s it goes in the folder k3s
+loads, on every node, followed by a restart (`k3s` on a server, `k3s-agent` on
+an agent; running containers keep running):
+
+```bash
+cat > /var/lib/rancher/k3s/agent/etc/kubelet.conf.d/50-image-gc.conf <<'EOF'
+apiVersion: kubelet.config.k8s.io/v1beta1
+kind: KubeletConfiguration
+imageMaximumGCAge: 336h
+EOF
+systemctl restart k3s-agent
+```
+
+It is a settings-file field only: as `--kubelet-arg image-maximum-gc-age=…` the
+kubelet does not start. Elsewhere, put `imageMaximumGCAge` in your distribution's
+kubelet configuration. The kubelet counts from its own start, so the first
+images go 14 days after it; `crictl rmi --prune` on a node removes today's
+unused ones at once. A version you go back to is pulled again.
 
 **Every sign-in page limited, and passkeys recorded (after 2026.12.27.2).** The
 limit of 30 a minute per address now covers every sign-in page, not the
@@ -1696,19 +1768,21 @@ MinIO once the copy has begun (a minute or two in which the platform does not
 answer):
 
 ```bash
-IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2026.12.28.1     # the one your overlay runs
+IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2026.12.29     # the one your overlay runs
 kubectl apply -k deploy/k8s/overlays/prod      # storage starts beside MinIO
 kubectl -n mavericks rollout status deployment/storage
 kubectl -n mavericks rollout restart statefulset/postgres && kubectl -n mavericks rollout status statefulset/postgres
+kubectl apply -f deploy/k8s/storage-move.yaml  # lets the copy alone reach MinIO
 kubectl -n mavericks run storage-move --rm -i --restart=Never --image=$IMG \
-  --labels=app=postgres-backup,app.kubernetes.io/part-of=mavericks-engine,app.kubernetes.io/managed-by=kustomize \
+  --labels=app=postgres-backup,app.kubernetes.io/component=storage-move,app.kubernetes.io/part-of=mavericks-engine,app.kubernetes.io/managed-by=kustomize \
   --overrides='{"spec":{"containers":[{"name":"storage-move","image":"'$IMG'","command":["storage-move.sh"],"envFrom":[{"configMapRef":{"name":"mavericks-config"}},{"secretRef":{"name":"mavericks-secrets"}}]}]}}'
 ```
 
 `storage-move.sh` copies every bucket with its objects' metadata and compares
 each copy with its original byte for byte; it only adds, so it can run again.
-When it ends with `each identical to its original`, delete MinIO:
-`kubectl -n mavericks delete deployment,service,networkpolicy minio`, and its
+When it ends with `each identical to its original`, delete MinIO and the
+copy's policy: `kubectl -n mavericks delete deployment,service,networkpolicy minio`
+and `kubectl -n mavericks delete networkpolicy storage-move`, and MinIO's
 volume once you no longer need it: `kubectl -n mavericks delete pvc minio-data`.
 With object storage outside the cluster there is nothing to move and no MinIO
 to delete, but your overlay's `minio-remove.yaml` names what the base no

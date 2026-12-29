@@ -115,6 +115,9 @@ func RunInstallationSecurityWatch(ctx context.Context, deps SecurityWatchDeps, l
 		if err := tellInstallationAddressAttempts(ctx, deps.Control, time.Now()); err != nil && ctx.Err() == nil {
 			log.Warn().Err(err).Msg("security watch: addresses trying many accounts")
 		}
+		if err := tellInstallationSpreadAttempts(ctx, deps.Control, time.Now()); err != nil && ctx.Err() == nil {
+			log.Warn().Err(err).Msg("security watch: failed sign-ins spread over many addresses")
+		}
 		if err := tellInstallationServerResets(ctx, deps.Control, time.Now()); err != nil && ctx.Err() == nil {
 			log.Warn().Err(err).Msg("security watch: two-step resets made on the server")
 		}
@@ -129,8 +132,11 @@ func RunInstallationSecurityWatch(ctx context.Context, deps SecurityWatchDeps, l
 // then): an account with failedSignInBurst failed sign-ins within
 // failedSignInWindow, an address that tried addressAccountsTenant accounts
 // or more in that time (accounts of any tenant: the tenant's own watch
-// counts its own), and a second step removed with the server's command. A
-// tenant is visited for the same news again only after failedSignInQuiet.
+// counts its own), failed sign-ins spread over many addresses (spreadOf,
+// across every tenant's accounts: each tenant's watch counts its own), a
+// sign-in method added to or removed from an account, and a second step
+// removed with the server's command. A tenant is visited for the same news
+// again only after failedSignInQuiet.
 // visited is the caller's, by news and tenant.
 func visitTenantsUnderAttempts(ctx context.Context, control *pgxpool.Pool, visit func(string), visited map[string]time.Time, now time.Time) error {
 	if control == nil {
@@ -148,6 +154,29 @@ func visitTenantsUnderAttempts(ctx context.Context, control *pgxpool.Pool, visit
 		for _, sub := range b.accounts {
 			news[sub] = append(news[sub], "address "+b.key)
 		}
+	}
+	// Spread: counted without leaving out the address bursts, so a tenant
+	// whose own count reaches it is woken whatever the other tenants' did.
+	if spread := burstsBy(withoutNames(fs), func(signInFailure) string { return "spread" }, false, spreadFailures, spreadAccounts); len(spread) > 0 {
+		for _, sub := range spread[0].accounts {
+			news[sub] = append(news[sub], "spread")
+		}
+	}
+	methods, err := control.Query(ctx, `SELECT id, user_sub FROM platform.sign_in_event
+		WHERE type IN ('UPDATE_CREDENTIAL', 'UPDATE_PASSWORD', 'UPDATE_TOTP', 'REMOVE_CREDENTIAL', 'REMOVE_TOTP')
+		  AND user_sub IS NOT NULL AND copied_at > $1`, now.Add(-signInRecentFor))
+	if err != nil {
+		return err
+	}
+	if err := forEachRow(methods, func(r pgx.CollectableRow) error {
+		var id, sub string
+		if err := r.Scan(&id, &sub); err != nil {
+			return err
+		}
+		news[sub] = append(news[sub], "method "+id)
+		return nil
+	}); err != nil {
+		return err
 	}
 	resets, err := control.Query(ctx, `SELECT id::text, user_sub FROM platform.server_two_step_reset WHERE at > $1`, now.Add(-serverResetTold))
 	if err != nil {
@@ -280,7 +309,13 @@ func (s *securityChecker) watchTenant(ctx context.Context, db *pgxpool.Pool, ten
 	if err := s.tellAddressAttempts(ctx, db, tenant, people, now); err != nil {
 		return err
 	}
+	if err := s.tellSpreadAttempts(ctx, db, tenant, people, now); err != nil {
+		return err
+	}
 	if err := s.tellSecondStepRemoved(ctx, db, tenant, people, now); err != nil {
+		return err
+	}
+	if err := s.tellSignInMethodAdded(ctx, db, tenant, people, now); err != nil {
 		return err
 	}
 	if err := s.tellNewNetwork(ctx, db, tenant, people, now); err != nil {

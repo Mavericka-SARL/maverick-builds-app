@@ -84,8 +84,9 @@ type failureBurst struct {
 
 // burstsBy finds, for each key, the window of failedSignInWindow ending at a
 // recent failure with the most failures (byAccounts false) or the most
-// accounts tried (true), and keeps those reaching least. fs is oldest first.
-func burstsBy(fs []signInFailure, keyOf func(signInFailure) string, byAccounts bool, least int) []failureBurst {
+// accounts tried (true), among the windows with leastAccounts accounts or
+// more, and keeps those reaching least. fs is oldest first.
+func burstsBy(fs []signInFailure, keyOf func(signInFailure) string, byAccounts bool, least, leastAccounts int) []failureBurst {
 	groups := map[string][]signInFailure{}
 	var keys []string
 	for _, f := range fs {
@@ -113,7 +114,7 @@ func burstsBy(fs []signInFailure, keyOf func(signInFailure) string, byAccounts b
 				}
 				i++
 			}
-			if !f.recent {
+			if !f.recent || len(inWindow) < leastAccounts {
 				continue
 			}
 			score := j - i + 1
@@ -149,7 +150,18 @@ func accountBursts(fs []signInFailure) []failureBurst {
 			return ""
 		}
 		return f.account
-	}, false, failedSignInBurst)
+	}, false, failedSignInBurst, 0)
+}
+
+// withoutNames leaves out the failures at names nobody has.
+func withoutNames(fs []signInFailure) []signInFailure {
+	kept := make([]signInFailure, 0, len(fs))
+	for _, f := range fs {
+		if !strings.HasPrefix(f.account, "name:") {
+			kept = append(kept, f)
+		}
+	}
+	return kept
 }
 
 // visitorBursts are the visitors that failed to sign in to least accounts or
@@ -157,15 +169,9 @@ func accountBursts(fs []signInFailure) []failureBurst {
 // names is true.
 func visitorBursts(fs []signInFailure, least int, names bool) []failureBurst {
 	if !names {
-		kept := make([]signInFailure, 0, len(fs))
-		for _, f := range fs {
-			if !strings.HasPrefix(f.account, "name:") {
-				kept = append(kept, f)
-			}
-		}
-		fs = kept
+		fs = withoutNames(fs)
 	}
-	return burstsBy(fs, func(f signInFailure) string { return f.visitor }, true, least)
+	return burstsBy(fs, func(f signInFailure) string { return f.visitor }, true, least, 0)
 }
 
 // visitorWords names a visitor in an alert: an address, or an IPv6 block.

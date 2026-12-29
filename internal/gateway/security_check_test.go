@@ -105,9 +105,19 @@ func TestSecurityCheckPage(t *testing.T) {
 		('backup', true, now() - interval '3 hours', '3 dump(s) uploaded', 3, 2500000, true, 's3.eu-west-3.amazonaws.com', true)`); err != nil {
 		t.Fatal(err)
 	}
+	// Encrypted, and nothing has opened them with their key: worth a look.
+	if _, by = page(f.pa, http.MethodGet, path, nil, http.StatusOK); by["backups"].Status != securitycheck.Attention ||
+		!strings.Contains(by["backups"].Found, "open with their private key") {
+		t.Errorf("backups encrypted, never opened with the key: %+v", by["backups"])
+	}
+	// What backup-test.sh writes once it opened a run with the key.
+	if _, err := f.control.Exec(f.ctx, `INSERT INTO platform.backup_report (job, ok, finished_at, detail, databases, bytes, encrypted) VALUES
+		('restore_test', true, now() - interval '1 hour', 'run 20261228T030000Z: 3 dump(s) opened with the private key and read through', 3, 2500000, true)`); err != nil {
+		t.Fatal(err)
+	}
 	if _, by = page(f.pa, http.MethodGet, path, nil, http.StatusOK); by["backups"].Status != securitycheck.Passed || len(by["backups"].Items) == 0 ||
-		by["backups"].Items[0].Detail == "" {
-		t.Errorf("backups after a good run: %+v", by["backups"])
+		by["backups"].Items[0].Detail == "" || !strings.Contains(fmt.Sprint(by["backups"].Items), "opened with the private key") {
+		t.Errorf("backups after a good run, opened with the key: %+v", by["backups"])
 	}
 	if p, _ = page(call{persona: "held-pa", tenant: acme}, http.MethodGet, path, nil, http.StatusOK); p.Scope != "tenant" {
 		t.Errorf("a named tenant: scope %s", p.Scope)

@@ -3,6 +3,7 @@ package gateway
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -49,6 +50,21 @@ const (
 	securityAddressTemplate    = "security_address_attempts"
 	securitySecondStepTemplate = "security_second_step_removed"
 	securityNewNetworkTemplate = "security_new_network"
+	securityMethodTemplate     = "security_sign_in_method_added"
+	securitySpreadTemplate     = "security_spread_attempts"
+
+	// methodAddedLookBack is how far back the watch looks for a sign-in
+	// method added, by when it was copied, as for one removed.
+	methodAddedLookBack = secondStepLookBack
+	// spreadFailures failed sign-ins to spreadAccounts accounts or more within
+	// failedSignInWindow, from addresses none of which tried enough accounts
+	// to be told of on its own (addressAccountsTenant, Installation), tell the
+	// administrators: somebody trying passwords from many addresses at once,
+	// a few at each account, which neither the account's alert nor the
+	// address's sees. Names nobody has count as accounts across the
+	// installation.
+	spreadFailures = 30
+	spreadAccounts = 10
 )
 
 // subsOf is the people's Keycloak ids, and the person of each; admins only
@@ -229,6 +245,218 @@ func (s *securityChecker) tellSecondStepRemoved(ctx context.Context, db *pgxpool
 				personName(p), p.Email, x.at.UTC().Format("2 January 15:04"), from))
 	}
 	return nil
+}
+
+// tellSignInMethodAdded tells a tenant's administrators, and the person, when
+// an administrator's password is changed or an authenticator app or passkey
+// added to their account: whoever holds an administrator's password could add
+// their own second step and keep the account (2026-12-28). Once for each
+// change. Keycloak 26 writes UPDATE_CREDENTIAL, which names the kind, at the
+// same moment as the older UPDATE_PASSWORD or UPDATE_TOTP, a password set by a
+// forgotten-password e-mail too (checked against Keycloak 26.8.3); one of the
+// older events alone is told only when no UPDATE_CREDENTIAL of the account
+// came within pairedRemovalSpan of it, once its pair has had the time of a
+// pull to come. RESET_PASSWORD is not one: Keycloak may write it after the
+// change it ends, and asking for the e-mail changes nothing
+// (SEND_RESET_PASSWORD).
+func (s *securityChecker) tellSignInMethodAdded(ctx context.Context, db *pgxpool.Pool, tenant string, people []securitycheck.Person, now time.Time) error {
+	if s.control == nil {
+		return nil
+	}
+	subs, bySub := subsOf(people, true)
+	if len(subs) == 0 {
+		return nil
+	}
+	rows, err := s.control.Query(ctx, `
+		SELECT e.id, e.user_sub, e.at, e.ip_address, e.type, e.credential_type FROM platform.sign_in_event e
+		WHERE e.user_sub = ANY($1) AND e.copied_at > $2
+		  AND (e.type = 'UPDATE_CREDENTIAL'
+		       OR (e.type IN ('UPDATE_PASSWORD', 'UPDATE_TOTP') AND e.copied_at <= $3 AND NOT EXISTS (
+		           SELECT 1 FROM platform.sign_in_event c
+		           WHERE c.user_sub = e.user_sub AND c.at BETWEEN e.at - $4::interval AND e.at + $4::interval
+		             AND (c.type = 'UPDATE_CREDENTIAL'
+		                  OR (c.type IN ('UPDATE_PASSWORD', 'UPDATE_TOTP') AND (c.at, c.id) < (e.at, e.id))))))
+		ORDER BY e.at`, subs, now.Add(-methodAddedLookBack), now.Add(-pairedRemovalWait),
+		fmt.Sprintf("%d seconds", int(pairedRemovalSpan.Seconds())))
+	if err != nil {
+		return err
+	}
+	type change struct {
+		id, sub, ip, typ, kind string
+		at                     time.Time
+	}
+	changes, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (x change, err error) {
+		return x, r.Scan(&x.id, &x.sub, &x.at, &x.ip, &x.typ, &x.kind)
+	})
+	if err != nil {
+		return err
+	}
+	refs := make([]string, len(changes))
+	for i, x := range changes {
+		refs[i] = x.id
+	}
+	news, err := claimSeen(ctx, db, tenant, "sign_in_method_added", refs)
+	if err != nil {
+		return err
+	}
+	for _, x := range changes {
+		if !slices.Contains(news, x.id) {
+			continue
+		}
+		p := bySub[x.sub]
+		what, did := methodWords(x.typ, x.kind)
+		from := ""
+		if x.ip != "" {
+			from = ", from " + x.ip
+		}
+		tellAdmins(ctx, db, people, "", p.ID, securityMethodTemplate,
+			what+": "+personName(p),
+			fmt.Sprintf("%s (%s), an administrator, %s at %s UTC%s. If it was them, nothing needs doing. "+
+				"If it was not, someone who knows their password may be taking the account over: disable it, reset its two-step sign-in on People, "+
+				"and look at its sign-ins on the Sign-ins page.",
+				personName(p), p.Email, did, x.at.UTC().Format("2 January 15:04"), from))
+	}
+	return nil
+}
+
+// methodWords names a sign-in method change for an alert: its subject's
+// words, and what the person did.
+func methodWords(typ, kind string) (what, did string) {
+	switch {
+	case kind == "password" || typ == "UPDATE_PASSWORD":
+		return "An administrator's password was changed", "changed their password"
+	case kind == "otp" || typ == "UPDATE_TOTP":
+		return "An authenticator app was added to an administrator's account", "added an authenticator app to their account"
+	case strings.HasPrefix(kind, "webauthn"):
+		return "A passkey was added to an administrator's account", "added a passkey or security key to their account"
+	}
+	return "A sign-in method was added to an administrator's account", "added a way to sign in to their account"
+}
+
+// spreadOf finds failed sign-ins spread over many addresses: among the
+// failures from visitors that are not themselves an address burst (those are
+// told by tellAddressAttempts), the window of failedSignInWindow ending at a
+// recent failure with the most failures, when it holds spreadFailures or more
+// at spreadAccounts accounts or more. fs is oldest first; least is the
+// address alert's count of accounts, names nobody has counting when names.
+func spreadOf(fs []signInFailure, least int, names bool) (failureBurst, int, bool) {
+	told := map[string]bool{}
+	for _, b := range visitorBursts(fs, least, names) {
+		told[b.key] = true
+	}
+	kept := make([]signInFailure, 0, len(fs))
+	for _, f := range fs {
+		if !told[f.visitor] && (names || !strings.HasPrefix(f.account, "name:")) {
+			kept = append(kept, f)
+		}
+	}
+	bursts := burstsBy(kept, func(signInFailure) string { return "spread" }, false, spreadFailures, spreadAccounts)
+	if len(bursts) == 0 {
+		return failureBurst{}, 0, false
+	}
+	b := bursts[0]
+	visitors := map[string]bool{}
+	for _, f := range kept {
+		if !f.at.Before(b.first) && !f.at.After(b.last) {
+			visitors[f.visitor] = true
+		}
+	}
+	return b, len(visitors), true
+}
+
+// tellSpreadAttempts tells a tenant's administrators of failed sign-ins
+// spread over many addresses (spreadOf): somebody trying passwords at many
+// of its accounts from addresses that each stay under every other alert.
+func (s *securityChecker) tellSpreadAttempts(ctx context.Context, db *pgxpool.Pool, tenant string, people []securitycheck.Person, now time.Time) error {
+	if s.control == nil {
+		return nil
+	}
+	subs, bySub := subsOf(people, false)
+	if len(subs) == 0 {
+		return nil
+	}
+	fs, err := recentSignInFailures(ctx, s.control, subs, now)
+	if err != nil {
+		return err
+	}
+	b, visitors, ok := spreadOf(fs, addressAccountsTenant, false)
+	var refs []string
+	if ok {
+		refs = []string{"spread"} // one while it lasts: gone from the look, the next is news
+	}
+	news, err := claimSeen(ctx, db, tenant, "spread_attempts", refs)
+	if err != nil || len(news) == 0 {
+		return err
+	}
+	var name string
+	_ = db.QueryRow(ctx, `SELECT name FROM core.customer WHERE id = $1::uuid`, tenant).Scan(&name)
+	var accounts []string
+	for _, sub := range b.accounts {
+		accounts = append(accounts, personName(bySub[sub]))
+	}
+	tellAdmins(ctx, db, people, "", "", securitySpreadTemplate,
+		fmt.Sprintf("Failed sign-ins at %d accounts of “%s”, from %d addresses", len(b.accounts), oneLineName(name), visitors),
+		fmt.Sprintf("Between %s and %s UTC there were %d failed sign-ins to %d accounts of “%s”, from %d different addresses: %s. "+
+			"Somebody may be trying passwords from many addresses at once, a few at each account, which the per-address limit and the other alerts do not see. "+
+			"Require two-step sign-in for the workspace, and have these people choose new passwords. Every attempt is on the Sign-ins page.",
+			b.first.UTC().Format("15:04"), b.last.UTC().Format("15:04"), b.n, len(b.accounts), oneLineName(name), visitors, listWords(accounts, 10)))
+	return nil
+}
+
+// tellInstallationSpreadAttempts tells the platform administrators of failed
+// sign-ins spread over many addresses across the installation, names nobody
+// has counting too. Once while it lasts.
+func tellInstallationSpreadAttempts(ctx context.Context, control *pgxpool.Pool, now time.Time) error {
+	if control == nil {
+		return nil
+	}
+	fs, err := recentSignInFailures(ctx, control, nil, now)
+	if err != nil {
+		return err
+	}
+	b, visitors, ok := spreadOf(fs, addressAccountsInstallation, true)
+	refs := []string{}
+	if ok {
+		refs = []string{"spread"}
+	}
+	if _, err := control.Exec(ctx, `DELETE FROM platform.installation_seen WHERE kind = 'spread_attempts' AND ref <> ALL($1)`, refs); err != nil {
+		return err
+	}
+	if !ok {
+		return nil
+	}
+	var claimed bool
+	err = control.QueryRow(ctx, `INSERT INTO platform.installation_seen (kind, ref) VALUES ('spread_attempts', $1)
+		ON CONFLICT DO NOTHING RETURNING true`, refs[0]).Scan(&claimed)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil // told already, here or by another replica
+	}
+	if err != nil {
+		return err
+	}
+	admins, err := platformAdminIDs(ctx, control)
+	if err != nil {
+		return err
+	}
+	subject := fmt.Sprintf("Failed sign-ins at %d accounts on this installation, from %d addresses", len(b.accounts), visitors)
+	message := fmt.Sprintf("Between %s and %s UTC there were %d failed sign-ins to %d different names, from %d different addresses. "+
+		"Somebody may be trying passwords from many addresses at once, which the per-address limit and the other alerts do not see. "+
+		"The Sign-ins page (no tenant chosen) lists every attempt; each tenant with enough of its accounts among them is told too.",
+		b.first.UTC().Format("15:04"), b.last.UTC().Format("15:04"), b.n, len(b.accounts), visitors)
+	store := notification.NewStore(control)
+	for _, id := range admins {
+		_, _ = store.NotifyUrgent(ctx, id, securitySpreadTemplate, map[string]string{"subject": subject, "message": message}, securityResource, securitySpreadTemplate)
+	}
+	return nil
+}
+
+// listWords joins names for an alert, the first most of them, then how many
+// more.
+func listWords(names []string, most int) string {
+	if len(names) <= most {
+		return strings.Join(names, ", ")
+	}
+	return fmt.Sprintf("%s and %d more", strings.Join(names[:most], ", "), len(names)-most)
 }
 
 // tellNewNetwork tells a tenant's administrators, and the person, when an

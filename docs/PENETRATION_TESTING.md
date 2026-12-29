@@ -31,7 +31,7 @@ tested. Nobody needs to ask us first.
    token, and the Enterprise licence key if you use Enterprise features. Use
    made-up data: the firm will see all of it.
 4. **Decide about the protections that slow a test down:**
-   - each address may submit the sign-in pages thirty times a minute
+   - each address may make thirty requests a minute to the sign-in pages
      (`SIGN_IN_ATTEMPTS_PER_MINUTE` in `.env`; on Kubernetes, the
      `sign-in-ratelimit` middleware). An IPv6 address counts with its /64
      block. Raise it for the test window, or keep it and let the firm say
