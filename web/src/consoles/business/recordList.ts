@@ -6,7 +6,7 @@
 import { shownDecimals } from "../shownDecimals";
 import type { DevDimension, FieldCondition, FormDef, FormField, FormRecord, Metric, RecordFilter, RecordsQuery } from "../../api/client";
 import { localToday, statusFieldOf } from "../../api/client";
-import { formatIsoDate, isoToLocal } from "../dateSerial";
+import { effectiveDateFormat, formatIsoDate, isoToLocal } from "../dateSerial";
 import { selectionScope, type ScopeDim } from "../selectionScope";
 
 /** A sortable, filterable column of the list. */
@@ -340,15 +340,15 @@ export function isToken(v: unknown): boolean {
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
 
-/** A moment's local date as date fields show theirs: 2026-10-18, or in the model's date format. */
+/** A moment's local date as date fields show theirs: in the model's date format, else the browser's (effectiveDateFormat). */
 export function localDate(ts: string, dateFormat = ""): string {
   const d = new Date(ts);
   if (Number.isNaN(d.getTime())) return ts;
   const iso = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
-  return dateFormat ? formatIsoDate(iso, dateFormat) : iso;
+  return formatIsoDate(iso, effectiveDateFormat(dateFormat));
 }
 
-/** A moment's local date and time, in the same form: 2026-10-18 09:43. */
+/** A moment's local date and time, the date as localDate writes it: 18/10/2026 09:43. */
 export function localDateTime(ts: string, dateFormat = ""): string {
   const d = new Date(ts);
   if (Number.isNaN(d.getTime())) return ts;

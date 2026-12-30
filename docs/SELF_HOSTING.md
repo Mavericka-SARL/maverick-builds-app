@@ -73,7 +73,7 @@ In a terminal on that machine:
 ```bash
 git clone https://github.com/Mavericka-SARL/maverick-builds-app.git maverickbuilds
 cd maverickbuilds
-git checkout 2026.12.29          # a release: the newest is on the Releases page
+git checkout 2026.12.30          # a release: the newest is on the Releases page
 cd deploy/compose
 ./setup.sh install
 ```
@@ -363,7 +363,7 @@ Certificates cannot be issued until they do.
 ```bash
 git clone https://github.com/Mavericka-SARL/maverick-builds-app.git maverickbuilds
 cd maverickbuilds
-git checkout 2026.12.29          # a release: the newest is on the Releases page
+git checkout 2026.12.30          # a release: the newest is on the Releases page
 cd deploy/compose
 ```
 
@@ -485,7 +485,7 @@ checked out:
 
 ```bash
 COMPOSE_FILE=docker-compose.yml:docker-compose.release.yml
-MAVERICKS_RELEASE=2026.12.29
+MAVERICKS_RELEASE=2026.12.30
 ```
 
 To run changes of your own instead, remove both lines and build from
@@ -847,7 +847,7 @@ read its notes, and put it in the second command:
 
 ```bash
 git fetch --tags
-git checkout 2026.12.29
+git checkout 2026.12.30
 ./setup.sh upgrade
 ```
 
@@ -867,7 +867,7 @@ backup-schedule.sh now`, `git checkout`, `./setup.sh env`, the release's name in
 `./setup.sh keycloak`, `./setup.sh check`. An installation built from source has no
 `MAVERICKS_RELEASE`, and is built again with `docker compose up -d --build`.
 
-**Backups tested, sign-in alerts, old images removed (after 2026.12.29).**
+**Backups tested, sign-in alerts, old images removed (after 2026.12.30).**
 `./setup.sh backup-test` opens the newest backup with its private key and changes
 nothing ([Testing a backup](#testing-a-backup)); the Security check's **Backups**
 row asks for it every 90 days, so it says "attention" until you run it once.
@@ -1394,7 +1394,7 @@ of your own. Then edit it:
    appear several times and must agree everywhere), the storage class, the
    SMTP relay and sender, and the address the backup watchdog alerts.
 2. **`kustomization.yaml`** — its `images:` block pins every image to the
-   release `2026.12.29`; set the release you deploy, or, if you built your
+   release `2026.12.30`; set the release you deploy, or, if you built your
    own images, replace the block with the one `build-images.sh` printed.
 3. **Object storage.** By default Versity S3 Gateway runs in the cluster (`storage`) and holds the
    backups and WAL archive. To keep them outside the cluster, as you should in
@@ -1647,7 +1647,7 @@ file as below, or on a Mac straight from the clipboard (`pbpaste |` in front of
 the command instead of `< file` after it):
 
 ```bash
-IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2026.12.29     # the one your overlay runs
+IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2026.12.30     # the one your overlay runs
 kubectl -n mavericks run backup-test --rm -i --quiet --restart=Never --image=$IMG \
   --labels=app=postgres-backup,app.kubernetes.io/part-of=mavericks-engine,app.kubernetes.io/managed-by=kustomize \
   --overrides='{"spec":{"containers":[{"name":"backup-test","image":"'$IMG'","command":["backup-test.sh","latest"],"stdin":true,"stdinOnce":true,"envFrom":[{"configMapRef":{"name":"mavericks-config"}},{"secretRef":{"name":"mavericks-secrets"}}],"env":[{"name":"DATABASE_URL","value":"postgres://mavericks:$(POSTGRES_PASSWORD)@postgres:5432/mavericks?sslmode=disable"},{"name":"BACKUP_TEST_KEY_PIPED","value":"1"}]}]}}' \
@@ -1670,7 +1670,7 @@ dumps are encrypted, give the pod their private key for the time of the restore:
 before, and `kubectl -n mavericks delete secret backup-restore-key` after.
 
 ```bash
-IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2026.12.29     # the one your overlay runs
+IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2026.12.30     # the one your overlay runs
 kubectl -n mavericks scale deployment --replicas=0 \
   -l 'app.kubernetes.io/component in (api-gateway,service,identity)'
 for db in mavericks keycloak; do          # and each tenant_… database, if dedicated
@@ -1772,7 +1772,7 @@ MinIO once the copy has begun (a minute or two in which the platform does not
 answer):
 
 ```bash
-IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2026.12.29     # the one your overlay runs
+IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2026.12.30     # the one your overlay runs
 kubectl apply -k deploy/k8s/overlays/prod      # storage starts beside MinIO
 kubectl -n mavericks rollout status deployment/storage
 kubectl -n mavericks rollout restart statefulset/postgres && kubectl -n mavericks rollout status statefulset/postgres

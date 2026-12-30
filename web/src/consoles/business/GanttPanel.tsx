@@ -484,7 +484,8 @@ export function GanttPanel({ form, revisionId, settings, fixedFilters, followFil
       <div className="mvx-gantt__toolbar">
         {title && <strong style={{ fontSize: 13 }}>{title}</strong>}
         <span className="mvx-admin-muted" style={{ fontSize: 12 }}>{bars.length} {form.label || form.name}</span>
-        <span style={{ flex: 1 }} />
+        {/* Today and the zoom follow the count, not the far edge: a widget wider
+            than the screen took them out of sight (UAT 2026-12-30). */}
         {(avail ?? 0) > 760 && <span className="mvx-admin-muted mvx-gantt__hint">{zoomHint}</span>}
         <Button size="sm" variant="ghost" onClick={scrollToToday} disabled={!todayIn}
           title={todayIn ? "Scroll to today" : "Today is outside this plan"}>Today</Button>

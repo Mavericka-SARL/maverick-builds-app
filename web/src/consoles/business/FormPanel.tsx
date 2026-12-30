@@ -492,7 +492,7 @@ export function FormPanel({ form, revisionId, title, newRecordButton = false, fi
               </Field>
             )}
             <Field label={`New ${(dateFields.find(fd => fd.name === (copyField || dateFields[0]?.name))?.label ?? "date").toLowerCase()}`}>
-              <TextInput type="date" value={copyValue} onChange={e => setCopyValue(e.target.value)} aria-label="New date" />
+              <DateInput value={copyValue} format={dateFormat} live onCommit={setCopyValue} className="mvx-input" ariaLabel="New date" />
             </Field>
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
               <Button variant="ghost" onClick={() => setCopyOpen(false)}>Cancel</Button>

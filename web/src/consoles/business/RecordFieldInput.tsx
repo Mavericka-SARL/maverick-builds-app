@@ -2,7 +2,7 @@ import { DateInput } from "../DateInput";
 import { useDateFormat } from "../dateFormat";
 import { Plus as PlusIcon } from "lucide-react";
 import { type Metric, type DevDimension, type DevDimensionMember, type FormField } from "../../api/client";
-import { Button, FilterChip, Select, TextInput, NumberInput, GroupedNumberInput, StatusBadge, Textarea, Txt } from "../../ui";
+import { Button, FilterChip, Select, TextInput, NumberInput, GroupedNumberInput, StatusBadge, GrowingTextarea, Txt } from "../../ui";
 import { HierarchicalMemberSelect } from "../HierarchicalMemberSelect";
 import { memberList, statusLabel } from "./recordList";
 
@@ -199,8 +199,11 @@ export function FormFieldInput({
     );
   }
   if (f.type === "longtext") {
+    // Enter and Shift+Enter start a new line; the box grows with its text
+    // instead of scrolling it out of sight.
     return (
-      <Textarea id={id} rows={3} value={String(value ?? "")} onChange={e => onChange(e.target.value)} style={{ width: "100%" }} />
+      <GrowingTextarea id={id} rows={3} className="mvx-textarea" value={String(value ?? "")} onChange={e => onChange(e.target.value)}
+        style={{ width: "100%" }} />
     );
   }
   if (f.type === "date") {

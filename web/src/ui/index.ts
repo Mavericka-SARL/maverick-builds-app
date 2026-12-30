@@ -68,7 +68,7 @@ export { DataTable } from "./DataTable";
 export type { DataTableColumn, DataTableProps } from "./DataTable";
 export { TreeTable } from "./TreeTable";
 export type { TreeTableProps, TreeTableRow } from "./TreeTable";
-export { NumberInput, Textarea, Checkbox, Switch } from "./FormControls";
+export { NumberInput, Textarea, GrowingTextarea, Checkbox, Switch } from "./FormControls";
 export type { CheckboxProps, SwitchProps, TextareaProps } from "./FormControls";
 export { InlineAlert } from "./InlineAlert";
 export type { InlineAlertProps } from "./InlineAlert";

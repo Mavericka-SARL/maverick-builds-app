@@ -1,38 +1,29 @@
 import { useRef, useState } from "react";
 import { Calendar } from "lucide-react";
-import { formatIsoDate, parseDateText } from "./dateSerial";
+import { effectiveDateFormat, formatIsoDate, parseDateText } from "./dateSerial";
 
-// A date field in the model's date format (dateFormat.ts). The browser's own
-// date field writes the browser's format (US English: 03/05/2026 for
-// 5 March) and cannot be told otherwise; with a model format this one is
-// typed in that format, and its calendar button opens the browser's picker.
-// Without one it is the browser's field. Either way what is typed stays the
-// field's own until it is left or Enter pressed: onCommit gets yyyy-mm-dd,
-// or "" when emptied; a date not yet whole is not committed.
-export function DateInput({ value, format, onCommit, className, style, ariaLabel, ...rest }: {
+// A date field typed in the format dates are shown in: the model's date
+// format (dateFormat.ts), else the browser's (browserDateFormat). The
+// browser's own date field cannot be told a format: it follows the operating
+// system's region, so it showed 14/01/2027 beside cards showing 12/25/2026
+// (UAT 2026-12-30). Its calendar button opens the browser's picker. What is
+// typed stays the field's own until it is left or Enter pressed: onCommit
+// gets yyyy-mm-dd, or "" when emptied; a date not yet whole is not committed.
+// live also commits a whole date as it is typed, for a dialog whose button
+// waits for it (a click on a disabled button leaves no field).
+export function DateInput({ value, format: modelFormat, onCommit, live, className, style, ariaLabel, ...rest }: {
   value: string; // yyyy-mm-dd or ""
   format: string;
   onCommit: (iso: string) => void;
   className?: string;
   style?: React.CSSProperties;
   ariaLabel?: string;
+  live?: boolean;
 } & Record<`data-${string}`, string>) {
   const [draft, setDraft] = useState<string | null>(null);
   const [bad, setBad] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
-  if (!format) {
-    const commit = () => {
-      if (draft === null) return;
-      setDraft(null);
-      if (draft === value) return;
-      if (draft === "" || (/^\d{4}-\d{2}-\d{2}$/.test(draft) && Number(draft.slice(0, 4)) >= 1000)) onCommit(draft);
-    };
-    return (
-      <input type="date" className={className} style={style} aria-label={ariaLabel} {...rest}
-        value={draft ?? value} onChange={e => setDraft(e.target.value)} onBlur={commit}
-        onKeyDown={e => e.key === "Enter" && commit()} />
-    );
-  }
+  const format = effectiveDateFormat(modelFormat);
   const shown = draft ?? (value ? formatIsoDate(value, format) : "");
   const commit = () => {
     if (draft === null) return;
@@ -48,7 +39,13 @@ export function DateInput({ value, format, onCommit, className, style, ariaLabel
     <span className="mvx-date-input" style={style}>
       <input type="text" className={className} aria-label={ariaLabel} {...rest} placeholder={format}
         aria-invalid={bad || undefined} title={bad ? `Type the date as ${format}` : undefined}
-        value={shown} onChange={e => { setDraft(e.target.value); setBad(false); }} onBlur={commit}
+        value={shown} onBlur={commit}
+        onChange={e => {
+          setDraft(e.target.value); setBad(false);
+          if (!live) return;
+          const iso = e.target.value.trim() === "" ? "" : parseDateText(e.target.value, format);
+          if (iso !== null && iso !== value) onCommit(iso);
+        }}
         onKeyDown={e => e.key === "Enter" && commit()} />
       <button type="button" className="mvx-date-input__pick" aria-label="Choose a date" tabIndex={-1}
         onClick={() => { const el = picker.current; if (!el) return; el.value = value; try { el.showPicker(); } catch { el.focus(); } }}>

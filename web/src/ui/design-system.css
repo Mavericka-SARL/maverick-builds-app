@@ -1880,10 +1880,15 @@
 }
 
 /* Tighter variant for toolbars living inside dashboard widgets, where the
-   row above/below is already compact. */
+   row above/below is already compact. Its search and actions follow the
+   rest, not the widget's far edge: a widget wider than the screen scrolls
+   sideways with its dashboard, and what sat at its right edge was out of
+   sight (UAT 2026-12-30). */
 .mvx-toolbar--tight {
   margin-bottom: 10px;
+  justify-content: flex-start;
 }
+.mvx-toolbar--tight .mvx-toolbar__group--end { margin-left: 0; }
 
 /* Wizard stepper */
 .mvx-stepper {
@@ -3169,6 +3174,7 @@ td[data-sel] .mvx-cell-input { background: transparent; }
 
 /* ── Records: deadlines, and the board widget (cards in columns) ─────────── */
 .mvx-overdue { color: var(--color-danger-text); font-weight: 600; }
+.mvx-longtext { white-space: pre-wrap; overflow-wrap: anywhere; }
 .mvx-due-today { color: var(--color-warning-text); font-weight: 600; }
 
 .mvx-board-wrap { display: flex; flex-direction: column; height: 100%; min-height: 0; }
@@ -3237,9 +3243,12 @@ td[data-sel] .mvx-cell-input { background: transparent; }
 .mvx-row-link.mvx-row--selected td:first-child { box-shadow: inset 3px 0 0 var(--color-brand-500); }
 
 /* ── A records or board panel: header, toolbar, secondary actions ─────────── */
+/* "New deal" and the actions menu sit beside the title, and the count beside
+   the search: a panel wider than the screen scrolls sideways with its
+   dashboard, and at its right edge they were out of sight (UAT 2026-12-30). */
 .mvx-panel-head {
   padding: 12px 16px; background: var(--color-surface-subtle); border-bottom: 1px solid var(--color-border);
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  display: flex; align-items: center; justify-content: flex-start; gap: 12px; flex-wrap: wrap;
 }
 .mvx-panel-head__titles { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .mvx-panel-head__title { font-weight: 600; font-size: 14px; color: var(--color-text-strong); }
@@ -3250,6 +3259,7 @@ td[data-sel] .mvx-cell-input { background: transparent; }
 /* The filter bar inside a panel keeps the panel's own padding. */
 .mvx-filter-bar.mvx-filter-bar--inset {
   padding: 8px 16px; margin-bottom: 0; min-height: 0; border-bottom: 1px solid var(--color-border);
+  justify-content: flex-start;
 }
 .mvx-actions-menu {
   position: fixed; z-index: 1200; min-width: 180px; padding: 4px;

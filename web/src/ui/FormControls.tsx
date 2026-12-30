@@ -1,4 +1,5 @@
 import type React from "react";
+import { useLayoutEffect, useRef } from "react";
 import { TextInput } from "./TextInput";
 
 interface TextareaProps extends React.TextareaHTMLAttributes<HTMLTextAreaElement> {
@@ -30,6 +31,23 @@ export function Textarea({ error, className, ...rest }: TextareaProps) {
       className={["mvx-textarea", error ? "mvx-textarea--error" : "", className].filter(Boolean).join(" ")}
     />
   );
+}
+
+/**
+ * A text box as tall as its text: it starts at rows lines and grows as lines
+ * are typed or wrap, so nothing written is out of sight (no cut text). The
+ * grid's notes and a record's long text use it.
+ */
+export function GrowingTextarea({ rows = 1, className, ...rest }: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    // scrollHeight leaves out the box's borders: add them, or its last line is clipped.
+    el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
+  }, [rest.value]);
+  return <textarea ref={ref} rows={rows} className={className} {...rest} />;
 }
 
 export function Checkbox({ label, className, indeterminate, ...rest }: CheckboxProps) {

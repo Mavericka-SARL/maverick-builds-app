@@ -56,6 +56,8 @@ export function RecordFieldValue({ f, data, dims, metrics, onOpenMember }: {
     return <a href={value} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()}>{value.replace(/^https?:\/\//, "")}</a>;
   }
   const text = displayValue(f, value, dims, metrics, dateFormat);
+  // Long text keeps the lines it was typed in, on a card, in a list and on the record's page.
+  if (f.type === "longtext" && text !== "") return <span className="mvx-longtext">{text}</span>;
   if (isOverdue(f, data)) {
     return <span className="mvx-overdue" title="Overdue">{text} · overdue</span>;
   }

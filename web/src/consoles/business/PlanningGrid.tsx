@@ -8,7 +8,7 @@ import { ChevronDown, ChevronRight, GripVertical, Download, MoreVertical, Rows3,
 import { api, dimLabel, memberTotalRule, type DemoContext, type GridData, type Metric, type DimMember, type DimInfo, type GridDefaultView , type SelectorsPosition, type HighlightRule, type HighlightTone, type NumberScale, type CellExpected, type RowSort } from "../../api/client";
 import { CellHistoryDrawer, type CellRef } from "../../ee/cellhistory/CellHistoryDrawer";
 import { AddMemberRow, MemberLabel } from "./BusinessMemberControls";
-import { LoadingState, ErrorState, Toolbar, ToolbarGroup, Select, PropertyPanel, IconButton, SearchInput, Txt } from "../../ui";
+import { LoadingState, ErrorState, Toolbar, ToolbarGroup, Select, PropertyPanel, IconButton, SearchInput, Txt, GrowingTextarea } from "../../ui";
 import { defaultLeafCode } from "../dashboardLayout";
 import { HierarchicalMemberSelect } from "../HierarchicalMemberSelect";
 import { evalMemberFormula } from "./memberFormula";
@@ -2070,7 +2070,7 @@ export function PlanningGrid({ ctx, gridDefId, defaultView, metricIds, showMembe
         <td className={tone || undefined} style={{ ...td, textAlign: "left", paddingTop: 4, paddingRight: 5, paddingBottom: 4, paddingLeft: 5, borderLeft, minWidth: 200, maxWidth: 420 }} onContextMenu={(e) => openHistory(e, m, fc)} title={note ? `${note}\n\nRight-click for history` : "Right-click for history"}>
           {/* The whole note shows: the box grows with it (owner, 2026-11-21:
               text is never cut). Enter saves, as in the other cells. */}
-          <GrowingText
+          <GrowingTextarea
             value={isActive ? editing[key] : note} placeholder="—"
             aria-label={`${m.label ?? m.name} — note`}
             {...pasteAttrs("text", note)}
@@ -2613,6 +2613,18 @@ export function PlanningGrid({ ctx, gridDefId, defaultView, metricIds, showMembe
 
         {footer && <div className="mvx-grid-footer"><Txt>{footer}</Txt></div>}
         {(!hideLegend || !toolbarRow) && <div className="mvx-grid-legend" aria-label={hideLegend ? undefined : "Cell legend"}>
+          {/* The actions menu leads the row: at its far end a grid wider than
+              the screen took it out of sight (UAT 2026-12-30). */}
+          {!toolbarRow && (
+            <GridActionsMenu
+              canExport={!!gridDefId}
+              canExportForImport={gridMetrics.some(m => m.is_input)}
+              exporting={exportGrid.isPending}
+              onExport={(mode) => exportGrid.mutate(mode)}
+              pivotActive={showPivot}
+              onTogglePivot={() => setShowPivot(p => !p)}
+            />
+          )}
           {!hideLegend && <>
           {gridMetrics.some(m => m.is_input) && <span><span className="mvx-grid-legend__swatch mvx-grid-legend__swatch--input" />Editable</span>}
           {gridMetrics.some(m => !m.is_input) && <span><span className="mvx-grid-legend__swatch mvx-grid-legend__swatch--calc" />Calculated</span>}
@@ -2625,18 +2637,6 @@ export function PlanningGrid({ ctx, gridDefId, defaultView, metricIds, showMembe
           {followed.length > 0 && <span>{followed.some(f => f.shown === 0) ? "Nothing here is under the dashboard's selection" : "Shows what is under the dashboard's selection"}</span>}
           {gridMetrics.some(m => m.is_input) && <span>Shift+click selects cells; {COPY_PASTE_KEYS} copy and paste them, also from a spreadsheet</span>}
           </>}
-          {!toolbarRow && (
-            <span style={{ marginLeft: "auto" }}>
-              <GridActionsMenu
-                canExport={!!gridDefId}
-                canExportForImport={gridMetrics.some(m => m.is_input)}
-                exporting={exportGrid.isPending}
-                onExport={(mode) => exportGrid.mutate(mode)}
-                pivotActive={showPivot}
-                onTogglePivot={() => setShowPivot(p => !p)}
-              />
-            </span>
-          )}
         </div>}
         {(g.dimensions_without_members ?? []).map(d => (
           // A dimension of this grid with no member yet: no rows along it until
@@ -2750,19 +2750,6 @@ const COPY_PASTE_KEYS = (() => {
 // A text cell shows its whole text, wrapped: it is never cut (owner,
 // 2026-11-21). The column grows to a reading width, then the text wraps.
 const textCellStyle: React.CSSProperties = { minWidth: 200, maxWidth: 420, whiteSpace: "pre-wrap", overflowWrap: "anywhere" };
-
-/** A text box as tall as its text, wrapping at the cell's width: a note is read whole while it is typed. */
-function GrowingText(props: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  const ref = useRef<HTMLTextAreaElement>(null);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    el.style.height = "auto";
-    // scrollHeight leaves out the box's borders: add them, or its last line is clipped.
-    el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
-  }, [props.value]);
-  return <textarea ref={ref} rows={1} {...props} />;
-}
 
 // overlay applies pending writes over the server's cells: a value replaces
 // the cell, null (a clear) removes it.
