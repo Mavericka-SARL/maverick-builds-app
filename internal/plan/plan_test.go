@@ -301,12 +301,21 @@ func TestCatalogChecksAndSweep(t *testing.T) {
 	}
 	// The logs of what changed (migrations 198, 211, 212) are bookkeeping,
 	// not the workspace's data: 5,000 rows of them leave the figure as it is.
+	// The figure is made from statistics, which autovacuum refreshes when it
+	// gets to them (unevenly while other test databases are busy): each
+	// reading comes straight after an ANALYZE, so only the rows count.
+	if _, err := pool.Exec(ctx, `ANALYZE`); err != nil {
+		t.Fatal(err)
+	}
 	before, err := dedicatedStorageBytes(ctx, pool, cust)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `INSERT INTO runtime.value_change (model_id, metric_id, scope)
 		SELECT gen_random_uuid(), gen_random_uuid(), '[{"k": ["d"], "c": {"d": ["A", "B", "C"]}}]'::jsonb FROM generate_series(1, 5000)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `ANALYZE`); err != nil {
 		t.Fatal(err)
 	}
 	if after, err := dedicatedStorageBytes(ctx, pool, cust); err != nil || after != before {

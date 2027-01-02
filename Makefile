@@ -2,7 +2,7 @@ SHELL := bash
 PATH  := $(shell brew --prefix 2>/dev/null || echo /usr/local)/bin:$(PATH)
 
 COMPOSE := docker compose -f deploy/docker/docker-compose.dev.yml
-SERVICES := gateway integration
+SERVICES := gateway integration advisor
 
 .PHONY: proto oas gen build test lint vuln clean dev-up dev-down dev-admin dev-logs obs-up obs-down demo $(SERVICES:%=build-%)
 

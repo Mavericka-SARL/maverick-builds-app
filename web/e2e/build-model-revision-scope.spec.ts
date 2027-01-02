@@ -134,7 +134,7 @@ test("Triggers lists and creates in the working revision, and follows a revision
 
   await page.getByRole("button", { name: "New rule" }).click();
   await page.getByPlaceholder("rule_name").fill("close_sales");
-  await page.locator(".mvx-panel select").nth(0).selectOption("wf-manual");
+  await page.locator(".mvx-panel").getByLabel("Workflow", { exact: true }).selectOption("wf-manual");
   await page.getByRole("button", { name: "Create rule" }).click();
   await expect.poll(() => postedRuleUrl?.searchParams.get("revision_id") ?? null).toBe(OTHER_DRAFT.id);
 

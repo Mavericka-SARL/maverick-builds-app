@@ -1,0 +1,29 @@
+# The GPU build of the pretrained engine (forecasting/Dockerfile.pretrained
+# with TORCH=cuda, linux/amd64 only): torch 2.16.0 from PyPI, which is built
+# for CUDA 13.2 on Linux, and the NVIDIA libraries it loads. Installed with
+# --no-deps over requirements.lock and requirements-pretrained.lock, whose
+# torch==2.16.0+cpu it replaces. Resolved 2026-12-31 on python:3.13-slim
+# (linux/amd64) with both those files' versions held: these are the packages
+# beyond them, less triton (1 GB): torch lists it, but only torch.compile
+# uses it, which the engine does not, and Chronos-Bolt runs without it. The
+# host needs an NVIDIA driver for CUDA 13 and the NVIDIA Container Toolkit;
+# nothing else of CUDA is installed here.
+cuda-bindings==13.5.1
+cuda-pathfinder==1.10.2
+cuda-toolkit==13.2.2
+nvidia-cublas==13.4.3.11
+nvidia-cuda-cccl==13.3.5.0.6
+nvidia-cuda-cupti==13.2.86
+nvidia-cuda-nvrtc==13.2.86
+nvidia-cuda-runtime==13.2.86
+nvidia-cudnn-cu13==9.28.1.4
+nvidia-cufft==12.2.0.57
+nvidia-cufile==1.17.1.22
+nvidia-cusolver==12.2.0.11
+nvidia-cusparse==12.7.10.12
+nvidia-cusparselt-cu13==0.8.1.post1
+nvidia-nccl-cu13==2.32.3
+nvidia-nvjitlink==13.5.79
+nvidia-nvshmem-cu13==3.8.0
+nvidia-nvtx==13.2.86
+torch==2.16.0

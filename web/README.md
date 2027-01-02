@@ -120,6 +120,11 @@ CI uses the more focused commands `npx eslint src/` and `npx tsc -b --noEmit`.
 
 ## Tests
 
+Live acceptance tests for the feature worktree's Library, Forecast and
+Optimisation widgets are separate from the mocked suite:
+`UAT_KIT_STATE=/path/to/kit/check/state.json npm run uat:forecasting`.
+See [the UAT cases and prerequisites](../docs/uat/ADVISOR_FORECASTING.md).
+
 Playwright configuration is in `playwright.config.ts`; tests live under `e2e/`:
 
 - `console-smoke.spec.ts` checks console navigation and principal surfaces;

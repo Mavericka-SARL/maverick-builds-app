@@ -1,10 +1,13 @@
 package gateway
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"mime/multipart"
 	"net/http"
 	"strconv"
 	"strings"
@@ -64,8 +67,40 @@ func TestStorageLimitRefusesTheWriteThatWouldCrossIt(t *testing.T) {
 	if code, body := do(t, f.srv, f.pa, http.MethodPatch, "/api/admin/tenants/"+id, map[string]string{"plan": "community"}); code != http.StatusOK {
 		t.Fatalf("move to community: %d %s", code, body)
 	}
-	if n := q(`SELECT count(*)::text FROM pg_trigger WHERE tgname = 'storage_guard' AND tgparentid = 0`); n != "4" {
-		t.Fatalf("storage guards after the move = %s, want 4", n)
+	if n := q(`SELECT count(*)::text FROM pg_trigger WHERE tgname = 'storage_guard' AND tgparentid = 0`); n != "5" {
+		t.Fatalf("storage guards after the move = %s, want 5", n)
+	}
+
+	// The AI Advisor's documents count too: a business admin's 6 MB file
+	// would cross the limit and is refused with the guard's sentence; a
+	// small one goes through.
+	f.seed(t, tctx, "pg-ba", "ba@playground.test", "Bea", "business_admin", workspace)
+	uploadDoc := func(size int) (int, string) {
+		t.Helper()
+		var buf bytes.Buffer
+		mw := multipart.NewWriter(&buf)
+		fw, _ := mw.CreateFormFile("file", "policy.txt")
+		_, _ = fw.Write(bytes.Repeat([]byte("Promotions run at most four weeks. "), size/35+1)[:size])
+		_ = mw.WriteField("model_ids", kept)
+		_ = mw.Close()
+		req, _ := http.NewRequestWithContext(tctx, http.MethodPost, f.srv.URL+"/api/business-admin/documents", &buf)
+		req.Header.Set("X-Dev-User", "pg-ba")
+		req.Header.Set("X-Tenant-Id", id)
+		req.Header.Set("X-App-Id", app)
+		req.Header.Set("Content-Type", mw.FormDataContentType())
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close() //nolint:errcheck
+		out, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(out)
+	}
+	if code, body := uploadDoc(6 << 20); code != http.StatusPaymentRequired || !strings.Contains(body, "Not saved") {
+		t.Fatalf("a 6 MB document past the limit: %d %s", code, body)
+	}
+	if code, body := uploadDoc(1000); code != http.StatusOK && code != http.StatusCreated {
+		t.Fatalf("a small document: %d %s", code, body)
 	}
 
 	// A small member file goes through.

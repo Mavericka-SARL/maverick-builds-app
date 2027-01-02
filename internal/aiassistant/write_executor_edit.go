@@ -840,6 +840,8 @@ var widgetRefKind = map[string]string{
 	"form":               "form",
 	"board":              "form",
 	"integration_button": "integration",
+	"forecast":           "grid",
+	"optimisation":       "grid",
 }
 
 // validateWidgetContent is the developer endpoint's check on an image
@@ -925,6 +927,18 @@ func (e *WriteExecutor) updateDashboardWidget(ctx context.Context, raw json.RawM
 			return "", "", mErr
 		}
 		p.WidgetProps = merged
+		if widgetType == "forecast" || widgetType == "optimisation" {
+			ref := p.RefID
+			if ref == nil {
+				var stored string
+				_ = e.pool.QueryRow(ctx, `SELECT COALESCE(ref_id::text, '') FROM model.dashboard_widget WHERE id=$1::uuid`, widgetID).Scan(&stored)
+				ref = &stored
+			}
+			if merged, err = e.checkModelWidget(ctx, widgetType, ref, merged); err != nil {
+				return "", "", err
+			}
+			p.WidgetProps = merged
+		}
 		if widgetType == "grid" {
 			gridRef := ""
 			if p.RefID != nil {
@@ -1189,7 +1203,7 @@ func (e *WriteExecutor) publishWorkflowDef(ctx context.Context, raw json.RawMess
 	if err != nil {
 		return "", "", err
 	}
-	if verrs := append(workflow.ValidateDef(def), ws.CheckConditionNames(ctx, def)...); len(verrs) > 0 {
+	if verrs := append(append(workflow.ValidateDef(def), ws.CheckConditionNames(ctx, def)...), e.modelStepErrors(ctx, id)...); len(verrs) > 0 {
 		return "", "", fmt.Errorf("workflow '%s' cannot be published: %s", name, strings.Join(verrs, "; "))
 	}
 	if _, err := ws.PublishWorkflowDef(ctx, id, e.userID); err != nil {

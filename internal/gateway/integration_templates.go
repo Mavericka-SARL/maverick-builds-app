@@ -70,8 +70,8 @@ func (h *handler) developerIntegrationTemplates(w http.ResponseWriter, r *http.R
 		IntegrationID string `json:"integration_id"`
 		Name          string `json:"name"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.IntegrationID == "" {
-		jsonErr(w, fmt.Errorf("integration_id required"), http.StatusBadRequest)
+	if err := h.decodeKnownFields(r, &body); err != nil || body.IntegrationID == "" {
+		jsonErr(w, unknownFieldOr(err, fmt.Errorf("integration_id required")), http.StatusBadRequest)
 		return
 	}
 	var t integrationTemplate
@@ -134,7 +134,10 @@ func (h *handler) developerIntegrationTemplateUse(w http.ResponseWriter, r *http
 	var body struct {
 		Name string `json:"name"`
 	}
-	_ = json.NewDecoder(r.Body).Decode(&body)
+	if err := h.decodeKnownFields(r, &body); isUnknownField(err) {
+		jsonErr(w, err, http.StatusBadRequest)
+		return
+	}
 	var t integrationTemplate
 	err = h.db.QueryRow(ctx, `
 		SELECT name, type, target_type, target_name, config FROM core.integration_template

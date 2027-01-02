@@ -118,6 +118,9 @@ type ReadHooks struct {
 	// Reconcile) now and answers its report; nil report when the revision
 	// has none.
 	Reconcile func(ctx context.Context, revisionID string) (*reconcile.Report, error)
+	// AdvisorSetup describes the model's AI Advisor setup and how it has
+	// done (describe_advisor_setup).
+	AdvisorSetup func(ctx context.Context, modelID string) (string, error)
 }
 
 // WithReadHooks sets the read executor's gateway hooks and returns it.

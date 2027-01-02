@@ -44,6 +44,10 @@ type Request struct {
 	// AppID and ModelID select the application and model, as the console's
 	// X-App-Id and X-Model-Id headers do.
 	AppID, ModelID string
+	// IfNoneMatch, when set, is a read's ETag sent back: the route answers
+	// 304 Not Modified while nothing that read answers for has changed, as
+	// for a dashboard's poll.
+	IfNoneMatch string
 }
 
 // Response is a route's answer.

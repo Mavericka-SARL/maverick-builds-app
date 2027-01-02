@@ -15,8 +15,8 @@ import { clampZoom, useWheelZoom } from "./graphZoom";
 
 type Dim = { key: string; name: string; members?: string; used: boolean };
 type Grid = { key: string; name: string; role: string; dims: string[]; metrics: string[] };
-type Page = { key: string; name: string; audience?: string; grids: string[]; guide: boolean };
-type Line = { id: string; from: string; to: string; d: string };
+type Page = { key: string; name: string; audience?: string; grids: string[]; saves: string[]; guide: boolean };
+type Line = { id: string; from: string; to: string; d: string; saves?: boolean };
 
 const k = (s: string) => s.trim().toLowerCase();
 
@@ -42,8 +42,9 @@ function readArchitecture(t: AITargetModel) {
   });
   const pages: Page[] = (t.pages ?? []).map(p =>
     typeof p === "string"
-      ? { key: k(p), name: p, grids: [], guide: false }
-      : { key: k(p.name), name: p.name, audience: p.audience, grids: [...new Set((p.grids ?? []).map(k))], guide: !!p.guide });
+      ? { key: k(p), name: p, grids: [], saves: [], guide: false }
+      : { key: k(p.name), name: p.name, audience: p.audience, grids: [...new Set((p.grids ?? []).map(k))],
+          saves: [...new Set((p.saves ?? []).map(k))], guide: !!p.guide });
   return { dims, grids: [...grids.values()], pages };
 }
 
@@ -103,7 +104,9 @@ export function ArchitectureScheme({ target, tools = false }: { target: AITarget
     : hold
     ? "Its links stay lit: click the box again, or an empty space, to let go."
     : "Click a box to keep its links lit while you follow them.";
-  const lead = <span className="mvx-admin-muted" style={{ flex: 1, fontSize: 11 }}><Txt>{hint}</Txt></span>;
+  // The key to the dashed lines, when the map has any.
+  const savesKey = arch.pages.some(p => p.saves.length > 0) ? " A dashed arrow: the dashboard saves into that grid (forecasts, optimised plans)." : "";
+  const lead = <span className="mvx-admin-muted" style={{ flex: 1, fontSize: 11 }}><Txt>{hint + savesKey}</Txt></span>;
   const trail = (
     <Button size="sm" variant="ghost" data-scheme-expand icon={<Maximize2 size={13} />}
       onClick={() => setFull({ left: sidebarEdge() })}>Full screen</Button>
@@ -124,7 +127,7 @@ export function ArchitectureScheme({ target, tools = false }: { target: AITarget
         <div className="mvx-dash-full" style={{ left: full.left }} role="dialog" aria-modal aria-label="Model Map">
           <div className="mvx-dash-full__head">
             <span className="mvx-dash-full__title"><Txt>{"Model Map"}</Txt></span>
-            <span className="mvx-admin-muted" style={{ fontSize: 12 }}><Txt>{hint}</Txt></span>
+            <span className="mvx-admin-muted" style={{ fontSize: 12 }}><Txt>{hint + savesKey}</Txt></span>
             <button ref={close} type="button" className="mvx-dash-full__close" aria-label="Close full screen" title="Close (Esc)"
               onClick={() => setFull(null)}>
               <XIcon size={16} />
@@ -191,14 +194,19 @@ function SchemeBody({ arch, held, onHold, tools }: {
         return { x: ((side === "r" ? b.right : b.left) - r.left) / scale, y: (b.top - r.top) / scale + Math.min(b.height / scale / 2, 18) };
       };
       const out: Line[] = [];
-      const join = (from: string, to: string) => {
+      const join = (from: string, to: string, saves?: boolean) => {
         const a = at(from, "r"), b = at(to, "l");
         if (!a || !b) return;
+        // A save's line leaves the box a little lower, so it is not hidden
+        // under the line of a grid the dashboard also shows.
+        const dy = saves ? 8 : 0;
         const mid = (a.x + b.x) / 2;
-        out.push({ id: `${from}>${to}`, from, to, d: `M${a.x},${a.y} C${mid},${a.y} ${mid},${b.y} ${b.x},${b.y}` });
+        out.push({ id: `${from}>${to}${saves ? ":saves" : ""}`, from, to, saves,
+          d: `M${a.x},${a.y + dy} C${mid},${a.y + dy} ${mid},${b.y + dy} ${b.x},${b.y + dy}` });
       };
       for (const g of arch.grids) for (const d of g.dims) join(`dim:${d}`, `grid:${g.key}`);
       for (const p of arch.pages) for (const g of p.grids) join(`grid:${g}`, `page:${p.key}`);
+      for (const p of arch.pages) for (const g of p.saves) join(`grid:${g}`, `page:${p.key}`, true);
       setLines(out);
       setSize({ w: root.offsetWidth, h: root.offsetHeight });
     };
@@ -228,13 +236,14 @@ function SchemeBody({ arch, held, onHold, tools }: {
     if (kind === "dim") {
       for (const g of arch.grids) if (g.dims.includes(key)) {
         set.add(`grid:${g.key}`);
-        for (const p of arch.pages) if (p.grids.includes(g.key)) set.add(`page:${p.key}`);
+        for (const p of arch.pages) if (p.grids.includes(g.key) || p.saves.includes(g.key)) set.add(`page:${p.key}`);
       }
     } else if (kind === "grid") {
       gridsOf(key);
-      for (const p of arch.pages) if (p.grids.includes(key)) set.add(`page:${p.key}`);
+      for (const p of arch.pages) if (p.grids.includes(key) || p.saves.includes(key)) set.add(`page:${p.key}`);
     } else {
-      for (const g of arch.pages.find(x => x.key === key)?.grids ?? []) gridsOf(g);
+      const page = arch.pages.find(x => x.key === key);
+      for (const g of [...(page?.grids ?? []), ...(page?.saves ?? [])]) gridsOf(g);
     }
     return set;
   }, [focus, arch]);
@@ -302,10 +311,17 @@ function SchemeBody({ arch, held, onHold, tools }: {
       ...(zoom === 1 ? null : { width: `${100 / zoom}%`, transform: `scale(${zoom})`, transformOrigin: "0 0" }) }}>
       {!narrow && (
         <svg aria-hidden width={size.w} height={size.h} style={{ position: "absolute", inset: 0, pointerEvents: "none" }}>
+          {/* A dashed line with an arrow into the grid: the dashboard saves into it. */}
+          <defs>
+            <marker id="mvx-arch-saves" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,0 L10,5 L0,10 z" fill="var(--color-text-muted)" />
+            </marker>
+          </defs>
           {lines.map(l => {
             const on = !!related && related.has(l.from) && related.has(l.to);
             return <path key={l.id} d={l.d} fill="none" strokeWidth={on ? 1.6 : 1}
-              stroke={on ? "var(--color-brand-500)" : "var(--color-border)"} opacity={related && !on ? 0.3 : 1} />;
+              stroke={on ? "var(--color-brand-500)" : l.saves ? "var(--color-text-muted)" : "var(--color-border)"} opacity={related && !on ? 0.3 : 1}
+              strokeDasharray={l.saves ? "5 4" : undefined} markerStart={l.saves ? "url(#mvx-arch-saves)" : undefined} />;
           })}
         </svg>
       )}
@@ -372,6 +388,9 @@ function SchemeBody({ arch, held, onHold, tools }: {
               <div className="mvx-admin-muted" style={{ fontSize: 11 }}>
                 <Txt>{p.grids.length > 0 ? `shows ${p.grids.map(gridName).join(", ")}` : p.guide ? "guide, text only" : "grids not named yet"}</Txt>
               </div>
+              {p.saves.length > 0 && (
+                <div className="mvx-admin-muted" style={{ fontSize: 11 }}><Txt>{`saves into ${p.saves.map(gridName).join(", ")}`}</Txt></div>
+              )}
             </div>
           ))}
         </div>

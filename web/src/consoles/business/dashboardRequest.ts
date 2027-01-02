@@ -10,6 +10,8 @@ export interface DashboardRequest {
   name: string;
   modelId: string;
   modelName: string;
+  /** Members to choose on opening, by dimension id (a notification's finding). */
+  filters?: Record<string, string>;
 }
 
 let pending: DashboardRequest | null = null;

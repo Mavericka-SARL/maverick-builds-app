@@ -246,7 +246,19 @@ func (e *ToolExecutor) listAutomationRules(ctx context.Context) (string, error) 
 		if r.WorkflowDefID != "" {
 			bound = "by id"
 		}
-		fmt.Fprintf(&sb, "  %s (id:%s)  trigger:%s → workflow '%s' (%s), %s", r.Name, r.ID, r.TriggerType, r.WorkflowName, bound, state)
+		switch r.Action {
+		case workflow.RuleActionForecast:
+			fmt.Fprintf(&sb, "  %s (id:%s)  trigger:%s → runs a forecast %s, %s", r.Name, r.ID, r.TriggerType, string(r.Forecast), state)
+		case workflow.RuleActionOptimise:
+			fmt.Fprintf(&sb, "  %s (id:%s)  trigger:%s → runs an optimisation %s, %s", r.Name, r.ID, r.TriggerType, string(r.Optimisation), state)
+		case workflow.RuleActionAdvisor:
+			fmt.Fprintf(&sb, "  %s (id:%s)  trigger:%s → the AI Advisor investigates %s, %s", r.Name, r.ID, r.TriggerType, string(r.Advisor), state)
+		default:
+			fmt.Fprintf(&sb, "  %s (id:%s)  trigger:%s → workflow '%s' (%s), %s", r.Name, r.ID, r.TriggerType, r.WorkflowName, bound, state)
+		}
+		if len(r.TriggerConfig) > 0 && string(r.TriggerConfig) != "{}" && string(r.TriggerConfig) != "null" {
+			fmt.Fprintf(&sb, ", trigger_config:%s", string(r.TriggerConfig))
+		}
 		if r.SourceFormID != "" {
 			fmt.Fprintf(&sb, ", source_form_id:%s", r.SourceFormID)
 		}

@@ -24,6 +24,8 @@ whatever the tenant chose, whenever the installation has a mail relay
 | A run **cancelled** | `workflow_instance_cancelled` | the workflow instance |
 | An approved run **reopened** | `workflow_instance_reopened` | the workflow instance |
 | Access **granted** to a workspace | `access_granted` | the workspace |
+| An AI Advisor **finding** for someone: from an investigation whose rule may tell them, or one a developer added or corrected and chose to tell them of | `advisor_finding` | the finding |
+| The AI Advisor's **daily digest** of findings, for someone who chose one, at their hour | `advisor_digest` | the person's findings |
 
 A task or approval becomes someone's when a run starts, when the step before
 it is decided, when a rejection sends the work back, when a held condition
@@ -38,6 +40,10 @@ it, so only they are told again.
 Producers call `Store.Notify`, which writes the in-app row and then one row
 per outbound channel the tenant has turned on. A notification therefore
 reaches the console even when every outbound channel is off, or misconfigured.
+
+Each person chooses how the AI Advisor's findings reach them: at once, in a
+daily digest, or not at all. What leaves the server, an e-mail for instance,
+says only that there is a finding; what it found stays in the console.
 
 ## Turning delivery on
 

@@ -7,7 +7,7 @@ import (
 	"github.com/mavericks-engine/mavericks/internal/modeltransfer"
 )
 
-// The developer guide: seven pages for the person who builds models — a
+// The developer guide: nine pages for the person who builds models — a
 // first model from nothing, working in a revision, dimensions and metrics,
 // formulas, grids and dashboards, records/workflows/integrations, and the AI
 // Developer.
@@ -164,7 +164,7 @@ func DeveloperGuide() modeltransfer.Package {
 		Dimensions: []modeltransfer.Dimension{product, period}, Metrics: metrics, Dependencies: deps,
 		Grids: []modeltransfer.Grid{grid},
 		Dashboards: []modeltransfer.Dashboard{
-			devFirstModelPage(), devRevisionsPage(), devModelPage(), devFormulasPage(), devScreensPage(), devFlowPage(), devAIPage(),
+			devFirstModelPage(), devRevisionsPage(), devModelPage(), devFormulasPage(), devScreensPage(), devFlowPage(), devForecastPage(), devAdvisorPage(), devAIPage(),
 		},
 		Facts: devFacts(),
 	}
@@ -532,12 +532,81 @@ Everything that brings data in is under **Developer › Integrations**:
 On a dashboard, an **Integration** widget runs a saved integration from a button, and an **Import** widget gives people an upload box for a grid, with a template to download.
 
 ---
-Next: [7 · AI and going live](dashboard:7 · AI and going live).`, 470),
+Next: [7 · Forecasts and optimisation](dashboard:7 · Forecasts and optimisation).`, 470),
+	)
+}
+
+func devForecastPage() modeltransfer.Dashboard {
+	return devDashboard("dev-dash-forecast", "7 · Forecasts and optimisation",
+		devText(`# Forecasts and optimisation
+
+A model can forecast its own metrics and optimise its own plans, where the server runs forecasting. Everything runs on what the model's grids hold, read as the person who runs it, and is saved into metrics you prepare: people never create metrics.
+
+## The Library
+
+**Developer › Library** shows what the server can run, in four tabs:
+
+- **Algorithms** — the built-in forecasting algorithms, the reconciliations that make totals add up, the pretrained model where the server runs it, and two solvers for plans. Turn each on or off for the model; the change is kept with the revision.
+- **Remote algorithms** — an outside forecasting service you register with its address and credential. It stays off in every model until turned on there, and is marked as sending data off the server.
+- **Custom algorithms** — your own Python, on a self-hosted server whose operator allows it, tested in a sandbox before any model may use it.
+- **Recent runs** — each run: who, when, which revision, which algorithms, and where it ran.`, 356),
+
+		devText(`## A Forecast widget
+
+Under **Developer › Dashboards**, open a dashboard in **Design**, press **Insert widget** and pick **Forecast**. Its settings come from the model's own grids and metrics: **Forecast of** the metric, **Forecast along** its time dimension, what to **Learn from** and **Learn up to**, **Periods ahead**, the **Backtest windows** that score each algorithm on past data, the **Prediction intervals (%)**, and whether to **Make totals add up**. **Saved into (an existing input metric)** says where people's forecasts go, and the accuracy figures — MAPE, WAPE, MAE, RMSE and bias — are saved the same way. Add those metrics under **Developer › Metrics** first.
+
+People then press **Run forecast**, compare the algorithms, change a point on the chart if you allow it, and save.
+
+## An Optimisation widget
+
+**Insert widget**, **Optimisation**: the **Aim** (a figure to make as large, or as small, as it can be), what may change and whether in **Whole numbers only**, each value's bounds, and the limits — a capacity, a budget — **For each** member of a dimension. Choose the **Solver** and its **Time limit (seconds)**, and whether people may change a limit's number for one run. People press **Run optimisation** and save the plan they accept.`, 340),
+
+		devText(`## On a schedule, or in a workflow
+
+Under **Developer › Triggers**, **New rule**, **What it does** offers **Run a forecast** and **Run an optimisation**: by hand, on a change of data, or on a schedule — **On a working day of each month**, the fifth for example. A workflow can have a forecast or an optimisation step too. Runs that rules and workflows start count toward the tenant's job limit, not a person's.
+
+Read further: [forecasting and optimisation](`+publicDocs+`FORECASTING.md).
+
+Next: [8 · The AI Advisor](dashboard:8 · The AI Advisor).`, 196),
+	)
+}
+
+func devAdvisorPage() modeltransfer.Dashboard {
+	return devDashboard("dev-dash-advisor", "8 · The AI Advisor",
+		devText(`# The AI Advisor
+
+The AI Advisor answers each planner's questions about a model, runs its forecasts and plans with them, and keeps what it finds on their dashboards. It works as the person it works for: it reads only what they may see, and changes numbers only by proposals, under what you allow here.
+
+## Turn it on
+
+**Developer › AI Advisor**, tab **AI key and limits**: choose the provider — OpenAI, Anthropic (Claude), Google (Gemini), Mistral or DeepSeek — and paste a key, or leave it to the key a tenant admin set for the whole tenant. Set how many AI calls a day the application may make. Its web research needs an OpenAI key.
+
+## Decide what it may do
+
+Tab **What it may do**: the **Chat** and **Notifications** switches; then, for each business role, each action — read and analyse, run forecasts and optimisations, propose, save proposed values, change official planning data, start workflows, and more — automatic, with approval, or off. Saving values may also be automatic within limits: so many values, so large a change. **Where proposed values may be saved** names the metrics and scenarios set aside for them; every other cell is official planning data. Changing the model's structure and approving workflow steps stay off, whatever you choose.`, 396),
+
+		devText(`## Let it watch the plan
+
+**Developer › Triggers**, **New rule**, **What it does**: **Ask the AI Advisor to investigate** — on a schedule, on a change of data, or when a KPI crosses a threshold — for the people of the roles you name, with web research if you allow it, and telling them when it finds something that cannot wait. Each person gets an investigation of their own; where nothing is material, it keeps nothing.
+
+## Put its findings on a dashboard
+
+**Insert widget**, **AI Advisor insights**: under **Insights about**, choose the metrics it lists findings about. Under **Outside research**, let people ask it to look for outside news about the dashboard, with a note of **What to look out for**; they then see **Look for outside news** on the widget.
+
+## Check its work
+
+Tab **Insights** lists the findings rules kept, for whom and from which rule: correct one, telling its people if you like, or add one of your own for roles or people. Tab **Web searches** lists every search it sent, why, and what came back.
+
+The **AI Developer** can draft all of this for you to confirm. A business admin gives it the model's business context: the *Business admin guide* shows how.
+
+Read further: [the AI Advisor](`+publicDocs+`AI_ADVISOR.md).
+
+Next: [9 · AI and going live](dashboard:9 · AI and going live).`, 444),
 	)
 }
 
 func devAIPage() modeltransfer.Dashboard {
-	return devDashboard("dev-dash-7-ai", "7 · AI and going live",
+	return devDashboard("dev-dash-7-ai", "9 · AI and going live",
 		devText(`# The AI Developer, and going live
 
 **Developer › AI Developer** builds with you. Describe a change in plain words and it proposes the steps — dimensions, metrics, grids, dashboards, tables of records, workflows — for you to confirm. It works under the same checks as the Developer screens, and nothing is written until you confirm.

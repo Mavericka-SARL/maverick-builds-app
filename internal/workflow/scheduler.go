@@ -191,7 +191,8 @@ func (s *Store) claimDueSchedules(ctx context.Context, log zerolog.Logger, misfi
 	rows, err := tx.Query(ctx, `
 		SELECT id::text, application_id::text, COALESCE(revision_id::text,''), name, workflow_name,
 		       COALESCE(workflow_def_id::text,''), enabled,
-		       cron_expr, timezone, misfire_policy, max_retries, retry_backoff_seconds, next_fire_at
+		       cron_expr, timezone, misfire_policy, max_retries, retry_backoff_seconds, next_fire_at,
+		       trigger_type::text, action, forecast, optimisation, advisor, COALESCE(saved_by::text, '')
 		FROM workflow.automation_rule r
 		WHERE enabled AND trigger_type = 'schedule' AND next_fire_at <= now()
 		  AND `+activeRevisionRuleSQL+`
@@ -210,7 +211,7 @@ func (s *Store) claimDueSchedules(ctx context.Context, log zerolog.Logger, misfi
 		var dueTick time.Time
 		if err := rows.Scan(&r.ID, &r.ApplicationID, &r.RevisionID, &r.Name, &r.WorkflowName,
 			&r.WorkflowDefID, &r.Enabled, &r.CronExpr, &r.Timezone, &r.MisfirePolicy,
-			&r.MaxRetries, &r.RetryBackoffSeconds, &dueTick); err != nil {
+			&r.MaxRetries, &r.RetryBackoffSeconds, &dueTick, &r.TriggerType, &r.Action, &r.Forecast, &r.Optimisation, &r.Advisor, &r.SavedBy); err != nil {
 			rows.Close()
 			return nil, err
 		}

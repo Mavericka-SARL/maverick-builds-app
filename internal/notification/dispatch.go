@@ -77,7 +77,15 @@ func (m Message) Subject() string { return m.SubjectFor("") }
 
 // SubjectFor is Subject with the tenant's own name in the fallback when the
 // tenant is white-labelled.
+//
+// A producer may give shorter text for delivery outside the console
+// (external_subject, external_message): mail and webhooks then carry it,
+// and only the console shows the full text (UX-04: what leaves the server
+// says as little as it can). Without it, both carry the same text.
 func (m Message) SubjectFor(brand string) string {
+	if s := strings.TrimSpace(m.Vars["external_subject"]); s != "" {
+		return s
+	}
 	if s := strings.TrimSpace(m.Vars["subject"]); s != "" {
 		return s
 	}
@@ -93,6 +101,9 @@ const PlatformName = "maverickbuilds.app"
 
 // Body is the notification's text.
 func (m Message) Body() string {
+	if b := strings.TrimSpace(m.Vars["external_message"]); b != "" {
+		return b
+	}
 	if b := strings.TrimSpace(m.Vars["message"]); b != "" {
 		return b
 	}
@@ -104,6 +115,12 @@ func (m Message) Body() string {
 // list (web/src/router/sections.ts, OPEN_VIEWS).
 var ConsoleViews = map[string]bool{"workflow": true, "workflow/history": true}
 
+// LinkedResources are the resources a notification's mail opens directly
+// (?resource=…&id=…), as clicking it in the console does; the console reads
+// the same list (web/src/router/sections.ts, LINKED_RESOURCES). The link
+// carries ids only.
+var LinkedResources = map[string]bool{"advisor_insight": true, "advisor_digest": true}
+
 // ConsoleLink is where the notification's e-mail sends its reader: the
 // console at consoleURL, opened on the page its "open" var names — a run's
 // news opens the Workflow page when the producer named none. "" when the
@@ -114,6 +131,9 @@ func (m Message) ConsoleLink(consoleURL string) string {
 		return ""
 	}
 	view := m.Vars["open"]
+	if view == "" && LinkedResources[m.ResourceType] && m.ResourceID != "" {
+		return base + "/?resource=" + url.QueryEscape(m.ResourceType) + "&id=" + url.QueryEscape(m.ResourceID)
+	}
 	if view == "" && m.ResourceType == "workflow_instance" {
 		view = "workflow"
 	}

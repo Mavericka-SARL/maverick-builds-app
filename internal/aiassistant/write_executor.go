@@ -154,6 +154,33 @@ type Hooks struct {
 	// workspace read-only for its storage is writable again, rather than at
 	// the next usage sweep (O145).
 	Remeasure func(ctx context.Context)
+	// CheckRule holds a rule's action and trigger settings to what the
+	// developer's rule routes accept, against the model: a forecast's, an
+	// optimisation's or an investigation's settings, a KPI threshold's or a
+	// workflow event's. It returns the trigger settings as they are kept.
+	CheckRule func(ctx context.Context, revisionID string, rule RuleCheck) (json.RawMessage, error)
+	// CheckWidget holds a Forecast or Optimisation widget's settings to
+	// what the dashboard designer's save accepts, against its grid.
+	CheckWidget func(ctx context.Context, widgetType, gridID string, props json.RawMessage) error
+	// CheckWorkflowSteps checks a workflow's "Run forecast" and "Run
+	// optimisation" steps against the model, as the designer's Validate and
+	// Publish do; it returns what is wrong, step by step.
+	CheckWorkflowSteps func(ctx context.Context, workflowDefID string) []string
+	// SetAdvisor runs an AI Advisor setup step (set_advisor_settings,
+	// set_advisor_policy, set_forecast_algorithm) as the developer's own
+	// screens do; a proposal's check only checks it. These are the model's
+	// settings, not the working revision's: they apply once confirmed.
+	SetAdvisor func(ctx context.Context, tool string, params json.RawMessage) (string, error)
+}
+
+// RuleCheck is what a rule does and on what it fires, for CheckRule.
+type RuleCheck struct {
+	TriggerType string
+	// Action: workflow, forecast, optimise or advisor; Settings, the
+	// action's (none for a workflow).
+	Action        string
+	Settings      json.RawMessage
+	TriggerConfig json.RawMessage
 }
 
 // remeasure runs the Remeasure hook, when there is one.
@@ -570,6 +597,8 @@ func (e *WriteExecutor) Execute(ctx context.Context, tool string, params json.Ra
 		return e.runIntegration(ctx, params)
 	case "trigger_automation_rule":
 		return e.triggerAutomationRule(ctx, params)
+	case "set_advisor_settings", "set_advisor_policy", "set_forecast_algorithm":
+		return e.setAdvisor(ctx, tool, params)
 	case "recalculate_revision":
 		return e.recalculateRevision(ctx, params)
 	case "clear_input_values":
@@ -630,6 +659,11 @@ type createMetricParams struct {
 	RowStyle string `json:"row_style"`
 	// ApprovalWatch false: approvals do not keep its figures (migration 189).
 	ApprovalWatch *bool `json:"approval_watch"`
+	// BlankAsZero: an input recorded only where something happened (a
+	// promotion flag, a holiday) reads as 0 where its cell is empty, for
+	// charts, the AI Advisor and forecasting (migration 227); left out keeps
+	// it (update) or leaves it off (create).
+	BlankAsZero *bool `json:"blank_as_zero"`
 }
 
 func (e *WriteExecutor) createMetric(ctx context.Context, raw json.RawMessage) (string, string, error) {
@@ -783,6 +817,11 @@ func (e *WriteExecutor) createMetric(ctx context.Context, raw json.RawMessage) (
 			return "", "", fmt.Errorf("set row style: %w", err)
 		}
 	}
+	if p.BlankAsZero != nil && *p.BlankAsZero && p.IsInput {
+		if _, err := e.pool.Exec(ctx, `UPDATE model.metric_def SET blank_as_zero=true WHERE id=$1::uuid`, newID); err != nil {
+			return "", "", fmt.Errorf("set blank as zero: %w", err)
+		}
+	}
 	if p.ApprovalWatch != nil && !*p.ApprovalWatch {
 		if _, err := e.pool.Exec(ctx, `UPDATE model.metric_def SET approval_watch=false WHERE id=$1::uuid`, newID); err != nil {
 			return "", "", fmt.Errorf("set approval watch: %w", err)
@@ -866,6 +905,11 @@ type updateMetricParams struct {
 	RowStyle *string `json:"row_style"`
 	// ApprovalWatch: whether approvals keep its figures; left out keeps it.
 	ApprovalWatch *bool `json:"approval_watch"`
+	// BlankAsZero: an input recorded only where something happened (a
+	// promotion flag, a holiday) reads as 0 where its cell is empty, for
+	// charts, the AI Advisor and forecasting (migration 227); left out keeps
+	// it (update) or leaves it off (create).
+	BlankAsZero *bool `json:"blank_as_zero"`
 }
 
 func (e *WriteExecutor) updateMetric(ctx context.Context, raw json.RawMessage) (string, string, error) {
@@ -1143,6 +1187,12 @@ func (e *WriteExecutor) updateMetric(ctx context.Context, raw json.RawMessage) (
 	if p.ApprovalWatch != nil {
 		if _, err := db.Exec(ctx, `UPDATE model.metric_def SET approval_watch=$2 WHERE id=$1::uuid`, p.MetricID, *p.ApprovalWatch); err != nil {
 			return "", "", fmt.Errorf("set approval watch: %w", err)
+		}
+	}
+	if p.BlankAsZero != nil {
+		// Only an input holds it: a calculated metric's value is its formula's.
+		if _, err := db.Exec(ctx, `UPDATE model.metric_def SET blank_as_zero = is_input AND $2 WHERE id=$1::uuid`, p.MetricID, *p.BlankAsZero); err != nil {
+			return "", "", fmt.Errorf("set blank as zero: %w", err)
 		}
 	}
 	if has("closed_when") {
@@ -2862,6 +2912,9 @@ func (e *WriteExecutor) addDashboardWidget(ctx context.Context, raw json.RawMess
 		return "", "", err
 	}
 	p.Content = textWidgetContent(p.WidgetType, p.Content)
+	if p.WidgetProps, err = e.checkModelWidget(ctx, p.WidgetType, p.RefID, p.WidgetProps); err != nil {
+		return "", "", err
+	}
 	if (p.WidgetType == "form" || p.WidgetType == "board" || p.WidgetType == "gantt") && p.RefID != nil {
 		if err := modeledit.CheckRecordWidgetProps(ctx, e.pool, p.WidgetType, *p.RefID, p.WidgetProps); err != nil {
 			return "", "", err
@@ -3001,8 +3054,8 @@ func (e *WriteExecutor) createRevision(ctx context.Context, raw json.RawMessage)
 	if srcID != "" {
 		// Copy metrics
 		if _, err := tx.Exec(ctx, `
-			INSERT INTO model.metric_def (model_id, name, label, formula, is_input, revision_id, format, format_decimals, format_currency, agg_rule, time_summary, tags, lineage_id, highlight_rules, picklist_allow_parents, closed_when, row_style, input_rules, approval_watch)
-			SELECT model_id, name, label, formula, is_input, $2::uuid, format, format_decimals, format_currency, agg_rule, time_summary, tags, lineage_id, highlight_rules, picklist_allow_parents, closed_when, row_style, input_rules, approval_watch
+			INSERT INTO model.metric_def (model_id, name, label, formula, is_input, revision_id, format, format_decimals, format_currency, agg_rule, time_summary, tags, lineage_id, highlight_rules, picklist_allow_parents, closed_when, row_style, input_rules, approval_watch, blank_as_zero)
+			SELECT model_id, name, label, formula, is_input, $2::uuid, format, format_decimals, format_currency, agg_rule, time_summary, tags, lineage_id, highlight_rules, picklist_allow_parents, closed_when, row_style, input_rules, approval_watch, blank_as_zero
 			FROM model.metric_def WHERE model_id=$1::uuid AND revision_id=$3::uuid
 		`, e.modelID, newID, srcID); err != nil {
 			return "", "", fmt.Errorf("copy metrics into new revision: %w", err)
@@ -3608,7 +3661,8 @@ func (e *WriteExecutor) createRevision(ctx context.Context, raw json.RawMessage)
 				INSERT INTO workflow.automation_rule
 				  (application_id, name, description, trigger_type, workflow_name, enabled,
 				   workflow_def_id, source_form_id, source_grid_id, source_integration_id,
-				   cron_expr, timezone, misfire_policy, max_retries, retry_backoff_seconds, fires_on_import, watch_fields, revision_id)
+				   cron_expr, timezone, misfire_policy, max_retries, retry_backoff_seconds, fires_on_import, watch_fields,
+				   action, forecast, optimisation, advisor, trigger_config, saved_by, revision_id)
 				SELECT ar.application_id, ar.name, ar.description, ar.trigger_type, ar.workflow_name, ar.enabled,
 					wm.new_id,
 					(SELECT nf.id FROM model.form_def ofd
@@ -3622,6 +3676,7 @@ func (e *WriteExecutor) createRevision(ctx context.Context, raw json.RawMessage)
 					          WHERE oi.id = ar.source_integration_id AND oi.model_id = $1::uuid
 					          HAVING count(*) = 1), ar.source_integration_id),
 					ar.cron_expr, ar.timezone, ar.misfire_policy, ar.max_retries, ar.retry_backoff_seconds, ar.fires_on_import, ar.watch_fields,
+					ar.action, ar.forecast, ar.optimisation, ar.advisor, ar.trigger_config, ar.saved_by,
 					$2::uuid
 				FROM workflow.automation_rule ar
 				LEFT JOIN wf_map wm ON wm.old_id = ar.workflow_def_id
@@ -3668,7 +3723,7 @@ func (e *WriteExecutor) createRevision(ctx context.Context, raw json.RawMessage)
 				SET ref_id = COALESCE(
 					(SELECT ng.id::text FROM model.grid_def og
 					 JOIN model.grid_def ng ON ng.model_id = og.model_id AND ng.name = og.name AND ng.revision_id = $2::uuid
-					 WHERE og.id::text = wm.old_ref_id AND wm.widget_type IN ('grid', 'chart', 'import')),
+					 WHERE og.id::text = wm.old_ref_id AND wm.widget_type IN ('grid', 'chart', 'import', 'forecast', 'optimisation')),
 					(SELECT nf.id::text FROM model.form_def ofd
 					 JOIN model.form_def nf ON nf.model_id = ofd.model_id AND nf.name = ofd.name AND nf.revision_id = $2::uuid
 					 WHERE ofd.id::text = wm.old_ref_id AND wm.widget_type IN ('form', 'board', 'gantt')),
@@ -3755,6 +3810,10 @@ func (e *WriteExecutor) createRevision(ctx context.Context, raw json.RawMessage)
 		}
 		if err := modeltransfer.RemapRevisionTables(ctx, tx, e.modelID, newID, srcID); err != nil {
 			return "", "", fmt.Errorf("remap table settings into new revision: %w", err)
+		}
+		// The forecasts its rules and "Run forecast" steps run read its own grids.
+		if err := modeltransfer.RemapRevisionForecasts(ctx, tx, e.modelID, newID, srcID); err != nil {
+			return "", "", fmt.Errorf("point the copied forecasts at the new revision: %w", err)
 		}
 
 		// Business-role dashboard grants follow the copies, or activating
@@ -3962,6 +4021,9 @@ func (e *WriteExecutor) updateWorkflowDef(ctx context.Context, raw json.RawMessa
 		return "", "", err
 	}
 	if p.SubjectConfig, err = e.resolveSubjectConfig(ctx, p.SubjectConfig); err != nil {
+		return "", "", err
+	}
+	if p.Steps, err = e.remapStepSettings(ctx, p.Steps); err != nil {
 		return "", "", err
 	}
 	def, err := ws.UpdateWorkflowDefFull(ctx, p.WorkflowDefID, name, description, triggerEvent, subjectType, e.userID, p.Steps, p.ContextSchema, p.SubjectConfig)
@@ -4813,4 +4875,35 @@ func hasParam(raw json.RawMessage, key string) bool {
 	}
 	_, ok := m[key]
 	return ok
+}
+
+// checkModelWidget holds a Forecast or Optimisation widget's settings to
+// what the dashboard designer's save accepts: their shape here, and against
+// its grid through the CheckWidget hook (the gateway's checkForecastWidget
+// and checkOptimisationWidget), stage 9 of docs/ADVISOR_FORECASTING_PLAN.md.
+func (e *WriteExecutor) checkModelWidget(ctx context.Context, widgetType string, refID *string, props json.RawMessage) (json.RawMessage, error) {
+	if widgetType != "forecast" && widgetType != "optimisation" && widgetType != "advisor_insights" || !given(props) {
+		return props, nil
+	}
+	props, err := e.remapSettingsIDs(ctx, props)
+	if err != nil {
+		return nil, fmt.Errorf("widget_props: %w", err)
+	}
+	if widgetType == "advisor_insights" {
+		return props, nil
+	}
+	if widgetType == "forecast" {
+		if _, err := modeledit.ParseForecastWidget(props); err != nil {
+			return nil, err
+		}
+	} else if _, err := modeledit.ParseOptimisationWidget(props); err != nil {
+		return nil, err
+	}
+	if refID == nil || *refID == "" {
+		return nil, fmt.Errorf("a %s widget's ref_id is the grid it reads", widgetType)
+	}
+	if e.hooks.CheckWidget == nil {
+		return props, nil
+	}
+	return props, e.hooks.CheckWidget(ctx, widgetType, *refID, props)
 }

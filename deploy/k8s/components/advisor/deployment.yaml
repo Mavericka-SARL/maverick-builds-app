@@ -1,0 +1,56 @@
+# The AI Advisor: each person's advisor, in one shared service. It holds no
+# key of its own: the gateway hands it the tenant's AI key for each job.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: advisor
+  labels:
+    app: advisor
+    app.kubernetes.io/name: advisor
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: advisor
+  template:
+    metadata:
+      labels:
+        app: advisor
+        app.kubernetes.io/name: advisor
+        app.kubernetes.io/component: optional-service
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: advisor
+          image: registry.example.com/mavericks/advisor:latest
+          env:
+            - {name: GATEWAY_SERVICE_URL, value: "http://gateway-services:8092"}
+            - name: ADVISOR_TOKEN
+              valueFrom: {secretKeyRef: {name: mavericks-services, key: ADVISOR_TOKEN}}
+            - name: WORKER_ID
+              valueFrom: {fieldRef: {fieldPath: metadata.name}}
+          ports:
+            - {name: health, containerPort: 8080}
+          readinessProbe:
+            httpGet: {path: /healthz, port: health}
+            periodSeconds: 15
+          livenessProbe:
+            httpGet: {path: /healthz, port: health}
+            periodSeconds: 30
+            failureThreshold: 5
+          resources:
+            requests: {cpu: 250m, memory: 128Mi}
+            limits: {cpu: "2", memory: 512Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 65534
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 512Mi}

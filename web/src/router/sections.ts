@@ -148,6 +148,13 @@ export interface ConsoleSection {
 export const OPEN_VIEWS = ["workflow", "workflow/history"];
 
 /**
+ * The resources a notification e-mail opens directly (?resource=…&id=…), as
+ * clicking the notification in the console does; the gateway writes the same
+ * list (internal/notification, LinkedResources).
+ */
+export const LINKED_RESOURCES = ["advisor_insight", "advisor_digest"];
+
+/**
  * The tab a link's ?open= names, in the first of the reader's sections that
  * has a Workflow page (User, else Business Admin); null when it names none
  * of OPEN_VIEWS or the reader has neither section.

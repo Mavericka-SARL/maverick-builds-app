@@ -71,12 +71,19 @@ func TestRenameAndDescribeApplicationsAndModels(t *testing.T) {
 		t.Errorf("application = %q / %q", name, desc)
 	}
 
-	// Refused: nothing to change, an empty name, too long a description.
-	for _, bad := range []map[string]string{{}, {"name": "   "}, {"description": strings.Repeat("x", maxDetailsDescription+1)}} {
+	// Refused: nothing to change, an empty name, too long a description. A
+	// model's description runs to paragraphs (D14: the AI Advisor reads it),
+	// an application's to a sentence or two.
+	for _, bad := range []map[string]string{{}, {"name": "   "}} {
 		for _, path := range []string{modelPath, appPath} {
 			if status, _ := f.do(t, "PATCH", path, ta, bad); status != http.StatusBadRequest {
 				t.Errorf("PATCH %s %v: status %d, want 400", path, bad, status)
 			}
+		}
+	}
+	for path, max := range map[string]int{appPath: maxDetailsDescription, modelPath: maxModelDescription} {
+		if status, _ := f.do(t, "PATCH", path, ta, map[string]string{"description": strings.Repeat("x", max+1)}); status != http.StatusBadRequest {
+			t.Errorf("PATCH %s with %d characters: status %d, want 400", path, max+1, status)
 		}
 	}
 

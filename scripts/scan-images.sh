@@ -32,10 +32,18 @@ die() { echo "error: $*" >&2; exit 2; }
 # the release's images, and the images the Kubernetes base names that the
 # example overlay does not replace by ours.
 stack_images() {
-  local env; env="$(mktemp)"
-  # Every required setting gets a value; none of them is an image.
-  sed -E 's/^([A-Z_0-9]+)=$/\1=x/' "$ROOT/deploy/compose/.env.example" > "$env"
-  docker compose --env-file "$env" -f "$ROOT/deploy/compose/docker-compose.yml" -f "$ROOT/deploy/compose/docker-compose.release.yml" config --images \
+  local env req profiles=() p
+  local files=(-f "$ROOT/deploy/compose/docker-compose.yml" -f "$ROOT/deploy/compose/docker-compose.release.yml")
+  env="$(mktemp)"
+  # Each setting the Compose files require gets a value; none of them is an
+  # image. The others keep their defaults: some must be numbers (cpus).
+  req="$(grep -ohE '\$\{[A-Z_0-9]+:\?' "$ROOT/deploy/compose/docker-compose.yml" "$ROOT/deploy/compose/docker-compose.release.yml" \
+    | sed -E 's/^\$\{([A-Z_0-9]+):\?$/\1/' | sort -u | paste -sd'|' -)"
+  sed -E "s/^($req)=\$/\\1=x/" "$ROOT/deploy/compose/.env.example" > "$env"
+  # Every optional service too (forecasting, the AI Advisor). Not the GPU
+  # image: releases do not publish it (docker-compose.gpu.yml).
+  for p in $(docker compose --env-file "$env" "${files[@]}" config --profiles); do profiles+=(--profile "$p"); done
+  docker compose --env-file "$env" "${profiles[@]}" "${files[@]}" config --images \
     || { rm -f "$env"; die "the Compose files could not be read"; }
   rm -f "$env"
   python3 - "$ROOT/deploy/k8s" <<'PY'

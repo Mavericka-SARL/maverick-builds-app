@@ -15,6 +15,45 @@ import (
 // (2026-09-30). The actor now comes from the control plane, and the tenant's
 // database holds a stand-in under the same id that what they write names — a
 // stand-in holds nothing, is not listed, and is no account of the tenant's.
+// A platform admin's changes to a dedicated tenant's applications and models
+// are audited in that tenant's database, where the application is: their
+// own database holds no such application, and its foreign key refused the
+// events (found 2026-12-21).
+func TestPlatformAdminsChangesAreAuditedInTheTenant(t *testing.T) {
+	f := newDedicatedFixture(t, Deps{})
+	acme, _, actx := f.tenant(t, "Acme")
+	// No X-Tenant-Id: the body names the tenant or the application, and the
+	// request's own database is the platform admin's.
+	pa := call{persona: "held-pa"}
+	code, body := do(t, f.srv, pa, http.MethodPost, "/api/admin/applications", map[string]string{"customer_id": acme, "name": "Acme ops"})
+	var app struct {
+		ID string `json:"id"`
+	}
+	if code != http.StatusOK || json.Unmarshal(body, &app) != nil || app.ID == "" {
+		t.Fatalf("the platform admin creates an application: %d %s", code, body)
+	}
+	code, body = do(t, f.srv, pa, http.MethodPost, "/api/admin/models", map[string]string{"application_id": app.ID, "name": "Plan"})
+	if code != http.StatusOK {
+		t.Fatalf("the platform admin creates a model: %d %s", code, body)
+	}
+	var model struct {
+		ID string `json:"id"`
+	}
+	_ = json.Unmarshal(body, &model)
+	// Renaming is routed by the tenant header, as the console sends it.
+	if code, body := do(t, f.srv, call{persona: "held-pa", tenant: acme}, http.MethodPatch, "/api/admin/applications/"+app.ID,
+		map[string]string{"name": "Acme planning"}); code != http.StatusOK {
+		t.Fatalf("the platform admin renames the application: %d %s", code, body)
+	}
+	for _, want := range []struct{ event, resource string }{{"model.created", model.ID}, {"application.updated", app.ID}} {
+		var n int
+		if err := f.reader.db.QueryRow(actx, `SELECT count(*) FROM audit.audit_event
+			WHERE event_type = $1 AND actor_user_id = $2::uuid AND resource_id = $3`, want.event, f.paID, want.resource).Scan(&n); err != nil || n != 1 {
+			t.Errorf("Acme's audit has %d %s events by the platform admin (%v); want 1", n, want.event, err)
+		}
+	}
+}
+
 func TestPlatformAdminActsOnADedicatedTenant(t *testing.T) {
 	f := newDedicatedFixture(t, Deps{})
 	acme, acmeWS, actx := f.tenant(t, "Acme")

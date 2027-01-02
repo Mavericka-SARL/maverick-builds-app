@@ -1,0 +1,15 @@
+# Only the optional services' pods reach the gateway's port 8092; the base
+# policy for the gateway (networkpolicy.yaml) stays as it is, policies add up.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: gateway-services
+spec:
+  podSelector: {matchLabels: {app: gateway}}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {matchLabels: {app: forecasting}}
+        - podSelector: {matchLabels: {app: pretrained}}
+        - podSelector: {matchLabels: {app: advisor}}
+      ports: [{protocol: TCP, port: 8092}]

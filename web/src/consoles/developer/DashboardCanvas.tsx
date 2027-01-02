@@ -6,6 +6,8 @@ import { TickList } from "../../ui/TickList";
 import { api, dimLabel, type WidgetProps, type SelectorsPosition, type WidgetBackground, type GridChartConfig, type DashboardWidget, type DashboardDef, type DemoContext, type GridDef, type FormDef, type AutomationRule, type IntegrationDef, type Metric, type DevDimension, type GridDefaultView, type ButtonCorners, type GanttSettings, type RowSort } from "../../api/client";
 import { useDemo } from "../../api/useDemo";
 import { ChartWidgetEditor } from "../dashboard/ChartWidgetEditor";
+import { ForecastWidgetSettings } from "./ForecastWidgetSettings";
+import { OptimisationWidgetSettings } from "./OptimisationWidgetSettings";
 import { chartConfigFromDraft, isChartConfigComplete } from "../dashboard/chartTypes";
 import { DashboardWidgetGrid } from "../business/DashboardWidgets";
 import { DashboardLinkPicker } from "./DashboardLinkPicker";
@@ -15,7 +17,8 @@ import { GanttSettingsEditor } from "./GanttSettingsEditor";
 import { defaultLeafCode, groupWidgetsIntoRows, buttonRadius } from "../dashboardLayout";
 import { MAX_WIDGET_DECIMALS, widgetDecimals } from "../shownDecimals";
 import { InsertWidgetMenu, type InsertWidgetType } from "./InsertWidgetMenu";
-import { Toolbar, ToolbarGroup, Button, SegmentedControl, FilterChip, StatusBadge, IconButton, Field, Select, TextInput, Textarea, NumberInput, Checkbox, PropertyPanel, ConfirmDialog, UnsavedChangesBar, useUnsavedGuard, RichText, Txt } from "../../ui";
+import { ChipPicks } from "../../ui/ChipPicks";
+import { Toolbar, ToolbarGroup, Button, SegmentedControl, FilterChip, StatusBadge, IconButton, Field, Select, TextInput, Textarea, NumberInput, Checkbox, PropertyPanel, ConfirmDialog, UnsavedChangesBar, useUnsavedGuard, RichText, Txt, SearchSelect } from "../../ui";
 
 // ── Dashboard widget palette / sizing ───────────────────────────────────────
 
@@ -28,6 +31,8 @@ const WIDGET_TYPE_COLORS: Record<string, { bg: string; text: string }> = {
   text:               { bg: "var(--color-surface-muted)", text: "var(--color-text-strong)" },
   metric_kpi:         { bg: "var(--color-widget-metric-bg)", text: "var(--color-widget-metric-text)" },
   import:             { bg: "var(--color-widget-import-bg)", text: "var(--color-widget-import-text)" },
+  forecast:           { bg: "var(--color-widget-chart-bg)", text: "var(--color-widget-chart-text)" },
+  optimisation:       { bg: "var(--color-widget-chart-bg)", text: "var(--color-widget-chart-text)" },
 };
 /** A dashboard image is kept inline as a data URL, so it travels with the
  *  dashboard through revision copies, exports and imports. The limit and
@@ -61,6 +66,9 @@ const PALETTE_TYPES: InsertWidgetType[] = [
   { type: "image",              label: "Image",           hint: "A picture or a logo" },
   { type: "import",             label: "Import",          hint: "An Excel upload into a grid's inputs, from its template" },
   { type: "workflow_status",    label: "Workflow status", hint: "Where the latest run of a workflow stands" },
+  { type: "forecast",           label: "Forecast",        hint: "People forecast a grid's metrics and save the result, with no AI" },
+  { type: "optimisation",       label: "Optimisation",    hint: "People plan a grid's input cells to the best objective within limits, and save the plan, with no AI" },
+  { type: "advisor_insights",   label: "AI Advisor insights", hint: "What the AI Advisor found for each person, about chosen metrics" },
 ];
 
 // A widget's type as the palette names it: "Records", not "form" (2026-10-26).
@@ -78,6 +86,8 @@ const WIDGET_SIZES: Record<string, WidgetSizes> = {
   metric_kpi:         { minW: 220, minH: 120, defW: 260, defH: 140 },
   import:             { minW: 320, minH: 280, defW: 420, defH: 360 },
   workflow_status:    { minW: 300, minH: 160, defW: 520, defH: 260 },
+  forecast:           { minW: 560, minH: 420, defW: 1000, defH: 760 },
+  optimisation:       { minW: 560, minH: 420, defW: 1000, defH: 760 },
 };
 const FALLBACK_SIZES: WidgetSizes = { minW: 80, minH: 60, defW: 400, defH: 200 };
 function getWidgetSizes(type: string): WidgetSizes { return WIDGET_SIZES[type] ?? FALLBACK_SIZES; }
@@ -228,6 +238,11 @@ export function DashboardCanvas({ dashId, dashName, revisionId, onBack }: { dash
     const onKey = (e: KeyboardEvent) => {
       const sid = selectedId;
       if (!sid) return;
+      // Keys typed into a field (a search box, a number, a list of the
+      // widget's settings) are the field's: an arrow moved the widget and
+      // Escape closed its settings while a person typed (2026-12-29).
+      const t = e.target as HTMLElement | null;
+      if (t && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName) || t.closest("[role=listbox]"))) return;
       if (e.key === "Escape") { setSelectedId(null); return; }
       if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) return;
       const w = widgetsRef.current.find(ww => ww.id === sid);
@@ -295,6 +310,9 @@ export function DashboardCanvas({ dashId, dashName, revisionId, onBack }: { dash
   const { data: metrics = [] }     = useQuery({ queryKey: ["metrics", revisionId], queryFn: () => revisionId ? api.getMetrics(revisionId) : Promise.resolve([]) });
   const { data: kpiScopeDims = [] } = useQuery({ queryKey: ["dev-dimensions-all", revisionId], queryFn: () => api.getDevDimensions(revisionId) });
   const { data: demoCtx }          = useDemo(revisionId, { staleTime: 60_000 });
+  // The Forecasting Engine's library: the solvers an Optimisation widget names.
+  const { data: forecastLib } = useQuery({ queryKey: ["forecast-library", demoCtx?.model_id ?? ""], queryFn: () => api.forecastLibrary(demoCtx?.model_id ?? ""),
+    enabled: !!demoCtx?.model_id });
   const { data: devRevisions = [] } = useQuery({ queryKey: ["dev-revisions-auto"], queryFn: () => api.getDevRevisions() });
   // Preview renders the widgets in the revision being DESIGNED. The demo
   // context is the active revision's — using it made every KPI/grid/chart
@@ -408,6 +426,7 @@ export function DashboardCanvas({ dashId, dashName, revisionId, onBack }: { dash
     if (w.widget_type === "metric_kpi")         return (metrics as Metric[]).find(m => m.id === refId)?.label ?? refId?.slice(0, 8) ?? "—";
     if (w.widget_type === "chart")              return (grids as GridDef[]).find(g => g.id === refId)?.name ?? refId?.slice(0, 8) ?? "—";
     if (w.widget_type === "import")             return (grids as GridDef[]).find(g => g.id === refId)?.name ?? refId?.slice(0, 8) ?? "—";
+    if (w.widget_type === "forecast" || w.widget_type === "optimisation") return (grids as GridDef[]).find(g => g.id === refId)?.name ?? refId?.slice(0, 8) ?? "—";
     if (w.widget_type === "workflow_status")    return refId ?? "—";
     return "—";
   }
@@ -465,6 +484,7 @@ export function DashboardCanvas({ dashId, dashName, revisionId, onBack }: { dash
 
   function addWidgetDisabled(): boolean {
     if (newWidget.widget_type === "text" || newWidget.widget_type === "image") return !newWidget.content;
+    if (newWidget.widget_type === "advisor_insights") return false;
     if (newWidget.widget_type === "chart") {
       if (!newWidget.ref_id) return true;
       return chartConfigFromDraft(newChartDraft) === null;
@@ -844,6 +864,14 @@ export function DashboardCanvas({ dashId, dashName, revisionId, onBack }: { dash
                 {newWidget.content?.startsWith("data:") && <img src={newWidget.content} alt="" style={{ maxWidth: "100%", maxHeight: 120, marginTop: 8, display: "block" }} />}
               </Field>
             )}
+            {(newWidget.widget_type === "forecast" || newWidget.widget_type === "optimisation") && (
+              <Field label={newWidget.widget_type === "forecast" ? "Grid forecast from" : "Grid it plans on"}
+                description={newWidget.widget_type === "forecast" ? "Then choose what it offers in the widget's settings." : "Then set what it decides, its objective and its limits in the widget's settings."}>
+                <SearchSelect ariaLabel="Grid" value={newWidget.ref_id ?? ""} placeholder="— select —"
+                  options={(grids as GridDef[]).map(g => ({ value: g.id, label: g.name }))}
+                  onChange={v => setNewWidget(w => ({ ...w, ref_id: v }))} />
+              </Field>
+            )}
             {newWidget.widget_type === "import" && (
               <Field label="Grid">
                 <Select value={newWidget.ref_id} onChange={e => setNewWidget(w => ({ ...w, ref_id: e.target.value }))}>
@@ -1124,6 +1152,28 @@ export function DashboardCanvas({ dashId, dashName, revisionId, onBack }: { dash
                         return content
                           ? <img src={content} alt={wp.alt ?? ""} style={{ width: "100%", height: "100%", objectFit: wp.image_fit ?? "contain" }} />
                           : <span className="mvx-admin-muted">No image chosen</span>;
+                      })()}
+                      {w.widget_type === "forecast" && (() => {
+                        const wp = { ...(w.widget_props ?? {}), ...(propsDraft[w.id]?.widget_props ?? {}) };
+                        const f = wp.forecast;
+                        return (
+                          <span className="mvx-admin-muted" style={{ fontSize: 12 }}>
+                            {f ? `${f.metric_ids.length} metric${f.metric_ids.length === 1 ? "" : "s"} · ${f.method_ids?.length ? `${f.method_ids.length} algorithms` : "every algorithm that is on"}${f.auto_selection ? ", or the best by backtest" : ""} · saves into ${f.destinations.map(d => d.label).join(", ") || "nowhere yet"}`
+                              : "Not set up: choose what it offers in its settings."}
+                          </span>
+                        );
+                      })()}
+                      {w.widget_type === "optimisation" && (() => {
+                        const wp = { ...(w.widget_props ?? {}), ...(propsDraft[w.id]?.widget_props ?? {}) };
+                        const o = wp.optimisation;
+                        const metricName = (id: string) => (metrics as Metric[]).find(m => m.id === id)?.label ?? "";
+                        return (
+                          <span className="mvx-admin-muted" style={{ fontSize: 12 }}>
+                            {o?.definition.decision.metric_id
+                              ? `Sets ${metricName(o.definition.decision.metric_id)} · ${o.definition.objective.sense} · ${(o.definition.limits ?? []).length} limit${(o.definition.limits ?? []).length === 1 ? "" : "s"} · ${forecastLib?.optimisation?.find(x => x.id === o.definition.solver)?.name ?? o.definition.solver}`
+                              : "Not set up: set what it decides in its settings."}
+                          </span>
+                        );
                       })()}
                       {w.widget_type === "text" && (() => {
                         const pd = propsDraft[w.id];
@@ -1721,8 +1771,8 @@ export function DashboardCanvas({ dashId, dashName, revisionId, onBack }: { dash
               );
             })()}
 
-            {/* Source object selector — not shown for grid, chart, or import widgets (grid is fixed at placement time) */}
-            {selectedWidget.widget_type !== "text" && selectedWidget.widget_type !== "grid" && selectedWidget.widget_type !== "chart" && selectedWidget.widget_type !== "import" && (
+            {/* Source object selector — not shown for grid, chart, import or forecast widgets (grid is fixed at placement time) */}
+            {selectedWidget.widget_type !== "text" && selectedWidget.widget_type !== "grid" && selectedWidget.widget_type !== "chart" && selectedWidget.widget_type !== "import" && selectedWidget.widget_type !== "forecast" && selectedWidget.widget_type !== "optimisation" && (
               <div style={{ marginBottom: 12 }}>
                 <div className="mvx-prop-section">
                   {selectedWidget.widget_type === "form" || selectedWidget.widget_type === "board" || selectedWidget.widget_type === "gantt" ? "Table"
@@ -1928,6 +1978,92 @@ export function DashboardCanvas({ dashId, dashName, revisionId, onBack }: { dash
                     draft={currentChart}
                     ctx={demoCtx as DemoContext}
                     onChange={updateChartProp}
+                  />
+                </div>
+              );
+            })()}
+
+            {selectedWidget.widget_type === "forecast" && (() => {
+              const currentWp = { ...(selectedWidget.widget_props ?? {}), ...(propsDraft[selectedWidget.id]?.widget_props ?? {}) };
+              const wid = selectedWidget.id;
+              return (
+                <div style={{ marginBottom: 12 }}>
+                  <div className="mvx-prop-section">Forecast</div>
+                  <ForecastWidgetSettings
+                    grid={(grids as GridDef[]).find(g => g.id === (propsDraft[wid]?.ref_id !== undefined ? propsDraft[wid].ref_id : selectedWidget.ref_id))}
+                    grids={grids as GridDef[]}
+                    onGridChange={gridId => setPropsDraft(prev => {
+                      // Another grid: the settings named this one's metrics and
+                      // dimensions, so they start again.
+                      const { forecast: _dropped, ...rest } = currentWp;
+                      void _dropped;
+                      return { ...prev, [wid]: { ...prev[wid], ref_id: gridId, widget_props: rest } };
+                    })}
+                    revisionId={revisionId ?? ""}
+                    modelId={demoCtx?.model_id ?? ""}
+                    value={currentWp.forecast}
+                    onChange={next => setPropsDraft(prev => ({ ...prev, [wid]: { ...prev[wid], widget_props: { ...currentWp, forecast: next } } }))}
+                  />
+                </div>
+              );
+            })()}
+
+            {selectedWidget.widget_type === "advisor_insights" && (() => {
+              const currentWp = { ...(selectedWidget.widget_props ?? {}), ...(propsDraft[selectedWidget.id]?.widget_props ?? {}) };
+              const chosen = currentWp.metric_ids ?? [];
+              const wid = selectedWidget.id;
+              const setChosen = (next: string[]) => {
+                const { metric_ids: _drop, ...rest } = currentWp;
+                void _drop;
+                setPropsDraft(prev => ({ ...prev, [wid]: { ...prev[wid], widget_props: next.length > 0 ? { ...rest, metric_ids: next } : rest } }));
+              };
+              return (
+                <div style={{ marginBottom: 12 }}>
+                  <div className="mvx-prop-section">Insights about</div>
+                  <ChipPicks ariaLabel="Insights about these metrics" searchable
+                    items={(metrics as Metric[]).map(m => ({ id: m.id, label: m.label || m.name, text: m.label || m.name }))}
+                    isOn={id => chosen.includes(id)}
+                    set={(ids, on) => setChosen(on ? [...chosen, ...ids.filter(id => !chosen.includes(id))] : chosen.filter(id => !ids.includes(id)))} />
+                  <p className="mvx-admin-muted" style={{ fontSize: 12, margin: "4px 0 0" }}>
+                    {chosen.length === 0 ? "None chosen: every insight of the person." : "Only insights about these metrics."} Each person sees their own.
+                  </p>
+                  <div className="mvx-prop-section" style={{ marginTop: 12 }}>Outside research</div>
+                  <label style={{ display: "flex", gap: 6, alignItems: "flex-start", fontSize: 13 }}>
+                    <input type="checkbox" checked={!!currentWp.research?.enabled}
+                      onChange={e => setPropsDraft(prev => ({ ...prev, [wid]: { ...prev[wid], widget_props: { ...currentWp, research: { ...(currentWp.research ?? {}), enabled: e.target.checked } } } }))} />
+                    People may ask the AI Advisor to look for outside news about this dashboard
+                  </label>
+                  <p className="mvx-admin-muted" style={{ fontSize: 12, margin: "4px 0 0" }}>
+                    It searches the web (OpenAI&apos;s web search) about the figures shown and the members chosen in the selector bar. Each search is logged in AI Advisor › Web searches; what it finds is kept as that person&apos;s findings, with their sources.
+                  </p>
+                  {currentWp.research?.enabled && (
+                    <Textarea rows={2} maxLength={1000} aria-label="What to look out for" placeholder="What to look out for (optional): competitors, retailers' promotions, weather…"
+                      value={currentWp.research?.brief ?? ""}
+                      onChange={e => setPropsDraft(prev => ({ ...prev, [wid]: { ...prev[wid], widget_props: { ...currentWp, research: { ...(currentWp.research ?? {}), brief: e.target.value } } } }))} />
+                  )}
+                </div>
+              );
+            })()}
+            {selectedWidget.widget_type === "optimisation" && (() => {
+              const currentWp = { ...(selectedWidget.widget_props ?? {}), ...(propsDraft[selectedWidget.id]?.widget_props ?? {}) };
+              const wid = selectedWidget.id;
+              return (
+                <div style={{ marginBottom: 12 }}>
+                  <div className="mvx-prop-section">Optimisation</div>
+                  <OptimisationWidgetSettings
+                    grid={(grids as GridDef[]).find(g => g.id === (propsDraft[wid]?.ref_id !== undefined ? propsDraft[wid].ref_id : selectedWidget.ref_id))}
+                    grids={grids as GridDef[]}
+                    onGridChange={gridId => setPropsDraft(prev => {
+                      // Another grid: the settings named this one's metrics and
+                      // dimensions, so they start again.
+                      const { optimisation: _dropped, ...rest } = currentWp;
+                      void _dropped;
+                      return { ...prev, [wid]: { ...prev[wid], ref_id: gridId, widget_props: rest } };
+                    })}
+                    revisionId={revisionId ?? ""}
+                    modelId={demoCtx?.model_id ?? ""}
+                    value={currentWp.optimisation}
+                    onChange={next => setPropsDraft(prev => ({ ...prev, [wid]: { ...prev[wid], widget_props: { ...currentWp, optimisation: next } } }))}
                   />
                 </div>
               );

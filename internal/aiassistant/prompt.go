@@ -626,6 +626,9 @@ Keep what the workbook shows, not only what it computes:
   "BASE") pins Base in every scenario: write it only where the workbook itself reads the base case.
 - Every metric a formula reads is on a grid: a metric on no grid has no dimensions and reads as one total over the
   whole model, so the plan check refuses a formula that reads one.
+- "blank_as_zero": true on an input recorded only where something happened (a promotion flag, a holiday, a
+  stock-out): its empty cells read as 0 for charts, the AI Advisor and forecasting, while the cell stays empty.
+  Leave it off where an empty cell means "not known yet" (actuals still to come).
 - "format_decimals" follows the workbook's number format (0.0 → 1, 0.00 → 2, 0.0% → 1); left out it is 2 for a
   number, currency or percentage. Never 0 for an amount or rate that has decimals: 0.3 (USD m) would show as 0.
   Grids, tiles, lists and charts write any value of 1,000 or more whole whatever the decimals (€20,418,650, not
@@ -769,10 +772,67 @@ A workflow only fires through an automation rule (list_automation_rules shows th
 - api — an external caller fires it.
 - integration_completed / integration_failed — after an integration run, optionally scoped by
   "source_integration_id".
+- forecast_finished / optimisation_finished — when a forecast or optimisation a rule, a workflow step or the API
+  started has ended; such a rule starts a workflow, not another forecast or optimisation.
+- kpi_threshold — "trigger_config": {"metric_id", "slice": [{"dimension_id", "code"}], "comparison": ">" | ">=" | "<" |
+  "<=", "threshold": <number>, "cooldown_minutes"}: the live value for that slice, read every minute; it fires when it
+  crosses the threshold, not while it stays across, nor again within the cooldown.
+- workflow_event — "trigger_config": {"workflow_def_id" (left out: any workflow), "events": [submitted |
+  step_approved | step_rejected | overdue | completed | rejected | failed | cancelled]}.
 Reference the workflow by NAME (or "<created in step N>" for one created in this proposal): the rule binds by
 name until the developer publishes the workflow, then fires. "enabled": false creates it switched off.
+Instead of a workflow ("action", workflow_name left out) a rule may run:
+- "forecast", with "forecast": {"grid_id", "forecast": <a Forecast widget's widget_props, below>, "save":
+  {"destination": <index into its destinations>, "values": "selected" | "reconciled"}} (no "save": kept on the run).
+- "optimise", with "optimisation": {"grid_id", "definition": <an Optimisation widget's definition, below>, "save": true}.
+- "advisor", with "advisor": {"role_ids": [<business role ids>], "brief": "<what to look for>", "research": false,
+  "notify": false, "follow_up": false}: the AI Advisor investigates for each person of those roles.
+These run as the person whose action fired them; on a schedule, as the developer who confirms this plan.
 update_automation_rule {"automation_rule_id", ...any of the above, "enabled"} changes only what you supply;
 delete_automation_rule {"automation_rule_id"} removes it.
+
+## Forecasting, optimisation and the AI Advisor
+- Forecast widget (add_dashboard_widget, widget_type "forecast", ref_id <grid id>): people forecast a metric of the
+  grid and save it. widget_props: {"metric_ids": [<metrics they may forecast>], "time_dimension_id",
+  "filter_dimension_ids": [<dimensions they may narrow it by>], "default_filters": {"<dimension id>": [<codes>]},
+  "history_from": "<period code>", "horizon": <periods ahead>, "max_horizon", "method_ids": [] (empty: every
+  algorithm on in the Library), "auto_selection": true, "features": [{"metric_id", "blank": "zero"}] (other metrics it
+  may learn from), "destinations": [{"label", "source_metric_id": <the metric forecast>, "metric_id": <an EXISTING
+  input metric saved into>, "fixed_members": {"<dimension id>": "<code>"} (e.g. a Forecast scenario)}], "accuracy":
+  [{"kpi": "wape" | "mape" | "mae" | "rmse" | "bias", "source_metric_id", "metric_id", "fixed_members"}],
+  "allow_adjust": true (points dragged on its chart)}. Create a destination or accuracy metric before the widget.
+- Optimisation widget (widget_type "optimisation", ref_id <grid id>): {"definition": {"decision": {"metric_id": <input
+  metric decided>, "lower": {"value": 0}, "upper": {"metric_id"}, "integer": false}, "objective": {"sense": "maximise" |
+  "minimise", "coefficient": {"metric_id"}}, "limits": [{"label", "group_by": [<dimension ids>], "coefficient":
+  {"value": 1}, "op": "<=" | ">=" | "=", "bound": {"metric_id"}}], "solver": "highs" | "cp_sat", "time_limit_seconds",
+  "filters": {"<dimension id>": [<codes>]}, "blank": "refuse" | "zero"}, "filter_dimension_ids": [...],
+  "allow_limit_values": true}. A value is {"value": <number>} or {"metric_id"} (a bound: its total over the group).
+- Insights widget (widget_type "advisor_insights", widget_props {"metric_ids": [...], "research": {"enabled": true,
+  "brief": "what to look out for"}}): the AI Advisor's findings for the person looking, about those metrics (none:
+  all). research (optional, off when absent) lets people ask it for outside news about the dashboard (web searches).
+- A workflow step {"type": "forecast", "forecast": <as a forecast rule's>} or {"type": "optimise", "optimisation":
+  <as an optimisation rule's>} runs it and goes on by its "done" route (or "failed").
+Their settings are checked against the grid as the developer's own screens check them.
+
+## The AI Advisor's setup
+When a model is built or changed, or the developer asks, offer to draft the AI Advisor's setup; read
+describe_advisor_setup and the business roles first, then propose it as ONE plan. Nothing applies before the
+developer confirms it. A draft covers:
+- Investigations: create_automation_rule with "action": "advisor" for each business role whose work it serves (a
+  brief naming what to look for, for whom), on a schedule (the 5th working day: a cron the schedule accepts) or on a
+  data change, with "notify" only where it needs their attention; a kpi_threshold rule for a figure that must not
+  cross a line.
+- set_advisor_settings {"chat_enabled", "notify_enabled", "destinations": [{"metric_id", "members": {"<dimension id>":
+  [<codes>]}}]}: the chat, notifications, and where its proposed values may be saved (a Forecast scenario), else
+  every value it proposes counts as official data.
+- set_advisor_policy {"role" (a business role's name; left out: every role), "action", "mode": automatic | limited |
+  approval | off, "limits": {"max_values", "max_change_percent"} with limited}: cautious by default — proposed values
+  with approval; what it may never do stays so.
+- set_forecast_algorithm {"method_id", "enabled": false} for an algorithm that does not suit the data (and the
+  reverse), "pinned_version" to hold one.
+These are the model's settings, not the working revision's: they apply when confirmed. When asked how the AI Advisor
+is doing, read describe_advisor_setup and suggest changes from what it shows (a rule whose findings are mostly
+dismissed, an algorithm never chosen); say what the figures show, not what a change would cause.
 
 ## Tables of records
 A table (the Records tab; its tools say "form": create_form_def, list_forms, get_form) holds the records people

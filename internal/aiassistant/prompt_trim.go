@@ -17,7 +17,7 @@ import (
 // turn never uses.
 var sheetDropSections = []string{
 	"Workflow rule", "Automation rule", "Tables of records", "Table integration", "Data export",
-	"REST API connectors", "Explaining the platform", "The pages people use",
+	"REST API connectors", "Explaining the platform", "The pages people use", "Forecasting, optimisation and the AI Advisor", "The AI Advisor's setup",
 }
 
 // sheetDropExamples are the worked examples of the propose_actions section

@@ -1,9 +1,18 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, type AppInfo, type AppModelInfo } from "../../api/client";
 import { Button, LoadingState, EmptyState, ErrorState, StatusBadge, Txt } from "../../ui";
 import { SELECTED_APP_KEY, SELECTED_MODEL_KEY, useSelectModel } from "./modelSelection";
+import { BusinessContext } from "./BusinessContext";
+import { firstParagraph } from "../firstParagraph";
 
-export function AppsTab() {
+/**
+ * canDescribe: a business admin's My models, where each model has its
+ * Business context (D27): its description and the documents the AI Advisor
+ * may read, with who may read each.
+ */
+export function AppsTab({ canDescribe = false }: { canDescribe?: boolean } = {}) {
+  const [contextOf, setContextOf] = useState("");
   const { data: apps = [], isLoading, error, refetch } = useQuery({ queryKey: ["apps"], queryFn: api.getApps });
   const selectModel = useSelectModel();
   const currentId = localStorage.getItem(SELECTED_APP_KEY) ?? "";
@@ -35,7 +44,7 @@ export function AppsTab() {
   const activeModel = workingModel(active, true);
 
   return (
-    <div className="mvx-admin-stack" style={{ maxWidth: 700 }}>
+    <div className="mvx-admin-stack">
       {/* Working banner */}
       <div className="mvx-context-banner">
         Working in: <strong>{active.name}<Txt>{activeModel ? ` · ${activeModel.name}` : ""}</Txt></strong>
@@ -81,11 +90,17 @@ export function AppsTab() {
                       <div key={m.id} className="mvx-panel" style={{ padding: "8px 12px", display: "flex", alignItems: "center", gap: 8 }}>
                         <span style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
                           <span style={{ fontWeight: 600, fontSize: 13 }}>{m.name}</span>
-                          {m.description && <span className="mvx-admin-muted" style={{ fontSize: 12 }}>{m.description}</span>}
+                          {m.description && <span className="mvx-admin-muted" style={{ fontSize: 12 }}>{firstParagraph(m.description)}</span>}
                         </span>
                         {m.is_default && <StatusBadge tone="success">default</StatusBadge>}
                         {m.active_revision && <span className="mvx-admin-muted" style={{ fontSize: 11 }}>rev: {m.active_revision}</span>}
-                        <span style={{ marginLeft: "auto" }}>
+                        <span style={{ marginLeft: "auto", display: "flex", gap: 6, alignItems: "center" }}>
+                          {canDescribe && (
+                            <Button size="sm" variant={contextOf === m.id ? "secondary" : "ghost"}
+                              onClick={e => { e.stopPropagation(); setContextOf(contextOf === m.id ? "" : m.id); }}>
+                              Business context
+                            </Button>
+                          )}
                           {isActiveModel ? (
                             <StatusBadge tone="brand">Working here</StatusBadge>
                           ) : (
@@ -96,6 +111,11 @@ export function AppsTab() {
                         </span>
                       </div>
                     );
+                  }).flatMap((row, i) => {
+                    const m = (app.models ?? [])[i];
+                    return canDescribe && m && contextOf === m.id
+                      ? [row, <div key={`${m.id}-context`} className="mvx-panel" style={{ padding: 12 }}><BusinessContext appId={app.id} modelId={m.id} /></div>]
+                      : [row];
                   })}
                 </div>
               )}
@@ -103,7 +123,16 @@ export function AppsTab() {
                 <div className="mvx-admin-model__header">
                   <span className="mvx-admin-model__name">{shown?.name || app.model_name || app.name}</span>
                 </div>
-                {shown?.description && <p className="mvx-admin-muted" style={{ margin: "2px 0 6px" }}>{shown.description}</p>}
+                {shown?.description && <p className="mvx-admin-muted" style={{ margin: "2px 0 6px", whiteSpace: "pre-wrap" }}>{firstParagraph(shown.description)}</p>}
+                {canDescribe && shown && (app.models ?? []).length <= 1 && (
+                  <>
+                    <Button size="sm" variant={contextOf === shown.id ? "secondary" : "ghost"}
+                      onClick={e => { e.stopPropagation(); setContextOf(contextOf === shown.id ? "" : shown.id); }}>
+                      Business context
+                    </Button>
+                    {contextOf === shown.id && <div className="mvx-panel" style={{ padding: 12, margin: "6px 0" }}><BusinessContext appId={app.id} modelId={shown.id} /></div>}
+                  </>
+                )}
                 <div className="mvx-admin-revisions">
                   <div className="mvx-admin-revisions__label">Active Revision</div>
                   {shownRevision ? (

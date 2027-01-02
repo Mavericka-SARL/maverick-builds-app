@@ -24,6 +24,16 @@
 #                                           https://CONSOLE_HOST/mcp (their
 #                                           clients in Keycloak, their secrets
 #                                           in .env, the connector on)
+#   ./setup.sh services [forecasting] [pretrained] [gpu] [custom-code] [advisor]
+#                                           optional: which of forecasting, its
+#                                           pretrained engine (gpu: on the
+#                                           machine's NVIDIA GPU), custom code
+#                                           and the AI Advisor run (none: no
+#                                           one); their tokens in .env
+#   ./setup.sh remote-engines HOST ADDRESS... | off
+#                                           an engine on another machine reaches
+#                                           the services at https://HOST, from
+#                                           those addresses only
 #   ./setup.sh check                        is everything answering?
 #   ./setup.sh backup-key                   encrypt the backups: makes a key
 #                                           pair, shows the private key once
@@ -527,6 +537,12 @@ cmd_upgrade() {
     # .env goes back to the release that runs: a later `docker compose up`
     # must not start what was refused.
     verify_images || { env_set MAVERICKS_RELEASE "$from"; die "$(unsigned_message upgrade) ${from} goes on running."; }
+    # Releases do not publish the GPU image: it is built from this release.
+    if [ -n "$(env_get PRETRAINED_GPU)" ]; then
+      case ",$(env_get COMPOSE_PROFILES)," in
+        *",pretrained,"*) log "building the pretrained engine's GPU image from ${to} (several minutes)"; docker compose build pretrained ;;
+      esac
+    fi
     log "4 of 5: starting it"
     docker compose up -d --quiet-pull 2>&1 | grep -iE 'error|failed' >&2 || true
   else
@@ -1151,8 +1167,109 @@ cmd_restore() {
   log "restored ${run}; run ./setup.sh check"
 }
 
+# ── Optional services ───────────────────────────────────────────────────────
+# The Forecasting Engine and the AI Advisor: each one Compose profile, and one
+# token the gateway and the service share. A service turned off has no token,
+# so the gateway reports it as not installed rather than stopped.
+cmd_services() {
+  need_env
+  local want="" s key gpu="" files stripped was_gpu
+  for s in "$@"; do
+    case "$s" in
+      forecasting|pretrained|custom-code|advisor) case ",$want," in *",$s,"*) ;; *) want="${want:+$want,}$s" ;; esac ;;
+      gpu) gpu=on; case ",$want," in *",pretrained,"*) ;; *) want="${want:+$want,}pretrained" ;; esac ;;
+      none|off) ;;
+      *) die "unknown service: $s (forecasting, pretrained, gpu, custom-code, advisor, or none)" ;;
+    esac
+  done
+  # The pretrained engine and the custom-code sandbox are parts of forecasting.
+  case ",$want," in
+    *",pretrained,"*|*",custom-code,"*) case ",$want," in *",forecasting,"*) ;; *) want="forecasting,$want" ;; esac ;;
+  esac
+  case ",$want," in
+    *",custom-code,"*)
+      [ "$(env_get SIGNUP_ENABLED)" != "true" ] \
+        || die "custom code is not for an installation with public sign-up (SIGNUP_ENABLED=true): its tenants do not trust one another"
+      env_set CUSTOM_CODE on ;;
+    *)
+      env_set CUSTOM_CODE ""
+      docker compose --profile custom-code rm -sf sandbox > /dev/null 2>&1 || true ;;
+  esac
+  case ",$want," in
+    *",pretrained,"*) ;;
+    *) docker compose --profile pretrained rm -sf pretrained > /dev/null 2>&1 || true ;;
+  esac
+  # gpu: the pretrained engine's GPU image, given the machine's NVIDIA GPU
+  # (docker-compose.gpu.yml). Its image is built for x86-64 Linux only.
+  was_gpu="$(env_get PRETRAINED_GPU)"
+  # An empty COMPOSE_FILE (Compose's own files, an override included) is left
+  # so unless the GPU's file is added.
+  files="$(env_get COMPOSE_FILE)"
+  stripped="$(printf '%s' "$files" | sed 's/:docker-compose\.gpu\.yml//g')"
+  if [ -n "$gpu" ]; then
+    [ "$(uname -m)" = x86_64 ] || die "the GPU image is built for x86-64 Linux; this machine is $(uname -m)"
+    command -v nvidia-smi > /dev/null 2>&1 \
+      || log "warning: nvidia-smi is not found: the engine needs the NVIDIA driver and the NVIDIA Container Toolkit (see the guide)"
+    env_set PRETRAINED_GPU on
+    env_set COMPOSE_FILE "${stripped:-docker-compose.yml}:docker-compose.gpu.yml"
+  else
+    env_set PRETRAINED_GPU ""
+    [ "$stripped" = "$files" ] || env_set COMPOSE_FILE "$stripped"
+  fi
+  # The pretrained image is built again when it changes between the CPU and
+  # the GPU one: from source (no release images) either way, and the GPU one
+  # always, as releases do not publish it (docker-compose.gpu.yml).
+  if [ "$was_gpu" != "$(env_get PRETRAINED_GPU)" ] && { [ -n "$gpu" ] || [ "${files#*docker-compose.release.yml}" = "$files" ]; }; then
+    case ",$want," in *",pretrained,"*) log "building the pretrained engine's ${gpu:+GPU }image (several minutes)"; docker compose build pretrained ;; esac
+  fi
+  for s in forecasting advisor; do
+    key="$(printf '%s' "$s" | tr '[:lower:]' '[:upper:]')_TOKEN"
+    case ",$want," in
+      *",$s,"*)
+        if [ -z "$(env_get "$key")" ]; then env_set "$key" "$(openssl rand -hex 32)"; log "generated $key"; fi ;;
+      *)
+        env_set "$key" ""
+        docker compose --profile "$s" rm -sf "$s" > /dev/null 2>&1 || true ;;
+    esac
+  done
+  env_set COMPOSE_PROFILES "$want"
+  log "optional services: ${want:-none}${gpu:+, the pretrained engine on the GPU}"
+  docker compose up -d --quiet-pull 2>&1 | grep -iE 'error|failed' >&2 || true
+  log "the gateway reports their state at https://$(env_get CONSOLE_HOST)/api/services/status"
+}
+
+# ── An engine on another machine ───────────────────────────────────────────
+# The services' listener over HTTPS on HOST, open only to the addresses (or
+# ranges) named: the proxy's sites/services.caddy, from its .example. Each
+# engine still signs in with its token. "off" closes it again.
+cmd_remote_engines() {
+  need_env
+  local host="${1:-}"
+  [ -n "$host" ] || die "usage: ./setup.sh remote-engines HOST ADDRESS... | off"
+  shift
+  if [ "$host" = "off" ]; then
+    rm -f "$HERE/sites/services.caddy"
+    env_set SERVICES_HOST ""
+    env_set SERVICES_FROM ""
+    docker compose up -d --force-recreate proxy 2>&1 | grep -iE 'error|failed' >&2 || true
+    log "the services' listener is closed to other machines"
+    return
+  fi
+  [ $# -ge 1 ] || die "name the engine machines' addresses: ./setup.sh remote-engines $host 203.0.113.7"
+  case "$host" in
+    "$(env_get CONSOLE_HOST)"|"$(env_get AUTH_HOST)") die "$host is the console's or the sign-in's name: give the services a name of their own" ;;
+  esac
+  env_set SERVICES_HOST "$host"
+  env_set SERVICES_FROM "$*"
+  cp "$HERE/sites/services.caddy.example" "$HERE/sites/services.caddy"
+  docker compose up -d --force-recreate proxy 2>&1 | grep -iE 'error|failed' >&2 || true
+  log "engines at $* reach the services at https://$host (their GATEWAY_SERVICE_URL), each with its token"
+}
+
 case "${1:-}" in
   install)  cmd_install ;;
+  services) shift; cmd_services "$@" ;;
+  remote-engines) shift; cmd_remote_engines "$@" ;;
   simple)   cmd_simple ;;
   upgrade)  cmd_upgrade ;;
   env)      cmd_env ;;
@@ -1167,5 +1284,5 @@ case "${1:-}" in
   pull)     cmd_pull ;;
   reset-two-step) shift; [ $# -eq 1 ] || die "usage: ./setup.sh reset-two-step EMAIL"
             docker compose exec -T gateway /app reset-two-step "$1" </dev/null ;;
-  *)        sed -n '2,51p' "$HERE/setup.sh" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *)        sed -n '2,60p' "$HERE/setup.sh" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

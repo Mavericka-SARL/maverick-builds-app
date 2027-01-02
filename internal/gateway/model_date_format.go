@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -27,8 +26,8 @@ func (h *handler) developerSetDateFormat(w http.ResponseWriter, r *http.Request)
 	var body struct {
 		DateFormat *string `json:"date_format"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.DateFormat == nil {
-		jsonErr(w, fmt.Errorf("date_format is required: one of %s, or \"\" for the reader's browser", strings.Join(modeledit.DateFormats[1:], ", ")), http.StatusBadRequest)
+	if err := h.decodeKnownFields(r, &body); err != nil || body.DateFormat == nil {
+		jsonErr(w, unknownFieldOr(err, fmt.Errorf("date_format is required: one of %s, or \"\" for the reader's browser", strings.Join(modeledit.DateFormats[1:], ", "))), http.StatusBadRequest)
 		return
 	}
 	allowed, err := h.actorCanAccessModel(ctx, act, modelID)

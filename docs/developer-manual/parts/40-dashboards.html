@@ -127,5 +127,37 @@
   <li><b>Hidden members</b> never reach the browser: the server strips members and metrics the user may not see and flags read-only ones. If a widget is pinned to a member the viewer cannot see, the first visible member is used instead.</li>
 </ul>
 
+<h3 id="dashboards-forecasting-widgets">Forecast, Optimisation and AI Advisor insights widgets</h3>
+<p>Three widgets bring forecasting and the AI Advisor onto a dashboard. Each reads and saves as the person using it, under their access: they see and change only the members and metrics they may. The Forecast and Optimisation widgets need forecasting installed on the server (Developer › Library says whether it runs); without it they say so and change nothing. Their settings name the model's own grids, metrics and dimensions: add what you want to offer to the grid first, under <b>Grids</b> and <b>Metrics</b>.</p>
+<h4>Forecast</h4>
+<p>People choose what to forecast, run it, compare the algorithms on the past, check it on a chart and save it into the plan, in four numbered steps. In Properties:</p>
+<table class="ctl">
+<tr><th>Setting</th><th>What it does</th></tr>
+<tr><td><b>Grid</b></td><td>The grid it reads. The lists below are its metrics and dimensions; choosing another grid clears them.</td></tr>
+<tr><td><b>Metrics people may forecast</b></td><td>The metrics offered. Each needs the metric its forecast is <b>Saved into (an existing input metric)</b>, and may name metrics its accuracy is <b>Accuracy saved into</b> (<b>Figure</b>: WAPE, MAPE, MAE, RMSE or bias, <b>Of the forecasts of</b> a metric). Destinations are existing input metrics: create them under Metrics first. Business users never create metrics.</td></tr>
+<tr><td><b>People may narrow it by</b></td><td>The dimensions people may filter on, and what is chosen when it opens. The dashboard's selector bar applies too.</td></tr>
+<tr><td><b>Forecast along</b>, <b>Learn from</b>, <b>Learn up to</b></td><td>The time dimension, the first period it learns from, and the last: <b>The last period with a value</b> or <b>The period before the one it runs in</b>.</td></tr>
+<tr><td><b>Periods ahead</b>, <b>At most</b></td><td>How far it forecasts by default, and the most people may ask for.</td></tr>
+<tr><td><b>Algorithms offered</b></td><td>The algorithms on for this model in the Library, and whether people may leave the choice to the backtest, which picks the algorithm with the lowest error for each combination of members. The seasonal baseline is always shown beside it.</td></tr>
+<tr><td><b>Backtest windows</b>, <b>Prediction intervals (%)</b></td><td>How many past windows each algorithm is tested on, and the intervals drawn (80 and 95).</td></tr>
+<tr><td><b>Make totals add up</b></td><td>Reconciles the members' forecasts so they add up to their totals. Only for metrics whose totals are sums.</td></tr>
+<tr><td><b>Other metrics people may let the forecast learn from</b></td><td>Metrics such as promotions or price, used by the algorithms that learn from them (gradient boosting); each says whether a blank counts as 0. A metric calculated from the forecast metric is refused, and so is one without values for the periods ahead.</td></tr>
+<tr><td><b>People may drag forecast points on the chart before saving</b></td><td>A changed total is spread to the members under it, in proportion.</td></tr>
+</table>
+<p>Before a save the widget reads again what the forecast learnt from. If it changed since the forecast ran, the forecast is still saved, and the save and its record say so. Every run keeps when it was queued, started, read its data and finished, and the revision it read: <a href="#library">Library</a> › Recent runs.</p>
+<h4>Optimisation</h4>
+<p>People run an optimisation you defined, see the plan it proposes against the plan now (by period, as a map of members by period, what changes and how full each limit is), and save it into the plan. A solver either proves its plan the best, stops at its time limit with a feasible plan and its gap, or says which limits cannot all be met; only a feasible plan can be saved. In Properties:</p>
+<table class="ctl">
+<tr><th>Setting</th><th>What it does</th></tr>
+<tr><td><b>Grid</b></td><td>The grid whose cells it decides and saves into.</td></tr>
+<tr><td><b>The cells to decide</b></td><td>An input metric over a slice of members, with each cell's bounds (<b>Each at least</b>, <b>Each at most</b>: a number, or a metric's value per cell) and <b>Whole numbers only</b>.</td></tr>
+<tr><td><b>Limits</b></td><td>Each a sum of the decided cells (or of each cell times a metric) against a <b>Bound</b>, <b>For each</b> member of the dimensions named: a monthly capacity, a budget. <b>A blank value it reads</b> counts as 0 or stops the run, named.</td></tr>
+<tr><td><b>The objective</b></td><td><b>Aim</b>: maximise or minimise <b>The sum of each cell times</b> a metric (margin per unit, cost).</td></tr>
+<tr><td><b>Solver</b>, <b>Time limit (seconds)</b></td><td>HiGHS (linear and mixed-integer) or CP-SAT (whole numbers; every decided cell needs an upper bound), from the Library.</td></tr>
+<tr><td><b>What people may change</b></td><td><b>People may narrow the slice by</b> dimensions, and <b>People may change a limit's number for one run (a capacity, a budget)</b>.</td></tr>
+</table>
+<h4>AI Advisor insights</h4>
+<p>Lists what the AI Advisor found for the person using it (from their chat, the investigations rules start for them, or added by a developer) about the metrics chosen in <b>Insights about</b> and the members the dashboard's selector bar shows. Each finding is a fact, a forecast, a hypothesis, a risk or a recommendation (<b>What the kinds mean</b> says which is which), with its evidence and sources. People open one, <b>Ask about it</b> in the chat, or mark it acknowledged, dismissed or resolved, with a reason if they like; the Advisor takes that into account for them alone, and <b>Show closed</b> brings closed ones back.</p>
+<p>With <b>Outside research</b> ticked (and, if you like, a note in <b>What to look out for</b>), people also see <b>Look for outside news</b>: the AI Advisor searches the web about the figures and members the dashboard shows, for that person, and keeps what it finds as their findings, with the sources. Each search is logged under <a href="#ai-advisor">AI Advisor</a> › Web searches; research needs an OpenAI key. The widget lists what exists whether or not the AI Advisor runs; a developer's own findings are added under <a href="#ai-advisor">AI Advisor</a> › Insights.</p>
 <h3 id="dashboards-making-a-dashboard-reachable">Making a dashboard reachable</h3>
 <p>A user sees a dashboard only when one of their business roles has been granted it. Grants are managed on the Users screen (Users chapter). Until then the dashboard exists only for developers.</p>

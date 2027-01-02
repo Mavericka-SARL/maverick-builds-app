@@ -28,6 +28,25 @@ func trimTrailingSlashes(u *url.URL) {
 
 // Invoker invokes operations described by OpenAPI v3 specification.
 type Invoker interface {
+	// ActOnAdvisorInsight invokes actOnAdvisorInsight operation.
+	//
+	// Read, acknowledge, dismiss, resolve or reopen one of the caller's insights.
+	//
+	// POST /api/advisor/insights/{id}/{act}
+	ActOnAdvisorInsight(ctx context.Context, request OptActOnAdvisorInsightReq, params ActOnAdvisorInsightParams) (ActOnAdvisorInsightRes, error)
+	// ActOnAdvisorProposal invokes actOnAdvisorProposal operation.
+	//
+	// Approve (checked again, then written once, as the caller), reject, mark done or propose back one
+	// of the caller's proposals.
+	//
+	// POST /api/advisor/proposals/{id}/{act}
+	ActOnAdvisorProposal(ctx context.Context, request OptActOnAdvisorProposalReq, params ActOnAdvisorProposalParams) (ActOnAdvisorProposalRes, error)
+	// ActOnDeveloperAdvisorInsight invokes actOnDeveloperAdvisorInsight operation.
+	//
+	// Withdraw an insight from everyone it is for, restore it, or tell them of it now (D31).
+	//
+	// POST /api/developer/advisor-insights/{id}/{act}
+	ActOnDeveloperAdvisorInsight(ctx context.Context, request OptActOnDeveloperAdvisorInsightReq, params ActOnDeveloperAdvisorInsightParams) (ActOnDeveloperAdvisorInsightRes, error)
 	// ActivateRevision invokes activateRevision operation.
 	//
 	// Make a revision the model's active revision.
@@ -43,6 +62,26 @@ type Invoker interface {
 	//
 	// POST /api/admin/users/{id}/roles
 	AddAdminUserRole(ctx context.Context, request *AddUserRoleRequest, params AddAdminUserRoleParams) (AddAdminUserRoleRes, error)
+	// AddAdvisorDocument invokes addAdvisorDocument operation.
+	//
+	// A pdf, docx, xlsx, csv, txt or md file of at most 10 MB; its text is extracted for the Advisor.
+	// Linked to models of the workspace (several, one copy); read by everyone who can open one, unless
+	// narrowed to some business roles (D26).
+	//
+	// POST /api/business-admin/documents
+	AddAdvisorDocument(ctx context.Context, request *AddAdvisorDocumentReq) (AddAdvisorDocumentRes, error)
+	// AddAdvisorDocumentVersion invokes addAdvisorDocumentVersion operation.
+	//
+	// Upload a new version of an internal document, in effect from its date (business admins).
+	//
+	// POST /api/business-admin/documents/{id}/versions
+	AddAdvisorDocumentVersion(ctx context.Context, request *AddAdvisorDocumentVersionReq, params AddAdvisorDocumentVersionParams) (AddAdvisorDocumentVersionRes, error)
+	// AddAdvisorMemory invokes addAdvisorMemory operation.
+	//
+	// Add an item the AI Advisor keeps about the caller.
+	//
+	// POST /api/advisor/memory
+	AddAdvisorMemory(ctx context.Context, request *AddAdvisorMemoryReq) (AddAdvisorMemoryRes, error)
 	// AddBARoleMember invokes addBARoleMember operation.
 	//
 	// Add a user to a business role.
@@ -57,6 +96,12 @@ type Invoker interface {
 	//
 	// POST /api/dimensions/{dimId}/members
 	AddBusinessMember(ctx context.Context, request *BusinessMemberRequest, params AddBusinessMemberParams) (AddBusinessMemberRes, error)
+	// AddDeveloperAdvisorInsight invokes addDeveloperAdvisorInsight operation.
+	//
+	// Add an insight by hand, one copy for each person it is for who may see it (D31).
+	//
+	// POST /api/developer/advisor-insights
+	AddDeveloperAdvisorInsight(ctx context.Context, request *AddDeveloperAdvisorInsightReq, params AddDeveloperAdvisorInsightParams) (AddDeveloperAdvisorInsightRes, error)
 	// AddGridDimension invokes addGridDimension operation.
 	//
 	// Every metric of the grid takes the dimension. Values already typed into them are filed under
@@ -105,6 +150,13 @@ type Invoker interface {
 	//
 	// PATCH /api/admin/model-links/{id}
 	AdminSwitchModelLink(ctx context.Context, request *AdminSwitchModelLinkReq, params AdminSwitchModelLinkParams) (AdminSwitchModelLinkRes, error)
+	// AnswerAdvisorInsightMapping invokes answerAdvisorInsightMapping operation.
+	//
+	// Yes keeps the link for the caller's next investigations; no keeps that it does not, and closes the
+	// finding. Each person's own.
+	//
+	// POST /api/advisor/insights/{id}/mapping
+	AnswerAdvisorInsightMapping(ctx context.Context, request *AnswerAdvisorInsightMappingReq, params AnswerAdvisorInsightMappingParams) (AnswerAdvisorInsightMappingRes, error)
 	// ApproveAiPlan invokes approveAiPlan operation.
 	//
 	// A new plan, and one re-cut at the developer's request, waits (task_plan.pending_approval);
@@ -145,12 +197,31 @@ type Invoker interface {
 	//
 	// POST /api/developer/form-integrations/{id}/backfill
 	BackfillFormMapping(ctx context.Context, params BackfillFormMappingParams) (*PostingReport, error)
+	// CancelForecastJob invokes cancelForecastJob operation.
+	//
+	// A waiting job is cancelled at once; a running one when its worker next renews its lease, or when
+	// it is next claimed if its worker is gone. 409 when it has finished already.
+	//
+	// POST /api/forecasting/jobs/{id}/cancel
+	CancelForecastJob(ctx context.Context, params CancelForecastJobParams) (*ServiceJob, error)
+	// CancelForecastWidgetRun invokes cancelForecastWidgetRun operation.
+	//
+	// Stop one of the caller's forecast runs.
+	//
+	// POST /api/dashboard-widgets/{id}/forecast/runs/{jobId}/cancel
+	CancelForecastWidgetRun(ctx context.Context, params CancelForecastWidgetRunParams) (CancelForecastWidgetRunRes, error)
 	// CancelIntegrationRun invokes cancelIntegrationRun operation.
 	//
 	// Cancel a queued run immediately, or request cooperative cancellation of a running one.
 	//
 	// POST /api/developer/integration-runs/{runId}/cancel
 	CancelIntegrationRun(ctx context.Context, params CancelIntegrationRunParams) (CancelIntegrationRunRes, error)
+	// CancelOptimisationWidgetRun invokes cancelOptimisationWidgetRun operation.
+	//
+	// Cancel one of the caller's optimisation runs that has not finished.
+	//
+	// POST /api/dashboard-widgets/{id}/optimisation/runs/{jobId}/cancel
+	CancelOptimisationWidgetRun(ctx context.Context, params CancelOptimisationWidgetRunParams) (CancelOptimisationWidgetRunRes, error)
 	// CancelWorkflowInstance invokes cancelWorkflowInstance operation.
 	//
 	// Withdraws the instance's open steps (they leave every inbox) and marks the instance and the
@@ -238,7 +309,9 @@ type Invoker interface {
 	// In the live revision of the model the admin has open, every value typed into a cell of `from` is
 	// written to the same cell of `to` (values a table of records posts stay with their records). Each
 	// is checked as a typed value is (access rules, workflow locks, closed and posted cells), all or
-	// nothing. At most 20,000 values; `metric_ids` and `only` narrow the copy.
+	// nothing. At most 20,000 values; `metric_ids` and `only` narrow the copy. As after a batch of cells,
+	//  the revision recalculates after the answer and the `grid_change` automation rules of each metric
+	// whose values changed fire.
 	//
 	// POST /api/business-admin/copy-values
 	CopyBAValues(ctx context.Context, request *CopyBAValuesReq) (CopyBAValuesRes, error)
@@ -252,6 +325,12 @@ type Invoker interface {
 	//
 	// POST /api/forms/{id}/records/copy
 	CopyFormRecords(ctx context.Context, request *CopyFormRecordsReq, params CopyFormRecordsParams) (CopyFormRecordsRes, error)
+	// CorrectDeveloperAdvisorInsight invokes correctDeveloperAdvisorInsight operation.
+	//
+	// Correct an insight, every copy of it, and what its notifications say (D31).
+	//
+	// PATCH /api/developer/advisor-insights/{id}
+	CorrectDeveloperAdvisorInsight(ctx context.Context, request *CorrectDeveloperAdvisorInsightReq, params CorrectDeveloperAdvisorInsightParams) (CorrectDeveloperAdvisorInsightRes, error)
 	// CreateAPIToken invokes createAPIToken operation.
 	//
 	// Make a personal API token for a script; the answer carries the token, once.
@@ -322,6 +401,12 @@ type Invoker interface {
 	//
 	// POST /api/admin/users/
 	CreateAdminUserTrailingSlash(ctx context.Context, request *CreateAdminUserTrailingSlashReq) (*CreateAdminUserTrailingSlashOK, error)
+	// CreateAdvisorConversation invokes createAdvisorConversation operation.
+	//
+	// A new conversation of the caller with the AI Advisor in a model.
+	//
+	// POST /api/advisor/conversations
+	CreateAdvisorConversation(ctx context.Context, request *CreateAdvisorConversationReq) (CreateAdvisorConversationRes, error)
 	// CreateAiSession invokes createAiSession operation.
 	//
 	// A session belongs to the model it is created in; requests on it that resolve another model are
@@ -516,6 +601,30 @@ type Invoker interface {
 	//
 	// DELETE /api/admin/users/{id}
 	DeleteAdminUser(ctx context.Context, params DeleteAdminUserParams) (DeleteAdminUserRes, error)
+	// DeleteAdvisorConversation invokes deleteAdvisorConversation operation.
+	//
+	// Delete one of the caller's conversations, its messages and the evidence kept with them.
+	//
+	// DELETE /api/advisor/conversations/{id}
+	DeleteAdvisorConversation(ctx context.Context, params DeleteAdvisorConversationParams) (DeleteAdvisorConversationRes, error)
+	// DeleteAdvisorFeedback invokes deleteAdvisorFeedback operation.
+	//
+	// The caller removes a piece of their feedback; the AI Advisor no longer reads it.
+	//
+	// DELETE /api/advisor/feedback/{id}
+	DeleteAdvisorFeedback(ctx context.Context, params DeleteAdvisorFeedbackParams) (DeleteAdvisorFeedbackRes, error)
+	// DeleteAdvisorMemory invokes deleteAdvisorMemory operation.
+	//
+	// Remove an item the AI Advisor keeps about the caller.
+	//
+	// DELETE /api/advisor/memory/{id}
+	DeleteAdvisorMemory(ctx context.Context, params DeleteAdvisorMemoryParams) (DeleteAdvisorMemoryRes, error)
+	// DeleteAdvisorName invokes deleteAdvisorName operation.
+	//
+	// The memory route lists them (names); their next investigation is not told it.
+	//
+	// DELETE /api/advisor/names/{id}
+	DeleteAdvisorName(ctx context.Context, params DeleteAdvisorNameParams) (DeleteAdvisorNameRes, error)
 	// DeleteAiDocument invokes deleteAiDocument operation.
 	//
 	// Delete a document from a session.
@@ -591,6 +700,12 @@ type Invoker interface {
 	//
 	// DELETE /api/developer/folders/{id}
 	DeleteFolder(ctx context.Context, params DeleteFolderParams) (*DeleteFolderOK, error)
+	// DeleteForecastWidgetPreset invokes deleteForecastWidgetPreset operation.
+	//
+	// Delete one of the caller's saved settings.
+	//
+	// DELETE /api/dashboard-widgets/{id}/forecast/presets/{presetId}
+	DeleteForecastWidgetPreset(ctx context.Context, params DeleteForecastWidgetPresetParams) error
 	// DeleteForm invokes deleteForm operation.
 	//
 	// Within the caller's builder scope (403 for a table outside it, 404 for one that does not exist).
@@ -720,6 +835,19 @@ type Invoker interface {
 	//
 	// POST /api/developer/integration-connections/{id}/oauth/disconnect
 	DisconnectIntegrationOAuth(ctx context.Context, params DisconnectIntegrationOAuthParams) (DisconnectIntegrationOAuthRes, error)
+	// DownloadAdvisorDocumentVersion invokes downloadAdvisorDocumentVersion operation.
+	//
+	// Download one version of an internal document as uploaded (business admins and developers).
+	//
+	// GET /api/business-admin/documents/{id}/versions/{version}/file
+	DownloadAdvisorDocumentVersion(ctx context.Context, params DownloadAdvisorDocumentVersionParams) (DownloadAdvisorDocumentVersionRes, error)
+	// DownloadAdvisorProposalCells invokes downloadAdvisorProposalCells operation.
+	//
+	// One of the caller's value proposals as a file, every cell with its metric, a column per dimension
+	// (member name and code), the value now, the proposed one and the change.
+	//
+	// GET /api/advisor/proposals/{id}/cells
+	DownloadAdvisorProposalCells(ctx context.Context, params DownloadAdvisorProposalCellsParams) (DownloadAdvisorProposalCellsRes, error)
 	// DownloadAiConversion invokes downloadAiConversion operation.
 	//
 	// Download a converted file, rebuilt from its attachment.
@@ -861,6 +989,58 @@ type Invoker interface {
 	//
 	// GET /api/admin/me
 	GetAdminMe(ctx context.Context) (*GetAdminMeOK, error)
+	// GetAdvisorActionPolicy invokes getAdvisorActionPolicy operation.
+	//
+	// The SOW's actions with their defaults; "configurable" ones are off until set; two are prohibited
+	// and stay so. A person holding several business roles gets the most cautious (D25). Nothing grants
+	// beyond the model's access rules.
+	//
+	// GET /api/developer/action-policy
+	GetAdvisorActionPolicy(ctx context.Context, params GetAdvisorActionPolicyParams) (GetAdvisorActionPolicyRes, error)
+	// GetAdvisorChat invokes getAdvisorChat operation.
+	//
+	// Whether the AI Advisor can answer the caller in the model, and their conversations.
+	//
+	// GET /api/advisor
+	GetAdvisorChat(ctx context.Context, params GetAdvisorChatParams) (GetAdvisorChatRes, error)
+	// GetAdvisorConversation invokes getAdvisorConversation operation.
+	//
+	// One of the caller's conversations with its messages.
+	//
+	// GET /api/advisor/conversations/{id}
+	GetAdvisorConversation(ctx context.Context, params GetAdvisorConversationParams) (GetAdvisorConversationRes, error)
+	// GetAdvisorEvidence invokes getAdvisorEvidence operation.
+	//
+	// The tool results one of the caller's answers rests on, in order.
+	//
+	// GET /api/advisor/messages/{id}/evidence
+	GetAdvisorEvidence(ctx context.Context, params GetAdvisorEvidenceParams) (GetAdvisorEvidenceRes, error)
+	// GetAdvisorInsightLink invokes getAdvisorInsightLink operation.
+	//
+	// Checks again that the caller may open the model and see what the finding is about, and names the
+	// first dashboard open to them that shows it, with its members as filters; "stale" says why it
+	// cannot be opened.
+	//
+	// GET /api/advisor/insights/{id}/link
+	GetAdvisorInsightLink(ctx context.Context, params GetAdvisorInsightLinkParams) (GetAdvisorInsightLinkOK, error)
+	// GetAdvisorMemory invokes getAdvisorMemory operation.
+	//
+	// What the AI Advisor keeps about the caller in a model (MEM-01).
+	//
+	// GET /api/advisor/memory
+	GetAdvisorMemory(ctx context.Context, params GetAdvisorMemoryParams) (GetAdvisorMemoryRes, error)
+	// GetAdvisorNotifyPref invokes getAdvisorNotifyPref operation.
+	//
+	// How the caller hears of the AI Advisor's findings in a model (UX-03).
+	//
+	// GET /api/advisor/notify-pref
+	GetAdvisorNotifyPref(ctx context.Context, params GetAdvisorNotifyPrefParams) (GetAdvisorNotifyPrefRes, error)
+	// GetAdvisorSettings invokes getAdvisorSettings operation.
+	//
+	// Whether the AI Advisor chat is on in the model (the model's developers).
+	//
+	// GET /api/developer/advisor-settings
+	GetAdvisorSettings(ctx context.Context, params GetAdvisorSettingsParams) (GetAdvisorSettingsRes, error)
 	// GetAiSession invokes getAiSession operation.
 	//
 	// Get a session with its full message and document history.
@@ -887,6 +1067,13 @@ type Invoker interface {
 	//
 	// GET /api/ai/sessions/{id}/workbook-map
 	GetAiWorkbookMap(ctx context.Context, params GetAiWorkbookMapParams) (GetAiWorkbookMapRes, error)
+	// GetApplicationAdvisorKey invokes getApplicationAdvisorKey operation.
+	//
+	// Never the key itself (has_key says whether one is stored). Which key a call uses, highest first -
+	// the tenant's when enforced, the application's, the tenant's, the server's environment key (D2).
+	//
+	// GET /api/developer/advisor-key
+	GetApplicationAdvisorKey(ctx context.Context, params GetApplicationAdvisorKeyParams) (GetApplicationAdvisorKeyRes, error)
 	// GetApprovalChanges invokes getApprovalChanges operation.
 	//
 	// When a run whose context names Dimension members (a period) finishes approved, the inputs and
@@ -967,6 +1154,56 @@ type Invoker interface {
 	//
 	// GET /api/developer/model
 	GetDeveloperModel(ctx context.Context, params GetDeveloperModelParams) (*GetDeveloperModelOK, error)
+	// GetForecastAccuracy invokes getForecastAccuracy operation.
+	//
+	// For the model's developers (QAL-01). The latest 30 saved forecasts, each measured as the person it
+	// ran for in the model's live revision: per method (and the selected and reconciled values), the
+	// values compared, WAPE (absolute errors over the actual total), bias (errors over the same total),
+	// MAE and, for the selected values, how often the actuals fell inside each interval. Totals per
+	// method over all runs. A run is measured again only when its actuals changed.
+	//
+	// GET /api/forecasting/accuracy
+	GetForecastAccuracy(ctx context.Context, params GetForecastAccuracyParams) (GetForecastAccuracyOK, error)
+	// GetForecastJob invokes getForecastJob operation.
+	//
+	// One forecasting job, with its service's state.
+	//
+	// GET /api/forecasting/jobs/{id}
+	GetForecastJob(ctx context.Context, params GetForecastJobParams) (*ServiceJob, error)
+	// GetForecastLibrary invokes getForecastLibrary operation.
+	//
+	// For the model's developers (LIB-02). Each method and reconciliation of the running engine's
+	// catalogue with the model's setting (on or off, pinned version) and whether it can run now. A
+	// method without a setting is on. The settings are kept with the model, whichever revision is live;
+	// changes lists the latest changes from the audit log, each with the setting before and after, who
+	// changed it and the revision live then.
+	//
+	// GET /api/forecasting/library
+	GetForecastLibrary(ctx context.Context, params GetForecastLibraryParams) (GetForecastLibraryOK, error)
+	// GetForecastWidgetRun invokes getForecastWidgetRun operation.
+	//
+	// One of the caller's forecast runs, with its result.
+	//
+	// GET /api/dashboard-widgets/{id}/forecast/runs/{jobId}
+	GetForecastWidgetRun(ctx context.Context, params GetForecastWidgetRunParams) (*ServiceJob, error)
+	// GetForecastWidgetRunPlan invokes getForecastWidgetRunPlan operation.
+	//
+	// For each series and forecast period, the destination's value now (null when blank), so the widget
+	// shows the plan beside the forecast and follows every change to it: a save, or a value typed
+	// elsewhere.
+	//
+	// GET /api/dashboard-widgets/{id}/forecast/runs/{jobId}/plan
+	GetForecastWidgetRunPlan(ctx context.Context, params GetForecastWidgetRunPlanParams) (GetForecastWidgetRunPlanRes, error)
+	// GetForecastWidgetSetup invokes getForecastWidgetSetup operation.
+	//
+	// For anyone who may open the widget's dashboard (D10: with the runs, presets, preview and save
+	// routes below, the only forecasting routes a business user reaches). The metrics, filters and
+	// members offered are those the caller may see; the methods, those the widget offers, the running
+	// engine has and the model has on; the destinations, where a result may be saved. configured is
+	// false until the developer sets the widget up.
+	//
+	// GET /api/dashboard-widgets/{id}/forecast
+	GetForecastWidgetSetup(ctx context.Context, params GetForecastWidgetSetupParams) (GetForecastWidgetSetupRes, error)
 	// GetFormRecord invokes getFormRecord operation.
 	//
 	// For a caller who reaches the record's table's application the way the business console opens it
@@ -997,6 +1234,12 @@ type Invoker interface {
 	//
 	// GET /api/grid/series
 	GetGridSeries(ctx context.Context, params GetGridSeriesParams) (GetGridSeriesRes, error)
+	// GetInsightsResearch invokes getInsightsResearch operation.
+	//
+	// Where the caller's look outside stands, and how many findings and searches it made.
+	//
+	// GET /api/dashboard-widgets/{id}/insights/research
+	GetInsightsResearch(ctx context.Context, params GetInsightsResearchParams) (GetInsightsResearchRes, error)
 	// GetIntegration invokes getIntegration operation.
 	//
 	// One integration; rest_api returns the typed definition + schedule + tested flag.
@@ -1048,6 +1291,18 @@ type Invoker interface {
 	//
 	// GET /api/developer/model-check
 	GetModelCheck(ctx context.Context, params GetModelCheckParams) (GetModelCheckRes, error)
+	// GetModelDescription invokes getModelDescription operation.
+	//
+	// A model's description, with its history (the model's business admins and developers).
+	//
+	// GET /api/business-admin/models/{id}/description
+	GetModelDescription(ctx context.Context, params GetModelDescriptionParams) (GetModelDescriptionRes, error)
+	// GetModelDescriptionSuggestion invokes getModelDescriptionSuggestion operation.
+	//
+	// Where the caller's draft stands, and the draft once it is written.
+	//
+	// GET /api/business-admin/models/{id}/description/suggest/{job}
+	GetModelDescriptionSuggestion(ctx context.Context, params GetModelDescriptionSuggestionParams) (GetModelDescriptionSuggestionRes, error)
 	// GetMyIntegrationRun invokes getMyIntegrationRun operation.
 	//
 	// Whoever started the run reads its status, the values written and skipped, and the error; the full
@@ -1073,6 +1328,28 @@ type Invoker interface {
 	//
 	// GET /api/notifications/settings
 	GetNotificationSettings(ctx context.Context) (GetNotificationSettingsRes, error)
+	// GetOptimisationWidgetRun invokes getOptimisationWidgetRun operation.
+	//
+	// One of the caller's optimisation runs, with its result once finished.
+	//
+	// GET /api/dashboard-widgets/{id}/optimisation/runs/{jobId}
+	GetOptimisationWidgetRun(ctx context.Context, params GetOptimisationWidgetRunParams) (GetOptimisationWidgetRunRes, error)
+	// GetOptimisationWidgetRunPlan invokes getOptimisationWidgetRunPlan operation.
+	//
+	// For each cell the run decided, its value now (null when blank), so the widget shows the plan in
+	// the model beside the run's and follows every change to it.
+	//
+	// GET /api/dashboard-widgets/{id}/optimisation/runs/{jobId}/plan
+	GetOptimisationWidgetRunPlan(ctx context.Context, params GetOptimisationWidgetRunPlanParams) (GetOptimisationWidgetRunPlanRes, error)
+	// GetOptimisationWidgetSetup invokes getOptimisationWidgetSetup operation.
+	//
+	// For anyone who may open the widget's dashboard (D23): what it decides, its objective and limits
+	// named (and which limits' numbers may be changed), the slice they may narrow with the members they
+	// can see, the fixed slice, the solver and whether the engine is running. configured is false until
+	// the developer sets the widget up.
+	//
+	// GET /api/dashboard-widgets/{id}/optimisation
+	GetOptimisationWidgetSetup(ctx context.Context, params GetOptimisationWidgetSetupParams) (GetOptimisationWidgetSetupRes, error)
 	// GetPrivacyPage invokes getPrivacyPage operation.
 	//
 	// The privacy notice as a plain HTML page, readable without JavaScript (public; routed to the
@@ -1122,6 +1399,12 @@ type Invoker interface {
 	//
 	// GET /api/records/{id}/related
 	GetRelatedRecords(ctx context.Context, params GetRelatedRecordsParams) (GetRelatedRecordsRes, error)
+	// GetRoleDescription invokes getRoleDescription operation.
+	//
+	// A business role's description for the AI Advisor, with its history (business admins and developers).
+	//
+	// GET /api/business-admin/roles/{id}/description
+	GetRoleDescription(ctx context.Context, params GetRoleDescriptionParams) (GetRoleDescriptionRes, error)
 	// GetSecurityAlerts invokes getSecurityAlerts operation.
 	//
 	// Whether a check that starts to fail is e-mailed too — the tenant's for its administrators;
@@ -1143,6 +1426,21 @@ type Invoker interface {
 	//
 	// GET /api/admin/security-check/report
 	GetSecurityReport(ctx context.Context, params GetSecurityReportParams) (GetSecurityReportRes, error)
+	// GetServiceJobLimits invokes getServiceJobLimits operation.
+	//
+	// The tenant's own limits (null: the installation's), the limits that count now, the jobs open now,
+	// and the installation's limits: the default, and the most a tenant may allow.
+	//
+	// GET /api/admin/service-limits
+	GetServiceJobLimits(ctx context.Context) (GetServiceJobLimitsRes, error)
+	// GetServicesStatus invokes getServicesStatus operation.
+	//
+	// For anyone signed in. Each optional service is not_installed (its token is not set on the gateway),
+	//  running (a worker asked for work within the last minute) or stopped. A widget says so when its
+	// service is stopped, instead of waiting in silence.
+	//
+	// GET /api/services/status
+	GetServicesStatus(ctx context.Context) (GetServicesStatusOK, error)
 	// GetSignInPolicy invokes getSignInPolicy operation.
 	//
 	// Whether two-step sign-in is required — of a tenant's people for its administrators; without a
@@ -1177,6 +1475,13 @@ type Invoker interface {
 	//
 	// GET /api/admin/ai-settings
 	GetTenantAISettings(ctx context.Context) (GetTenantAISettingsRes, error)
+	// GetTenantAdvisorKey invokes getTenantAdvisorKey operation.
+	//
+	// Never the key itself (has_key says whether one is stored). Which key a call uses, highest first -
+	// the tenant's when enforced, the application's, the tenant's, the server's environment key (D2).
+	//
+	// GET /api/admin/advisor-key
+	GetTenantAdvisorKey(ctx context.Context) (GetTenantAdvisorKeyRes, error)
 	// GetTermsPage invokes getTermsPage operation.
 	//
 	// The terms of service as a plain HTML page, readable without JavaScript (public; routed to the
@@ -1266,6 +1571,13 @@ type Invoker interface {
 	//
 	// GET /api/developer/workflows/{id}/usage
 	GetWorkflowUsage(ctx context.Context, params GetWorkflowUsageParams) ([]WorkflowDefUsage, error)
+	// GiveAdvisorFeedback invokes giveAdvisorFeedback operation.
+	//
+	// The caller's verdict on one of the AI Advisor's answers to them, with why and what it should have
+	// said (MEM-02).
+	//
+	// POST /api/advisor/feedback
+	GiveAdvisorFeedback(ctx context.Context, request *GiveAdvisorFeedbackReq) (GiveAdvisorFeedbackRes, error)
 	// GrantAdminUserAppAccess invokes grantAdminUserAppAccess operation.
 	//
 	// Requires platform_admin or tenant_admin. A developer may administer users but not decide who
@@ -1432,6 +1744,31 @@ type Invoker interface {
 	//
 	// GET /api/admin/workspaces
 	ListAdminWorkspaces(ctx context.Context) ([]AdminWorkspace, error)
+	// ListAdvisorDocuments invokes listAdvisorDocuments operation.
+	//
+	// A model's internal documents for the AI Advisor, with their versions, and the workspace's others
+	// to link (business admins and developers).
+	//
+	// GET /api/business-admin/documents
+	ListAdvisorDocuments(ctx context.Context, params ListAdvisorDocumentsParams) (ListAdvisorDocumentsRes, error)
+	// ListAdvisorInsights invokes listAdvisorInsights operation.
+	//
+	// The caller's insights for an Insights widget, only those about what they may still see.
+	//
+	// GET /api/advisor/insights
+	ListAdvisorInsights(ctx context.Context, params ListAdvisorInsightsParams) (ListAdvisorInsightsRes, error)
+	// ListAdvisorProposals invokes listAdvisorProposals operation.
+	//
+	// The AI Advisor's proposals to the caller in a model, newest first.
+	//
+	// GET /api/advisor/proposals
+	ListAdvisorProposals(ctx context.Context, params ListAdvisorProposalsParams) (ListAdvisorProposalsRes, error)
+	// ListAdvisorSearches invokes listAdvisorSearches operation.
+	//
+	// Every web search the model's investigations sent (D5), newest first.
+	//
+	// GET /api/developer/advisor-searches
+	ListAdvisorSearches(ctx context.Context, params ListAdvisorSearchesParams) (ListAdvisorSearchesRes, error)
 	// ListAiConversions invokes listAiConversions operation.
 	//
 	// An attachment reshaped and column-mapped into the layout an import reads. Session owner only.
@@ -1552,6 +1889,14 @@ type Invoker interface {
 	//
 	// GET /api/me/connections
 	ListConnectorConnections(ctx context.Context) (ListConnectorConnectionsRes, error)
+	// ListCustomMethods invokes listCustomMethods operation.
+	//
+	// Custom code runs only on a self-hosted server whose operator set CUSTOM_CODE=on with the sandbox
+	// container; never on the Playground or with public sign-up (D3). allowed says whether it may here,
+	// reason why not.
+	//
+	// GET /api/forecasting/custom-methods
+	ListCustomMethods(ctx context.Context, params ListCustomMethodsParams) (ListCustomMethodsRes, error)
 	// ListDashboards invokes listDashboards operation.
 	//
 	// List dashboards (with widgets) for a model, defaulting to its active revision.
@@ -1564,6 +1909,13 @@ type Invoker interface {
 	//
 	// GET /api/dev/personas
 	ListDevPersonas(ctx context.Context) (ListDevPersonasRes, error)
+	// ListDeveloperAdvisorInsights invokes listDeveloperAdvisorInsights operation.
+	//
+	// The AI Advisor's insights from the model's rules and developers (D31), newest first; a person's
+	// own chat findings are not listed.
+	//
+	// GET /api/developer/advisor-insights
+	ListDeveloperAdvisorInsights(ctx context.Context, params ListDeveloperAdvisorInsightsParams) (ListDeveloperAdvisorInsightsRes, error)
 	// ListDeveloperFolders invokes listDeveloperFolders operation.
 	//
 	// List dashboard folders for a model.
@@ -1595,6 +1947,33 @@ type Invoker interface {
 	//
 	// GET /api/admin/dormancy
 	ListDormancy(ctx context.Context) (ListDormancyRes, error)
+	// ListForecastJobs invokes listForecastJobs operation.
+	//
+	// For the model's developers. 404 to anyone else.
+	//
+	// GET /api/forecasting/jobs
+	ListForecastJobs(ctx context.Context, params ListForecastJobsParams) (*ListForecastJobsOK, error)
+	// ListForecastMethods invokes listForecastMethods operation.
+	//
+	// What the running engine offers (LIB-01, LIB-02): each method's name, category, version, source
+	// package and its version, licence, parameters, capabilities (intervals, covariates, the history it
+	// needs), resources, runtime, owner and scopes, and the reconciliation methods. Workers of different
+	// versions, during an upgrade, each give their own catalogue. Empty when the engine is not running.
+	//
+	// GET /api/forecasting/methods
+	ListForecastMethods(ctx context.Context) (*ListForecastMethodsOK, error)
+	// ListForecastWidgetPresets invokes listForecastWidgetPresets operation.
+	//
+	// The caller's saved settings in the widget's model.
+	//
+	// GET /api/dashboard-widgets/{id}/forecast/presets
+	ListForecastWidgetPresets(ctx context.Context, params ListForecastWidgetPresetsParams) error
+	// ListForecastWidgetRuns invokes listForecastWidgetRuns operation.
+	//
+	// Newest first, at most 20, without results; started from any Forecast widget of the model.
+	//
+	// GET /api/dashboard-widgets/{id}/forecast/runs
+	ListForecastWidgetRuns(ctx context.Context, params ListForecastWidgetRunsParams) (*ListForecastWidgetRunsOK, error)
 	// ListFormMappings invokes listFormMappings operation.
 	//
 	// List table-to-metric mappings for a model.
@@ -1680,6 +2059,12 @@ type Invoker interface {
 	//
 	// GET /api/notifications
 	ListNotifications(ctx context.Context) ([]Notification, error)
+	// ListOptimisationWidgetRuns invokes listOptimisationWidgetRuns operation.
+	//
+	// The caller's own optimisation runs in the widget's model, newest first.
+	//
+	// GET /api/dashboard-widgets/{id}/optimisation/runs
+	ListOptimisationWidgetRuns(ctx context.Context, params ListOptimisationWidgetRunsParams) (*ListOptimisationWidgetRunsOK, error)
 	// ListPlans invokes listPlans operation.
 	//
 	// The edition catalog in display order (platform_admin and tenant_admin; internal/plan).
@@ -1700,6 +2085,21 @@ type Invoker interface {
 	//
 	// GET /api/grids
 	ListReadableGrids(ctx context.Context, params ListReadableGridsParams) (ListReadableGridsRes, error)
+	// ListRemoteMethodCalls invokes listRemoteMethodCalls operation.
+	//
+	// The latest calls the gateway made to it: when, for which job, how it went and how much went each
+	// way (what was sent is not kept).
+	//
+	// GET /api/forecasting/remote-methods/{id}/calls
+	ListRemoteMethodCalls(ctx context.Context, params ListRemoteMethodCallsParams) (ListRemoteMethodCallsRes, error)
+	// ListRemoteMethods invokes listRemoteMethods operation.
+	//
+	// Forecasting services outside this server that the tenant's developers registered (stage 5c),
+	// answering the remote protocol (mvx-forecast/1). A credential is never answered: credential_set
+	// says whether one is kept.
+	//
+	// GET /api/forecasting/remote-methods
+	ListRemoteMethods(ctx context.Context, params ListRemoteMethodsParams) (ListRemoteMethodsRes, error)
 	// ListRevisions invokes listRevisions operation.
 	//
 	// List revisions for a model.
@@ -1776,6 +2176,12 @@ type Invoker interface {
 	//
 	// POST /api/notifications/mark-read
 	MarkNotificationRead(ctx context.Context, request *MarkNotificationReadRequest) (*MarkNotificationReadOK, error)
+	// PostAdvisorMessage invokes postAdvisorMessage operation.
+	//
+	// The caller's message; a turn of the AI Advisor is queued to answer it as them.
+	//
+	// POST /api/advisor/conversations/{id}/messages
+	PostAdvisorMessage(ctx context.Context, request *PostAdvisorMessageReq, params PostAdvisorMessageParams) (PostAdvisorMessageRes, error)
 	// PreviewExportIntegration invokes previewExportIntegration operation.
 	//
 	// Render a file_export spec against a grid without saving — the columns, the first rows (default
@@ -1784,6 +2190,17 @@ type Invoker interface {
 	//
 	// POST /api/developer/integrations/export-preview
 	PreviewExportIntegration(ctx context.Context, request *PreviewExportIntegrationReq) (PreviewExportIntegrationRes, error)
+	// PreviewForecastWidgetSave invokes previewForecastWidgetSave operation.
+	//
+	// The destination's metric and fixed members, each cell with its new value and the value it holds
+	// now (the first 1,000 shown), the cells the caller's rights or a lock would refuse (a dry run of
+	// the save), the run's record (run): when it was queued, started, read its data and finished, and
+	// its revision; and whether the data the forecast learnt from changed since the engine read it
+	// (data_changed, checked again by values, with data_changed_warning to show). A change is a warning,
+	// not a refusal.
+	//
+	// POST /api/dashboard-widgets/{id}/forecast/runs/{jobId}/preview
+	PreviewForecastWidgetSave(ctx context.Context, request *ForecastWidgetSave, params PreviewForecastWidgetSaveParams) (PreviewForecastWidgetSaveRes, error)
 	// PreviewFormMapping invokes previewFormMapping operation.
 	//
 	// Preview the fact rows a mapping would currently produce, without writing them.
@@ -1797,6 +2214,13 @@ type Invoker interface {
 	//
 	// POST /api/import/reshape-preview
 	PreviewImportReshape(ctx context.Context, request *PreviewImportReshapeReq) (PreviewImportReshapeRes, error)
+	// PreviewOptimisationWidgetRun invokes previewOptimisationWidgetRun operation.
+	//
+	// With the run's record and whether the data it was made from changed since the engine read it
+	// (data_changed, data_changed_warning: a warning, not a refusal).
+	//
+	// POST /api/dashboard-widgets/{id}/optimisation/runs/{jobId}/preview
+	PreviewOptimisationWidgetRun(ctx context.Context, params PreviewOptimisationWidgetRunParams) (PreviewOptimisationWidgetRunRes, error)
 	// PromoteAiDraft invokes promoteAiDraft operation.
 	//
 	// Hand the session's AI draft to the developer as their working revision (not the active one —
@@ -1863,6 +2287,22 @@ type Invoker interface {
 	//
 	// POST /api/developer/revisions/{id}/recalculate
 	RecalculateRevision(ctx context.Context, params RecalculateRevisionParams) (RecalculateRevisionRes, error)
+	// RegisterCustomMethod invokes registerCustomMethod operation.
+	//
+	// The code defines forecast(series, horizon, season_length, levels) and may import only numpy,
+	// pandas, scipy, statsmodels and the standard library's math and data modules. It runs once its
+	// version passed a test in the sandbox and a developer of a model turned it on there.
+	//
+	// POST /api/forecasting/custom-methods
+	RegisterCustomMethod(ctx context.Context, request *RegisterCustomMethodReq) (RegisterCustomMethodRes, error)
+	// RegisterRemoteMethod invokes registerRemoteMethod operation.
+	//
+	// The endpoint is checked as a connector's is (HTTPS, a public address). The secret is kept sealed
+	// and sent only as the auth header's value on the gateway's own calls. It runs once its version
+	// passed a test and a developer of a model turned it on there.
+	//
+	// POST /api/forecasting/remote-methods
+	RegisterRemoteMethod(ctx context.Context, request *RegisterRemoteMethodReq) (RegisterRemoteMethodRes, error)
 	// RejectAiProposal invokes rejectAiProposal operation.
 	//
 	// Reject a pending proposal without executing it.
@@ -1892,6 +2332,18 @@ type Invoker interface {
 	//
 	// DELETE /api/admin/users/{id}/roles/{role}
 	RemoveAdminUserRole(ctx context.Context, params RemoveAdminUserRoleParams) (RemoveAdminUserRoleRes, error)
+	// RemoveAdvisorDocument invokes removeAdvisorDocument operation.
+	//
+	// Remove an internal document with all its versions (business admins).
+	//
+	// DELETE /api/business-admin/documents/{id}
+	RemoveAdvisorDocument(ctx context.Context, params RemoveAdvisorDocumentParams) (RemoveAdvisorDocumentRes, error)
+	// RemoveApplicationAdvisorKey invokes removeApplicationAdvisorKey operation.
+	//
+	// Remove the AI Advisor's key and limits - an application's, by its developer.
+	//
+	// DELETE /api/developer/advisor-key
+	RemoveApplicationAdvisorKey(ctx context.Context, params RemoveApplicationAdvisorKeyParams) (RemoveApplicationAdvisorKeyRes, error)
 	// RemoveBARoleMember invokes removeBARoleMember operation.
 	//
 	// Remove a user from a business role.
@@ -1930,6 +2382,18 @@ type Invoker interface {
 	//
 	// DELETE /api/admin/sso
 	RemoveSso(ctx context.Context) (RemoveSsoRes, error)
+	// RemoveTenantAdvisorKey invokes removeTenantAdvisorKey operation.
+	//
+	// Remove the AI Advisor's key and limits - the tenant's, by its tenant admin, in every edition.
+	//
+	// DELETE /api/admin/advisor-key
+	RemoveTenantAdvisorKey(ctx context.Context) (RemoveTenantAdvisorKeyRes, error)
+	// RenameAdvisorConversation invokes renameAdvisorConversation operation.
+	//
+	// Rename one of the caller's conversations.
+	//
+	// PATCH /api/advisor/conversations/{id}
+	RenameAdvisorConversation(ctx context.Context, request *RenameAdvisorConversationReq, params RenameAdvisorConversationParams) (RenameAdvisorConversationRes, error)
 	// RenameAiSession invokes renameAiSession operation.
 	//
 	// Rename a session (an explicit rename always wins over auto-naming), or set its call budget.
@@ -2008,12 +2472,36 @@ type Invoker interface {
 	//
 	// POST /api/ai/sessions/{id}/restore
 	RestoreAiSession(ctx context.Context, params RestoreAiSessionParams) (RestoreAiSessionRes, error)
+	// RestoreCustomMethod invokes restoreCustomMethod operation.
+	//
+	// Make a retired custom method active again.
+	//
+	// POST /api/forecasting/custom-methods/{id}/restore
+	RestoreCustomMethod(ctx context.Context, params RestoreCustomMethodParams) (RestoreCustomMethodRes, error)
+	// RestoreRemoteMethod invokes restoreRemoteMethod operation.
+	//
+	// Make a retired remote method active again.
+	//
+	// POST /api/forecasting/remote-methods/{id}/restore
+	RestoreRemoteMethod(ctx context.Context, params RestoreRemoteMethodParams) (RestoreRemoteMethodRes, error)
 	// RestoreWorkflow invokes restoreWorkflow operation.
 	//
 	// Restore an archived workflow definition to draft.
 	//
 	// POST /api/developer/workflows/{id}/restore
 	RestoreWorkflow(ctx context.Context, params RestoreWorkflowParams) (RestoreWorkflowRes, error)
+	// RetireCustomMethod invokes retireCustomMethod operation.
+	//
+	// Retire a custom method: no new run uses it.
+	//
+	// POST /api/forecasting/custom-methods/{id}/retire
+	RetireCustomMethod(ctx context.Context, params RetireCustomMethodParams) (RetireCustomMethodRes, error)
+	// RetireRemoteMethod invokes retireRemoteMethod operation.
+	//
+	// Retire a remote method: no new run uses it.
+	//
+	// POST /api/forecasting/remote-methods/{id}/retire
+	RetireRemoteMethod(ctx context.Context, params RetireRemoteMethodParams) (RetireRemoteMethodRes, error)
 	// RevokeAPIToken invokes revokeAPIToken operation.
 	//
 	// Revoke one of the caller's personal API tokens; it stops working at once.
@@ -2076,6 +2564,24 @@ type Invoker interface {
 	//
 	// PUT /api/ai/settings
 	SaveAiSettings(ctx context.Context, request *AiSaveSettingsRequest) (*SaveAiSettingsOK, error)
+	// SaveForecastWidgetPreset invokes saveForecastWidgetPreset operation.
+	//
+	// Save the caller's settings under a name (the same name replaces them).
+	//
+	// POST /api/dashboard-widgets/{id}/forecast/presets
+	SaveForecastWidgetPreset(ctx context.Context, request *SaveForecastWidgetPresetReq, params SaveForecastWidgetPresetParams) error
+	// SaveForecastWidgetRun invokes saveForecastWidgetRun operation.
+	//
+	// All or nothing, through the same checks as a value the caller types (access rules, workflow locks,
+	// closed and posted cells). Whether the data the forecast learnt from changed since the engine read
+	// it is checked again first; a change is answered as a warning (data_changed, data_changed_warning)
+	// and the result is saved as it is, never refused or run again for it. The audit event names the run,
+	//  its data cutoff, its methods, when it was queued, started, read its data and finished, its
+	// revision and that check (data_changed_since_read: yes, no or unknown); the run records the save
+	// with the same.
+	//
+	// POST /api/dashboard-widgets/{id}/forecast/runs/{jobId}/save
+	SaveForecastWidgetRun(ctx context.Context, request *ForecastWidgetSave, params SaveForecastWidgetRunParams) (SaveForecastWidgetRunRes, error)
 	// SaveIntegrationTemplate invokes saveIntegrationTemplate operation.
 	//
 	// Its target is kept by name and its config as it is (it names metrics, dimensions and fields). A
@@ -2083,6 +2589,14 @@ type Invoker interface {
 	//
 	// POST /api/developer/integration-templates
 	SaveIntegrationTemplate(ctx context.Context, request *SaveIntegrationTemplateReq) (SaveIntegrationTemplateRes, error)
+	// SaveOptimisationWidgetRun invokes saveOptimisationWidgetRun operation.
+	//
+	// All or nothing, through the same checks as a value the caller types. The data is checked again
+	// first; a change is told, never a refusal. Audited with the widget, the run, its status, objective,
+	// solver, times and revision; the run records the save.
+	//
+	// POST /api/dashboard-widgets/{id}/optimisation/runs/{jobId}/save
+	SaveOptimisationWidgetRun(ctx context.Context, params SaveOptimisationWidgetRunParams) (SaveOptimisationWidgetRunRes, error)
 	// ScimCreateGroup invokes scimCreateGroup operation.
 	//
 	// Create a business role with members (SCIM bearer token).
@@ -2220,6 +2734,30 @@ type Invoker interface {
 	//
 	// PUT /api/admin/models/{id}/active-revision
 	SetActiveRevision(ctx context.Context, request *ActiveRevisionRequest, params SetActiveRevisionParams) (SetActiveRevisionRes, error)
+	// SetAdvisorActionPolicy invokes setAdvisorActionPolicy operation.
+	//
+	// Set one action's mode for one business role, or for every role (the model's developers).
+	//
+	// PUT /api/developer/action-policy
+	SetAdvisorActionPolicy(ctx context.Context, request *SetAdvisorActionPolicyReq, params SetAdvisorActionPolicyParams) (SetAdvisorActionPolicyRes, error)
+	// SetAdvisorNotifyPref invokes setAdvisorNotifyPref operation.
+	//
+	// Choose how the caller hears of the AI Advisor's findings in a model.
+	//
+	// PUT /api/advisor/notify-pref
+	SetAdvisorNotifyPref(ctx context.Context, request *SetAdvisorNotifyPrefReq, params SetAdvisorNotifyPrefParams) (SetAdvisorNotifyPrefRes, error)
+	// SetAdvisorSettings invokes setAdvisorSettings operation.
+	//
+	// Turn the AI Advisor chat on or off in the model (the model's developers).
+	//
+	// PUT /api/developer/advisor-settings
+	SetAdvisorSettings(ctx context.Context, request *SetAdvisorSettingsReq, params SetAdvisorSettingsParams) (SetAdvisorSettingsRes, error)
+	// SetApplicationAdvisorKey invokes setApplicationAdvisorKey operation.
+	//
+	// Set the AI Advisor's key, provider, model or call limits - an application's, by its developer.
+	//
+	// PUT /api/developer/advisor-key
+	SetApplicationAdvisorKey(ctx context.Context, request *SetApplicationAdvisorKeyReq, params SetApplicationAdvisorKeyParams) (SetApplicationAdvisorKeyRes, error)
 	// SetBARoleDashboards invokes setBARoleDashboards operation.
 	//
 	// Dashboard_ids is the role's full set of dashboards within one revision: those of revision_id when
@@ -2237,6 +2775,13 @@ type Invoker interface {
 	//
 	// POST /api/developer/models/{id}/set-default
 	SetDefaultModel(ctx context.Context, params SetDefaultModelParams) (SetDefaultModelRes, error)
+	// SetForecastLibraryMethod invokes setForecastLibraryMethod operation.
+	//
+	// A method turned off is offered to nobody and refused in any request; a pinned one runs only while
+	// the engine offers that version, and is refused otherwise, with that said.
+	//
+	// PUT /api/forecasting/library/{methodId}
+	SetForecastLibraryMethod(ctx context.Context, request *SetForecastLibraryMethodReq, params SetForecastLibraryMethodParams) (SetForecastLibraryMethodRes, error)
 	// SetModelDateFormat invokes setModelDateFormat operation.
 	//
 	// Date_format is one of DD/MM/YYYY, MM/DD/YYYY, YYYY-MM-DD, DD.MM.YYYY, D MMM YYYY, or "" to leave
@@ -2246,6 +2791,13 @@ type Invoker interface {
 	//
 	// PUT /api/developer/models/{id}/date-format
 	SetModelDateFormat(ctx context.Context, request *SetModelDateFormatReq, params SetModelDateFormatParams) (SetModelDateFormatRes, error)
+	// SetModelDescription invokes setModelDescription operation.
+	//
+	// Write a model's description (G10), as its tenant's administrators can on PATCH
+	// /api/admin/models/{id}.
+	//
+	// PUT /api/business-admin/models/{id}/description
+	SetModelDescription(ctx context.Context, request *SetModelDescriptionReq, params SetModelDescriptionParams) (SetModelDescriptionRes, error)
 	// SetRoleAccessRules invokes setRoleAccessRules operation.
 	//
 	// Every member of the role holds these rules as their own; where one of them and a person's own rule
@@ -2253,6 +2805,19 @@ type Invoker interface {
 	//
 	// PUT /api/business-admin/roles/{id}/access-rules
 	SetRoleAccessRules(ctx context.Context, request *SetUserAccessRulesRequest, params SetRoleAccessRulesParams) (SetRoleAccessRulesRes, error)
+	// SetRoleDescription invokes setRoleDescription operation.
+	//
+	// Write a business role's free-text description (ROL-01); it guides the Advisor and grants nothing.
+	//
+	// PUT /api/business-admin/roles/{id}/description
+	SetRoleDescription(ctx context.Context, request *SetRoleDescriptionReq, params SetRoleDescriptionParams) (SetRoleDescriptionRes, error)
+	// SetTenantAdvisorKey invokes setTenantAdvisorKey operation.
+	//
+	// Set the AI Advisor's key, provider, model or call limits - the tenant's, by its tenant admin, in
+	// every edition.
+	//
+	// PUT /api/admin/advisor-key
+	SetTenantAdvisorKey(ctx context.Context, request *SetTenantAdvisorKeyReq) (SetTenantAdvisorKeyRes, error)
 	// SetUserAccessRules invokes setUserAccessRules operation.
 	//
 	// Replace the full set of a user's dimension/metric access rules.
@@ -2274,6 +2839,44 @@ type Invoker interface {
 	//
 	// GET /api/sso/discover
 	SsoDiscover(ctx context.Context, params SsoDiscoverParams) (SsoDiscoverRes, error)
+	// StartForecastJob invokes startForecastJob operation.
+	//
+	// For the model's developers. The job runs as the caller: every read it makes is made as them, under
+	// their access rules at that moment. Refused with 503 (code service_not_installed or
+	// service_stopped) when forecasting is not installed or not running: nothing is queued in silence. A
+	// `forecast` job's input is a ForecastInput, checked here (unknown fields refused; the grid, target
+	// and features belong to the model; the methods are in the running engine's library) and again by
+	// the engine against the data. A list of jobs leaves out their results; GET one job for its result.
+	//
+	// POST /api/forecasting/jobs
+	StartForecastJob(ctx context.Context, request *StartForecastJobReq, params StartForecastJobParams) (StartForecastJobRes, error)
+	// StartForecastRun invokes startForecastRun operation.
+	//
+	// For the model's developers (AUT-01). The same definition a rule, a schedule, a workflow step or a
+	// dashboard button runs, started now as the caller: the same job. When it says where, the result is
+	// saved as the caller once it ends, all or nothing. Whether the data it learnt from changed
+	// meanwhile is checked first: a change is told in the save's note and record, never a reason to run
+	// it again. The save is in the job's applications and the audit log. 503 when forecasting is not
+	// installed or not running.
+	//
+	// POST /api/forecasting/runs
+	StartForecastRun(ctx context.Context, request *ForecastDefinition, params StartForecastRunParams) (StartForecastRunRes, error)
+	// StartForecastWidgetRun invokes startForecastWidgetRun operation.
+	//
+	// The choices are checked against the widget and against what the caller may see, then sent to the
+	// forecasting service as a forecast job (the same request as POST /api/forecasting/jobs), which
+	// reads as the caller. Refused with 503 when the engine is not installed or not running.
+	//
+	// POST /api/dashboard-widgets/{id}/forecast/runs
+	StartForecastWidgetRun(ctx context.Context, request *ForecastWidgetRun, params StartForecastWidgetRunParams) (StartForecastWidgetRunRes, error)
+	// StartInsightsResearch invokes startInsightsResearch operation.
+	//
+	// Outside news for the dashboard of an AI Advisor insights widget whose research is on; an
+	// investigation for the caller, with web research about the figures the widget shows and the members
+	// chosen.
+	//
+	// POST /api/dashboard-widgets/{id}/insights/research
+	StartInsightsResearch(ctx context.Context, request *StartInsightsResearchReq, params StartInsightsResearchParams) (StartInsightsResearchRes, error)
 	// StartIntegrationOAuth invokes startIntegrationOAuth operation.
 	//
 	// Begin the OAuth 2.0 authorization-code consent for a connection of that auth type: records the
@@ -2282,6 +2885,16 @@ type Invoker interface {
 	//
 	// POST /api/developer/integration-connections/{id}/oauth/start
 	StartIntegrationOAuth(ctx context.Context, request OptStartIntegrationOAuthReq, params StartIntegrationOAuthParams) (StartIntegrationOAuthRes, error)
+	// StartOptimisationWidgetRun invokes startOptimisationWidgetRun operation.
+	//
+	// A job of kind optimise. The definition is checked again against the grid as the caller sees it;
+	// the engine reads every value it needs in one read as the caller, and answers the solver's status
+	// (optimal, feasible at the time limit with its gap, infeasible, unbounded, or no plan found in
+	// time), the objective, each limit's groups and each decision before and after. The engine must be
+	// running (503 when it is not).
+	//
+	// POST /api/dashboard-widgets/{id}/optimisation/runs
+	StartOptimisationWidgetRun(ctx context.Context, request *OptimisationWidgetRun, params StartOptimisationWidgetRunParams) (StartOptimisationWidgetRunRes, error)
 	// StartWorkflowInstance invokes startWorkflowInstance operation.
 	//
 	// Start a workflow instance from a published workflow definition.
@@ -2294,6 +2907,13 @@ type Invoker interface {
 	//
 	// POST /api/workflow/submit
 	SubmitBudget(ctx context.Context, request *SubmitBudgetRequest) (SubmitBudgetRes, error)
+	// SuggestModelDescription invokes suggestModelDescription operation.
+	//
+	// The AI Advisor drafts the model's description from the model as the caller may read it (a
+	// suggestion; nothing is saved).
+	//
+	// POST /api/business-admin/models/{id}/description/suggest
+	SuggestModelDescription(ctx context.Context, params SuggestModelDescriptionParams) (SuggestModelDescriptionRes, error)
 	// SwitchModelLinkSource invokes switchModelLinkSource operation.
 	//
 	// The source side's switch, held by the developers of the model the link reads. It applies to every
@@ -2320,6 +2940,13 @@ type Invoker interface {
 	//
 	// POST /api/ai/settings/test
 	TestAiSettings(ctx context.Context, request OptAiTestSettingsRequest) (*TestAiSettingsOK, error)
+	// TestCustomMethod invokes testCustomMethod operation.
+	//
+	// Test the current version in the sandbox, with made-up series (no model data); its result is taken
+	// when the job ends.
+	//
+	// POST /api/forecasting/custom-methods/{id}/test
+	TestCustomMethod(ctx context.Context, params TestCustomMethodParams) (TestCustomMethodRes, error)
 	// TestGoogleConnection invokes testGoogleConnection operation.
 	//
 	// Prove the stored key by obtaining an access token from Google; nothing is read (developers and
@@ -2341,6 +2968,13 @@ type Invoker interface {
 	//
 	// POST /api/developer/integration-connections/{id}/test
 	TestIntegrationConnection(ctx context.Context, params TestIntegrationConnectionParams) (TestIntegrationConnectionRes, error)
+	// TestRemoteMethod invokes testRemoteMethod operation.
+	//
+	// The answer is checked against the protocol: every series answered, the horizon's values, the
+	// levels it says it gives. A version runs only once it passed.
+	//
+	// POST /api/forecasting/remote-methods/{id}/test
+	TestRemoteMethod(ctx context.Context, params TestRemoteMethodParams) (TestRemoteMethodRes, error)
 	// TestRunWorkflow invokes testRunWorkflow operation.
 	//
 	// Test mode is a property of the instance (workflow_instance.test_run), not a context flag. The run
@@ -2406,6 +3040,19 @@ type Invoker interface {
 	//
 	// PATCH /api/admin/users/{id}
 	UpdateAdminUser(ctx context.Context, request *UpdateAdminUserRequest, params UpdateAdminUserParams) (UpdateAdminUserRes, error)
+	// UpdateAdvisorDocument invokes updateAdvisorDocument operation.
+	//
+	// Rename an internal document, or change the models it is linked to or the roles it is narrowed to
+	// (business admins).
+	//
+	// PATCH /api/business-admin/documents/{id}
+	UpdateAdvisorDocument(ctx context.Context, request *UpdateAdvisorDocumentReq, params UpdateAdvisorDocumentParams) (UpdateAdvisorDocumentRes, error)
+	// UpdateAdvisorMemory invokes updateAdvisorMemory operation.
+	//
+	// Correct, stop or restart an item the AI Advisor keeps about the caller.
+	//
+	// PATCH /api/advisor/memory/{id}
+	UpdateAdvisorMemory(ctx context.Context, request *UpdateAdvisorMemoryReq, params UpdateAdvisorMemoryParams) (UpdateAdvisorMemoryRes, error)
 	// UpdateAuditSettings invokes updateAuditSettings operation.
 	//
 	// Set how long audit events are kept; 0 forever, otherwise at least 30 days (administrators;
@@ -2444,6 +3091,12 @@ type Invoker interface {
 	//
 	// PUT /api/admin/connector-settings
 	UpdateConnectorSettings(ctx context.Context, request *UpdateConnectorSettingsReq) (UpdateConnectorSettingsRes, error)
+	// UpdateCustomMethod invokes updateCustomMethod operation.
+	//
+	// Change a custom method (developer); a change of its code or limits makes a new version, untested.
+	//
+	// PUT /api/forecasting/custom-methods/{id}
+	UpdateCustomMethod(ctx context.Context, request *CustomMethodFields, params UpdateCustomMethodParams) (UpdateCustomMethodRes, error)
 	// UpdateDashboard invokes updateDashboard operation.
 	//
 	// Rename, retag, move a dashboard between folders, or set its selector bar.
@@ -2553,12 +3206,26 @@ type Invoker interface {
 	//
 	// PUT /api/notifications/settings
 	UpdateNotificationSettings(ctx context.Context, request *NotificationSettings) (UpdateNotificationSettingsRes, error)
+	// UpdateRemoteMethod invokes updateRemoteMethod operation.
+	//
+	// Change a remote method (developer); a change of what it is called with makes a new version,
+	// untested.
+	//
+	// PUT /api/forecasting/remote-methods/{id}
+	UpdateRemoteMethod(ctx context.Context, request *RemoteMethodFields, params UpdateRemoteMethodParams) (UpdateRemoteMethodRes, error)
 	// UpdateSecurityAlerts invokes updateSecurityAlerts operation.
 	//
 	// E-mail the administrators when a check starts to fail, whatever is chosen for e-mail, or no longer.
 	//
 	// PUT /api/admin/security-alerts
 	UpdateSecurityAlerts(ctx context.Context, request *UpdateSecurityAlertsReq) (UpdateSecurityAlertsRes, error)
+	// UpdateServiceJobLimits invokes updateServiceJobLimits operation.
+	//
+	// The tenant's limit is from 1 to the installation's; one person's from 1 to the tenant's. null goes
+	// back to the installation's. The change is audited with the limits before and after.
+	//
+	// PUT /api/admin/service-limits
+	UpdateServiceJobLimits(ctx context.Context, request *UpdateServiceJobLimitsReq) (UpdateServiceJobLimitsRes, error)
 	// UpdateSignInPolicy invokes updateSignInPolicy operation.
 	//
 	// Require two-step sign-in, or no longer; refused to an administrator without it themselves.
@@ -2692,6 +3359,466 @@ func (c *Client) requestURL(ctx context.Context) *url.URL {
 		return c.serverURL
 	}
 	return u
+}
+
+// ActOnAdvisorInsight invokes actOnAdvisorInsight operation.
+//
+// Read, acknowledge, dismiss, resolve or reopen one of the caller's insights.
+//
+// POST /api/advisor/insights/{id}/{act}
+func (c *Client) ActOnAdvisorInsight(ctx context.Context, request OptActOnAdvisorInsightReq, params ActOnAdvisorInsightParams) (ActOnAdvisorInsightRes, error) {
+	res, err := c.sendActOnAdvisorInsight(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendActOnAdvisorInsight(ctx context.Context, request OptActOnAdvisorInsightReq, params ActOnAdvisorInsightParams) (res ActOnAdvisorInsightRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("actOnAdvisorInsight"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/api/advisor/insights/{id}/{act}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ActOnAdvisorInsightOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [4]string
+	pathParts[0] = "/api/advisor/insights/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/"
+	{
+		// Encode "act" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "act",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.StringToString(string(params.Act)))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[3] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeActOnAdvisorInsightRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, ActOnAdvisorInsightOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeActOnAdvisorInsightResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// ActOnAdvisorProposal invokes actOnAdvisorProposal operation.
+//
+// Approve (checked again, then written once, as the caller), reject, mark done or propose back one
+// of the caller's proposals.
+//
+// POST /api/advisor/proposals/{id}/{act}
+func (c *Client) ActOnAdvisorProposal(ctx context.Context, request OptActOnAdvisorProposalReq, params ActOnAdvisorProposalParams) (ActOnAdvisorProposalRes, error) {
+	res, err := c.sendActOnAdvisorProposal(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendActOnAdvisorProposal(ctx context.Context, request OptActOnAdvisorProposalReq, params ActOnAdvisorProposalParams) (res ActOnAdvisorProposalRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("actOnAdvisorProposal"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/api/advisor/proposals/{id}/{act}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ActOnAdvisorProposalOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [4]string
+	pathParts[0] = "/api/advisor/proposals/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/"
+	{
+		// Encode "act" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "act",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.StringToString(string(params.Act)))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[3] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeActOnAdvisorProposalRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, ActOnAdvisorProposalOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeActOnAdvisorProposalResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// ActOnDeveloperAdvisorInsight invokes actOnDeveloperAdvisorInsight operation.
+//
+// Withdraw an insight from everyone it is for, restore it, or tell them of it now (D31).
+//
+// POST /api/developer/advisor-insights/{id}/{act}
+func (c *Client) ActOnDeveloperAdvisorInsight(ctx context.Context, request OptActOnDeveloperAdvisorInsightReq, params ActOnDeveloperAdvisorInsightParams) (ActOnDeveloperAdvisorInsightRes, error) {
+	res, err := c.sendActOnDeveloperAdvisorInsight(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendActOnDeveloperAdvisorInsight(ctx context.Context, request OptActOnDeveloperAdvisorInsightReq, params ActOnDeveloperAdvisorInsightParams) (res ActOnDeveloperAdvisorInsightRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("actOnDeveloperAdvisorInsight"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/api/developer/advisor-insights/{id}/{act}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ActOnDeveloperAdvisorInsightOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [4]string
+	pathParts[0] = "/api/developer/advisor-insights/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/"
+	{
+		// Encode "act" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "act",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.StringToString(string(params.Act)))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[3] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "model_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "model_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.ModelID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeActOnDeveloperAdvisorInsightRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, ActOnDeveloperAdvisorInsightOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeActOnDeveloperAdvisorInsightResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
 }
 
 // ActivateRevision invokes activateRevision operation.
@@ -2952,6 +4079,357 @@ func (c *Client) sendAddAdminUserRole(ctx context.Context, request *AddUserRoleR
 	return result, nil
 }
 
+// AddAdvisorDocument invokes addAdvisorDocument operation.
+//
+// A pdf, docx, xlsx, csv, txt or md file of at most 10 MB; its text is extracted for the Advisor.
+// Linked to models of the workspace (several, one copy); read by everyone who can open one, unless
+// narrowed to some business roles (D26).
+//
+// POST /api/business-admin/documents
+func (c *Client) AddAdvisorDocument(ctx context.Context, request *AddAdvisorDocumentReq) (AddAdvisorDocumentRes, error) {
+	res, err := c.sendAddAdvisorDocument(ctx, request)
+	return res, err
+}
+
+func (c *Client) sendAddAdvisorDocument(ctx context.Context, request *AddAdvisorDocumentReq) (res AddAdvisorDocumentRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("addAdvisorDocument"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/api/business-admin/documents"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, AddAdvisorDocumentOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/api/business-admin/documents"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeAddAdvisorDocumentRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, AddAdvisorDocumentOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeAddAdvisorDocumentResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// AddAdvisorDocumentVersion invokes addAdvisorDocumentVersion operation.
+//
+// Upload a new version of an internal document, in effect from its date (business admins).
+//
+// POST /api/business-admin/documents/{id}/versions
+func (c *Client) AddAdvisorDocumentVersion(ctx context.Context, request *AddAdvisorDocumentVersionReq, params AddAdvisorDocumentVersionParams) (AddAdvisorDocumentVersionRes, error) {
+	res, err := c.sendAddAdvisorDocumentVersion(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendAddAdvisorDocumentVersion(ctx context.Context, request *AddAdvisorDocumentVersionReq, params AddAdvisorDocumentVersionParams) (res AddAdvisorDocumentVersionRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("addAdvisorDocumentVersion"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/api/business-admin/documents/{id}/versions"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, AddAdvisorDocumentVersionOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/api/business-admin/documents/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/versions"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeAddAdvisorDocumentVersionRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, AddAdvisorDocumentVersionOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeAddAdvisorDocumentVersionResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// AddAdvisorMemory invokes addAdvisorMemory operation.
+//
+// Add an item the AI Advisor keeps about the caller.
+//
+// POST /api/advisor/memory
+func (c *Client) AddAdvisorMemory(ctx context.Context, request *AddAdvisorMemoryReq) (AddAdvisorMemoryRes, error) {
+	res, err := c.sendAddAdvisorMemory(ctx, request)
+	return res, err
+}
+
+func (c *Client) sendAddAdvisorMemory(ctx context.Context, request *AddAdvisorMemoryReq) (res AddAdvisorMemoryRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("addAdvisorMemory"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/api/advisor/memory"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, AddAdvisorMemoryOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/api/advisor/memory"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeAddAdvisorMemoryRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, AddAdvisorMemoryOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeAddAdvisorMemoryResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // AddBARoleMember invokes addBARoleMember operation.
 //
 // Add a user to a business role.
@@ -3205,6 +4683,134 @@ func (c *Client) sendAddBusinessMember(ctx context.Context, request *BusinessMem
 
 	stage = "DecodeResponse"
 	result, err := decodeAddBusinessMemberResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// AddDeveloperAdvisorInsight invokes addDeveloperAdvisorInsight operation.
+//
+// Add an insight by hand, one copy for each person it is for who may see it (D31).
+//
+// POST /api/developer/advisor-insights
+func (c *Client) AddDeveloperAdvisorInsight(ctx context.Context, request *AddDeveloperAdvisorInsightReq, params AddDeveloperAdvisorInsightParams) (AddDeveloperAdvisorInsightRes, error) {
+	res, err := c.sendAddDeveloperAdvisorInsight(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendAddDeveloperAdvisorInsight(ctx context.Context, request *AddDeveloperAdvisorInsightReq, params AddDeveloperAdvisorInsightParams) (res AddDeveloperAdvisorInsightRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("addDeveloperAdvisorInsight"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/api/developer/advisor-insights"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, AddDeveloperAdvisorInsightOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/api/developer/advisor-insights"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "model_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "model_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.ModelID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeAddDeveloperAdvisorInsightRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, AddDeveloperAdvisorInsightOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeAddDeveloperAdvisorInsightResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -3986,6 +5592,136 @@ func (c *Client) sendAdminSwitchModelLink(ctx context.Context, request *AdminSwi
 	return result, nil
 }
 
+// AnswerAdvisorInsightMapping invokes answerAdvisorInsightMapping operation.
+//
+// Yes keeps the link for the caller's next investigations; no keeps that it does not, and closes the
+// finding. Each person's own.
+//
+// POST /api/advisor/insights/{id}/mapping
+func (c *Client) AnswerAdvisorInsightMapping(ctx context.Context, request *AnswerAdvisorInsightMappingReq, params AnswerAdvisorInsightMappingParams) (AnswerAdvisorInsightMappingRes, error) {
+	res, err := c.sendAnswerAdvisorInsightMapping(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendAnswerAdvisorInsightMapping(ctx context.Context, request *AnswerAdvisorInsightMappingReq, params AnswerAdvisorInsightMappingParams) (res AnswerAdvisorInsightMappingRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("answerAdvisorInsightMapping"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/api/advisor/insights/{id}/mapping"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, AnswerAdvisorInsightMappingOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/api/advisor/insights/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/mapping"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeAnswerAdvisorInsightMappingRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, AnswerAdvisorInsightMappingOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeAnswerAdvisorInsightMappingResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // ApproveAiPlan invokes approveAiPlan operation.
 //
 // A new plan, and one re-cut at the developer's request, waits (task_plan.pending_approval);
@@ -4632,6 +6368,278 @@ func (c *Client) sendBackfillFormMapping(ctx context.Context, params BackfillFor
 	return result, nil
 }
 
+// CancelForecastJob invokes cancelForecastJob operation.
+//
+// A waiting job is cancelled at once; a running one when its worker next renews its lease, or when
+// it is next claimed if its worker is gone. 409 when it has finished already.
+//
+// POST /api/forecasting/jobs/{id}/cancel
+func (c *Client) CancelForecastJob(ctx context.Context, params CancelForecastJobParams) (*ServiceJob, error) {
+	res, err := c.sendCancelForecastJob(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendCancelForecastJob(ctx context.Context, params CancelForecastJobParams) (res *ServiceJob, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("cancelForecastJob"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/api/forecasting/jobs/{id}/cancel"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, CancelForecastJobOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/api/forecasting/jobs/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/cancel"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, CancelForecastJobOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeCancelForecastJobResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// CancelForecastWidgetRun invokes cancelForecastWidgetRun operation.
+//
+// Stop one of the caller's forecast runs.
+//
+// POST /api/dashboard-widgets/{id}/forecast/runs/{jobId}/cancel
+func (c *Client) CancelForecastWidgetRun(ctx context.Context, params CancelForecastWidgetRunParams) (CancelForecastWidgetRunRes, error) {
+	res, err := c.sendCancelForecastWidgetRun(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendCancelForecastWidgetRun(ctx context.Context, params CancelForecastWidgetRunParams) (res CancelForecastWidgetRunRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("cancelForecastWidgetRun"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/api/dashboard-widgets/{id}/forecast/runs/{jobId}/cancel"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, CancelForecastWidgetRunOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [5]string
+	pathParts[0] = "/api/dashboard-widgets/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/forecast/runs/"
+	{
+		// Encode "jobId" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "jobId",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.JobId))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[3] = encoded
+	}
+	pathParts[4] = "/cancel"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, CancelForecastWidgetRunOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeCancelForecastWidgetRunResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // CancelIntegrationRun invokes cancelIntegrationRun operation.
 //
 // Cancel a queued run immediately, or request cooperative cancellation of a running one.
@@ -4751,6 +6759,151 @@ func (c *Client) sendCancelIntegrationRun(ctx context.Context, params CancelInte
 
 	stage = "DecodeResponse"
 	result, err := decodeCancelIntegrationRunResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// CancelOptimisationWidgetRun invokes cancelOptimisationWidgetRun operation.
+//
+// Cancel one of the caller's optimisation runs that has not finished.
+//
+// POST /api/dashboard-widgets/{id}/optimisation/runs/{jobId}/cancel
+func (c *Client) CancelOptimisationWidgetRun(ctx context.Context, params CancelOptimisationWidgetRunParams) (CancelOptimisationWidgetRunRes, error) {
+	res, err := c.sendCancelOptimisationWidgetRun(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendCancelOptimisationWidgetRun(ctx context.Context, params CancelOptimisationWidgetRunParams) (res CancelOptimisationWidgetRunRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("cancelOptimisationWidgetRun"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/api/dashboard-widgets/{id}/optimisation/runs/{jobId}/cancel"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, CancelOptimisationWidgetRunOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [5]string
+	pathParts[0] = "/api/dashboard-widgets/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/optimisation/runs/"
+	{
+		// Encode "jobId" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "jobId",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.JobId))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[3] = encoded
+	}
+	pathParts[4] = "/cancel"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, CancelOptimisationWidgetRunOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeCancelOptimisationWidgetRunResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -6166,7 +8319,11 @@ func (c *Client) sendConvertModelPercentages(ctx context.Context, request OptCon
 // In the live revision of the model the admin has open, every value typed into a cell of `from` is
 // written to the same cell of `to` (values a table of records posts stay with their records). Each
 // is checked as a typed value is (access rules, workflow locks, closed and posted cells), all or
-// nothing. At most 20,000 values; `metric_ids` and `only` narrow the copy.
+// nothing. At most 20,000 values; `metric_ids` and `only` narrow the copy. As after a batch of cells,
+//
+//	the revision recalculates after the answer and the `grid_change` automation rules of each metric
+//
+// whose values changed fire.
 //
 // POST /api/business-admin/copy-values
 func (c *Client) CopyBAValues(ctx context.Context, request *CopyBAValuesReq) (CopyBAValuesRes, error) {
@@ -6400,6 +8557,152 @@ func (c *Client) sendCopyFormRecords(ctx context.Context, request *CopyFormRecor
 
 	stage = "DecodeResponse"
 	result, err := decodeCopyFormRecordsResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// CorrectDeveloperAdvisorInsight invokes correctDeveloperAdvisorInsight operation.
+//
+// Correct an insight, every copy of it, and what its notifications say (D31).
+//
+// PATCH /api/developer/advisor-insights/{id}
+func (c *Client) CorrectDeveloperAdvisorInsight(ctx context.Context, request *CorrectDeveloperAdvisorInsightReq, params CorrectDeveloperAdvisorInsightParams) (CorrectDeveloperAdvisorInsightRes, error) {
+	res, err := c.sendCorrectDeveloperAdvisorInsight(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendCorrectDeveloperAdvisorInsight(ctx context.Context, request *CorrectDeveloperAdvisorInsightReq, params CorrectDeveloperAdvisorInsightParams) (res CorrectDeveloperAdvisorInsightRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("correctDeveloperAdvisorInsight"),
+		semconv.HTTPRequestMethodKey.String("PATCH"),
+		semconv.URLTemplateKey.String("/api/developer/advisor-insights/{id}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, CorrectDeveloperAdvisorInsightOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [2]string
+	pathParts[0] = "/api/developer/advisor-insights/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "model_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "model_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.ModelID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "PATCH", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeCorrectDeveloperAdvisorInsightRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, CorrectDeveloperAdvisorInsightOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeCorrectDeveloperAdvisorInsightResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -7094,6 +9397,116 @@ func (c *Client) sendCreateAdminUserTrailingSlash(ctx context.Context, request *
 
 	stage = "DecodeResponse"
 	result, err := decodeCreateAdminUserTrailingSlashResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// CreateAdvisorConversation invokes createAdvisorConversation operation.
+//
+// A new conversation of the caller with the AI Advisor in a model.
+//
+// POST /api/advisor/conversations
+func (c *Client) CreateAdvisorConversation(ctx context.Context, request *CreateAdvisorConversationReq) (CreateAdvisorConversationRes, error) {
+	res, err := c.sendCreateAdvisorConversation(ctx, request)
+	return res, err
+}
+
+func (c *Client) sendCreateAdvisorConversation(ctx context.Context, request *CreateAdvisorConversationReq) (res CreateAdvisorConversationRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("createAdvisorConversation"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/api/advisor/conversations"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, CreateAdvisorConversationOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/api/advisor/conversations"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeCreateAdvisorConversationRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, CreateAdvisorConversationOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeCreateAdvisorConversationResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -10472,6 +12885,506 @@ func (c *Client) sendDeleteAdminUser(ctx context.Context, params DeleteAdminUser
 	return result, nil
 }
 
+// DeleteAdvisorConversation invokes deleteAdvisorConversation operation.
+//
+// Delete one of the caller's conversations, its messages and the evidence kept with them.
+//
+// DELETE /api/advisor/conversations/{id}
+func (c *Client) DeleteAdvisorConversation(ctx context.Context, params DeleteAdvisorConversationParams) (DeleteAdvisorConversationRes, error) {
+	res, err := c.sendDeleteAdvisorConversation(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendDeleteAdvisorConversation(ctx context.Context, params DeleteAdvisorConversationParams) (res DeleteAdvisorConversationRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("deleteAdvisorConversation"),
+		semconv.HTTPRequestMethodKey.String("DELETE"),
+		semconv.URLTemplateKey.String("/api/advisor/conversations/{id}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, DeleteAdvisorConversationOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [2]string
+	pathParts[0] = "/api/advisor/conversations/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "DELETE", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, DeleteAdvisorConversationOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeDeleteAdvisorConversationResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// DeleteAdvisorFeedback invokes deleteAdvisorFeedback operation.
+//
+// The caller removes a piece of their feedback; the AI Advisor no longer reads it.
+//
+// DELETE /api/advisor/feedback/{id}
+func (c *Client) DeleteAdvisorFeedback(ctx context.Context, params DeleteAdvisorFeedbackParams) (DeleteAdvisorFeedbackRes, error) {
+	res, err := c.sendDeleteAdvisorFeedback(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendDeleteAdvisorFeedback(ctx context.Context, params DeleteAdvisorFeedbackParams) (res DeleteAdvisorFeedbackRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("deleteAdvisorFeedback"),
+		semconv.HTTPRequestMethodKey.String("DELETE"),
+		semconv.URLTemplateKey.String("/api/advisor/feedback/{id}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, DeleteAdvisorFeedbackOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [2]string
+	pathParts[0] = "/api/advisor/feedback/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "DELETE", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, DeleteAdvisorFeedbackOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeDeleteAdvisorFeedbackResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// DeleteAdvisorMemory invokes deleteAdvisorMemory operation.
+//
+// Remove an item the AI Advisor keeps about the caller.
+//
+// DELETE /api/advisor/memory/{id}
+func (c *Client) DeleteAdvisorMemory(ctx context.Context, params DeleteAdvisorMemoryParams) (DeleteAdvisorMemoryRes, error) {
+	res, err := c.sendDeleteAdvisorMemory(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendDeleteAdvisorMemory(ctx context.Context, params DeleteAdvisorMemoryParams) (res DeleteAdvisorMemoryRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("deleteAdvisorMemory"),
+		semconv.HTTPRequestMethodKey.String("DELETE"),
+		semconv.URLTemplateKey.String("/api/advisor/memory/{id}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, DeleteAdvisorMemoryOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [2]string
+	pathParts[0] = "/api/advisor/memory/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "DELETE", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, DeleteAdvisorMemoryOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeDeleteAdvisorMemoryResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// DeleteAdvisorName invokes deleteAdvisorName operation.
+//
+// The memory route lists them (names); their next investigation is not told it.
+//
+// DELETE /api/advisor/names/{id}
+func (c *Client) DeleteAdvisorName(ctx context.Context, params DeleteAdvisorNameParams) (DeleteAdvisorNameRes, error) {
+	res, err := c.sendDeleteAdvisorName(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendDeleteAdvisorName(ctx context.Context, params DeleteAdvisorNameParams) (res DeleteAdvisorNameRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("deleteAdvisorName"),
+		semconv.HTTPRequestMethodKey.String("DELETE"),
+		semconv.URLTemplateKey.String("/api/advisor/names/{id}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, DeleteAdvisorNameOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [2]string
+	pathParts[0] = "/api/advisor/names/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "DELETE", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, DeleteAdvisorNameOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeDeleteAdvisorNameResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // DeleteAiDocument invokes deleteAiDocument operation.
 //
 // Delete a document from a session.
@@ -12068,6 +14981,150 @@ func (c *Client) sendDeleteFolder(ctx context.Context, params DeleteFolderParams
 
 	stage = "DecodeResponse"
 	result, err := decodeDeleteFolderResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// DeleteForecastWidgetPreset invokes deleteForecastWidgetPreset operation.
+//
+// Delete one of the caller's saved settings.
+//
+// DELETE /api/dashboard-widgets/{id}/forecast/presets/{presetId}
+func (c *Client) DeleteForecastWidgetPreset(ctx context.Context, params DeleteForecastWidgetPresetParams) error {
+	_, err := c.sendDeleteForecastWidgetPreset(ctx, params)
+	return err
+}
+
+func (c *Client) sendDeleteForecastWidgetPreset(ctx context.Context, params DeleteForecastWidgetPresetParams) (res *DeleteForecastWidgetPresetOK, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("deleteForecastWidgetPreset"),
+		semconv.HTTPRequestMethodKey.String("DELETE"),
+		semconv.URLTemplateKey.String("/api/dashboard-widgets/{id}/forecast/presets/{presetId}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, DeleteForecastWidgetPresetOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [4]string
+	pathParts[0] = "/api/dashboard-widgets/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/forecast/presets/"
+	{
+		// Encode "presetId" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "presetId",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.PresetId))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[3] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "DELETE", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, DeleteForecastWidgetPresetOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeDeleteForecastWidgetPresetResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -14449,6 +17506,299 @@ func (c *Client) sendDisconnectIntegrationOAuth(ctx context.Context, params Disc
 
 	stage = "DecodeResponse"
 	result, err := decodeDisconnectIntegrationOAuthResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// DownloadAdvisorDocumentVersion invokes downloadAdvisorDocumentVersion operation.
+//
+// Download one version of an internal document as uploaded (business admins and developers).
+//
+// GET /api/business-admin/documents/{id}/versions/{version}/file
+func (c *Client) DownloadAdvisorDocumentVersion(ctx context.Context, params DownloadAdvisorDocumentVersionParams) (DownloadAdvisorDocumentVersionRes, error) {
+	res, err := c.sendDownloadAdvisorDocumentVersion(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendDownloadAdvisorDocumentVersion(ctx context.Context, params DownloadAdvisorDocumentVersionParams) (res DownloadAdvisorDocumentVersionRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("downloadAdvisorDocumentVersion"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/business-admin/documents/{id}/versions/{version}/file"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, DownloadAdvisorDocumentVersionOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [5]string
+	pathParts[0] = "/api/business-admin/documents/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/versions/"
+	{
+		// Encode "version" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "version",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.IntToString(params.Version))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[3] = encoded
+	}
+	pathParts[4] = "/file"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, DownloadAdvisorDocumentVersionOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeDownloadAdvisorDocumentVersionResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// DownloadAdvisorProposalCells invokes downloadAdvisorProposalCells operation.
+//
+// One of the caller's value proposals as a file, every cell with its metric, a column per dimension
+// (member name and code), the value now, the proposed one and the change.
+//
+// GET /api/advisor/proposals/{id}/cells
+func (c *Client) DownloadAdvisorProposalCells(ctx context.Context, params DownloadAdvisorProposalCellsParams) (DownloadAdvisorProposalCellsRes, error) {
+	res, err := c.sendDownloadAdvisorProposalCells(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendDownloadAdvisorProposalCells(ctx context.Context, params DownloadAdvisorProposalCellsParams) (res DownloadAdvisorProposalCellsRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("downloadAdvisorProposalCells"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/advisor/proposals/{id}/cells"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, DownloadAdvisorProposalCellsOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/api/advisor/proposals/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/cells"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "format" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "format",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.Format.Get(); ok {
+				return e.EncodeValue(conv.StringToString(string(val)))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, DownloadAdvisorProposalCellsOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeDownloadAdvisorProposalCellsResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -17033,6 +20383,1029 @@ func (c *Client) sendGetAdminMe(ctx context.Context) (res *GetAdminMeOK, err err
 	return result, nil
 }
 
+// GetAdvisorActionPolicy invokes getAdvisorActionPolicy operation.
+//
+// The SOW's actions with their defaults; "configurable" ones are off until set; two are prohibited
+// and stay so. A person holding several business roles gets the most cautious (D25). Nothing grants
+// beyond the model's access rules.
+//
+// GET /api/developer/action-policy
+func (c *Client) GetAdvisorActionPolicy(ctx context.Context, params GetAdvisorActionPolicyParams) (GetAdvisorActionPolicyRes, error) {
+	res, err := c.sendGetAdvisorActionPolicy(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetAdvisorActionPolicy(ctx context.Context, params GetAdvisorActionPolicyParams) (res GetAdvisorActionPolicyRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getAdvisorActionPolicy"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/developer/action-policy"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetAdvisorActionPolicyOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/api/developer/action-policy"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "model_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "model_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.ModelID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, GetAdvisorActionPolicyOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetAdvisorActionPolicyResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// GetAdvisorChat invokes getAdvisorChat operation.
+//
+// Whether the AI Advisor can answer the caller in the model, and their conversations.
+//
+// GET /api/advisor
+func (c *Client) GetAdvisorChat(ctx context.Context, params GetAdvisorChatParams) (GetAdvisorChatRes, error) {
+	res, err := c.sendGetAdvisorChat(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetAdvisorChat(ctx context.Context, params GetAdvisorChatParams) (res GetAdvisorChatRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getAdvisorChat"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/advisor"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetAdvisorChatOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/api/advisor"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "model_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "model_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.ModelID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "q" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "q",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.Q.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, GetAdvisorChatOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetAdvisorChatResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// GetAdvisorConversation invokes getAdvisorConversation operation.
+//
+// One of the caller's conversations with its messages.
+//
+// GET /api/advisor/conversations/{id}
+func (c *Client) GetAdvisorConversation(ctx context.Context, params GetAdvisorConversationParams) (GetAdvisorConversationRes, error) {
+	res, err := c.sendGetAdvisorConversation(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetAdvisorConversation(ctx context.Context, params GetAdvisorConversationParams) (res GetAdvisorConversationRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getAdvisorConversation"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/advisor/conversations/{id}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetAdvisorConversationOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [2]string
+	pathParts[0] = "/api/advisor/conversations/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, GetAdvisorConversationOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetAdvisorConversationResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// GetAdvisorEvidence invokes getAdvisorEvidence operation.
+//
+// The tool results one of the caller's answers rests on, in order.
+//
+// GET /api/advisor/messages/{id}/evidence
+func (c *Client) GetAdvisorEvidence(ctx context.Context, params GetAdvisorEvidenceParams) (GetAdvisorEvidenceRes, error) {
+	res, err := c.sendGetAdvisorEvidence(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetAdvisorEvidence(ctx context.Context, params GetAdvisorEvidenceParams) (res GetAdvisorEvidenceRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getAdvisorEvidence"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/advisor/messages/{id}/evidence"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetAdvisorEvidenceOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/api/advisor/messages/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/evidence"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, GetAdvisorEvidenceOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetAdvisorEvidenceResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// GetAdvisorInsightLink invokes getAdvisorInsightLink operation.
+//
+// Checks again that the caller may open the model and see what the finding is about, and names the
+// first dashboard open to them that shows it, with its members as filters; "stale" says why it
+// cannot be opened.
+//
+// GET /api/advisor/insights/{id}/link
+func (c *Client) GetAdvisorInsightLink(ctx context.Context, params GetAdvisorInsightLinkParams) (GetAdvisorInsightLinkOK, error) {
+	res, err := c.sendGetAdvisorInsightLink(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetAdvisorInsightLink(ctx context.Context, params GetAdvisorInsightLinkParams) (res GetAdvisorInsightLinkOK, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getAdvisorInsightLink"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/advisor/insights/{id}/link"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetAdvisorInsightLinkOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/api/advisor/insights/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/link"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, GetAdvisorInsightLinkOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetAdvisorInsightLinkResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// GetAdvisorMemory invokes getAdvisorMemory operation.
+//
+// What the AI Advisor keeps about the caller in a model (MEM-01).
+//
+// GET /api/advisor/memory
+func (c *Client) GetAdvisorMemory(ctx context.Context, params GetAdvisorMemoryParams) (GetAdvisorMemoryRes, error) {
+	res, err := c.sendGetAdvisorMemory(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetAdvisorMemory(ctx context.Context, params GetAdvisorMemoryParams) (res GetAdvisorMemoryRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getAdvisorMemory"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/advisor/memory"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetAdvisorMemoryOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/api/advisor/memory"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "model_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "model_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.ModelID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, GetAdvisorMemoryOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetAdvisorMemoryResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// GetAdvisorNotifyPref invokes getAdvisorNotifyPref operation.
+//
+// How the caller hears of the AI Advisor's findings in a model (UX-03).
+//
+// GET /api/advisor/notify-pref
+func (c *Client) GetAdvisorNotifyPref(ctx context.Context, params GetAdvisorNotifyPrefParams) (GetAdvisorNotifyPrefRes, error) {
+	res, err := c.sendGetAdvisorNotifyPref(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetAdvisorNotifyPref(ctx context.Context, params GetAdvisorNotifyPrefParams) (res GetAdvisorNotifyPrefRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getAdvisorNotifyPref"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/advisor/notify-pref"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetAdvisorNotifyPrefOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/api/advisor/notify-pref"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "model_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "model_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.ModelID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, GetAdvisorNotifyPrefOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetAdvisorNotifyPrefResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// GetAdvisorSettings invokes getAdvisorSettings operation.
+//
+// Whether the AI Advisor chat is on in the model (the model's developers).
+//
+// GET /api/developer/advisor-settings
+func (c *Client) GetAdvisorSettings(ctx context.Context, params GetAdvisorSettingsParams) (GetAdvisorSettingsRes, error) {
+	res, err := c.sendGetAdvisorSettings(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetAdvisorSettings(ctx context.Context, params GetAdvisorSettingsParams) (res GetAdvisorSettingsRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getAdvisorSettings"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/developer/advisor-settings"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetAdvisorSettingsOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/api/developer/advisor-settings"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "model_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "model_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.ModelID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, GetAdvisorSettingsOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetAdvisorSettingsResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // GetAiSession invokes getAiSession operation.
 //
 // Get a session with its full message and document history.
@@ -17512,6 +21885,132 @@ func (c *Client) sendGetAiWorkbookMap(ctx context.Context, params GetAiWorkbookM
 
 	stage = "DecodeResponse"
 	result, err := decodeGetAiWorkbookMapResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// GetApplicationAdvisorKey invokes getApplicationAdvisorKey operation.
+//
+// Never the key itself (has_key says whether one is stored). Which key a call uses, highest first -
+// the tenant's when enforced, the application's, the tenant's, the server's environment key (D2).
+//
+// GET /api/developer/advisor-key
+func (c *Client) GetApplicationAdvisorKey(ctx context.Context, params GetApplicationAdvisorKeyParams) (GetApplicationAdvisorKeyRes, error) {
+	res, err := c.sendGetApplicationAdvisorKey(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetApplicationAdvisorKey(ctx context.Context, params GetApplicationAdvisorKeyParams) (res GetApplicationAdvisorKeyRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getApplicationAdvisorKey"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/developer/advisor-key"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetApplicationAdvisorKeyOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/api/developer/advisor-key"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "model_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "model_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.ModelID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, GetApplicationAdvisorKeyOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetApplicationAdvisorKeyResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -18900,6 +23399,828 @@ func (c *Client) sendGetDeveloperModel(ctx context.Context, params GetDeveloperM
 	return result, nil
 }
 
+// GetForecastAccuracy invokes getForecastAccuracy operation.
+//
+// For the model's developers (QAL-01). The latest 30 saved forecasts, each measured as the person it
+// ran for in the model's live revision: per method (and the selected and reconciled values), the
+// values compared, WAPE (absolute errors over the actual total), bias (errors over the same total),
+// MAE and, for the selected values, how often the actuals fell inside each interval. Totals per
+// method over all runs. A run is measured again only when its actuals changed.
+//
+// GET /api/forecasting/accuracy
+func (c *Client) GetForecastAccuracy(ctx context.Context, params GetForecastAccuracyParams) (GetForecastAccuracyOK, error) {
+	res, err := c.sendGetForecastAccuracy(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetForecastAccuracy(ctx context.Context, params GetForecastAccuracyParams) (res GetForecastAccuracyOK, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getForecastAccuracy"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/forecasting/accuracy"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetForecastAccuracyOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/api/forecasting/accuracy"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "model_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "model_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.ModelID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, GetForecastAccuracyOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetForecastAccuracyResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// GetForecastJob invokes getForecastJob operation.
+//
+// One forecasting job, with its service's state.
+//
+// GET /api/forecasting/jobs/{id}
+func (c *Client) GetForecastJob(ctx context.Context, params GetForecastJobParams) (*ServiceJob, error) {
+	res, err := c.sendGetForecastJob(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetForecastJob(ctx context.Context, params GetForecastJobParams) (res *ServiceJob, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getForecastJob"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/forecasting/jobs/{id}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetForecastJobOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [2]string
+	pathParts[0] = "/api/forecasting/jobs/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, GetForecastJobOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetForecastJobResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// GetForecastLibrary invokes getForecastLibrary operation.
+//
+// For the model's developers (LIB-02). Each method and reconciliation of the running engine's
+// catalogue with the model's setting (on or off, pinned version) and whether it can run now. A
+// method without a setting is on. The settings are kept with the model, whichever revision is live;
+// changes lists the latest changes from the audit log, each with the setting before and after, who
+// changed it and the revision live then.
+//
+// GET /api/forecasting/library
+func (c *Client) GetForecastLibrary(ctx context.Context, params GetForecastLibraryParams) (GetForecastLibraryOK, error) {
+	res, err := c.sendGetForecastLibrary(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetForecastLibrary(ctx context.Context, params GetForecastLibraryParams) (res GetForecastLibraryOK, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getForecastLibrary"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/forecasting/library"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetForecastLibraryOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/api/forecasting/library"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "model_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "model_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.ModelID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, GetForecastLibraryOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetForecastLibraryResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// GetForecastWidgetRun invokes getForecastWidgetRun operation.
+//
+// One of the caller's forecast runs, with its result.
+//
+// GET /api/dashboard-widgets/{id}/forecast/runs/{jobId}
+func (c *Client) GetForecastWidgetRun(ctx context.Context, params GetForecastWidgetRunParams) (*ServiceJob, error) {
+	res, err := c.sendGetForecastWidgetRun(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetForecastWidgetRun(ctx context.Context, params GetForecastWidgetRunParams) (res *ServiceJob, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getForecastWidgetRun"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/dashboard-widgets/{id}/forecast/runs/{jobId}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetForecastWidgetRunOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [4]string
+	pathParts[0] = "/api/dashboard-widgets/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/forecast/runs/"
+	{
+		// Encode "jobId" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "jobId",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.JobId))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[3] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, GetForecastWidgetRunOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetForecastWidgetRunResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// GetForecastWidgetRunPlan invokes getForecastWidgetRunPlan operation.
+//
+// For each series and forecast period, the destination's value now (null when blank), so the widget
+// shows the plan beside the forecast and follows every change to it: a save, or a value typed
+// elsewhere.
+//
+// GET /api/dashboard-widgets/{id}/forecast/runs/{jobId}/plan
+func (c *Client) GetForecastWidgetRunPlan(ctx context.Context, params GetForecastWidgetRunPlanParams) (GetForecastWidgetRunPlanRes, error) {
+	res, err := c.sendGetForecastWidgetRunPlan(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetForecastWidgetRunPlan(ctx context.Context, params GetForecastWidgetRunPlanParams) (res GetForecastWidgetRunPlanRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getForecastWidgetRunPlan"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/dashboard-widgets/{id}/forecast/runs/{jobId}/plan"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetForecastWidgetRunPlanOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [5]string
+	pathParts[0] = "/api/dashboard-widgets/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/forecast/runs/"
+	{
+		// Encode "jobId" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "jobId",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.JobId))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[3] = encoded
+	}
+	pathParts[4] = "/plan"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "destination" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "destination",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.IntToString(params.Destination))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, GetForecastWidgetRunPlanOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetForecastWidgetRunPlanResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// GetForecastWidgetSetup invokes getForecastWidgetSetup operation.
+//
+// For anyone who may open the widget's dashboard (D10: with the runs, presets, preview and save
+// routes below, the only forecasting routes a business user reaches). The metrics, filters and
+// members offered are those the caller may see; the methods, those the widget offers, the running
+// engine has and the model has on; the destinations, where a result may be saved. configured is
+// false until the developer sets the widget up.
+//
+// GET /api/dashboard-widgets/{id}/forecast
+func (c *Client) GetForecastWidgetSetup(ctx context.Context, params GetForecastWidgetSetupParams) (GetForecastWidgetSetupRes, error) {
+	res, err := c.sendGetForecastWidgetSetup(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetForecastWidgetSetup(ctx context.Context, params GetForecastWidgetSetupParams) (res GetForecastWidgetSetupRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getForecastWidgetSetup"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/dashboard-widgets/{id}/forecast"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetForecastWidgetSetupOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/api/dashboard-widgets/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/forecast"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, GetForecastWidgetSetupOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetForecastWidgetSetupResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // GetFormRecord invokes getFormRecord operation.
 //
 // For a caller who reaches the record's table's application the way the business console opens it
@@ -19694,6 +25015,150 @@ func (c *Client) sendGetGridSeries(ctx context.Context, params GetGridSeriesPara
 	return result, nil
 }
 
+// GetInsightsResearch invokes getInsightsResearch operation.
+//
+// Where the caller's look outside stands, and how many findings and searches it made.
+//
+// GET /api/dashboard-widgets/{id}/insights/research
+func (c *Client) GetInsightsResearch(ctx context.Context, params GetInsightsResearchParams) (GetInsightsResearchRes, error) {
+	res, err := c.sendGetInsightsResearch(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetInsightsResearch(ctx context.Context, params GetInsightsResearchParams) (res GetInsightsResearchRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getInsightsResearch"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/dashboard-widgets/{id}/insights/research"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetInsightsResearchOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/api/dashboard-widgets/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/insights/research"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "job" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "job",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.Job))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, GetInsightsResearchOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetInsightsResearchResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // GetIntegration invokes getIntegration operation.
 //
 // One integration; rest_api returns the typed definition + schedule + tested flag.
@@ -20461,6 +25926,276 @@ func (c *Client) sendGetModelCheck(ctx context.Context, params GetModelCheckPara
 	return result, nil
 }
 
+// GetModelDescription invokes getModelDescription operation.
+//
+// A model's description, with its history (the model's business admins and developers).
+//
+// GET /api/business-admin/models/{id}/description
+func (c *Client) GetModelDescription(ctx context.Context, params GetModelDescriptionParams) (GetModelDescriptionRes, error) {
+	res, err := c.sendGetModelDescription(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetModelDescription(ctx context.Context, params GetModelDescriptionParams) (res GetModelDescriptionRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getModelDescription"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/business-admin/models/{id}/description"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetModelDescriptionOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/api/business-admin/models/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/description"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, GetModelDescriptionOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetModelDescriptionResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// GetModelDescriptionSuggestion invokes getModelDescriptionSuggestion operation.
+//
+// Where the caller's draft stands, and the draft once it is written.
+//
+// GET /api/business-admin/models/{id}/description/suggest/{job}
+func (c *Client) GetModelDescriptionSuggestion(ctx context.Context, params GetModelDescriptionSuggestionParams) (GetModelDescriptionSuggestionRes, error) {
+	res, err := c.sendGetModelDescriptionSuggestion(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetModelDescriptionSuggestion(ctx context.Context, params GetModelDescriptionSuggestionParams) (res GetModelDescriptionSuggestionRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getModelDescriptionSuggestion"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/business-admin/models/{id}/description/suggest/{job}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetModelDescriptionSuggestionOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [4]string
+	pathParts[0] = "/api/business-admin/models/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/description/suggest/"
+	{
+		// Encode "job" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "job",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.Job))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[3] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, GetModelDescriptionSuggestionOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetModelDescriptionSuggestionResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // GetMyIntegrationRun invokes getMyIntegrationRun operation.
 //
 // Whoever started the run reads its status, the values written and skipped, and the error; the full
@@ -20838,6 +26573,425 @@ func (c *Client) sendGetNotificationSettings(ctx context.Context) (res GetNotifi
 
 	stage = "DecodeResponse"
 	result, err := decodeGetNotificationSettingsResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// GetOptimisationWidgetRun invokes getOptimisationWidgetRun operation.
+//
+// One of the caller's optimisation runs, with its result once finished.
+//
+// GET /api/dashboard-widgets/{id}/optimisation/runs/{jobId}
+func (c *Client) GetOptimisationWidgetRun(ctx context.Context, params GetOptimisationWidgetRunParams) (GetOptimisationWidgetRunRes, error) {
+	res, err := c.sendGetOptimisationWidgetRun(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetOptimisationWidgetRun(ctx context.Context, params GetOptimisationWidgetRunParams) (res GetOptimisationWidgetRunRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getOptimisationWidgetRun"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/dashboard-widgets/{id}/optimisation/runs/{jobId}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetOptimisationWidgetRunOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [4]string
+	pathParts[0] = "/api/dashboard-widgets/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/optimisation/runs/"
+	{
+		// Encode "jobId" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "jobId",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.JobId))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[3] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, GetOptimisationWidgetRunOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetOptimisationWidgetRunResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// GetOptimisationWidgetRunPlan invokes getOptimisationWidgetRunPlan operation.
+//
+// For each cell the run decided, its value now (null when blank), so the widget shows the plan in
+// the model beside the run's and follows every change to it.
+//
+// GET /api/dashboard-widgets/{id}/optimisation/runs/{jobId}/plan
+func (c *Client) GetOptimisationWidgetRunPlan(ctx context.Context, params GetOptimisationWidgetRunPlanParams) (GetOptimisationWidgetRunPlanRes, error) {
+	res, err := c.sendGetOptimisationWidgetRunPlan(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetOptimisationWidgetRunPlan(ctx context.Context, params GetOptimisationWidgetRunPlanParams) (res GetOptimisationWidgetRunPlanRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getOptimisationWidgetRunPlan"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/dashboard-widgets/{id}/optimisation/runs/{jobId}/plan"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetOptimisationWidgetRunPlanOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [5]string
+	pathParts[0] = "/api/dashboard-widgets/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/optimisation/runs/"
+	{
+		// Encode "jobId" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "jobId",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.JobId))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[3] = encoded
+	}
+	pathParts[4] = "/plan"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, GetOptimisationWidgetRunPlanOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetOptimisationWidgetRunPlanResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// GetOptimisationWidgetSetup invokes getOptimisationWidgetSetup operation.
+//
+// For anyone who may open the widget's dashboard (D23): what it decides, its objective and limits
+// named (and which limits' numbers may be changed), the slice they may narrow with the members they
+// can see, the fixed slice, the solver and whether the engine is running. configured is false until
+// the developer sets the widget up.
+//
+// GET /api/dashboard-widgets/{id}/optimisation
+func (c *Client) GetOptimisationWidgetSetup(ctx context.Context, params GetOptimisationWidgetSetupParams) (GetOptimisationWidgetSetupRes, error) {
+	res, err := c.sendGetOptimisationWidgetSetup(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetOptimisationWidgetSetup(ctx context.Context, params GetOptimisationWidgetSetupParams) (res GetOptimisationWidgetSetupRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getOptimisationWidgetSetup"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/dashboard-widgets/{id}/optimisation"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetOptimisationWidgetSetupOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/api/dashboard-widgets/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/optimisation"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, GetOptimisationWidgetSetupOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetOptimisationWidgetSetupResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -21686,6 +27840,132 @@ func (c *Client) sendGetRelatedRecords(ctx context.Context, params GetRelatedRec
 	return result, nil
 }
 
+// GetRoleDescription invokes getRoleDescription operation.
+//
+// A business role's description for the AI Advisor, with its history (business admins and developers).
+//
+// GET /api/business-admin/roles/{id}/description
+func (c *Client) GetRoleDescription(ctx context.Context, params GetRoleDescriptionParams) (GetRoleDescriptionRes, error) {
+	res, err := c.sendGetRoleDescription(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetRoleDescription(ctx context.Context, params GetRoleDescriptionParams) (res GetRoleDescriptionRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getRoleDescription"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/business-admin/roles/{id}/description"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetRoleDescriptionOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/api/business-admin/roles/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/description"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, GetRoleDescriptionOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetRoleDescriptionResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // GetSecurityAlerts invokes getSecurityAlerts operation.
 //
 // Whether a check that starts to fail is e-mailed too — the tenant's for its administrators;
@@ -22021,6 +28301,225 @@ func (c *Client) sendGetSecurityReport(ctx context.Context, params GetSecurityRe
 
 	stage = "DecodeResponse"
 	result, err := decodeGetSecurityReportResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// GetServiceJobLimits invokes getServiceJobLimits operation.
+//
+// The tenant's own limits (null: the installation's), the limits that count now, the jobs open now,
+// and the installation's limits: the default, and the most a tenant may allow.
+//
+// GET /api/admin/service-limits
+func (c *Client) GetServiceJobLimits(ctx context.Context) (GetServiceJobLimitsRes, error) {
+	res, err := c.sendGetServiceJobLimits(ctx)
+	return res, err
+}
+
+func (c *Client) sendGetServiceJobLimits(ctx context.Context) (res GetServiceJobLimitsRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getServiceJobLimits"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/admin/service-limits"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetServiceJobLimitsOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/api/admin/service-limits"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, GetServiceJobLimitsOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetServiceJobLimitsResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// GetServicesStatus invokes getServicesStatus operation.
+//
+// For anyone signed in. Each optional service is not_installed (its token is not set on the gateway),
+//
+//	running (a worker asked for work within the last minute) or stopped. A widget says so when its
+//
+// service is stopped, instead of waiting in silence.
+//
+// GET /api/services/status
+func (c *Client) GetServicesStatus(ctx context.Context) (GetServicesStatusOK, error) {
+	res, err := c.sendGetServicesStatus(ctx)
+	return res, err
+}
+
+func (c *Client) sendGetServicesStatus(ctx context.Context) (res GetServicesStatusOK, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getServicesStatus"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/services/status"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetServicesStatusOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/api/services/status"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, GetServicesStatusOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetServicesStatusResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -22599,6 +29098,114 @@ func (c *Client) sendGetTenantAISettings(ctx context.Context) (res GetTenantAISe
 
 	stage = "DecodeResponse"
 	result, err := decodeGetTenantAISettingsResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// GetTenantAdvisorKey invokes getTenantAdvisorKey operation.
+//
+// Never the key itself (has_key says whether one is stored). Which key a call uses, highest first -
+// the tenant's when enforced, the application's, the tenant's, the server's environment key (D2).
+//
+// GET /api/admin/advisor-key
+func (c *Client) GetTenantAdvisorKey(ctx context.Context) (GetTenantAdvisorKeyRes, error) {
+	res, err := c.sendGetTenantAdvisorKey(ctx)
+	return res, err
+}
+
+func (c *Client) sendGetTenantAdvisorKey(ctx context.Context) (res GetTenantAdvisorKeyRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getTenantAdvisorKey"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/admin/advisor-key"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetTenantAdvisorKeyOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/api/admin/advisor-key"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, GetTenantAdvisorKeyOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetTenantAdvisorKeyResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -24020,6 +30627,117 @@ func (c *Client) sendGetWorkflowUsage(ctx context.Context, params GetWorkflowUsa
 
 	stage = "DecodeResponse"
 	result, err := decodeGetWorkflowUsageResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// GiveAdvisorFeedback invokes giveAdvisorFeedback operation.
+//
+// The caller's verdict on one of the AI Advisor's answers to them, with why and what it should have
+// said (MEM-02).
+//
+// POST /api/advisor/feedback
+func (c *Client) GiveAdvisorFeedback(ctx context.Context, request *GiveAdvisorFeedbackReq) (GiveAdvisorFeedbackRes, error) {
+	res, err := c.sendGiveAdvisorFeedback(ctx, request)
+	return res, err
+}
+
+func (c *Client) sendGiveAdvisorFeedback(ctx context.Context, request *GiveAdvisorFeedbackReq) (res GiveAdvisorFeedbackRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("giveAdvisorFeedback"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/api/advisor/feedback"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GiveAdvisorFeedbackOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/api/advisor/feedback"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeGiveAdvisorFeedbackRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, GiveAdvisorFeedbackOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeGiveAdvisorFeedbackResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -26409,6 +33127,561 @@ func (c *Client) sendListAdminWorkspaces(ctx context.Context) (res []AdminWorksp
 	return result, nil
 }
 
+// ListAdvisorDocuments invokes listAdvisorDocuments operation.
+//
+// A model's internal documents for the AI Advisor, with their versions, and the workspace's others
+// to link (business admins and developers).
+//
+// GET /api/business-admin/documents
+func (c *Client) ListAdvisorDocuments(ctx context.Context, params ListAdvisorDocumentsParams) (ListAdvisorDocumentsRes, error) {
+	res, err := c.sendListAdvisorDocuments(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendListAdvisorDocuments(ctx context.Context, params ListAdvisorDocumentsParams) (res ListAdvisorDocumentsRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listAdvisorDocuments"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/business-admin/documents"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListAdvisorDocumentsOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/api/business-admin/documents"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "model_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "model_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.ModelID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, ListAdvisorDocumentsOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeListAdvisorDocumentsResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// ListAdvisorInsights invokes listAdvisorInsights operation.
+//
+// The caller's insights for an Insights widget, only those about what they may still see.
+//
+// GET /api/advisor/insights
+func (c *Client) ListAdvisorInsights(ctx context.Context, params ListAdvisorInsightsParams) (ListAdvisorInsightsRes, error) {
+	res, err := c.sendListAdvisorInsights(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendListAdvisorInsights(ctx context.Context, params ListAdvisorInsightsParams) (res ListAdvisorInsightsRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listAdvisorInsights"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/advisor/insights"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListAdvisorInsightsOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/api/advisor/insights"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "model_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "model_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.ModelID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "metric_ids" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "metric_ids",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.MetricIds.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "filters" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "filters",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.Filters.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "closed" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "closed",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.Closed.Get(); ok {
+				return e.EncodeValue(conv.StringToString(string(val)))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, ListAdvisorInsightsOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeListAdvisorInsightsResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// ListAdvisorProposals invokes listAdvisorProposals operation.
+//
+// The AI Advisor's proposals to the caller in a model, newest first.
+//
+// GET /api/advisor/proposals
+func (c *Client) ListAdvisorProposals(ctx context.Context, params ListAdvisorProposalsParams) (ListAdvisorProposalsRes, error) {
+	res, err := c.sendListAdvisorProposals(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendListAdvisorProposals(ctx context.Context, params ListAdvisorProposalsParams) (res ListAdvisorProposalsRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listAdvisorProposals"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/advisor/proposals"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListAdvisorProposalsOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/api/advisor/proposals"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "model_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "model_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.ModelID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, ListAdvisorProposalsOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeListAdvisorProposalsResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// ListAdvisorSearches invokes listAdvisorSearches operation.
+//
+// Every web search the model's investigations sent (D5), newest first.
+//
+// GET /api/developer/advisor-searches
+func (c *Client) ListAdvisorSearches(ctx context.Context, params ListAdvisorSearchesParams) (ListAdvisorSearchesRes, error) {
+	res, err := c.sendListAdvisorSearches(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendListAdvisorSearches(ctx context.Context, params ListAdvisorSearchesParams) (res ListAdvisorSearchesRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listAdvisorSearches"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/developer/advisor-searches"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListAdvisorSearchesOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/api/developer/advisor-searches"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "model_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "model_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.ModelID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, ListAdvisorSearchesOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeListAdvisorSearchesResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // ListAiConversions invokes listAiConversions operation.
 //
 // An attachment reshaped and column-mapped into the layout an import reads. Session owner only.
@@ -28566,6 +35839,133 @@ func (c *Client) sendListConnectorConnections(ctx context.Context) (res ListConn
 	return result, nil
 }
 
+// ListCustomMethods invokes listCustomMethods operation.
+//
+// Custom code runs only on a self-hosted server whose operator set CUSTOM_CODE=on with the sandbox
+// container; never on the Playground or with public sign-up (D3). allowed says whether it may here,
+// reason why not.
+//
+// GET /api/forecasting/custom-methods
+func (c *Client) ListCustomMethods(ctx context.Context, params ListCustomMethodsParams) (ListCustomMethodsRes, error) {
+	res, err := c.sendListCustomMethods(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendListCustomMethods(ctx context.Context, params ListCustomMethodsParams) (res ListCustomMethodsRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listCustomMethods"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/forecasting/custom-methods"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListCustomMethodsOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/api/forecasting/custom-methods"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "model_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "model_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.ModelID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, ListCustomMethodsOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeListCustomMethodsResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // ListDashboards invokes listDashboards operation.
 //
 // List dashboards (with widgets) for a model, defaulting to its active revision.
@@ -28794,6 +36194,132 @@ func (c *Client) sendListDevPersonas(ctx context.Context) (res ListDevPersonasRe
 
 	stage = "DecodeResponse"
 	result, err := decodeListDevPersonasResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// ListDeveloperAdvisorInsights invokes listDeveloperAdvisorInsights operation.
+//
+// The AI Advisor's insights from the model's rules and developers (D31), newest first; a person's
+// own chat findings are not listed.
+//
+// GET /api/developer/advisor-insights
+func (c *Client) ListDeveloperAdvisorInsights(ctx context.Context, params ListDeveloperAdvisorInsightsParams) (ListDeveloperAdvisorInsightsRes, error) {
+	res, err := c.sendListDeveloperAdvisorInsights(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendListDeveloperAdvisorInsights(ctx context.Context, params ListDeveloperAdvisorInsightsParams) (res ListDeveloperAdvisorInsightsRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listDeveloperAdvisorInsights"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/developer/advisor-insights"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListDeveloperAdvisorInsightsOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/api/developer/advisor-insights"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "model_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "model_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.ModelID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, ListDeveloperAdvisorInsightsOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeListDeveloperAdvisorInsightsResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -29412,6 +36938,493 @@ func (c *Client) sendListDormancy(ctx context.Context) (res ListDormancyRes, err
 
 	stage = "DecodeResponse"
 	result, err := decodeListDormancyResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// ListForecastJobs invokes listForecastJobs operation.
+//
+// For the model's developers. 404 to anyone else.
+//
+// GET /api/forecasting/jobs
+func (c *Client) ListForecastJobs(ctx context.Context, params ListForecastJobsParams) (*ListForecastJobsOK, error) {
+	res, err := c.sendListForecastJobs(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendListForecastJobs(ctx context.Context, params ListForecastJobsParams) (res *ListForecastJobsOK, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listForecastJobs"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/forecasting/jobs"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListForecastJobsOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/api/forecasting/jobs"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "model_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "model_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.ModelID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, ListForecastJobsOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeListForecastJobsResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// ListForecastMethods invokes listForecastMethods operation.
+//
+// What the running engine offers (LIB-01, LIB-02): each method's name, category, version, source
+// package and its version, licence, parameters, capabilities (intervals, covariates, the history it
+// needs), resources, runtime, owner and scopes, and the reconciliation methods. Workers of different
+// versions, during an upgrade, each give their own catalogue. Empty when the engine is not running.
+//
+// GET /api/forecasting/methods
+func (c *Client) ListForecastMethods(ctx context.Context) (*ListForecastMethodsOK, error) {
+	res, err := c.sendListForecastMethods(ctx)
+	return res, err
+}
+
+func (c *Client) sendListForecastMethods(ctx context.Context) (res *ListForecastMethodsOK, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listForecastMethods"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/forecasting/methods"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListForecastMethodsOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/api/forecasting/methods"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, ListForecastMethodsOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeListForecastMethodsResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// ListForecastWidgetPresets invokes listForecastWidgetPresets operation.
+//
+// The caller's saved settings in the widget's model.
+//
+// GET /api/dashboard-widgets/{id}/forecast/presets
+func (c *Client) ListForecastWidgetPresets(ctx context.Context, params ListForecastWidgetPresetsParams) error {
+	_, err := c.sendListForecastWidgetPresets(ctx, params)
+	return err
+}
+
+func (c *Client) sendListForecastWidgetPresets(ctx context.Context, params ListForecastWidgetPresetsParams) (res *ListForecastWidgetPresetsOK, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listForecastWidgetPresets"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/dashboard-widgets/{id}/forecast/presets"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListForecastWidgetPresetsOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/api/dashboard-widgets/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/forecast/presets"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, ListForecastWidgetPresetsOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeListForecastWidgetPresetsResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// ListForecastWidgetRuns invokes listForecastWidgetRuns operation.
+//
+// Newest first, at most 20, without results; started from any Forecast widget of the model.
+//
+// GET /api/dashboard-widgets/{id}/forecast/runs
+func (c *Client) ListForecastWidgetRuns(ctx context.Context, params ListForecastWidgetRunsParams) (*ListForecastWidgetRunsOK, error) {
+	res, err := c.sendListForecastWidgetRuns(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendListForecastWidgetRuns(ctx context.Context, params ListForecastWidgetRunsParams) (res *ListForecastWidgetRunsOK, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listForecastWidgetRuns"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/dashboard-widgets/{id}/forecast/runs"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListForecastWidgetRunsOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/api/dashboard-widgets/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/forecast/runs"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, ListForecastWidgetRunsOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeListForecastWidgetRunsResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -30952,6 +38965,132 @@ func (c *Client) sendListNotifications(ctx context.Context) (res []Notification,
 	return result, nil
 }
 
+// ListOptimisationWidgetRuns invokes listOptimisationWidgetRuns operation.
+//
+// The caller's own optimisation runs in the widget's model, newest first.
+//
+// GET /api/dashboard-widgets/{id}/optimisation/runs
+func (c *Client) ListOptimisationWidgetRuns(ctx context.Context, params ListOptimisationWidgetRunsParams) (*ListOptimisationWidgetRunsOK, error) {
+	res, err := c.sendListOptimisationWidgetRuns(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendListOptimisationWidgetRuns(ctx context.Context, params ListOptimisationWidgetRunsParams) (res *ListOptimisationWidgetRunsOK, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listOptimisationWidgetRuns"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/dashboard-widgets/{id}/optimisation/runs"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListOptimisationWidgetRunsOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/api/dashboard-widgets/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/optimisation/runs"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, ListOptimisationWidgetRunsOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeListOptimisationWidgetRunsResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // ListPlans invokes listPlans operation.
 //
 // The edition catalog in display order (platform_admin and tenant_admin; internal/plan).
@@ -31310,6 +39449,278 @@ func (c *Client) sendListReadableGrids(ctx context.Context, params ListReadableG
 
 	stage = "DecodeResponse"
 	result, err := decodeListReadableGridsResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// ListRemoteMethodCalls invokes listRemoteMethodCalls operation.
+//
+// The latest calls the gateway made to it: when, for which job, how it went and how much went each
+// way (what was sent is not kept).
+//
+// GET /api/forecasting/remote-methods/{id}/calls
+func (c *Client) ListRemoteMethodCalls(ctx context.Context, params ListRemoteMethodCallsParams) (ListRemoteMethodCallsRes, error) {
+	res, err := c.sendListRemoteMethodCalls(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendListRemoteMethodCalls(ctx context.Context, params ListRemoteMethodCallsParams) (res ListRemoteMethodCallsRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listRemoteMethodCalls"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/forecasting/remote-methods/{id}/calls"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListRemoteMethodCallsOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/api/forecasting/remote-methods/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/calls"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "model_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "model_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.ModelID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, ListRemoteMethodCallsOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeListRemoteMethodCallsResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// ListRemoteMethods invokes listRemoteMethods operation.
+//
+// Forecasting services outside this server that the tenant's developers registered (stage 5c),
+// answering the remote protocol (mvx-forecast/1). A credential is never answered: credential_set
+// says whether one is kept.
+//
+// GET /api/forecasting/remote-methods
+func (c *Client) ListRemoteMethods(ctx context.Context, params ListRemoteMethodsParams) (ListRemoteMethodsRes, error) {
+	res, err := c.sendListRemoteMethods(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendListRemoteMethods(ctx context.Context, params ListRemoteMethodsParams) (res ListRemoteMethodsRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listRemoteMethods"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/api/forecasting/remote-methods"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListRemoteMethodsOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/api/forecasting/remote-methods"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "model_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "model_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.ModelID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, ListRemoteMethodsOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeListRemoteMethodsResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -32777,6 +41188,135 @@ func (c *Client) sendMarkNotificationRead(ctx context.Context, request *MarkNoti
 	return result, nil
 }
 
+// PostAdvisorMessage invokes postAdvisorMessage operation.
+//
+// The caller's message; a turn of the AI Advisor is queued to answer it as them.
+//
+// POST /api/advisor/conversations/{id}/messages
+func (c *Client) PostAdvisorMessage(ctx context.Context, request *PostAdvisorMessageReq, params PostAdvisorMessageParams) (PostAdvisorMessageRes, error) {
+	res, err := c.sendPostAdvisorMessage(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendPostAdvisorMessage(ctx context.Context, request *PostAdvisorMessageReq, params PostAdvisorMessageParams) (res PostAdvisorMessageRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("postAdvisorMessage"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/api/advisor/conversations/{id}/messages"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, PostAdvisorMessageOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/api/advisor/conversations/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/messages"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodePostAdvisorMessageRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, PostAdvisorMessageOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodePostAdvisorMessageResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // PreviewExportIntegration invokes previewExportIntegration operation.
 //
 // Render a file_export spec against a grid without saving — the columns, the first rows (default
@@ -32882,6 +41422,159 @@ func (c *Client) sendPreviewExportIntegration(ctx context.Context, request *Prev
 
 	stage = "DecodeResponse"
 	result, err := decodePreviewExportIntegrationResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// PreviewForecastWidgetSave invokes previewForecastWidgetSave operation.
+//
+// The destination's metric and fixed members, each cell with its new value and the value it holds
+// now (the first 1,000 shown), the cells the caller's rights or a lock would refuse (a dry run of
+// the save), the run's record (run): when it was queued, started, read its data and finished, and
+// its revision; and whether the data the forecast learnt from changed since the engine read it
+// (data_changed, checked again by values, with data_changed_warning to show). A change is a warning,
+// not a refusal.
+//
+// POST /api/dashboard-widgets/{id}/forecast/runs/{jobId}/preview
+func (c *Client) PreviewForecastWidgetSave(ctx context.Context, request *ForecastWidgetSave, params PreviewForecastWidgetSaveParams) (PreviewForecastWidgetSaveRes, error) {
+	res, err := c.sendPreviewForecastWidgetSave(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendPreviewForecastWidgetSave(ctx context.Context, request *ForecastWidgetSave, params PreviewForecastWidgetSaveParams) (res PreviewForecastWidgetSaveRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("previewForecastWidgetSave"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/api/dashboard-widgets/{id}/forecast/runs/{jobId}/preview"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, PreviewForecastWidgetSaveOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [5]string
+	pathParts[0] = "/api/dashboard-widgets/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/forecast/runs/"
+	{
+		// Encode "jobId" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "jobId",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.JobId))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[3] = encoded
+	}
+	pathParts[4] = "/preview"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodePreviewForecastWidgetSaveRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, PreviewForecastWidgetSaveOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodePreviewForecastWidgetSaveResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -33119,6 +41812,152 @@ func (c *Client) sendPreviewImportReshape(ctx context.Context, request *PreviewI
 
 	stage = "DecodeResponse"
 	result, err := decodePreviewImportReshapeResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// PreviewOptimisationWidgetRun invokes previewOptimisationWidgetRun operation.
+//
+// With the run's record and whether the data it was made from changed since the engine read it
+// (data_changed, data_changed_warning: a warning, not a refusal).
+//
+// POST /api/dashboard-widgets/{id}/optimisation/runs/{jobId}/preview
+func (c *Client) PreviewOptimisationWidgetRun(ctx context.Context, params PreviewOptimisationWidgetRunParams) (PreviewOptimisationWidgetRunRes, error) {
+	res, err := c.sendPreviewOptimisationWidgetRun(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendPreviewOptimisationWidgetRun(ctx context.Context, params PreviewOptimisationWidgetRunParams) (res PreviewOptimisationWidgetRunRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("previewOptimisationWidgetRun"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/api/dashboard-widgets/{id}/optimisation/runs/{jobId}/preview"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, PreviewOptimisationWidgetRunOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [5]string
+	pathParts[0] = "/api/dashboard-widgets/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/optimisation/runs/"
+	{
+		// Encode "jobId" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "jobId",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.JobId))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[3] = encoded
+	}
+	pathParts[4] = "/preview"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, PreviewOptimisationWidgetRunOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodePreviewOptimisationWidgetRunResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -34094,6 +42933,230 @@ func (c *Client) sendRecalculateRevision(ctx context.Context, params Recalculate
 	return result, nil
 }
 
+// RegisterCustomMethod invokes registerCustomMethod operation.
+//
+// The code defines forecast(series, horizon, season_length, levels) and may import only numpy,
+// pandas, scipy, statsmodels and the standard library's math and data modules. It runs once its
+// version passed a test in the sandbox and a developer of a model turned it on there.
+//
+// POST /api/forecasting/custom-methods
+func (c *Client) RegisterCustomMethod(ctx context.Context, request *RegisterCustomMethodReq) (RegisterCustomMethodRes, error) {
+	res, err := c.sendRegisterCustomMethod(ctx, request)
+	return res, err
+}
+
+func (c *Client) sendRegisterCustomMethod(ctx context.Context, request *RegisterCustomMethodReq) (res RegisterCustomMethodRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("registerCustomMethod"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/api/forecasting/custom-methods"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, RegisterCustomMethodOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/api/forecasting/custom-methods"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeRegisterCustomMethodRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, RegisterCustomMethodOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeRegisterCustomMethodResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// RegisterRemoteMethod invokes registerRemoteMethod operation.
+//
+// The endpoint is checked as a connector's is (HTTPS, a public address). The secret is kept sealed
+// and sent only as the auth header's value on the gateway's own calls. It runs once its version
+// passed a test and a developer of a model turned it on there.
+//
+// POST /api/forecasting/remote-methods
+func (c *Client) RegisterRemoteMethod(ctx context.Context, request *RegisterRemoteMethodReq) (RegisterRemoteMethodRes, error) {
+	res, err := c.sendRegisterRemoteMethod(ctx, request)
+	return res, err
+}
+
+func (c *Client) sendRegisterRemoteMethod(ctx context.Context, request *RegisterRemoteMethodReq) (res RegisterRemoteMethodRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("registerRemoteMethod"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/api/forecasting/remote-methods"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, RegisterRemoteMethodOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/api/forecasting/remote-methods"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeRegisterRemoteMethodRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, RegisterRemoteMethodOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeRegisterRemoteMethodResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // RejectAiProposal invokes rejectAiProposal operation.
 //
 // Reject a pending proposal without executing it.
@@ -34534,6 +43597,256 @@ func (c *Client) sendRemoveAdminUserRole(ctx context.Context, params RemoveAdmin
 
 	stage = "DecodeResponse"
 	result, err := decodeRemoveAdminUserRoleResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// RemoveAdvisorDocument invokes removeAdvisorDocument operation.
+//
+// Remove an internal document with all its versions (business admins).
+//
+// DELETE /api/business-admin/documents/{id}
+func (c *Client) RemoveAdvisorDocument(ctx context.Context, params RemoveAdvisorDocumentParams) (RemoveAdvisorDocumentRes, error) {
+	res, err := c.sendRemoveAdvisorDocument(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendRemoveAdvisorDocument(ctx context.Context, params RemoveAdvisorDocumentParams) (res RemoveAdvisorDocumentRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("removeAdvisorDocument"),
+		semconv.HTTPRequestMethodKey.String("DELETE"),
+		semconv.URLTemplateKey.String("/api/business-admin/documents/{id}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, RemoveAdvisorDocumentOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [2]string
+	pathParts[0] = "/api/business-admin/documents/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "DELETE", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, RemoveAdvisorDocumentOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeRemoveAdvisorDocumentResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// RemoveApplicationAdvisorKey invokes removeApplicationAdvisorKey operation.
+//
+// Remove the AI Advisor's key and limits - an application's, by its developer.
+//
+// DELETE /api/developer/advisor-key
+func (c *Client) RemoveApplicationAdvisorKey(ctx context.Context, params RemoveApplicationAdvisorKeyParams) (RemoveApplicationAdvisorKeyRes, error) {
+	res, err := c.sendRemoveApplicationAdvisorKey(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendRemoveApplicationAdvisorKey(ctx context.Context, params RemoveApplicationAdvisorKeyParams) (res RemoveApplicationAdvisorKeyRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("removeApplicationAdvisorKey"),
+		semconv.HTTPRequestMethodKey.String("DELETE"),
+		semconv.URLTemplateKey.String("/api/developer/advisor-key"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, RemoveApplicationAdvisorKeyOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/api/developer/advisor-key"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "model_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "model_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.ModelID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "DELETE", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, RemoveApplicationAdvisorKeyOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeRemoveApplicationAdvisorKeyResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -35289,6 +44602,241 @@ func (c *Client) sendRemoveSso(ctx context.Context) (res RemoveSsoRes, err error
 
 	stage = "DecodeResponse"
 	result, err := decodeRemoveSsoResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// RemoveTenantAdvisorKey invokes removeTenantAdvisorKey operation.
+//
+// Remove the AI Advisor's key and limits - the tenant's, by its tenant admin, in every edition.
+//
+// DELETE /api/admin/advisor-key
+func (c *Client) RemoveTenantAdvisorKey(ctx context.Context) (RemoveTenantAdvisorKeyRes, error) {
+	res, err := c.sendRemoveTenantAdvisorKey(ctx)
+	return res, err
+}
+
+func (c *Client) sendRemoveTenantAdvisorKey(ctx context.Context) (res RemoveTenantAdvisorKeyRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("removeTenantAdvisorKey"),
+		semconv.HTTPRequestMethodKey.String("DELETE"),
+		semconv.URLTemplateKey.String("/api/admin/advisor-key"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, RemoveTenantAdvisorKeyOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/api/admin/advisor-key"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "DELETE", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, RemoveTenantAdvisorKeyOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeRemoveTenantAdvisorKeyResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// RenameAdvisorConversation invokes renameAdvisorConversation operation.
+//
+// Rename one of the caller's conversations.
+//
+// PATCH /api/advisor/conversations/{id}
+func (c *Client) RenameAdvisorConversation(ctx context.Context, request *RenameAdvisorConversationReq, params RenameAdvisorConversationParams) (RenameAdvisorConversationRes, error) {
+	res, err := c.sendRenameAdvisorConversation(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendRenameAdvisorConversation(ctx context.Context, request *RenameAdvisorConversationReq, params RenameAdvisorConversationParams) (res RenameAdvisorConversationRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("renameAdvisorConversation"),
+		semconv.HTTPRequestMethodKey.String("PATCH"),
+		semconv.URLTemplateKey.String("/api/advisor/conversations/{id}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, RenameAdvisorConversationOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [2]string
+	pathParts[0] = "/api/advisor/conversations/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "PATCH", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeRenameAdvisorConversationRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, RenameAdvisorConversationOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeRenameAdvisorConversationResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -36451,6 +45999,294 @@ func (c *Client) sendRestoreAiSession(ctx context.Context, params RestoreAiSessi
 	return result, nil
 }
 
+// RestoreCustomMethod invokes restoreCustomMethod operation.
+//
+// Make a retired custom method active again.
+//
+// POST /api/forecasting/custom-methods/{id}/restore
+func (c *Client) RestoreCustomMethod(ctx context.Context, params RestoreCustomMethodParams) (RestoreCustomMethodRes, error) {
+	res, err := c.sendRestoreCustomMethod(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendRestoreCustomMethod(ctx context.Context, params RestoreCustomMethodParams) (res RestoreCustomMethodRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("restoreCustomMethod"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/api/forecasting/custom-methods/{id}/restore"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, RestoreCustomMethodOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/api/forecasting/custom-methods/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/restore"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "model_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "model_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.ModelID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, RestoreCustomMethodOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeRestoreCustomMethodResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// RestoreRemoteMethod invokes restoreRemoteMethod operation.
+//
+// Make a retired remote method active again.
+//
+// POST /api/forecasting/remote-methods/{id}/restore
+func (c *Client) RestoreRemoteMethod(ctx context.Context, params RestoreRemoteMethodParams) (RestoreRemoteMethodRes, error) {
+	res, err := c.sendRestoreRemoteMethod(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendRestoreRemoteMethod(ctx context.Context, params RestoreRemoteMethodParams) (res RestoreRemoteMethodRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("restoreRemoteMethod"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/api/forecasting/remote-methods/{id}/restore"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, RestoreRemoteMethodOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/api/forecasting/remote-methods/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/restore"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "model_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "model_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.ModelID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, RestoreRemoteMethodOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeRestoreRemoteMethodResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // RestoreWorkflow invokes restoreWorkflow operation.
 //
 // Restore an archived workflow definition to draft.
@@ -36570,6 +46406,294 @@ func (c *Client) sendRestoreWorkflow(ctx context.Context, params RestoreWorkflow
 
 	stage = "DecodeResponse"
 	result, err := decodeRestoreWorkflowResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// RetireCustomMethod invokes retireCustomMethod operation.
+//
+// Retire a custom method: no new run uses it.
+//
+// POST /api/forecasting/custom-methods/{id}/retire
+func (c *Client) RetireCustomMethod(ctx context.Context, params RetireCustomMethodParams) (RetireCustomMethodRes, error) {
+	res, err := c.sendRetireCustomMethod(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendRetireCustomMethod(ctx context.Context, params RetireCustomMethodParams) (res RetireCustomMethodRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("retireCustomMethod"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/api/forecasting/custom-methods/{id}/retire"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, RetireCustomMethodOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/api/forecasting/custom-methods/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/retire"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "model_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "model_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.ModelID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, RetireCustomMethodOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeRetireCustomMethodResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// RetireRemoteMethod invokes retireRemoteMethod operation.
+//
+// Retire a remote method: no new run uses it.
+//
+// POST /api/forecasting/remote-methods/{id}/retire
+func (c *Client) RetireRemoteMethod(ctx context.Context, params RetireRemoteMethodParams) (RetireRemoteMethodRes, error) {
+	res, err := c.sendRetireRemoteMethod(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendRetireRemoteMethod(ctx context.Context, params RetireRemoteMethodParams) (res RetireRemoteMethodRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("retireRemoteMethod"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/api/forecasting/remote-methods/{id}/retire"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, RetireRemoteMethodOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/api/forecasting/remote-methods/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/retire"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "model_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "model_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.ModelID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, RetireRemoteMethodOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeRetireRemoteMethodResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -37643,6 +47767,291 @@ func (c *Client) sendSaveAiSettings(ctx context.Context, request *AiSaveSettings
 	return result, nil
 }
 
+// SaveForecastWidgetPreset invokes saveForecastWidgetPreset operation.
+//
+// Save the caller's settings under a name (the same name replaces them).
+//
+// POST /api/dashboard-widgets/{id}/forecast/presets
+func (c *Client) SaveForecastWidgetPreset(ctx context.Context, request *SaveForecastWidgetPresetReq, params SaveForecastWidgetPresetParams) error {
+	_, err := c.sendSaveForecastWidgetPreset(ctx, request, params)
+	return err
+}
+
+func (c *Client) sendSaveForecastWidgetPreset(ctx context.Context, request *SaveForecastWidgetPresetReq, params SaveForecastWidgetPresetParams) (res *SaveForecastWidgetPresetOK, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("saveForecastWidgetPreset"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/api/dashboard-widgets/{id}/forecast/presets"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, SaveForecastWidgetPresetOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/api/dashboard-widgets/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/forecast/presets"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeSaveForecastWidgetPresetRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, SaveForecastWidgetPresetOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeSaveForecastWidgetPresetResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// SaveForecastWidgetRun invokes saveForecastWidgetRun operation.
+//
+// All or nothing, through the same checks as a value the caller types (access rules, workflow locks,
+// closed and posted cells). Whether the data the forecast learnt from changed since the engine read
+// it is checked again first; a change is answered as a warning (data_changed, data_changed_warning)
+// and the result is saved as it is, never refused or run again for it. The audit event names the run,
+//
+//	its data cutoff, its methods, when it was queued, started, read its data and finished, its
+//
+// revision and that check (data_changed_since_read: yes, no or unknown); the run records the save
+// with the same.
+//
+// POST /api/dashboard-widgets/{id}/forecast/runs/{jobId}/save
+func (c *Client) SaveForecastWidgetRun(ctx context.Context, request *ForecastWidgetSave, params SaveForecastWidgetRunParams) (SaveForecastWidgetRunRes, error) {
+	res, err := c.sendSaveForecastWidgetRun(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendSaveForecastWidgetRun(ctx context.Context, request *ForecastWidgetSave, params SaveForecastWidgetRunParams) (res SaveForecastWidgetRunRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("saveForecastWidgetRun"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/api/dashboard-widgets/{id}/forecast/runs/{jobId}/save"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, SaveForecastWidgetRunOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [5]string
+	pathParts[0] = "/api/dashboard-widgets/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/forecast/runs/"
+	{
+		// Encode "jobId" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "jobId",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.JobId))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[3] = encoded
+	}
+	pathParts[4] = "/save"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeSaveForecastWidgetRunRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, SaveForecastWidgetRunOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeSaveForecastWidgetRunResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // SaveIntegrationTemplate invokes saveIntegrationTemplate operation.
 //
 // Its target is kept by name and its config as it is (it names metrics, dimensions and fields). A
@@ -37747,6 +48156,153 @@ func (c *Client) sendSaveIntegrationTemplate(ctx context.Context, request *SaveI
 
 	stage = "DecodeResponse"
 	result, err := decodeSaveIntegrationTemplateResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// SaveOptimisationWidgetRun invokes saveOptimisationWidgetRun operation.
+//
+// All or nothing, through the same checks as a value the caller types. The data is checked again
+// first; a change is told, never a refusal. Audited with the widget, the run, its status, objective,
+// solver, times and revision; the run records the save.
+//
+// POST /api/dashboard-widgets/{id}/optimisation/runs/{jobId}/save
+func (c *Client) SaveOptimisationWidgetRun(ctx context.Context, params SaveOptimisationWidgetRunParams) (SaveOptimisationWidgetRunRes, error) {
+	res, err := c.sendSaveOptimisationWidgetRun(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendSaveOptimisationWidgetRun(ctx context.Context, params SaveOptimisationWidgetRunParams) (res SaveOptimisationWidgetRunRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("saveOptimisationWidgetRun"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/api/dashboard-widgets/{id}/optimisation/runs/{jobId}/save"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, SaveOptimisationWidgetRunOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [5]string
+	pathParts[0] = "/api/dashboard-widgets/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/optimisation/runs/"
+	{
+		// Encode "jobId" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "jobId",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.JobId))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[3] = encoded
+	}
+	pathParts[4] = "/save"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, SaveOptimisationWidgetRunOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeSaveOptimisationWidgetRunResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -40154,6 +50710,518 @@ func (c *Client) sendSetActiveRevision(ctx context.Context, request *ActiveRevis
 	return result, nil
 }
 
+// SetAdvisorActionPolicy invokes setAdvisorActionPolicy operation.
+//
+// Set one action's mode for one business role, or for every role (the model's developers).
+//
+// PUT /api/developer/action-policy
+func (c *Client) SetAdvisorActionPolicy(ctx context.Context, request *SetAdvisorActionPolicyReq, params SetAdvisorActionPolicyParams) (SetAdvisorActionPolicyRes, error) {
+	res, err := c.sendSetAdvisorActionPolicy(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendSetAdvisorActionPolicy(ctx context.Context, request *SetAdvisorActionPolicyReq, params SetAdvisorActionPolicyParams) (res SetAdvisorActionPolicyRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("setAdvisorActionPolicy"),
+		semconv.HTTPRequestMethodKey.String("PUT"),
+		semconv.URLTemplateKey.String("/api/developer/action-policy"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, SetAdvisorActionPolicyOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/api/developer/action-policy"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "model_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "model_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.ModelID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "PUT", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeSetAdvisorActionPolicyRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, SetAdvisorActionPolicyOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeSetAdvisorActionPolicyResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// SetAdvisorNotifyPref invokes setAdvisorNotifyPref operation.
+//
+// Choose how the caller hears of the AI Advisor's findings in a model.
+//
+// PUT /api/advisor/notify-pref
+func (c *Client) SetAdvisorNotifyPref(ctx context.Context, request *SetAdvisorNotifyPrefReq, params SetAdvisorNotifyPrefParams) (SetAdvisorNotifyPrefRes, error) {
+	res, err := c.sendSetAdvisorNotifyPref(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendSetAdvisorNotifyPref(ctx context.Context, request *SetAdvisorNotifyPrefReq, params SetAdvisorNotifyPrefParams) (res SetAdvisorNotifyPrefRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("setAdvisorNotifyPref"),
+		semconv.HTTPRequestMethodKey.String("PUT"),
+		semconv.URLTemplateKey.String("/api/advisor/notify-pref"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, SetAdvisorNotifyPrefOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/api/advisor/notify-pref"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "model_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "model_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.ModelID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "PUT", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeSetAdvisorNotifyPrefRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, SetAdvisorNotifyPrefOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeSetAdvisorNotifyPrefResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// SetAdvisorSettings invokes setAdvisorSettings operation.
+//
+// Turn the AI Advisor chat on or off in the model (the model's developers).
+//
+// PUT /api/developer/advisor-settings
+func (c *Client) SetAdvisorSettings(ctx context.Context, request *SetAdvisorSettingsReq, params SetAdvisorSettingsParams) (SetAdvisorSettingsRes, error) {
+	res, err := c.sendSetAdvisorSettings(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendSetAdvisorSettings(ctx context.Context, request *SetAdvisorSettingsReq, params SetAdvisorSettingsParams) (res SetAdvisorSettingsRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("setAdvisorSettings"),
+		semconv.HTTPRequestMethodKey.String("PUT"),
+		semconv.URLTemplateKey.String("/api/developer/advisor-settings"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, SetAdvisorSettingsOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/api/developer/advisor-settings"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "model_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "model_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.ModelID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "PUT", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeSetAdvisorSettingsRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, SetAdvisorSettingsOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeSetAdvisorSettingsResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// SetApplicationAdvisorKey invokes setApplicationAdvisorKey operation.
+//
+// Set the AI Advisor's key, provider, model or call limits - an application's, by its developer.
+//
+// PUT /api/developer/advisor-key
+func (c *Client) SetApplicationAdvisorKey(ctx context.Context, request *SetApplicationAdvisorKeyReq, params SetApplicationAdvisorKeyParams) (SetApplicationAdvisorKeyRes, error) {
+	res, err := c.sendSetApplicationAdvisorKey(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendSetApplicationAdvisorKey(ctx context.Context, request *SetApplicationAdvisorKeyReq, params SetApplicationAdvisorKeyParams) (res SetApplicationAdvisorKeyRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("setApplicationAdvisorKey"),
+		semconv.HTTPRequestMethodKey.String("PUT"),
+		semconv.URLTemplateKey.String("/api/developer/advisor-key"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, SetApplicationAdvisorKeyOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/api/developer/advisor-key"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "model_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "model_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.ModelID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "PUT", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeSetApplicationAdvisorKeyRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, SetApplicationAdvisorKeyOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeSetApplicationAdvisorKeyResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // SetBARoleDashboards invokes setBARoleDashboards operation.
 //
 // Dashboard_ids is the role's full set of dashboards within one revision: those of revision_id when
@@ -40435,6 +51503,153 @@ func (c *Client) sendSetDefaultModel(ctx context.Context, params SetDefaultModel
 	return result, nil
 }
 
+// SetForecastLibraryMethod invokes setForecastLibraryMethod operation.
+//
+// A method turned off is offered to nobody and refused in any request; a pinned one runs only while
+// the engine offers that version, and is refused otherwise, with that said.
+//
+// PUT /api/forecasting/library/{methodId}
+func (c *Client) SetForecastLibraryMethod(ctx context.Context, request *SetForecastLibraryMethodReq, params SetForecastLibraryMethodParams) (SetForecastLibraryMethodRes, error) {
+	res, err := c.sendSetForecastLibraryMethod(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendSetForecastLibraryMethod(ctx context.Context, request *SetForecastLibraryMethodReq, params SetForecastLibraryMethodParams) (res SetForecastLibraryMethodRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("setForecastLibraryMethod"),
+		semconv.HTTPRequestMethodKey.String("PUT"),
+		semconv.URLTemplateKey.String("/api/forecasting/library/{methodId}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, SetForecastLibraryMethodOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [2]string
+	pathParts[0] = "/api/forecasting/library/"
+	{
+		// Encode "methodId" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "methodId",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.StringToString(params.MethodId))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "model_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "model_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.ModelID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "PUT", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeSetForecastLibraryMethodRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, SetForecastLibraryMethodOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeSetForecastLibraryMethodResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // SetModelDateFormat invokes setModelDateFormat operation.
 //
 // Date_format is one of DD/MM/YYYY, MM/DD/YYYY, YYYY-MM-DD, DD.MM.YYYY, D MMM YYYY, or "" to leave
@@ -40567,6 +51782,136 @@ func (c *Client) sendSetModelDateFormat(ctx context.Context, request *SetModelDa
 	return result, nil
 }
 
+// SetModelDescription invokes setModelDescription operation.
+//
+// Write a model's description (G10), as its tenant's administrators can on PATCH
+// /api/admin/models/{id}.
+//
+// PUT /api/business-admin/models/{id}/description
+func (c *Client) SetModelDescription(ctx context.Context, request *SetModelDescriptionReq, params SetModelDescriptionParams) (SetModelDescriptionRes, error) {
+	res, err := c.sendSetModelDescription(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendSetModelDescription(ctx context.Context, request *SetModelDescriptionReq, params SetModelDescriptionParams) (res SetModelDescriptionRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("setModelDescription"),
+		semconv.HTTPRequestMethodKey.String("PUT"),
+		semconv.URLTemplateKey.String("/api/business-admin/models/{id}/description"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, SetModelDescriptionOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/api/business-admin/models/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/description"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "PUT", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeSetModelDescriptionRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, SetModelDescriptionOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeSetModelDescriptionResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // SetRoleAccessRules invokes setRoleAccessRules operation.
 //
 // Every member of the role holds these rules as their own; where one of them and a person's own rule
@@ -40690,6 +52035,246 @@ func (c *Client) sendSetRoleAccessRules(ctx context.Context, request *SetUserAcc
 
 	stage = "DecodeResponse"
 	result, err := decodeSetRoleAccessRulesResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// SetRoleDescription invokes setRoleDescription operation.
+//
+// Write a business role's free-text description (ROL-01); it guides the Advisor and grants nothing.
+//
+// PUT /api/business-admin/roles/{id}/description
+func (c *Client) SetRoleDescription(ctx context.Context, request *SetRoleDescriptionReq, params SetRoleDescriptionParams) (SetRoleDescriptionRes, error) {
+	res, err := c.sendSetRoleDescription(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendSetRoleDescription(ctx context.Context, request *SetRoleDescriptionReq, params SetRoleDescriptionParams) (res SetRoleDescriptionRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("setRoleDescription"),
+		semconv.HTTPRequestMethodKey.String("PUT"),
+		semconv.URLTemplateKey.String("/api/business-admin/roles/{id}/description"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, SetRoleDescriptionOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/api/business-admin/roles/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/description"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "PUT", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeSetRoleDescriptionRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, SetRoleDescriptionOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeSetRoleDescriptionResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// SetTenantAdvisorKey invokes setTenantAdvisorKey operation.
+//
+// Set the AI Advisor's key, provider, model or call limits - the tenant's, by its tenant admin, in
+// every edition.
+//
+// PUT /api/admin/advisor-key
+func (c *Client) SetTenantAdvisorKey(ctx context.Context, request *SetTenantAdvisorKeyReq) (SetTenantAdvisorKeyRes, error) {
+	res, err := c.sendSetTenantAdvisorKey(ctx, request)
+	return res, err
+}
+
+func (c *Client) sendSetTenantAdvisorKey(ctx context.Context, request *SetTenantAdvisorKeyReq) (res SetTenantAdvisorKeyRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("setTenantAdvisorKey"),
+		semconv.HTTPRequestMethodKey.String("PUT"),
+		semconv.URLTemplateKey.String("/api/admin/advisor-key"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, SetTenantAdvisorKeyOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/api/admin/advisor-key"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "PUT", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeSetTenantAdvisorKeyRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, SetTenantAdvisorKeyOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeSetTenantAdvisorKeyResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -41001,6 +52586,549 @@ func (c *Client) sendSsoDiscover(ctx context.Context, params SsoDiscoverParams) 
 	return result, nil
 }
 
+// StartForecastJob invokes startForecastJob operation.
+//
+// For the model's developers. The job runs as the caller: every read it makes is made as them, under
+// their access rules at that moment. Refused with 503 (code service_not_installed or
+// service_stopped) when forecasting is not installed or not running: nothing is queued in silence. A
+// `forecast` job's input is a ForecastInput, checked here (unknown fields refused; the grid, target
+// and features belong to the model; the methods are in the running engine's library) and again by
+// the engine against the data. A list of jobs leaves out their results; GET one job for its result.
+//
+// POST /api/forecasting/jobs
+func (c *Client) StartForecastJob(ctx context.Context, request *StartForecastJobReq, params StartForecastJobParams) (StartForecastJobRes, error) {
+	res, err := c.sendStartForecastJob(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendStartForecastJob(ctx context.Context, request *StartForecastJobReq, params StartForecastJobParams) (res StartForecastJobRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("startForecastJob"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/api/forecasting/jobs"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, StartForecastJobOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/api/forecasting/jobs"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeStartForecastJobRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.IdempotencyKey.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, StartForecastJobOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeStartForecastJobResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// StartForecastRun invokes startForecastRun operation.
+//
+// For the model's developers (AUT-01). The same definition a rule, a schedule, a workflow step or a
+// dashboard button runs, started now as the caller: the same job. When it says where, the result is
+// saved as the caller once it ends, all or nothing. Whether the data it learnt from changed
+// meanwhile is checked first: a change is told in the save's note and record, never a reason to run
+// it again. The save is in the job's applications and the audit log. 503 when forecasting is not
+// installed or not running.
+//
+// POST /api/forecasting/runs
+func (c *Client) StartForecastRun(ctx context.Context, request *ForecastDefinition, params StartForecastRunParams) (StartForecastRunRes, error) {
+	res, err := c.sendStartForecastRun(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendStartForecastRun(ctx context.Context, request *ForecastDefinition, params StartForecastRunParams) (res StartForecastRunRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("startForecastRun"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/api/forecasting/runs"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, StartForecastRunOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/api/forecasting/runs"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeStartForecastRunRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.IdempotencyKey.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, StartForecastRunOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeStartForecastRunResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// StartForecastWidgetRun invokes startForecastWidgetRun operation.
+//
+// The choices are checked against the widget and against what the caller may see, then sent to the
+// forecasting service as a forecast job (the same request as POST /api/forecasting/jobs), which
+// reads as the caller. Refused with 503 when the engine is not installed or not running.
+//
+// POST /api/dashboard-widgets/{id}/forecast/runs
+func (c *Client) StartForecastWidgetRun(ctx context.Context, request *ForecastWidgetRun, params StartForecastWidgetRunParams) (StartForecastWidgetRunRes, error) {
+	res, err := c.sendStartForecastWidgetRun(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendStartForecastWidgetRun(ctx context.Context, request *ForecastWidgetRun, params StartForecastWidgetRunParams) (res StartForecastWidgetRunRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("startForecastWidgetRun"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/api/dashboard-widgets/{id}/forecast/runs"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, StartForecastWidgetRunOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/api/dashboard-widgets/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/forecast/runs"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeStartForecastWidgetRunRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.IdempotencyKey.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, StartForecastWidgetRunOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeStartForecastWidgetRunResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// StartInsightsResearch invokes startInsightsResearch operation.
+//
+// Outside news for the dashboard of an AI Advisor insights widget whose research is on; an
+// investigation for the caller, with web research about the figures the widget shows and the members
+// chosen.
+//
+// POST /api/dashboard-widgets/{id}/insights/research
+func (c *Client) StartInsightsResearch(ctx context.Context, request *StartInsightsResearchReq, params StartInsightsResearchParams) (StartInsightsResearchRes, error) {
+	res, err := c.sendStartInsightsResearch(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendStartInsightsResearch(ctx context.Context, request *StartInsightsResearchReq, params StartInsightsResearchParams) (res StartInsightsResearchRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("startInsightsResearch"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/api/dashboard-widgets/{id}/insights/research"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, StartInsightsResearchOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/api/dashboard-widgets/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/insights/research"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeStartInsightsResearchRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, StartInsightsResearchOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeStartInsightsResearchResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // StartIntegrationOAuth invokes startIntegrationOAuth operation.
 //
 // Begin the OAuth 2.0 authorization-code consent for a connection of that auth type: records the
@@ -41125,6 +53253,156 @@ func (c *Client) sendStartIntegrationOAuth(ctx context.Context, request OptStart
 
 	stage = "DecodeResponse"
 	result, err := decodeStartIntegrationOAuthResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// StartOptimisationWidgetRun invokes startOptimisationWidgetRun operation.
+//
+// A job of kind optimise. The definition is checked again against the grid as the caller sees it;
+// the engine reads every value it needs in one read as the caller, and answers the solver's status
+// (optimal, feasible at the time limit with its gap, infeasible, unbounded, or no plan found in
+// time), the objective, each limit's groups and each decision before and after. The engine must be
+// running (503 when it is not).
+//
+// POST /api/dashboard-widgets/{id}/optimisation/runs
+func (c *Client) StartOptimisationWidgetRun(ctx context.Context, request *OptimisationWidgetRun, params StartOptimisationWidgetRunParams) (StartOptimisationWidgetRunRes, error) {
+	res, err := c.sendStartOptimisationWidgetRun(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendStartOptimisationWidgetRun(ctx context.Context, request *OptimisationWidgetRun, params StartOptimisationWidgetRunParams) (res StartOptimisationWidgetRunRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("startOptimisationWidgetRun"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/api/dashboard-widgets/{id}/optimisation/runs"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, StartOptimisationWidgetRunOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/api/dashboard-widgets/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/optimisation/runs"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeStartOptimisationWidgetRunRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.IdempotencyKey.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, StartOptimisationWidgetRunOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeStartOptimisationWidgetRunResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -41345,6 +53623,133 @@ func (c *Client) sendSubmitBudget(ctx context.Context, request *SubmitBudgetRequ
 
 	stage = "DecodeResponse"
 	result, err := decodeSubmitBudgetResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// SuggestModelDescription invokes suggestModelDescription operation.
+//
+// The AI Advisor drafts the model's description from the model as the caller may read it (a
+// suggestion; nothing is saved).
+//
+// POST /api/business-admin/models/{id}/description/suggest
+func (c *Client) SuggestModelDescription(ctx context.Context, params SuggestModelDescriptionParams) (SuggestModelDescriptionRes, error) {
+	res, err := c.sendSuggestModelDescription(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendSuggestModelDescription(ctx context.Context, params SuggestModelDescriptionParams) (res SuggestModelDescriptionRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("suggestModelDescription"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/api/business-admin/models/{id}/description/suggest"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, SuggestModelDescriptionOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/api/business-admin/models/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/description/suggest"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, SuggestModelDescriptionOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeSuggestModelDescriptionResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -41717,6 +54122,151 @@ func (c *Client) sendTestAiSettings(ctx context.Context, request OptAiTestSettin
 
 	stage = "DecodeResponse"
 	result, err := decodeTestAiSettingsResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// TestCustomMethod invokes testCustomMethod operation.
+//
+// Test the current version in the sandbox, with made-up series (no model data); its result is taken
+// when the job ends.
+//
+// POST /api/forecasting/custom-methods/{id}/test
+func (c *Client) TestCustomMethod(ctx context.Context, params TestCustomMethodParams) (TestCustomMethodRes, error) {
+	res, err := c.sendTestCustomMethod(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendTestCustomMethod(ctx context.Context, params TestCustomMethodParams) (res TestCustomMethodRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("testCustomMethod"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/api/forecasting/custom-methods/{id}/test"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, TestCustomMethodOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/api/forecasting/custom-methods/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/test"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "model_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "model_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.ModelID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, TestCustomMethodOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeTestCustomMethodResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -42117,6 +54667,151 @@ func (c *Client) sendTestIntegrationConnection(ctx context.Context, params TestI
 
 	stage = "DecodeResponse"
 	result, err := decodeTestIntegrationConnectionResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// TestRemoteMethod invokes testRemoteMethod operation.
+//
+// The answer is checked against the protocol: every series answered, the horizon's values, the
+// levels it says it gives. A version runs only once it passed.
+//
+// POST /api/forecasting/remote-methods/{id}/test
+func (c *Client) TestRemoteMethod(ctx context.Context, params TestRemoteMethodParams) (TestRemoteMethodRes, error) {
+	res, err := c.sendTestRemoteMethod(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendTestRemoteMethod(ctx context.Context, params TestRemoteMethodParams) (res TestRemoteMethodRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("testRemoteMethod"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/api/forecasting/remote-methods/{id}/test"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, TestRemoteMethodOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/api/forecasting/remote-methods/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/test"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "model_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "model_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.ModelID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, TestRemoteMethodOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeTestRemoteMethodResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -43263,6 +55958,263 @@ func (c *Client) sendUpdateAdminUser(ctx context.Context, request *UpdateAdminUs
 	return result, nil
 }
 
+// UpdateAdvisorDocument invokes updateAdvisorDocument operation.
+//
+// Rename an internal document, or change the models it is linked to or the roles it is narrowed to
+// (business admins).
+//
+// PATCH /api/business-admin/documents/{id}
+func (c *Client) UpdateAdvisorDocument(ctx context.Context, request *UpdateAdvisorDocumentReq, params UpdateAdvisorDocumentParams) (UpdateAdvisorDocumentRes, error) {
+	res, err := c.sendUpdateAdvisorDocument(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendUpdateAdvisorDocument(ctx context.Context, request *UpdateAdvisorDocumentReq, params UpdateAdvisorDocumentParams) (res UpdateAdvisorDocumentRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("updateAdvisorDocument"),
+		semconv.HTTPRequestMethodKey.String("PATCH"),
+		semconv.URLTemplateKey.String("/api/business-admin/documents/{id}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, UpdateAdvisorDocumentOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [2]string
+	pathParts[0] = "/api/business-admin/documents/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "PATCH", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeUpdateAdvisorDocumentRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, UpdateAdvisorDocumentOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeUpdateAdvisorDocumentResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// UpdateAdvisorMemory invokes updateAdvisorMemory operation.
+//
+// Correct, stop or restart an item the AI Advisor keeps about the caller.
+//
+// PATCH /api/advisor/memory/{id}
+func (c *Client) UpdateAdvisorMemory(ctx context.Context, request *UpdateAdvisorMemoryReq, params UpdateAdvisorMemoryParams) (UpdateAdvisorMemoryRes, error) {
+	res, err := c.sendUpdateAdvisorMemory(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendUpdateAdvisorMemory(ctx context.Context, request *UpdateAdvisorMemoryReq, params UpdateAdvisorMemoryParams) (res UpdateAdvisorMemoryRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("updateAdvisorMemory"),
+		semconv.HTTPRequestMethodKey.String("PATCH"),
+		semconv.URLTemplateKey.String("/api/advisor/memory/{id}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, UpdateAdvisorMemoryOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [2]string
+	pathParts[0] = "/api/advisor/memory/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "PATCH", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeUpdateAdvisorMemoryRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, UpdateAdvisorMemoryOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeUpdateAdvisorMemoryResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // UpdateAuditSettings invokes updateAuditSettings operation.
 //
 // Set how long audit events are kept; 0 forever, otherwise at least 30 days (administrators;
@@ -44012,6 +56964,152 @@ func (c *Client) sendUpdateConnectorSettings(ctx context.Context, request *Updat
 
 	stage = "DecodeResponse"
 	result, err := decodeUpdateConnectorSettingsResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// UpdateCustomMethod invokes updateCustomMethod operation.
+//
+// Change a custom method (developer); a change of its code or limits makes a new version, untested.
+//
+// PUT /api/forecasting/custom-methods/{id}
+func (c *Client) UpdateCustomMethod(ctx context.Context, request *CustomMethodFields, params UpdateCustomMethodParams) (UpdateCustomMethodRes, error) {
+	res, err := c.sendUpdateCustomMethod(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendUpdateCustomMethod(ctx context.Context, request *CustomMethodFields, params UpdateCustomMethodParams) (res UpdateCustomMethodRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("updateCustomMethod"),
+		semconv.HTTPRequestMethodKey.String("PUT"),
+		semconv.URLTemplateKey.String("/api/forecasting/custom-methods/{id}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, UpdateCustomMethodOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [2]string
+	pathParts[0] = "/api/forecasting/custom-methods/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "model_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "model_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.ModelID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "PUT", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeUpdateCustomMethodRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, UpdateCustomMethodOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeUpdateCustomMethodResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -46243,6 +59341,153 @@ func (c *Client) sendUpdateNotificationSettings(ctx context.Context, request *No
 	return result, nil
 }
 
+// UpdateRemoteMethod invokes updateRemoteMethod operation.
+//
+// Change a remote method (developer); a change of what it is called with makes a new version,
+// untested.
+//
+// PUT /api/forecasting/remote-methods/{id}
+func (c *Client) UpdateRemoteMethod(ctx context.Context, request *RemoteMethodFields, params UpdateRemoteMethodParams) (UpdateRemoteMethodRes, error) {
+	res, err := c.sendUpdateRemoteMethod(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendUpdateRemoteMethod(ctx context.Context, request *RemoteMethodFields, params UpdateRemoteMethodParams) (res UpdateRemoteMethodRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("updateRemoteMethod"),
+		semconv.HTTPRequestMethodKey.String("PUT"),
+		semconv.URLTemplateKey.String("/api/forecasting/remote-methods/{id}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, UpdateRemoteMethodOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [2]string
+	pathParts[0] = "/api/forecasting/remote-methods/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "model_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "model_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.ModelID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "PUT", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeUpdateRemoteMethodRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, UpdateRemoteMethodOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeUpdateRemoteMethodResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // UpdateSecurityAlerts invokes updateSecurityAlerts operation.
 //
 // E-mail the administrators when a check starts to fail, whatever is chosen for e-mail, or no longer.
@@ -46346,6 +59591,117 @@ func (c *Client) sendUpdateSecurityAlerts(ctx context.Context, request *UpdateSe
 
 	stage = "DecodeResponse"
 	result, err := decodeUpdateSecurityAlertsResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// UpdateServiceJobLimits invokes updateServiceJobLimits operation.
+//
+// The tenant's limit is from 1 to the installation's; one person's from 1 to the tenant's. null goes
+// back to the installation's. The change is audited with the limits before and after.
+//
+// PUT /api/admin/service-limits
+func (c *Client) UpdateServiceJobLimits(ctx context.Context, request *UpdateServiceJobLimitsReq) (UpdateServiceJobLimitsRes, error) {
+	res, err := c.sendUpdateServiceJobLimits(ctx, request)
+	return res, err
+}
+
+func (c *Client) sendUpdateServiceJobLimits(ctx context.Context, request *UpdateServiceJobLimitsReq) (res UpdateServiceJobLimitsRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("updateServiceJobLimits"),
+		semconv.HTTPRequestMethodKey.String("PUT"),
+		semconv.URLTemplateKey.String("/api/admin/service-limits"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, UpdateServiceJobLimitsOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/api/admin/service-limits"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "PUT", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeUpdateServiceJobLimitsRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:BearerAuth"
+			switch err := c.securityBearerAuth(ctx, UpdateServiceJobLimitsOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"BearerAuth\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer body.Close()
+
+	stage = "DecodeResponse"
+	result, err := decodeUpdateServiceJobLimitsResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}

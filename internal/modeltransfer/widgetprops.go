@@ -177,6 +177,49 @@ func RemapWidgetPropsIDs(props []byte, metricMap, dimMap map[string]string) ([]b
 		remapStr(dimMap, win, "dimension_id")
 		remapStr(metricMap, win, "from_metric_id")
 	}
+	// A Forecast widget (modeledit.ForecastWidget): its metrics, dimensions,
+	// features and destinations. Method ids and member codes are no IDs.
+	if fc, ok := root["forecast"].(map[string]any); ok {
+		remapList(metricMap, fc, "metric_ids", &changed)
+		remapStr(dimMap, fc, "time_dimension_id")
+		remapList(dimMap, fc, "filter_dimension_ids", &changed)
+		remapKeys(dimMap, fc, "default_filters")
+		if feats, ok := fc["features"].([]any); ok {
+			for _, f := range feats {
+				if fm, ok := f.(map[string]any); ok {
+					remapStr(metricMap, fm, "metric_id")
+				}
+			}
+		}
+		for _, list := range []string{"destinations", "accuracy"} {
+			dests, _ := fc[list].([]any)
+			for _, d := range dests {
+				if dm, ok := d.(map[string]any); ok {
+					remapStr(metricMap, dm, "source_metric_id")
+					remapStr(metricMap, dm, "metric_id")
+					remapKeys(dimMap, dm, "fixed_members")
+				}
+			}
+		}
+	}
+
+	// An Optimisation widget (modeledit.OptimisationWidget): the dimensions
+	// a person may narrow, and its definition's metrics and dimensions. Its
+	// grid is the widget's ref_id, not in the definition.
+	if op, ok := root["optimisation"].(map[string]any); ok {
+		remapList(dimMap, op, "filter_dimension_ids", &changed)
+		if def, ok := op["definition"]; ok {
+			if raw, err := json.Marshal(def); err == nil {
+				if out, moved := RemapOptimisationDef(raw, nil, metricMap, dimMap); moved {
+					var v any
+					if json.Unmarshal(out, &v) == nil {
+						op["definition"] = v
+						changed = true
+					}
+				}
+			}
+		}
+	}
 
 	if !changed {
 		return props, false
@@ -251,7 +294,72 @@ func WidgetPropsIDs(props []byte) (metricIDs, dimIDs []string) {
 		add(&dimIDs, str(win, "dimension_id"))
 		add(&metricIDs, str(win, "from_metric_id"))
 	}
+	if fc, ok := root["forecast"].(map[string]any); ok {
+		each(&metricIDs, fc, "metric_ids")
+		add(&dimIDs, str(fc, "time_dimension_id"))
+		each(&dimIDs, fc, "filter_dimension_ids")
+		keys(&dimIDs, fc, "default_filters")
+		for _, list := range []string{"features", "destinations", "accuracy"} {
+			if items, ok := fc[list].([]any); ok {
+				for _, it := range items {
+					if m, ok := it.(map[string]any); ok {
+						add(&metricIDs, str(m, "metric_id"))
+						add(&metricIDs, str(m, "source_metric_id"))
+						keys(&dimIDs, m, "fixed_members")
+					}
+				}
+			}
+		}
+	}
+	if op, ok := root["optimisation"].(map[string]any); ok {
+		each(&dimIDs, op, "filter_dimension_ids")
+		var walk func(v any)
+		walk = func(v any) {
+			switch t := v.(type) {
+			case map[string]any:
+				for k, x := range t {
+					switch k {
+					case "metric_id":
+						if s, ok := x.(string); ok {
+							add(&metricIDs, s)
+						}
+					case "time_dimension_id":
+						if s, ok := x.(string); ok {
+							add(&dimIDs, s)
+						}
+					case "group_by":
+						each(&dimIDs, t, "group_by")
+					case "filters":
+						keys(&dimIDs, t, "filters")
+					default:
+						walk(x)
+					}
+				}
+			case []any:
+				for _, x := range t {
+					walk(x)
+				}
+			}
+		}
+		walk(op["definition"])
+	}
 	return metricIDs, dimIDs
+}
+
+// remapList rewrites the IDs of the array container[key] in place.
+func remapList(m map[string]string, container map[string]any, key string, changed *bool) {
+	ids, ok := container[key].([]any)
+	if !ok {
+		return
+	}
+	for i, raw := range ids {
+		if old, ok := raw.(string); ok {
+			if next, ok := m[old]; ok && next != old {
+				ids[i] = next
+				*changed = true
+			}
+		}
+	}
 }
 
 // RemapSelectorBarIDs rewrites the dimension ids of a dashboard's selector

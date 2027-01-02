@@ -177,6 +177,24 @@ func delegatedWrite(ctx context.Context) (string, bool) {
 	return via, ok
 }
 
+// advisorWriteKey marks a delegated write the AI Advisor makes as the
+// person (stage 7): set only by the gateway's own code (mcpReader.
+// AdvisorWrite), never from anything a request carries, so no chat
+// connector reaches advisorWriteRoutes whatever it calls itself.
+type advisorWriteKey struct{}
+
+// advisorWriteRoutes are the routes the AI Advisor's writes may reach beside
+// delegatedWriteRoutes: a member added to a dimension business users
+// maintain (a scenario, a forecast version), under the route's own checks.
+var advisorWriteRoutes = []struct{ method, pattern string }{
+	{http.MethodPost, "/api/dimensions/{}/members"},
+}
+
+func isAdvisorWrite(ctx context.Context) bool {
+	v, _ := ctx.Value(advisorWriteKey{}).(bool)
+	return v
+}
+
 // delegatedReadRoutes are the routes a connector's read may reach: who the
 // person is, which models they open, grid data, the tables of records saved
 // in a model, and the dashboards and workflows that explain the process
@@ -256,8 +274,9 @@ func routeListed(routes []struct{ method, pattern string }, method, path string)
 func (h *handler) delegatedReadGate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, writes := delegatedWrite(r.Context())
-		if _, ok := delegatedSubject(r.Context()); ok && !delegatedReadAllowed(r.Method, r.URL.Path) &&
-			(!writes || !routeListed(delegatedWriteRoutes, r.Method, r.URL.Path)) {
+		writeAllowed := writes && (routeListed(delegatedWriteRoutes, r.Method, r.URL.Path) ||
+			(isAdvisorWrite(r.Context()) && routeListed(advisorWriteRoutes, r.Method, r.URL.Path)))
+		if _, ok := delegatedSubject(r.Context()); ok && !delegatedReadAllowed(r.Method, r.URL.Path) && !writeAllowed {
 			jsonErr(w, fmt.Errorf("forbidden: not a read this connection may make"), http.StatusForbidden)
 			return
 		}
@@ -299,7 +318,17 @@ func (m mcpReader) Write(ctx context.Context, subject, via string, req reporting
 	return m.serve(ctx, subject, via, true, req)
 }
 
+// AdvisorWrite makes one of the AI Advisor's writes as subject: those of a
+// chat connection, and advisorWriteRoutes.
+func (m mcpReader) AdvisorWrite(ctx context.Context, subject string, req reporting.Request) (reporting.Response, error) {
+	return m.serveAs(ctx, subject, "AI Advisor", true, true, req)
+}
+
 func (m mcpReader) serve(ctx context.Context, subject, via string, write bool, req reporting.Request) (reporting.Response, error) {
+	return m.serveAs(ctx, subject, via, write, false, req)
+}
+
+func (m mcpReader) serveAs(ctx context.Context, subject, via string, write, advisor bool, req reporting.Request) (reporting.Response, error) {
 	timeout := m.timeout
 	if timeout == 0 {
 		timeout = mcpReadTimeout
@@ -320,6 +349,9 @@ func (m mcpReader) serve(ctx context.Context, subject, via string, write bool, r
 		if client, _ := ti.Extra[mcpserver.ClientKey].(string); client != "" {
 			rctx = withDelegatedClient(rctx, client)
 		}
+	}
+	if advisor {
+		rctx = context.WithValue(rctx, advisorWriteKey{}, true)
 	}
 
 	u := url.URL{Path: req.Path}
@@ -348,6 +380,9 @@ func (m mcpReader) serve(ctx context.Context, subject, via string, write bool, r
 	}
 	if req.ModelID != "" {
 		hr.Header.Set("X-Model-Id", req.ModelID)
+	}
+	if req.IfNoneMatch != "" {
+		hr.Header.Set("If-None-Match", req.IfNoneMatch)
 	}
 	rec := httptest.NewRecorder()
 	m.api.ServeHTTP(rec, hr)

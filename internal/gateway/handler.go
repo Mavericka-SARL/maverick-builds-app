@@ -158,6 +158,9 @@ type handler struct {
 	// (restClaims); mcp configures the chat-reporting connector (mcp.go).
 	tokenClients []string
 	mcp          MCPConfig
+	// services connects the optional services, the Forecasting Engine and
+	// the AI Advisor (services.go); nil, neither is installed.
+	services *Services
 }
 
 // Deps are the optional collaborators a handler can be built with. Every field
@@ -215,6 +218,9 @@ type Deps struct {
 	// ModelLinks, when set, is filled in with this handler so the caller
 	// can run model links (model_links.go) on its databases.
 	ModelLinks *ModelLinks
+	// Services, when set, is filled in with this handler and connects the
+	// optional services (services.go); cmd/gateway serves its listener.
+	Services *Services
 	// TenantDeleter, when set, is filled in with this handler so a
 	// background job can delete tenants through the one deletion path.
 	TenantDeleter *TenantDeleter
@@ -306,6 +312,10 @@ func NewHandlerWithDeps(log zerolog.Logger, pool *pgxpool.Pool, jwks *identity.J
 	}
 	if deps.ModelLinks != nil {
 		deps.ModelLinks.h, deps.ModelLinks.api = h, api
+	}
+	if deps.Services != nil {
+		h.services = deps.Services
+		deps.Services.attach(h, api, log)
 	}
 	return limitRequestBodies(legalTrailingSlash(h.rulesOncePerRead(h.mountMCP(api))))
 }
@@ -566,6 +576,38 @@ func (h *handler) registerRoutes(mux *http.ServeMux, routes *[]RouteInfo) {
 	register("POST", "/api/developer/integrations/{id}/validate", "developer", dev(h.restAPIIntegrationSubAction))
 	register("POST", "/api/developer/integrations/{id}/test", "developer", dev(h.restAPIIntegrationSubAction))
 	register("GET", "/api/developer/model-links", "developer", dev(h.developerModelLinks))
+	// The optional services (services.go): whether each is there, for every
+	// signed-in person (a widget says when its service is stopped); jobs, for
+	// the model's developers (stage 1: the widgets and automations that start
+	// jobs for business users come later).
+	register("GET", "/api/services/status", "any", cors(h.servicesStatus))
+	register("GET", "/api/forecasting/methods", "developer", dev(h.forecastMethods))
+	register("GET", "/api/forecasting/library", "developer", dev(h.forecastLibrary))
+	register("PUT", "/api/forecasting/library/{methodId}", "developer", dev(h.forecastLibrarySet))
+	register("GET", "/api/forecasting/jobs", "developer", dev(h.forecastJobs))
+	register("POST", "/api/forecasting/jobs", "developer", dev(h.forecastJobs))
+	register("GET", "/api/forecasting/jobs/{id}", "developer", dev(h.forecastJob))
+	register("POST", "/api/forecasting/jobs/{id}/cancel", "developer", dev(h.forecastJobCancel))
+	// The developers' API of stage 4: a forecast definition run now, as an
+	// automation would run it, and saved forecasts against actuals.
+	register("POST", "/api/forecasting/runs", "developer", dev(h.forecastRuns))
+	register("GET", "/api/forecasting/accuracy", "developer", dev(h.forecastAccuracy))
+	// Custom methods (stage 5d): the tenant's own code, in the sandbox, where
+	// the server's operator allowed it.
+	register("GET", "/api/forecasting/custom-methods", "developer", dev(h.customMethods))
+	register("POST", "/api/forecasting/custom-methods", "developer", dev(h.customMethods))
+	register("PUT", "/api/forecasting/custom-methods/{id}", "developer", dev(h.customMethod))
+	register("POST", "/api/forecasting/custom-methods/{id}/test", "developer", dev(h.customMethod))
+	register("POST", "/api/forecasting/custom-methods/{id}/retire", "developer", dev(h.customMethod))
+	register("POST", "/api/forecasting/custom-methods/{id}/restore", "developer", dev(h.customMethod))
+	// Remote methods (stage 5c): the tenant's registrations, by its developers.
+	register("GET", "/api/forecasting/remote-methods", "developer", dev(h.remoteMethods))
+	register("POST", "/api/forecasting/remote-methods", "developer", dev(h.remoteMethods))
+	register("PUT", "/api/forecasting/remote-methods/{id}", "developer", dev(h.remoteMethod))
+	register("POST", "/api/forecasting/remote-methods/{id}/test", "developer", dev(h.remoteMethod))
+	register("POST", "/api/forecasting/remote-methods/{id}/retire", "developer", dev(h.remoteMethod))
+	register("POST", "/api/forecasting/remote-methods/{id}/restore", "developer", dev(h.remoteMethod))
+	register("GET", "/api/forecasting/remote-methods/{id}/calls", "developer", dev(h.remoteMethod))
 	register("PATCH", "/api/developer/model-links/{id}", "developer", dev(h.developerModelLinkSwitch))
 	register("GET", "/api/developer/model-link-sources", "developer", dev(h.developerModelLinkSources))
 	register("GET", "/api/developer/integration-runs/{runId}", "developer", dev(h.integrationRunDetail))
@@ -743,6 +785,21 @@ func (h *handler) registerRoutes(mux *http.ServeMux, routes *[]RouteInfo) {
 	register("PUT", "/api/business-admin/users/{id}/access-rules", "business_admin", ba(h.baUserAction))
 	register("GET", "/api/business-admin/users/{id}/role-access-rules", "business_admin", ba(h.baUserRoleRules))
 	register("GET", "/api/business-admin/roles/{id}/access-rules", "business_admin", ba(h.baRoleAccessRules))
+	// Business context (stage 6, D27): role and model descriptions (ROL-01,
+	// G6, G10) and internal documents (CTX-02).
+	register("GET", "/api/business-admin/roles/{id}/description", "developer_or_business_admin", baOrDev(h.roleDescription))
+	register("PUT", "/api/business-admin/roles/{id}/description", "developer_or_business_admin", baOrDev(h.roleDescription))
+	register("GET", "/api/business-admin/models/{id}/description", "developer_or_business_admin", baOrDev(h.modelDescription))
+	register("PUT", "/api/business-admin/models/{id}/description", "developer_or_business_admin", baOrDev(h.modelDescription))
+	register("POST", "/api/business-admin/models/{id}/description/suggest", "developer_or_business_admin", baOrDev(h.modelDescriptionSuggest))
+	register("GET", "/api/business-admin/models/{id}/description/suggest/{job}", "developer_or_business_admin", baOrDev(h.modelDescriptionSuggest))
+	// Internal documents for the Advisor (CTX-02, D26).
+	register("GET", "/api/business-admin/documents", "developer_or_business_admin", baOrDev(h.advisorDocuments))
+	register("POST", "/api/business-admin/documents", "business_admin", ba(h.advisorDocuments))
+	register("PATCH", "/api/business-admin/documents/{id}", "business_admin", ba(h.advisorDocument))
+	register("DELETE", "/api/business-admin/documents/{id}", "business_admin", ba(h.advisorDocument))
+	register("POST", "/api/business-admin/documents/{id}/versions", "business_admin", ba(h.advisorDocument))
+	register("GET", "/api/business-admin/documents/{id}/versions/{version}/file", "developer_or_business_admin", baOrDev(h.advisorDocument))
 	register("PUT", "/api/business-admin/roles/{id}/access-rules", "business_admin", ba(h.baRoleAccessRules))
 	register("GET", "/api/business-admin/available", "business_admin", ba(h.baAvailable))
 	register("POST", "/api/business-admin/copy-values", "business_admin", ba(h.baCopyValues))
@@ -772,6 +829,20 @@ func (h *handler) registerRoutes(mux *http.ServeMux, routes *[]RouteInfo) {
 	// Whether a tenant's people may change grid data from a chat connection.
 	register("GET", "/api/admin/connector-settings", "admin", adm(h.connectorSettings))
 	register("PUT", "/api/admin/connector-settings", "admin", adm(h.connectorSettings))
+	register("GET", "/api/admin/service-limits", "admin", adm(h.serviceLimits))
+	// The AI Advisor's key and call limits (stage 6, D2): the tenant's, by its
+	// tenant admin; an application's, by its developer; every edition.
+	register("GET", "/api/admin/advisor-key", "admin", adm(h.tenantAdvisorKey))
+	register("PUT", "/api/admin/advisor-key", "admin", adm(h.tenantAdvisorKey))
+	register("DELETE", "/api/admin/advisor-key", "admin", adm(h.tenantAdvisorKey))
+	register("GET", "/api/developer/advisor-key", "developer", dev(h.developerAdvisorKey))
+	register("PUT", "/api/developer/advisor-key", "developer", dev(h.developerAdvisorKey))
+	register("DELETE", "/api/developer/advisor-key", "developer", dev(h.developerAdvisorKey))
+	register("GET", "/api/developer/advisor-settings", "developer", dev(h.developerAdvisorSettings))
+	register("PUT", "/api/developer/advisor-settings", "developer", dev(h.developerAdvisorSettings))
+	register("GET", "/api/developer/action-policy", "developer", dev(h.developerActionPolicy))
+	register("PUT", "/api/developer/action-policy", "developer", dev(h.developerActionPolicy))
+	register("PUT", "/api/admin/service-limits", "admin", adm(h.serviceLimits))
 	// The Security check page (docs/SECURITY_CHECK.md): a tenant's checks for
 	// its administrators, the installation's for platform administrators.
 	register("GET", "/api/admin/security-check", "admin", adm(h.securityCheck))
@@ -889,6 +960,61 @@ func (h *handler) registerRoutes(mux *http.ServeMux, routes *[]RouteInfo) {
 
 	// Chart-data endpoint (any authenticated user)
 	register("POST", "/api/dashboard-widgets/{id}/chart-data", "any", cors(h.dashboardWidgetAction))
+	// The Forecast widget: the forecasting routes a business user reaches
+	// (D10), each for a widget on a dashboard they may open.
+	// The AI Advisor's chat (stage 7): the caller's own conversations, the
+	// evidence of their answers, and what the Advisor keeps about them.
+	register("GET", "/api/advisor", "any", cors(h.advisorChat))
+	register("POST", "/api/advisor/conversations", "any", cors(h.advisorConversations))
+	register("GET", "/api/advisor/conversations/{id}", "any", cors(h.advisorConversation))
+	register("PATCH", "/api/advisor/conversations/{id}", "any", cors(h.advisorConversation))
+	register("DELETE", "/api/advisor/conversations/{id}", "any", cors(h.advisorConversation))
+	register("POST", "/api/advisor/conversations/{id}/messages", "any", cors(h.advisorPost))
+	register("GET", "/api/advisor/messages/{id}/evidence", "any", cors(h.advisorEvidence))
+	register("GET", "/api/advisor/proposals", "any", cors(h.advisorProposals))
+	register("POST", "/api/advisor/proposals/{id}/{act}", "any", cors(h.advisorProposalAct))
+	register("GET", "/api/advisor/proposals/{id}/cells", "any", cors(h.advisorProposalCells))
+	register("GET", "/api/advisor/insights", "any", cors(h.advisorInsights))
+	register("POST", "/api/advisor/insights/{id}/{act}", "any", cors(h.advisorInsightAct))
+	register("GET", "/api/advisor/insights/{id}/link", "any", cors(h.advisorInsightLink))
+	register("POST", "/api/advisor/insights/{id}/mapping", "any", cors(h.advisorInsightMapping))
+	register("DELETE", "/api/advisor/names/{id}", "any", cors(h.advisorNameDelete))
+	register("GET", "/api/developer/advisor-searches", "developer", dev(h.developerAdvisorSearches))
+	register("GET", "/api/developer/advisor-insights", "developer", dev(h.developerAdvisorInsights))
+	register("POST", "/api/developer/advisor-insights", "developer", dev(h.developerAdvisorInsights))
+	register("PATCH", "/api/developer/advisor-insights/{id}", "developer", dev(h.developerAdvisorInsightCorrect))
+	register("POST", "/api/developer/advisor-insights/{id}/{act}", "developer", dev(h.developerAdvisorInsightAct))
+	register("GET", "/api/advisor/notify-pref", "any", cors(h.advisorNotifyPrefRoute))
+	register("PUT", "/api/advisor/notify-pref", "any", cors(h.advisorNotifyPrefRoute))
+	register("GET", "/api/advisor/memory", "any", cors(h.advisorMemory))
+	register("POST", "/api/advisor/feedback", "any", cors(h.advisorFeedbackRoute))
+	register("DELETE", "/api/advisor/feedback/{id}", "any", cors(h.advisorFeedbackDelete))
+	register("POST", "/api/advisor/memory", "any", cors(h.advisorMemory))
+	register("PATCH", "/api/advisor/memory/{id}", "any", cors(h.advisorMemoryItemRoute))
+	register("DELETE", "/api/advisor/memory/{id}", "any", cors(h.advisorMemoryItemRoute))
+	register("POST", "/api/dashboard-widgets/{id}/insights/research", "any", cors(h.insightsWidgetResearch))
+	register("GET", "/api/dashboard-widgets/{id}/insights/research", "any", cors(h.insightsWidgetResearch))
+	register("GET", "/api/dashboard-widgets/{id}/forecast", "any", cors(h.forecastWidgetSetup))
+	register("GET", "/api/dashboard-widgets/{id}/forecast/runs", "any", cors(h.forecastWidgetRuns))
+	register("POST", "/api/dashboard-widgets/{id}/forecast/runs", "any", cors(h.forecastWidgetRuns))
+	register("GET", "/api/dashboard-widgets/{id}/forecast/runs/{jobId}", "any", cors(h.forecastWidgetRun))
+	register("POST", "/api/dashboard-widgets/{id}/forecast/runs/{jobId}/cancel", "any", cors(h.forecastWidgetRunCancel))
+	register("POST", "/api/dashboard-widgets/{id}/forecast/runs/{jobId}/preview", "any", cors(h.forecastWidgetPreview))
+	register("POST", "/api/dashboard-widgets/{id}/forecast/runs/{jobId}/save", "any", cors(h.forecastWidgetSave))
+	register("GET", "/api/dashboard-widgets/{id}/forecast/runs/{jobId}/plan", "any", cors(h.forecastWidgetPlan))
+	register("GET", "/api/dashboard-widgets/{id}/forecast/presets", "any", cors(h.forecastWidgetPresets))
+	register("POST", "/api/dashboard-widgets/{id}/forecast/presets", "any", cors(h.forecastWidgetPresets))
+	register("DELETE", "/api/dashboard-widgets/{id}/forecast/presets/{presetId}", "any", cors(h.forecastWidgetPresetDelete))
+	// Optimisation widgets (D23): set up by the developer in the widget, run
+	// by whoever may open its dashboard, as themselves.
+	register("GET", "/api/dashboard-widgets/{id}/optimisation", "any", cors(h.optimisationWidgetSetup))
+	register("GET", "/api/dashboard-widgets/{id}/optimisation/runs", "any", cors(h.optimisationWidgetRuns))
+	register("POST", "/api/dashboard-widgets/{id}/optimisation/runs", "any", cors(h.optimisationWidgetRuns))
+	register("GET", "/api/dashboard-widgets/{id}/optimisation/runs/{jobId}", "any", cors(h.optimisationWidgetRun))
+	register("POST", "/api/dashboard-widgets/{id}/optimisation/runs/{jobId}/cancel", "any", cors(h.optimisationWidgetRunCancel))
+	register("POST", "/api/dashboard-widgets/{id}/optimisation/runs/{jobId}/preview", "any", cors(h.optimisationWidgetSave))
+	register("POST", "/api/dashboard-widgets/{id}/optimisation/runs/{jobId}/save", "any", cors(h.optimisationWidgetSave))
+	register("GET", "/api/dashboard-widgets/{id}/optimisation/runs/{jobId}/plan", "any", cors(h.optimisationWidgetPlan))
 }
 
 // ── middleware ─────────────────────────────────────────────────────────────────
@@ -2144,6 +2270,9 @@ type metricRow struct {
 	Format                 string  `json:"format"`
 	FormatDecimals         int     `json:"format_decimals"`
 	FormatCurrency         string  `json:"format_currency"`
+	// BlankAsZero: an input whose blank reads as 0 for charts, the AI
+	// Advisor's and the connector's reads, and forecasting (migration 227).
+	BlankAsZero bool `json:"blank_as_zero,omitempty"`
 	// PercentFraction: a percentage of a model holding fractions (0.25 is
 	// 25%; core.model percent_mode, migration 208): shown and typed ×100.
 	PercentFraction bool     `json:"percent_fraction,omitempty"`
@@ -2293,7 +2422,7 @@ func (h *handler) metrics(w http.ResponseWriter, r *http.Request) {
 		-- picking them out of every result of the revision scanned a
 		-- million rows, 0.25 s, per caller (2026-11-29).
 		SELECT m.id::text, m.name, m.is_input, m.formula,
-		       m.format, m.format_decimals, m.format_currency, m.time_summary,
+		       m.format, m.format_decimals, m.format_currency, m.time_summary, m.blank_as_zero,
 		       CASE WHEN m.is_input THEN li.value
 		            WHEN $3::boolean THEN NULL
 		            ELSE lc.value END AS value
@@ -2324,7 +2453,7 @@ func (h *handler) metrics(w http.ResponseWriter, r *http.Request) {
 	var result []metricRow
 	for rows.Next() {
 		var mr metricRow
-		if err := rows.Scan(&mr.ID, &mr.Name, &mr.IsInput, &mr.Formula, &mr.Format, &mr.FormatDecimals, &mr.FormatCurrency, &mr.TimeSummary, &mr.Value); err != nil {
+		if err := rows.Scan(&mr.ID, &mr.Name, &mr.IsInput, &mr.Formula, &mr.Format, &mr.FormatDecimals, &mr.FormatCurrency, &mr.TimeSummary, &mr.BlankAsZero, &mr.Value); err != nil {
 			jsonErr(w, err, http.StatusInternalServerError)
 			return
 		}
@@ -2553,6 +2682,17 @@ func (h *handler) cells(w http.ResponseWriter, r *http.Request) {
 				"revision_id": req.RevisionID,
 				"metric_id":   req.MetricID,
 				"grid_id":     sourceGridID,
+			}
+			// The members it touched, for investigations' check of who may
+			// see the change (stage 8).
+			if len(req.DimCodes) > 0 {
+				one := map[string][]string{}
+				for d, c := range req.DimCodes {
+					one[d] = []string{c}
+				}
+				if raw, err := json.Marshal(one); err == nil {
+					payload["members"] = string(raw)
+				}
 			}
 			h.workflowStore(ctx).DispatchEventRules(bgCtx, appID, req.RevisionID, "grid_change", sourceGridID, a.UserID, payload)
 		}
@@ -5297,10 +5437,31 @@ func (h *handler) developerRevisions(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			Name             string `json:"name"`
 			SourceRevisionID string `json:"source_revision_id"`
+			// ModelID may name the model in the body, as scripts do: the
+			// query's, or without one in the query, the model it is made in.
+			ModelID string `json:"model_id"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Name == "" {
-			jsonErr(w, fmt.Errorf("name is required"), http.StatusBadRequest)
+		if err := h.decodeKnownFields(r, &body); err != nil || body.Name == "" {
+			jsonErr(w, unknownFieldOr(err, fmt.Errorf("name is required")), http.StatusBadRequest)
 			return
+		}
+		if body.ModelID != "" && body.ModelID != modelID {
+			if r.URL.Query().Get("model_id") != "" {
+				jsonErr(w, fmt.Errorf("model_id: the body names another model than the query's"), http.StatusBadRequest)
+				return
+			}
+			if ok, err := h.actorCanAccessModel(ctx, act, body.ModelID); err != nil {
+				jsonErr(w, err, http.StatusInternalServerError)
+				return
+			} else if !ok {
+				jsonErr(w, fmt.Errorf("forbidden: model is outside your access scope"), http.StatusForbidden)
+				return
+			}
+			modelID = body.ModelID
+			activeRevName, activeRevID = nil, nil
+			_ = h.db.QueryRow(ctx,
+				`SELECT active_revision_name, active_revision_id::text FROM core.model WHERE id=$1::uuid`, modelID,
+			).Scan(&activeRevName, &activeRevID)
 		}
 
 		// A copy of a named revision is made in that revision's own model.
@@ -5319,7 +5480,7 @@ func (h *handler) developerRevisions(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			if srcModel != modelID {
-				if r.URL.Query().Get("model_id") != "" {
+				if r.URL.Query().Get("model_id") != "" || body.ModelID != "" {
 					jsonErr(w, fmt.Errorf("source_revision_id is a revision of another model than model_id"), http.StatusBadRequest)
 					return
 				}
@@ -5488,8 +5649,8 @@ func (h *handler) duplicateRevision(ctx context.Context, tx pgx.Tx, modelID, nam
 		-- 1. Copy metrics; capture old→new ID mapping via name join
 		new_metrics AS (
 			INSERT INTO model.metric_def
-			  (model_id, name, label, formula, storage_type, is_input, agg_rule, format, format_decimals, format_currency, time_summary, tags, revision_id, lineage_id, highlight_rules, picklist_allow_parents, closed_when, row_style, input_rules, approval_watch)
-			SELECT model_id, name, label, formula, storage_type, is_input, agg_rule, format, format_decimals, format_currency, time_summary, tags, $2::uuid, lineage_id, highlight_rules, picklist_allow_parents, closed_when, row_style, input_rules, approval_watch
+			  (model_id, name, label, formula, storage_type, is_input, agg_rule, format, format_decimals, format_currency, time_summary, tags, revision_id, lineage_id, highlight_rules, picklist_allow_parents, closed_when, row_style, input_rules, approval_watch, blank_as_zero)
+			SELECT model_id, name, label, formula, storage_type, is_input, agg_rule, format, format_decimals, format_currency, time_summary, tags, $2::uuid, lineage_id, highlight_rules, picklist_allow_parents, closed_when, row_style, input_rules, approval_watch, blank_as_zero
 			FROM model.metric_def WHERE model_id=$1::uuid AND revision_id=$3::uuid
 			RETURNING id AS new_id, name
 		),
@@ -6082,7 +6243,8 @@ func (h *handler) duplicateRevision(ctx context.Context, tx pgx.Tx, modelID, nam
 			INSERT INTO workflow.automation_rule
 			  (application_id, name, description, trigger_type, workflow_name, enabled,
 			   workflow_def_id, source_form_id, source_grid_id, source_integration_id,
-			   cron_expr, timezone, misfire_policy, max_retries, retry_backoff_seconds, fires_on_import, watch_fields, revision_id)
+			   cron_expr, timezone, misfire_policy, max_retries, retry_backoff_seconds, fires_on_import, watch_fields,
+			   action, forecast, optimisation, advisor, trigger_config, saved_by, revision_id)
 			SELECT ar.application_id, ar.name, ar.description, ar.trigger_type, ar.workflow_name, ar.enabled,
 				wm.new_id,
 				(SELECT nf.id FROM model.form_def ofd
@@ -6096,6 +6258,7 @@ func (h *handler) duplicateRevision(ctx context.Context, tx pgx.Tx, modelID, nam
 				          WHERE oi.id = ar.source_integration_id AND oi.model_id = $1::uuid
 				          HAVING count(*) = 1), ar.source_integration_id),
 				ar.cron_expr, ar.timezone, ar.misfire_policy, ar.max_retries, ar.retry_backoff_seconds, ar.fires_on_import, ar.watch_fields,
+				ar.action, ar.forecast, ar.optimisation, ar.advisor, ar.trigger_config, ar.saved_by,
 				$2::uuid
 			FROM workflow.automation_rule ar
 			LEFT JOIN wf_map wm ON wm.old_id = ar.workflow_def_id
@@ -6146,7 +6309,7 @@ func (h *handler) duplicateRevision(ctx context.Context, tx pgx.Tx, modelID, nam
 			SET ref_id = COALESCE(
 				(SELECT ng.id::text FROM model.grid_def og
 				 JOIN model.grid_def ng ON ng.model_id = og.model_id AND ng.name = og.name AND ng.revision_id = $2::uuid
-				 WHERE og.id::text = wm.old_ref_id AND wm.widget_type IN ('grid', 'chart', 'import')),
+				 WHERE og.id::text = wm.old_ref_id AND wm.widget_type IN ('grid', 'chart', 'import', 'forecast', 'optimisation')),
 				(SELECT nf.id::text FROM model.form_def ofd
 				 JOIN model.form_def nf ON nf.model_id = ofd.model_id AND nf.name = ofd.name AND nf.revision_id = $2::uuid
 				 WHERE ofd.id::text = wm.old_ref_id AND wm.widget_type IN ('form', 'board', 'gantt')),
@@ -6244,6 +6407,10 @@ func (h *handler) duplicateRevision(ctx context.Context, tx pgx.Tx, modelID, nam
 	// Tables keep who edits them and the dimension they keep.
 	if err := modeltransfer.RemapRevisionTables(ctx, tx, modelID, newID, srcRevID); err != nil {
 		return "", fmt.Errorf("revision table settings remap failed: %w", err)
+	}
+	// The forecasts its rules and "Run forecast" steps run read its own grids.
+	if err := modeltransfer.RemapRevisionForecasts(ctx, tx, modelID, newID, srcRevID); err != nil {
+		return "", fmt.Errorf("revision forecast remap failed: %w", err)
 	}
 
 	// Step K: carry business-role dashboard grants onto the copies. Business
@@ -6389,8 +6556,8 @@ func (h *handler) developerRevisionAction(w http.ResponseWriter, r *http.Request
 			Name        string  `json:"name"`
 			Description *string `json:"description"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			jsonErr(w, fmt.Errorf("invalid body"), http.StatusBadRequest)
+		if err := h.decodeKnownFields(r, &body); err != nil {
+			jsonErr(w, unknownFieldOr(err, fmt.Errorf("invalid body")), http.StatusBadRequest)
 			return
 		}
 		name, err := h.renameRevision(ctx, id, body.Name, body.Description)
@@ -6470,6 +6637,8 @@ type devMetric struct {
 	Format         string  `json:"format"`
 	FormatDecimals int     `json:"format_decimals"`
 	FormatCurrency string  `json:"format_currency"`
+	// BlankAsZero: as metricRow's.
+	BlankAsZero bool `json:"blank_as_zero"`
 	// PercentFraction: as metricRow's.
 	PercentFraction bool `json:"percent_fraction,omitempty"`
 	// TimeSummary is how the metric aggregates across a time dimension
@@ -6561,7 +6730,7 @@ func (h *handler) developerModel(w http.ResponseWriter, r *http.Request) {
 		SELECT m.id::text, m.name, m.is_input, m.formula, m.agg_rule,
 		       COALESCE(m.agg_numerator_metric_id::text,''), COALESCE(m.agg_denominator_metric_id::text,''),
 		       m.format, m.format_decimals, m.format_currency, m.time_summary, m.tags,
-		       COALESCE(m.picklist_dimension_id::text,''), m.picklist_allow_parents, m.highlight_rules, m.closed_when, m.row_style, m.approval_watch, m.input_rules,
+		       COALESCE(m.picklist_dimension_id::text,''), m.picklist_allow_parents, m.highlight_rules, m.closed_when, m.row_style, m.approval_watch, m.input_rules, m.blank_as_zero,
 		       COALESCE((SELECT jsonb_object_agg(r.dimension_id::text, r.rule) FROM model.metric_dimension_rule r WHERE r.metric_id = m.id), '{}'::jsonb),
 		       COALESCE(
 		           (SELECT string_agg(dep.name, ',')
@@ -6594,7 +6763,7 @@ func (h *handler) developerModel(w http.ResponseWriter, r *http.Request) {
 		var dependsOnCSV, dependedByCSV string
 		if err := rows.Scan(&dm.ID, &dm.Name, &dm.IsInput, &dm.Formula, &dm.AggRule,
 			&dm.AggNumeratorMetricID, &dm.AggDenominatorMetricID,
-			&dm.Format, &dm.FormatDecimals, &dm.FormatCurrency, &dm.TimeSummary, &dm.Tags, &dm.PicklistDimensionID, &dm.PicklistAllowParents, &dm.HighlightRules, &dm.ClosedWhen, &dm.RowStyle, &dm.ApprovalWatch, &dm.InputRules, &dm.DimensionRules, &dependsOnCSV, &dependedByCSV, &dm.CalcError); err != nil {
+			&dm.Format, &dm.FormatDecimals, &dm.FormatCurrency, &dm.TimeSummary, &dm.Tags, &dm.PicklistDimensionID, &dm.PicklistAllowParents, &dm.HighlightRules, &dm.ClosedWhen, &dm.RowStyle, &dm.ApprovalWatch, &dm.InputRules, &dm.BlankAsZero, &dm.DimensionRules, &dependsOnCSV, &dependedByCSV, &dm.CalcError); err != nil {
 			jsonErr(w, err, http.StatusInternalServerError)
 			return
 		}
@@ -6668,6 +6837,9 @@ type addMetricReq struct {
 	Format                 string `json:"format"`
 	FormatDecimals         int    `json:"format_decimals"`
 	FormatCurrency         string `json:"format_currency"`
+	// BlankAsZero: an input's blank reads as 0 (migration 227); ignored
+	// for a calculated metric.
+	BlankAsZero bool `json:"blank_as_zero"`
 	// TimeSummary: aggregation across a time dimension (spec §3.3). Empty
 	// defaults to sum.
 	TimeSummary string   `json:"time_summary"`
@@ -6703,7 +6875,7 @@ func (h *handler) developerMetrics(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 
 	var req addMetricReq
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := h.decodeKnownFields(r, &req); err != nil {
 		jsonErr(w, err, http.StatusBadRequest)
 		return
 	}
@@ -6853,19 +7025,19 @@ func (h *handler) developerMetrics(w http.ResponseWriter, r *http.Request) {
 	if req.RevisionID != "" {
 		metricInsertErr = tx.QueryRow(ctx, `
 			INSERT INTO model.metric_def (model_id, name, formula, is_input, revision_id, agg_rule, format, format_decimals, format_currency,
-			                              agg_numerator_metric_id, agg_denominator_metric_id, time_summary, tags)
-			VALUES ($1::uuid, $2, $3, $4, $5::uuid, $6, $7, $8, $9, NULLIF($10,'')::uuid, NULLIF($11,'')::uuid, $12, $13)
+			                              agg_numerator_metric_id, agg_denominator_metric_id, time_summary, tags, blank_as_zero)
+			VALUES ($1::uuid, $2, $3, $4, $5::uuid, $6, $7, $8, $9, NULLIF($10,'')::uuid, NULLIF($11,'')::uuid, $12, $13, $14)
 			RETURNING id::text
 		`, modelID, req.Name, formulaVal, req.IsInput, req.RevisionID, req.AggRule, req.Format, req.FormatDecimals, req.FormatCurrency,
-			req.AggNumeratorMetricID, req.AggDenominatorMetricID, req.TimeSummary, tags.Clean(req.Tags)).Scan(&newID)
+			req.AggNumeratorMetricID, req.AggDenominatorMetricID, req.TimeSummary, tags.Clean(req.Tags), req.IsInput && req.BlankAsZero).Scan(&newID)
 	} else {
 		metricInsertErr = tx.QueryRow(ctx, `
 			INSERT INTO model.metric_def (model_id, name, formula, is_input, agg_rule, format, format_decimals, format_currency,
-			                              agg_numerator_metric_id, agg_denominator_metric_id, time_summary, tags)
-			VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, NULLIF($9,'')::uuid, NULLIF($10,'')::uuid, $11, $12)
+			                              agg_numerator_metric_id, agg_denominator_metric_id, time_summary, tags, blank_as_zero)
+			VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, NULLIF($9,'')::uuid, NULLIF($10,'')::uuid, $11, $12, $13)
 			RETURNING id::text
 		`, modelID, req.Name, formulaVal, req.IsInput, req.AggRule, req.Format, req.FormatDecimals, req.FormatCurrency,
-			req.AggNumeratorMetricID, req.AggDenominatorMetricID, req.TimeSummary, tags.Clean(req.Tags)).Scan(&newID)
+			req.AggNumeratorMetricID, req.AggDenominatorMetricID, req.TimeSummary, tags.Clean(req.Tags), req.IsInput && req.BlankAsZero).Scan(&newID)
 	}
 	if metricInsertErr == nil && strings.TrimSpace(req.Label) != "" {
 		_, metricInsertErr = tx.Exec(ctx, `UPDATE model.metric_def SET label=$2 WHERE id=$1::uuid`, newID, strings.TrimSpace(req.Label))
@@ -7753,9 +7925,11 @@ func (h *handler) developerDimensions(w http.ResponseWriter, r *http.Request) {
 			DeriveMembers     bool    `json:"derive_members"`
 			// Users maintain its members (business_members.go).
 			BusinessMaintained bool `json:"business_maintained"`
+			// Label: its display name (migration 146), as a PATCH sets it.
+			Label string `json:"label"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			jsonErr(w, fmt.Errorf("invalid body"), http.StatusBadRequest)
+		if err := h.decodeKnownFields(r, &body); err != nil {
+			jsonErr(w, unknownFieldOr(err, fmt.Errorf("invalid body")), http.StatusBadRequest)
 			return
 		}
 		if body.BusinessMaintained && (body.DimensionType == timedim.TypeTime || body.SourceDimensionID != nil) {
@@ -7764,6 +7938,10 @@ func (h *handler) developerDimensions(w http.ResponseWriter, r *http.Request) {
 		}
 		if body.Name == "" {
 			jsonErr(w, fmt.Errorf("name required"), http.StatusBadRequest)
+			return
+		}
+		if len(strings.TrimSpace(body.Label)) > 80 {
+			jsonErr(w, fmt.Errorf("label: at most 80 characters"), http.StatusBadRequest)
 			return
 		}
 		// The body's revision names the model when the application has
@@ -7859,6 +8037,12 @@ func (h *handler) developerDimensions(w http.ResponseWriter, r *http.Request) {
 			}
 			jsonErr(w, fmt.Errorf("insert dimension: %w", dimInsertErr), http.StatusInternalServerError)
 			return
+		}
+		if strings.TrimSpace(body.Label) != "" {
+			if _, err := h.db.Exec(ctx, `UPDATE model.dimension_def SET label = btrim($2) WHERE id=$1::uuid`, newID, body.Label); err != nil {
+				jsonErr(w, err, http.StatusInternalServerError)
+				return
+			}
 		}
 		if body.BusinessMaintained {
 			if _, err := h.db.Exec(ctx, `UPDATE model.dimension_def SET business_maintained = true WHERE id=$1::uuid`, newID); err != nil {
@@ -9837,8 +10021,8 @@ func (h *handler) importDimensionMembers(w http.ResponseWriter, r *http.Request)
 		// refusal names (the CSV sent is the wizard's, rebuilt).
 		RowLines []int `json:"row_lines"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.DimensionID == "" || body.CSV == "" {
-		jsonErr(w, fmt.Errorf("dimension_id and csv are required"), http.StatusBadRequest)
+	if err := h.decodeKnownFields(r, &body); err != nil || body.DimensionID == "" || body.CSV == "" {
+		jsonErr(w, unknownFieldOr(err, fmt.Errorf("dimension_id and csv are required")), http.StatusBadRequest)
 		return
 	}
 	if !h.requireResourceAccess(w, r, "dimension", body.DimensionID) {
@@ -10611,8 +10795,8 @@ func (h *handler) developerIntegrationAction(w http.ResponseWriter, r *http.Requ
 		var body struct {
 			Config json.RawMessage `json:"config"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body.Config) == 0 {
-			jsonErr(w, fmt.Errorf("config required"), http.StatusBadRequest)
+		if err := h.decodeKnownFields(r, &body); err != nil || len(body.Config) == 0 {
+			jsonErr(w, unknownFieldOr(err, fmt.Errorf("config required")), http.StatusBadRequest)
 			return
 		}
 		// A table loader's replace_by must be a field it may replace by,
@@ -10697,8 +10881,8 @@ func (h *handler) developerIntegrationAction(w http.ResponseWriter, r *http.Requ
 			Status     *string   `json:"status"`
 			Tags       *[]string `json:"tags"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Name == "" {
-			jsonErr(w, fmt.Errorf("invalid body"), http.StatusBadRequest)
+		if err := h.decodeKnownFields(r, &body); err != nil || body.Name == "" {
+			jsonErr(w, unknownFieldOr(err, fmt.Errorf("invalid body")), http.StatusBadRequest)
 			return
 		}
 		if body.Status != nil && *body.Status != "draft" && *body.Status != "active" {
@@ -11379,7 +11563,7 @@ func decodePostingBody(r *http.Request, v any) error {
 	if field, ok := strings.CutPrefix(err.Error(), "json: unknown field "); ok {
 		return fmt.Errorf("%s is no key of a posting: it takes %s", field, postingKeys)
 	}
-	return fmt.Errorf("invalid body: %v", err)
+	return fmt.Errorf("invalid body: %w", err)
 }
 
 func (h *handler) developerFormIntegrationAction(w http.ResponseWriter, r *http.Request) {
@@ -12566,8 +12750,8 @@ func (h *handler) formsRouter(w http.ResponseWriter, r *http.Request) {
 				Revision   string         `json:"revision"`
 				Version    string         `json:"version"`
 			}
-			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-				jsonErr(w, fmt.Errorf("invalid body"), http.StatusBadRequest)
+			if err := h.decodeKnownFields(r, &body); err != nil {
+				jsonErr(w, unknownFieldOr(err, fmt.Errorf("invalid body")), http.StatusBadRequest)
 				return
 			}
 			if body.Status == "" {
@@ -13124,8 +13308,10 @@ func (h *handler) automationRules(w http.ResponseWriter, r *http.Request) {
 
 	if r.Method == http.MethodPost {
 		var body struct {
-			Name                string `json:"name"`
-			Description         string `json:"description"`
+			Name        string `json:"name"`
+			Description string `json:"description"`
+			// Enabled: false makes the rule switched off; left out, on.
+			Enabled             *bool  `json:"enabled"`
 			TriggerType         string `json:"trigger_type"`
 			WorkflowName        string `json:"workflow_name"`
 			WorkflowDefID       string `json:"workflow_def_id"`
@@ -13140,13 +13326,55 @@ func (h *handler) automationRules(w http.ResponseWriter, r *http.Request) {
 			FiresOnImport       *bool  `json:"fires_on_import"`
 			// WatchFields: a record_updated rule's fields (migration 199).
 			WatchFields *[]string `json:"watch_fields"`
+			// Action: "workflow" (default), "forecast" with Forecast's
+			// settings (forecast_auto.go) or "optimise" with
+			// Optimisation's (optimisation_auto.go).
+			Action       string          `json:"action"`
+			Forecast     json.RawMessage `json:"forecast"`
+			Optimisation json.RawMessage `json:"optimisation"`
+			Advisor      json.RawMessage `json:"advisor"`
+			// TriggerConfig: a kpi_threshold's or workflow_event's settings
+			// (trigger_checks.go).
+			TriggerConfig json.RawMessage `json:"trigger_config"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			jsonErr(w, fmt.Errorf("invalid body"), http.StatusBadRequest)
+		if err := h.decodeKnownFields(r, &body); err != nil {
+			jsonErr(w, unknownFieldOr(err, fmt.Errorf("invalid body")), http.StatusBadRequest)
 			return
 		}
 		if body.TriggerType == "" {
 			body.TriggerType = "manual"
+		}
+		triggerConfig, err := h.checkTriggerConfig(ctx, revisionID, body.TriggerType, body.TriggerConfig)
+		if err != nil {
+			writeStatusErr(w, err)
+			return
+		}
+		if body.Action == workflow.RuleActionAdvisor {
+			if _, err := h.checkAdvisorRuleSettings(ctx, appID, body.Advisor); err != nil {
+				writeStatusErr(w, err)
+				return
+			}
+		}
+		if body.Action == "" {
+			body.Action = "workflow"
+		}
+		if body.Action == workflow.RuleActionForecast || body.Action == workflow.RuleActionOptimise {
+			if msg := forecastRuleRefusal(body.TriggerType); msg != "" {
+				jsonErr(w, errors.New(msg), http.StatusBadRequest)
+				return
+			}
+		}
+		if body.Action == workflow.RuleActionForecast {
+			if _, _, err := h.checkForecastDef(ctx, appID, revisionID, body.Forecast); err != nil {
+				writeStatusErr(w, err)
+				return
+			}
+		}
+		if body.Action == workflow.RuleActionOptimise {
+			if _, _, err := h.checkOptimisationDef(ctx, appID, revisionID, body.Optimisation); err != nil {
+				writeStatusErr(w, err)
+				return
+			}
 		}
 		var sched *workflow.ScheduleConfig
 		if body.TriggerType == "schedule" {
@@ -13183,13 +13411,54 @@ func (h *handler) automationRules(w http.ResponseWriter, r *http.Request) {
 			}
 			rule.WatchFields = *body.WatchFields
 		}
+		settings := body.Forecast
+		switch body.Action {
+		case workflow.RuleActionOptimise:
+			settings = body.Optimisation
+		case workflow.RuleActionAdvisor:
+			settings = body.Advisor
+		}
+		if err := store.SetRuleAction(ctx, rule.ID, body.Action, settings); err != nil {
+			jsonErr(w, err, ruleErrStatus(err))
+			return
+		}
+		if triggerConfig != nil {
+			if err := store.SetRuleTrigger(ctx, rule.ID, triggerConfig); err != nil {
+				jsonErr(w, err, http.StatusInternalServerError)
+				return
+			}
+			rule.TriggerConfig = triggerConfig
+		}
+		rule.Action, rule.Forecast, rule.Optimisation, rule.Advisor = body.Action, nil, nil, nil
+		switch body.Action {
+		case workflow.RuleActionForecast:
+			rule.Forecast = body.Forecast
+		case workflow.RuleActionOptimise:
+			rule.Optimisation = body.Optimisation
+		case workflow.RuleActionAdvisor:
+			rule.Advisor = body.Advisor
+		}
 		if a, e := h.resolveActor(ctx, r); e == nil {
+			if err := store.SetRuleSavedBy(ctx, rule.ID, a.UserID); err != nil {
+				jsonErr(w, err, http.StatusInternalServerError)
+				return
+			}
+			rule.SavedBy = a.UserID
 			auditlog.Log(ctx, h.db.For(ctx), h.log, auditlog.Fields{
 				Category: auditlog.CategoryModelChange, EventType: auditlog.EventAutomationRuleCreated,
 				ActorUserID: a.UserID, ActorRole: strings.Join(a.Roles, ","),
 				ApplicationID: rule.ApplicationID, ResourceType: "automation_rule", ResourceID: rule.ID, RevisionID: rule.RevisionID,
 				Metadata: map[string]string{"name": body.Name, "trigger_type": body.TriggerType},
 			})
+		}
+		// A rule made switched off (scripts send "enabled": false, which
+		// was dropped without a word, and the rule ran).
+		if body.Enabled != nil && !*body.Enabled {
+			if _, err := h.db.For(ctx).Exec(ctx, `UPDATE workflow.automation_rule SET enabled = false WHERE id = $1::uuid`, rule.ID); err != nil {
+				jsonErr(w, err, http.StatusInternalServerError)
+				return
+			}
+			rule.Enabled = false
 		}
 		jsonOK(w, rule)
 		return
@@ -13298,9 +13567,15 @@ func (h *handler) automationTrigger(w http.ResponseWriter, r *http.Request) {
 		body.Payload = map[string]string{}
 	}
 
-	exec, err := store.TriggerRule(ctx, ruleID, userID, body.Payload)
+	exec, err := store.TriggerRuleByHand(ctx, ruleID, userID, body.Payload)
 	if err != nil {
+		var se *statusError
+		var unavailable errServiceUnavailable
 		switch {
+		case errors.As(err, &unavailable):
+			h.answerEnqueued(w, r, nil, err) // a forecast rule, and the engine is not running
+		case errors.As(err, &se):
+			writeStatusErr(w, err) // a forecast rule's refusal (forecast_auto.go)
 		case errors.Is(err, workflow.ErrWorkflowNotPublished):
 			jsonErr(w, err, http.StatusBadRequest)
 		case errors.Is(err, workflow.ErrNoRACIScope):
@@ -13381,6 +13656,9 @@ func (h *handler) developerMetricAction(w http.ResponseWriter, r *http.Request) 
 			PicklistDimensionID *string `json:"picklist_dimension_id"`
 			// PicklistAllowParents: omitted keeps it.
 			PicklistAllowParents *bool `json:"picklist_allow_parents"`
+			// BlankAsZero: an input's blank reads as 0 (migration 227);
+			// omitted keeps it, and a calculated metric holds none.
+			BlankAsZero *bool `json:"blank_as_zero"`
 			// Omitted leaves the metric's tags as they are.
 			Tags *[]string `json:"tags"`
 			// Omitted leaves the label; "" clears it back to the label
@@ -13412,8 +13690,8 @@ func (h *handler) developerMetricAction(w http.ResponseWriter, r *http.Request) 
 			IsInput    *bool `json:"is_input"`
 			DropValues bool  `json:"drop_values"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&patch); err != nil {
-			jsonErr(w, fmt.Errorf("invalid body"), http.StatusBadRequest)
+		if err := h.decodeKnownFields(r, &patch); err != nil {
+			jsonErr(w, unknownFieldOr(err, fmt.Errorf("invalid body")), http.StatusBadRequest)
 			return
 		}
 		// Resolve model for dependency lookup and formula validation, and the
@@ -13746,11 +14024,12 @@ func (h *handler) developerMetricAction(w http.ResponseWriter, r *http.Request) 
 			    agg_numerator_metric_id=NULLIF($8,'')::uuid, agg_denominator_metric_id=NULLIF($9,'')::uuid,
 			    time_summary=$10, tags=COALESCE($11, tags), picklist_dimension_id=NULLIF($12,'')::uuid,
 			    picklist_allow_parents = CASE WHEN NULLIF($12,'') IS NULL THEN false ELSE COALESCE($13, picklist_allow_parents) END,
-			    is_input=$14
+			    is_input=$14,
+			    blank_as_zero = CASE WHEN $14 THEN COALESCE($15, blank_as_zero) ELSE false END
 			WHERE id=$1::uuid`,
 			metricID, body.Name, formulaPtr, body.AggRule, body.Format, body.FormatDecimals, body.FormatCurrency,
 			body.AggNumeratorMetricID, body.AggDenominatorMetricID, body.TimeSummary, optionalTags(body.Tags), body.PicklistDimensionID,
-			patch.PicklistAllowParents, metricIsInput); err != nil {
+			patch.PicklistAllowParents, metricIsInput, patch.BlankAsZero); err != nil {
 			if metricformula.IsUniqueViolation(err) {
 				jsonErr(w, metricformula.MetricNameTaken(err, body.Name), http.StatusConflict)
 				return
@@ -14019,8 +14298,8 @@ func (h *handler) reorderGridMetrics(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		MetricIDs []string `json:"metric_ids"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.MetricIDs == nil {
-		jsonErr(w, fmt.Errorf("metric_ids is required: every metric of the grid, in the wanted order"), http.StatusBadRequest)
+	if err := h.decodeKnownFields(r, &body); err != nil || body.MetricIDs == nil {
+		jsonErr(w, unknownFieldOr(err, fmt.Errorf("metric_ids is required: every metric of the grid, in the wanted order")), http.StatusBadRequest)
 		return
 	}
 	if err := modeledit.ReorderGridMetrics(ctx, h.db, gridID, body.MetricIDs); err != nil {
@@ -14087,8 +14366,8 @@ func (h *handler) reorderDimensionMembers(w http.ResponseWriter, r *http.Request
 		ParentMemberID *string  `json:"parent_member_id"`
 		MemberIDs      []string `json:"member_ids"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		jsonErr(w, fmt.Errorf("invalid body"), http.StatusBadRequest)
+	if err := h.decodeKnownFields(r, &body); err != nil {
+		jsonErr(w, unknownFieldOr(err, fmt.Errorf("invalid body")), http.StatusBadRequest)
 		return
 	}
 	if body.MemberIDs == nil {
@@ -14449,8 +14728,8 @@ func (h *handler) developerDimensionAction(w http.ResponseWriter, r *http.Reques
 				// Formula makes it a calculated member ({RF} - {LY}).
 				Formula string `json:"formula"`
 			}
-			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-				jsonErr(w, fmt.Errorf("invalid body"), http.StatusBadRequest)
+			if err := h.decodeKnownFields(r, &body); err != nil {
+				jsonErr(w, unknownFieldOr(err, fmt.Errorf("invalid body")), http.StatusBadRequest)
 				return
 			}
 			props, err := metricformula.CheckMemberProperties(ctx, h.db.For(ctx), dimID, body.Properties, nil)
@@ -14806,8 +15085,8 @@ func (h *handler) developerDimensionAction(w http.ResponseWriter, r *http.Reques
 				// Label: what the console shows; "" shows the name.
 				Label string `json:"label"`
 			}
-			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-				jsonErr(w, fmt.Errorf("invalid body"), http.StatusBadRequest)
+			if err := h.decodeKnownFields(r, &body); err != nil {
+				jsonErr(w, unknownFieldOr(err, fmt.Errorf("invalid body")), http.StatusBadRequest)
 				return
 			}
 			body.Name = strings.TrimSpace(body.Name)
@@ -14881,8 +15160,8 @@ func (h *handler) developerDimensionAction(w http.ResponseWriter, r *http.Reques
 				// omitted keeps it.
 				Label *string `json:"label"`
 			}
-			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-				jsonErr(w, fmt.Errorf("invalid body"), http.StatusBadRequest)
+			if err := h.decodeKnownFields(r, &body); err != nil {
+				jsonErr(w, unknownFieldOr(err, fmt.Errorf("invalid body")), http.StatusBadRequest)
 				return
 			}
 			// A partial update: a field left out keeps its value.
@@ -15414,7 +15693,8 @@ func (h *handler) adminApplicationAction(w http.ResponseWriter, r *http.Request)
 	ctx := r.Context()
 	// An admin acting on an application of a tenant they are not a member of
 	// is not routed by the middleware; the directory says which database
-	// holds it. ctx itself stays where the actor is, for the audit row.
+	// holds it. The audit rows go there too: the actor's own database holds
+	// no such application, and the rows' foreign key refused them.
 	tctx := h.tenantCtxForApplication(ctx, id)
 	// A tenant admin renames or deletes applications of their own tenant
 	// only; the platform admin any (parity audit, 2026-09-20).
@@ -15441,7 +15721,7 @@ func (h *handler) adminApplicationAction(w http.ResponseWriter, r *http.Request)
 			return
 		}
 		if a, e := h.resolveActor(ctx, r); e == nil {
-			auditlog.Log(ctx, h.db.For(ctx), h.log, auditlog.Fields{
+			auditlog.Log(tctx, h.db.For(tctx), h.log, auditlog.Fields{
 				Category: auditlog.CategoryAdmin, EventType: auditlog.EventApplicationUpdated,
 				ActorUserID: a.UserID, ActorRole: strings.Join(a.Roles, ","),
 				ApplicationID: id, ResourceType: "application", ResourceID: id,
@@ -15475,7 +15755,7 @@ func (h *handler) adminApplicationAction(w http.ResponseWriter, r *http.Request)
 		}
 		h.remeasureStorage(tctx, appCustomer)
 		if a, e := h.resolveActor(ctx, r); e == nil {
-			auditlog.Log(ctx, h.db.For(ctx), h.log, auditlog.Fields{
+			auditlog.Log(tctx, h.db.For(tctx), h.log, auditlog.Fields{
 				Category: auditlog.CategoryAdmin, EventType: auditlog.EventApplicationDeleted,
 				ActorUserID: a.UserID, ActorRole: strings.Join(a.Roles, ","),
 				// ApplicationID intentionally left unset: the FK (migration
@@ -15560,8 +15840,10 @@ func (h *handler) adminModels(w http.ResponseWriter, r *http.Request) {
 		jsonErr(w, err, http.StatusInternalServerError)
 		return
 	}
+	// The event is written where the application is: with a database per
+	// tenant, a platform admin's own database holds no such application.
 	if a, e := h.resolveActor(ctx, r); e == nil {
-		auditlog.Log(ctx, h.db.For(ctx), h.log, auditlog.Fields{
+		auditlog.Log(tctx, h.db.For(tctx), h.log, auditlog.Fields{
 			Category: auditlog.CategoryAdmin, EventType: auditlog.EventModelCreated,
 			ActorUserID: a.UserID, ActorRole: strings.Join(a.Roles, ","),
 			ApplicationID: body.ApplicationID, ResourceType: "model", ResourceID: id,
@@ -15637,7 +15919,7 @@ func (h *handler) adminModelAction(w http.ResponseWriter, r *http.Request) {
 			jsonErr(w, fmt.Errorf("invalid body"), http.StatusBadRequest)
 			return
 		}
-		if err := body.clean(); err != nil {
+		if err := body.cleanModel(); err != nil {
 			jsonErr(w, err, http.StatusBadRequest)
 			return
 		}
@@ -15656,6 +15938,9 @@ func (h *handler) adminModelAction(w http.ResponseWriter, r *http.Request) {
 				ApplicationID: appID, ResourceType: "model", ResourceID: id,
 				Metadata: body.auditMetadata(),
 			})
+			if body.Description != nil {
+				h.logDescription(ctx, "model", id, *body.Description, a)
+			}
 		}
 		jsonOK(w, map[string]string{"status": "ok"})
 		return
@@ -17179,10 +17464,67 @@ func (h *handler) automationRuleAction(w http.ResponseWriter, r *http.Request) {
 			FiresOnImport       *bool  `json:"fires_on_import"`
 			// WatchFields: a record_updated rule's fields (migration 199).
 			WatchFields *[]string `json:"watch_fields"`
+			// Action, Forecast and Optimisation: what the rule does
+			// (forecast_auto.go, optimisation_auto.go).
+			Action        *string         `json:"action"`
+			Forecast      json.RawMessage `json:"forecast"`
+			Optimisation  json.RawMessage `json:"optimisation"`
+			Advisor       json.RawMessage `json:"advisor"`
+			TriggerConfig json.RawMessage `json:"trigger_config"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			jsonErr(w, fmt.Errorf("invalid body"), http.StatusBadRequest)
+		if err := h.decodeKnownFields(r, &body); err != nil {
+			jsonErr(w, unknownFieldOr(err, fmt.Errorf("invalid body")), http.StatusBadRequest)
 			return
+		}
+		// What the rule does after this change, checked before anything
+		// changes: a forecast's settings against the rule's revision.
+		var curAction, curTrigger, curRevision string
+		var curForecast, curOptimisation, curAdvisor []byte
+		if err := h.db.QueryRow(ctx, `SELECT action, trigger_type::text, COALESCE(revision_id::text, ''), forecast, optimisation, advisor
+			FROM workflow.automation_rule WHERE id = $1::uuid`, ruleID).Scan(&curAction, &curTrigger, &curRevision, &curForecast, &curOptimisation, &curAdvisor); err != nil {
+			jsonErr(w, fmt.Errorf("automation rule not found"), http.StatusNotFound)
+			return
+		}
+		newAction, newForecast, newOptimisation, newTrigger := curAction, json.RawMessage(curForecast), json.RawMessage(curOptimisation), curTrigger
+		newAdvisor := json.RawMessage(curAdvisor)
+		if len(body.Advisor) > 0 {
+			newAdvisor = body.Advisor
+		}
+		if body.Action != nil {
+			newAction = *body.Action
+		}
+		if newAction == workflow.RuleActionAdvisor && (body.Action != nil || len(body.Advisor) > 0) {
+			if _, err := h.checkAdvisorRuleSettings(ctx, ruleAppID, newAdvisor); err != nil {
+				writeStatusErr(w, err)
+				return
+			}
+		}
+		if len(body.Forecast) > 0 {
+			newForecast = body.Forecast
+		}
+		if len(body.Optimisation) > 0 {
+			newOptimisation = body.Optimisation
+		}
+		if body.TriggerType != "" {
+			newTrigger = body.TriggerType
+		}
+		if newAction == workflow.RuleActionForecast || newAction == workflow.RuleActionOptimise {
+			if msg := forecastRuleRefusal(newTrigger); msg != "" {
+				jsonErr(w, errors.New(msg), http.StatusBadRequest)
+				return
+			}
+		}
+		if newAction == workflow.RuleActionForecast && (body.Action != nil || len(body.Forecast) > 0) {
+			if _, _, err := h.checkForecastDef(ctx, ruleAppID, curRevision, newForecast); err != nil {
+				writeStatusErr(w, err)
+				return
+			}
+		}
+		if newAction == workflow.RuleActionOptimise && (body.Action != nil || len(body.Optimisation) > 0) {
+			if _, _, err := h.checkOptimisationDef(ctx, ruleAppID, curRevision, newOptimisation); err != nil {
+				writeStatusErr(w, err)
+				return
+			}
 		}
 		// A CronExpr in the body means the caller means to (re)configure
 		// scheduling; omitting it leaves an existing schedule untouched.
@@ -17209,10 +17551,31 @@ func (h *handler) automationRuleAction(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+		// A trigger's settings follow its type: given anew, or kept when the
+		// type stays (a type that needs none drops them).
+		var triggerConfig json.RawMessage
+		changeTrigger := len(body.TriggerConfig) > 0 || (body.TriggerType != "" && body.TriggerType != curTrigger)
+		if changeTrigger {
+			cfg := body.TriggerConfig
+			if len(cfg) == 0 && newTrigger == curTrigger {
+				_ = h.db.QueryRow(ctx, `SELECT trigger_config FROM workflow.automation_rule WHERE id = $1::uuid`, ruleID).Scan(&cfg)
+			}
+			if triggerConfig, err = h.checkTriggerConfig(ctx, curRevision, newTrigger, cfg); err != nil {
+				writeStatusErr(w, err)
+				return
+			}
+		}
 		updated, err := store.UpdateAutomationRuleScoped(ctx, ruleID, body.Name, body.Description, body.TriggerType, body.WorkflowName, body.WorkflowDefID, body.SourceFormID, body.SourceGridID, body.SourceIntegrationID, body.Enabled, sched)
 		if err != nil {
 			jsonErr(w, err, ruleErrStatus(err))
 			return
+		}
+		if changeTrigger {
+			if err := store.SetRuleTrigger(ctx, ruleID, triggerConfig); err != nil {
+				jsonErr(w, err, http.StatusInternalServerError)
+				return
+			}
+			updated.TriggerConfig = triggerConfig
 		}
 		if body.FiresOnImport != nil {
 			if err := store.SetRuleFiresOnImport(ctx, ruleID, *body.FiresOnImport); err != nil {
@@ -17227,6 +17590,32 @@ func (h *handler) automationRuleAction(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			updated.WatchFields = *body.WatchFields
+		}
+		if body.Action != nil || len(body.Forecast) > 0 || len(body.Optimisation) > 0 || len(body.Advisor) > 0 {
+			settings := newForecast
+			switch newAction {
+			case workflow.RuleActionOptimise:
+				settings = newOptimisation
+			case workflow.RuleActionAdvisor:
+				settings = newAdvisor
+			}
+			if err := store.SetRuleAction(ctx, ruleID, newAction, settings); err != nil {
+				jsonErr(w, err, ruleErrStatus(err))
+				return
+			}
+		}
+		if err := store.SetRuleSavedBy(ctx, ruleID, act.UserID); err != nil {
+			jsonErr(w, err, http.StatusInternalServerError)
+			return
+		}
+		updated.Action, updated.SavedBy, updated.Forecast, updated.Optimisation, updated.Advisor = newAction, act.UserID, nil, nil, nil
+		switch newAction {
+		case workflow.RuleActionForecast:
+			updated.Forecast = newForecast
+		case workflow.RuleActionOptimise:
+			updated.Optimisation = newOptimisation
+		case workflow.RuleActionAdvisor:
+			updated.Advisor = newAdvisor
 		}
 		if a, e := h.resolveActor(ctx, r); e == nil {
 			auditlog.Log(ctx, h.db.For(ctx), h.log, auditlog.Fields{
@@ -17295,6 +17684,14 @@ func jsonErr(w http.ResponseWriter, err error, code int) {
 	if errors.As(err, &pgErr) && pgErr.Code == keptMemberCode {
 		w.WriteHeader(http.StatusConflict)
 		_ = json.NewEncoder(w).Encode(map[string]string{"error": pgErr.Message, "code": "kept_by_table"})
+		return
+	}
+	// A body the JSON decoder could not read, on whichever path: in words,
+	// not the decoder's ("json: cannot unmarshal string into Go struct
+	// field …", read by the UAT of 2026-12-31).
+	if msg, ok := plainDecodeError(err); ok {
+		w.WriteHeader(code)
+		_ = json.NewEncoder(w).Encode(map[string]string{"error": msg})
 		return
 	}
 	w.WriteHeader(code)
@@ -17421,8 +17818,8 @@ func (h *handler) developerGrids(w http.ResponseWriter, r *http.Request) {
 			RevisionID string   `json:"revision_id"`
 			Tags       []string `json:"tags"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Name == "" {
-			jsonErr(w, fmt.Errorf("name required"), http.StatusBadRequest)
+		if err := h.decodeKnownFields(r, &body); err != nil || body.Name == "" {
+			jsonErr(w, unknownFieldOr(err, fmt.Errorf("name required")), http.StatusBadRequest)
 			return
 		}
 		modelID = h.pinModelForBodyRevision(ctx, r, modelID, body.RevisionID)
@@ -17525,8 +17922,8 @@ func (h *handler) developerGridAction(w http.ResponseWriter, r *http.Request) {
 				// none (modeledit.SetGridRollupSource).
 				RollupSourceGridID *string `json:"rollup_source_grid_id"`
 			}
-			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-				jsonErr(w, fmt.Errorf("invalid JSON body"), http.StatusBadRequest)
+			if err := h.decodeKnownFields(r, &body); err != nil {
+				jsonErr(w, unknownFieldOr(err, fmt.Errorf("invalid JSON body")), http.StatusBadRequest)
 				return
 			}
 			if body.Name == nil && body.Tags == nil && body.RollupSourceGridID == nil {
@@ -17630,7 +18027,7 @@ func (h *handler) developerGridAction(w http.ResponseWriter, r *http.Request) {
 			var body struct {
 				Members map[string]string `json:"members"`
 			}
-			if err := json.NewDecoder(r.Body).Decode(&body); err != nil && !errors.Is(err, io.EOF) {
+			if err := h.decodeKnownFields(r, &body); err != nil && !errors.Is(err, io.EOF) {
 				jsonErr(w, fmt.Errorf("invalid body: %w", err), http.StatusBadRequest)
 				return
 			}
@@ -17690,7 +18087,7 @@ func (h *handler) developerGridAction(w http.ResponseWriter, r *http.Request) {
 			var body struct {
 				Member string `json:"member"`
 			}
-			if err := json.NewDecoder(r.Body).Decode(&body); err != nil && !errors.Is(err, io.EOF) {
+			if err := h.decodeKnownFields(r, &body); err != nil && !errors.Is(err, io.EOF) {
 				jsonErr(w, fmt.Errorf("invalid body: %w", err), http.StatusBadRequest)
 				return
 			}
@@ -17715,8 +18112,8 @@ func (h *handler) developerGridAction(w http.ResponseWriter, r *http.Request) {
 			var body struct {
 				DisplayLevel *int `json:"display_level"`
 			}
-			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-				jsonErr(w, fmt.Errorf("invalid body"), http.StatusBadRequest)
+			if err := h.decodeKnownFields(r, &body); err != nil {
+				jsonErr(w, unknownFieldOr(err, fmt.Errorf("invalid body")), http.StatusBadRequest)
 				return
 			}
 			if _, err := h.db.Exec(ctx,
@@ -17810,8 +18207,8 @@ func (h *handler) developerFolders(w http.ResponseWriter, r *http.Request) {
 			Name     string `json:"name"`
 			ParentID string `json:"parent_id"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || strings.TrimSpace(body.Name) == "" {
-			jsonErr(w, fmt.Errorf("name required"), http.StatusBadRequest)
+		if err := h.decodeKnownFields(r, &body); err != nil || strings.TrimSpace(body.Name) == "" {
+			jsonErr(w, unknownFieldOr(err, fmt.Errorf("name required")), http.StatusBadRequest)
 			return
 		}
 		if err := h.validateFolderParent(ctx, modelID, revisionID, "", body.ParentID); err != nil {
@@ -17870,8 +18267,8 @@ func (h *handler) developerFolderAction(w http.ResponseWriter, r *http.Request) 
 			Name     *string         `json:"name"`
 			ParentID json.RawMessage `json:"parent_id"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			jsonErr(w, fmt.Errorf("invalid JSON body"), http.StatusBadRequest)
+		if err := h.decodeKnownFields(r, &body); err != nil {
+			jsonErr(w, unknownFieldOr(err, fmt.Errorf("invalid JSON body")), http.StatusBadRequest)
 			return
 		}
 		if body.Name == nil && len(body.ParentID) == 0 {
@@ -18145,8 +18542,8 @@ func (h *handler) developerDashboards(w http.ResponseWriter, r *http.Request) {
 			FolderID    string                       `json:"folder_id"`
 			SelectorBar []modeledit.SelectorBarEntry `json:"selector_bar"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Name == "" {
-			jsonErr(w, fmt.Errorf("name required"), http.StatusBadRequest)
+		if err := h.decodeKnownFields(r, &body); err != nil || body.Name == "" {
+			jsonErr(w, unknownFieldOr(err, fmt.Errorf("name required")), http.StatusBadRequest)
 			return
 		}
 		body.Tags = tags.Clean(body.Tags)
@@ -18218,6 +18615,8 @@ var widgetRefOwnerSQL = map[string]string{
 	"board":              `SELECT model_id::text, COALESCE(revision_id::text,'') FROM model.form_def WHERE id=$1::uuid`,
 	"metric_kpi":         `SELECT model_id::text, COALESCE(revision_id::text,'') FROM model.metric_def WHERE id=$1::uuid`,
 	"integration_button": `SELECT model_id::text, COALESCE(revision_id::text,'') FROM model.integration_def WHERE id=$1::uuid`,
+	"forecast":           `SELECT model_id::text, COALESCE(revision_id::text,'') FROM model.grid_def WHERE id=$1::uuid`,
+	"optimisation":       `SELECT model_id::text, COALESCE(revision_id::text,'') FROM model.grid_def WHERE id=$1::uuid`,
 }
 
 // validateWidgetRef rejects a widget whose ref_id points outside its own
@@ -18411,8 +18810,8 @@ func (h *handler) developerDashboardAction(w http.ResponseWriter, r *http.Reques
 				// Replaces the whole bar; [] removes it.
 				SelectorBar *[]modeledit.SelectorBarEntry `json:"selector_bar"`
 			}
-			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-				jsonErr(w, fmt.Errorf("invalid JSON body"), http.StatusBadRequest)
+			if err := h.decodeKnownFields(r, &body); err != nil {
+				jsonErr(w, unknownFieldOr(err, fmt.Errorf("invalid JSON body")), http.StatusBadRequest)
 				return
 			}
 			if body.Name == nil && body.Tags == nil && len(body.FolderID) == 0 && body.SelectorBar == nil {
@@ -18536,8 +18935,8 @@ func (h *handler) developerDashboardAction(w http.ResponseWriter, r *http.Reques
 			Title     *string `json:"title"`
 			ShowTitle *bool   `json:"show_title"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.WidgetType == "" {
-			jsonErr(w, fmt.Errorf("widget_type required"), http.StatusBadRequest)
+		if err := h.decodeKnownFields(r, &body); err != nil || body.WidgetType == "" {
+			jsonErr(w, unknownFieldOr(err, fmt.Errorf("widget_type required")), http.StatusBadRequest)
 			return
 		}
 		if body.SizeW < 20 {
@@ -18574,6 +18973,16 @@ func (h *handler) developerDashboardAction(w http.ResponseWriter, r *http.Reques
 				gridRef = *body.RefID
 			}
 			if err := modeledit.CheckWidgetProps(ctx, h.db, body.WidgetType, gridRef, body.WidgetProps); err != nil {
+				jsonErr(w, err, http.StatusBadRequest)
+				return
+			}
+		}
+		if body.WidgetType == "forecast" || body.WidgetType == "optimisation" {
+			gridRef := ""
+			if body.RefID != nil {
+				gridRef = *body.RefID
+			}
+			if err := h.checkServiceWidget(ctx, body.WidgetType, gridRef, body.WidgetProps); err != nil {
 				jsonErr(w, err, http.StatusBadRequest)
 				return
 			}
@@ -18639,8 +19048,8 @@ func (h *handler) developerDashboardAction(w http.ResponseWriter, r *http.Reques
 			SizeW *int `json:"size_w"`
 			SizeH *int `json:"size_h"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			jsonErr(w, fmt.Errorf("invalid body"), http.StatusBadRequest)
+		if err := h.decodeKnownFields(r, &body); err != nil {
+			jsonErr(w, unknownFieldOr(err, fmt.Errorf("invalid body")), http.StatusBadRequest)
 			return
 		}
 		if body.SizeW != nil && *body.SizeW < 20 {
@@ -18691,6 +19100,26 @@ func (h *handler) developerDashboardAction(w http.ResponseWriter, r *http.Reques
 					props = body.WidgetProps
 				}
 				if err := modeledit.CheckRecordWidgetProps(ctx, h.db.For(ctx), wType, refID, props); err != nil {
+					jsonErr(w, err, http.StatusBadRequest)
+					return
+				}
+			}
+		}
+		if (body.RefID != nil && *body.RefID != "") || (len(body.WidgetProps) > 0 && string(body.WidgetProps) != "null") {
+			// A Forecast or Optimisation widget as it will be: its grid and
+			// its settings.
+			var wType, refID string
+			var props []byte
+			if err := h.db.QueryRow(ctx,
+				`SELECT widget_type, COALESCE(ref_id::text,''), COALESCE(widget_props,'null'::jsonb) FROM model.dashboard_widget WHERE id=$1::uuid AND dashboard_id=$2::uuid`,
+				widgetID, dashID).Scan(&wType, &refID, &props); err == nil && (wType == "forecast" || wType == "optimisation") {
+				if body.RefID != nil && *body.RefID != "" {
+					refID = *body.RefID
+				}
+				if len(body.WidgetProps) > 0 && string(body.WidgetProps) != "null" {
+					props = body.WidgetProps
+				}
+				if err := h.checkServiceWidget(ctx, wType, refID, props); err != nil {
 					jsonErr(w, err, http.StatusBadRequest)
 					return
 				}
@@ -18811,6 +19240,33 @@ func (h *handler) dashboardModel(ctx context.Context, dashID string) string {
 	return modelID
 }
 
+// dashboardRoleClause is the condition, on model.dashboard_def dd, that a
+// person (userParam) may open a dashboard: see businessDashboards.
+func dashboardRoleClause(adminBypass bool, userParam string) string {
+	if adminBypass {
+		// Always-true clause that still consumes the user parameter, so
+		// both query shapes keep their placeholder/argument counts.
+		return ` AND (` + userParam + `::uuid IS NOT NULL)`
+	}
+	return `
+	AND (
+	    EXISTS (
+	        SELECT 1 FROM identity.business_role_member brm
+	        JOIN identity.business_role_dashboard brd ON brd.role_id = brm.role_id
+	        WHERE brm.user_id = ` + userParam + `::uuid AND brd.dashboard_id = dd.id
+	    )
+	    OR NOT EXISTS (
+	        SELECT 1 FROM identity.business_role_member brm2
+	        JOIN identity.business_role br ON br.id = brm2.role_id
+	        JOIN core.workspace w ON w.id = br.workspace_id
+	        JOIN core.application app ON app.workspace_id = w.id
+	                                  OR (app.workspace_id IS NULL AND app.customer_id = w.customer_id)
+	        JOIN core.model m ON m.application_id = app.id
+	        WHERE brm2.user_id = ` + userParam + `::uuid AND m.id = dd.model_id
+	    )
+	)`
+}
+
 func (h *handler) businessDashboards(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		jsonErr(w, fmt.Errorf("method not allowed"), http.StatusMethodNotAllowed)
@@ -18845,30 +19301,7 @@ func (h *handler) businessDashboards(w http.ResponseWriter, r *http.Request) {
 	// and a business admin with no CFO membership seeing ZERO dashboards was
 	// reported live as simply broken.
 	adminBypass := h.dashboardAdminBypass(ctx, a, modelID)
-	roleFilter := func(userParam string) string {
-		if adminBypass {
-			// Always-true clause that still consumes the user parameter, so
-			// both query shapes keep their placeholder/argument counts.
-			return ` AND (` + userParam + `::uuid IS NOT NULL)`
-		}
-		return `
-		AND (
-		    EXISTS (
-		        SELECT 1 FROM identity.business_role_member brm
-		        JOIN identity.business_role_dashboard brd ON brd.role_id = brm.role_id
-		        WHERE brm.user_id = ` + userParam + `::uuid AND brd.dashboard_id = dd.id
-		    )
-		    OR NOT EXISTS (
-		        SELECT 1 FROM identity.business_role_member brm2
-		        JOIN identity.business_role br ON br.id = brm2.role_id
-		        JOIN core.workspace w ON w.id = br.workspace_id
-		        JOIN core.application app ON app.workspace_id = w.id
-		                                  OR (app.workspace_id IS NULL AND app.customer_id = w.customer_id)
-		        JOIN core.model m ON m.application_id = app.id
-		        WHERE brm2.user_id = ` + userParam + `::uuid AND m.id = dd.model_id
-		    )
-		)`
-	}
+	roleFilter := func(userParam string) string { return dashboardRoleClause(adminBypass, userParam) }
 
 	var rows interface {
 		Next() bool
@@ -20086,6 +20519,8 @@ type baRoleRow struct {
 	Name         string   `json:"name"`
 	MemberCount  int      `json:"member_count"`
 	DashboardIDs []string `json:"dashboard_ids"`
+	// Description is the role's free text for the AI Advisor (ROL-01).
+	Description string `json:"description"`
 	// UsedHere is whether the open model uses the role, OtherModels the
 	// other models that do (assignee.Usage): roles belong to the workspace,
 	// so the Roles page shows a model its own and the ones no model uses yet.
@@ -20104,7 +20539,7 @@ func (h *handler) baRoles(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
 		rows, err := h.db.Query(ctx, `
-			SELECT br.id::text, br.name,
+			SELECT br.id::text, br.name, br.description,
 			       COUNT(DISTINCT brm.user_id) AS member_count,
 			       -- DISTINCT: the member and dashboard joins multiply each
 			       -- other, so a role with 3 members listed every dashboard 3 times.
@@ -20113,7 +20548,7 @@ func (h *handler) baRoles(w http.ResponseWriter, r *http.Request) {
 			LEFT JOIN identity.business_role_member brm ON brm.role_id = br.id
 			LEFT JOIN identity.business_role_dashboard brd ON brd.role_id = br.id
 			WHERE br.workspace_id=$1::uuid
-			GROUP BY br.id, br.name ORDER BY br.name
+			GROUP BY br.id, br.name, br.description ORDER BY br.name
 		`, wsID)
 		if err != nil {
 			jsonErr(w, err, http.StatusInternalServerError)
@@ -20123,7 +20558,7 @@ func (h *handler) baRoles(w http.ResponseWriter, r *http.Request) {
 		var out []baRoleRow
 		for rows.Next() {
 			var role baRoleRow
-			_ = rows.Scan(&role.ID, &role.Name, &role.MemberCount, &role.DashboardIDs)
+			_ = rows.Scan(&role.ID, &role.Name, &role.Description, &role.MemberCount, &role.DashboardIDs)
 			out = append(out, role)
 		}
 		rows.Close()
@@ -20858,7 +21293,7 @@ func (h *handler) developerWorkflows(w http.ResponseWriter, r *http.Request) {
 			Description  string `json:"description"`
 			TriggerEvent string `json:"trigger_event"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		if err := h.decodeKnownFields(r, &body); err != nil {
 			jsonErr(w, err, http.StatusBadRequest)
 			return
 		}
@@ -20940,7 +21375,7 @@ func (h *handler) developerWorkflowAction(w http.ResponseWriter, r *http.Request
 				Steps         json.RawMessage `json:"steps"`
 				ContextSchema json.RawMessage `json:"context_schema"`
 			}
-			if err := json.NewDecoder(r.Body).Decode(&draft); err != nil && err != io.EOF {
+			if err := h.decodeKnownFields(r, &draft); err != nil && err != io.EOF {
 				jsonErr(w, fmt.Errorf("invalid draft: %w", err), http.StatusBadRequest)
 				return
 			}
@@ -20955,6 +21390,7 @@ func (h *handler) developerWorkflowAction(w http.ResponseWriter, r *http.Request
 			}
 		}
 		verrs := append(workflow.ValidateDef(def), ws.CheckConditionNames(ctx, def)...)
+		verrs = append(verrs, h.checkWorkflowForecastSteps(ctx, def)...)
 		jsonOK(w, map[string]any{"valid": len(verrs) == 0, "errors": verrs})
 		return
 
@@ -20978,7 +21414,7 @@ func (h *handler) developerWorkflowAction(w http.ResponseWriter, r *http.Request
 			jsonErr(w, fmt.Errorf("workflow %q is archived: an archived workflow is not published again — duplicate it to make a new one", def.Name), http.StatusConflict)
 			return
 		}
-		if verrs := append(workflow.ValidateDef(def), ws.CheckConditionNames(ctx, def)...); len(verrs) > 0 {
+		if verrs := append(append(workflow.ValidateDef(def), ws.CheckConditionNames(ctx, def)...), h.checkWorkflowForecastSteps(ctx, def)...); len(verrs) > 0 {
 			jsonErr(w, fmt.Errorf("workflow has validation errors: %s", strings.Join(verrs, "; ")), http.StatusBadRequest)
 			return
 		}
@@ -21043,7 +21479,10 @@ func (h *handler) developerWorkflowAction(w http.ResponseWriter, r *http.Request
 		var body struct {
 			Name string `json:"name"`
 		}
-		_ = json.NewDecoder(r.Body).Decode(&body)
+		if err := h.decodeKnownFields(r, &body); isUnknownField(err) {
+			jsonErr(w, err, http.StatusBadRequest)
+			return
+		}
 		if body.Name == "" {
 			body.Name = "Copy"
 		}
@@ -21105,7 +21544,10 @@ func (h *handler) developerWorkflowAction(w http.ResponseWriter, r *http.Request
 		var body struct {
 			Context map[string]string `json:"context"`
 		}
-		_ = json.NewDecoder(r.Body).Decode(&body)
+		if err := h.decodeKnownFields(r, &body); isUnknownField(err) {
+			jsonErr(w, err, http.StatusBadRequest)
+			return
+		}
 		if body.Context == nil {
 			body.Context = map[string]string{}
 		}
@@ -21173,7 +21615,7 @@ func (h *handler) developerWorkflowAction(w http.ResponseWriter, r *http.Request
 			Steps         json.RawMessage `json:"steps"`
 			ContextSchema json.RawMessage `json:"context_schema"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		if err := h.decodeKnownFields(r, &body); err != nil {
 			jsonErr(w, err, http.StatusBadRequest)
 			return
 		}
@@ -21540,6 +21982,43 @@ func buildWorkflowTriggerEventCatalog(ctx context.Context, pool *pgxpool.Pool, a
 			Enabled:       true,
 			CreatedFrom:   "system",
 		})
+		// A forecast that a rule, a schedule, a workflow step, a button or the
+		// API started ended (stage 4 of docs/ADVISOR_FORECASTING_PLAN.md).
+		forecastPayload := []TriggerPayloadField{
+			{Key: "forecast_job", Type: "text", Required: true},
+			{Key: "status", Type: "text", Required: true},
+			{Key: "grid_id", Type: "text", Required: true},
+			{Key: "saved_values", Type: "number"},
+			{Key: "message", Type: "text"},
+		}
+		catalog = append(catalog, TriggerEventCatalogItem{
+			Key:           "forecast.finished",
+			Label:         "A forecast finished",
+			Description:   "Starts when a forecast that automation started ends, from any grid, saved or failed.",
+			Category:      "planning",
+			SourceType:    "system",
+			PayloadSchema: forecastPayload,
+			Enabled:       true,
+			CreatedFrom:   "system",
+		})
+		// An optimisation that automation started ends the same way.
+		optimisationPayload := []TriggerPayloadField{
+			{Key: "optimisation_job", Type: "text", Required: true},
+			{Key: "status", Type: "text", Required: true},
+			{Key: "grid_id", Type: "text", Required: true},
+			{Key: "saved_values", Type: "number"},
+			{Key: "message", Type: "text"},
+		}
+		catalog = append(catalog, TriggerEventCatalogItem{
+			Key:           "optimisation.finished",
+			Label:         "An optimisation finished",
+			Description:   "Starts when an optimisation that automation started ends, on any grid, its plan saved or not.",
+			Category:      "planning",
+			SourceType:    "system",
+			PayloadSchema: optimisationPayload,
+			Enabled:       true,
+			CreatedFrom:   "system",
+		})
 		gridRows, err := pool.Query(ctx, `
 			SELECT id::text, name FROM model.grid_def
 			WHERE model_id = $1::uuid
@@ -21548,6 +22027,7 @@ func buildWorkflowTriggerEventCatalog(ctx context.Context, pool *pgxpool.Pool, a
 		`, modelID, revisionID)
 		if err == nil {
 			defer gridRows.Close()
+			var forecasts []TriggerEventCatalogItem
 			for gridRows.Next() {
 				var gid, gname string
 				_ = gridRows.Scan(&gid, &gname)
@@ -21563,7 +22043,31 @@ func buildWorkflowTriggerEventCatalog(ctx context.Context, pool *pgxpool.Pool, a
 					Enabled:       true,
 					CreatedFrom:   "grid",
 				})
+				forecasts = append(forecasts, TriggerEventCatalogItem{
+					Key:           toEventKey(gname) + ".optimisation.finished",
+					Label:         "Optimisation on " + gname + " finished",
+					Description:   "Starts when an optimisation on the " + gname + " grid that automation started ends, its plan saved or not.",
+					Category:      "planning",
+					SourceType:    "grid",
+					SourceID:      gid,
+					SourceName:    gname,
+					PayloadSchema: optimisationPayload,
+					Enabled:       true,
+					CreatedFrom:   "grid",
+				}, TriggerEventCatalogItem{
+					Key:           toEventKey(gname) + ".forecast.finished",
+					Label:         "Forecast from " + gname + " finished",
+					Description:   "Starts when a forecast from the " + gname + " grid that automation started ends, saved or failed.",
+					Category:      "planning",
+					SourceType:    "grid",
+					SourceID:      gid,
+					SourceName:    gname,
+					PayloadSchema: forecastPayload,
+					Enabled:       true,
+					CreatedFrom:   "grid",
+				})
 			}
+			catalog = append(catalog, forecasts...)
 		}
 
 		// ── Integration-generated events ───────────────────────────────────────

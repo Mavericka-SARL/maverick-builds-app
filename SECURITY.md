@@ -57,7 +57,7 @@ Features code under `ee/`, the deployment manifests and the self-hosting setup. 
 come in the next release; only the newest release is maintained, and older ones
 are withdrawn when it is published.
 
-Problems in a dependency (Go modules, npm packages, Keycloak, PostgreSQL,
+Problems in a dependency (Go modules, npm packages, Python packages, Keycloak, PostgreSQL,
 Versity S3 Gateway) belong with that project, unless the way maverickbuilds.app uses it is
 what makes it exploitable.
 

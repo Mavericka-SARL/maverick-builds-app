@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -31,8 +30,8 @@ func (h *handler) reorderDashboards(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		DashboardIDs []string `json:"dashboard_ids"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		jsonErr(w, fmt.Errorf("invalid body"), http.StatusBadRequest)
+	if err := h.decodeKnownFields(r, &body); err != nil {
+		jsonErr(w, unknownFieldOr(err, fmt.Errorf("invalid body")), http.StatusBadRequest)
 		return
 	}
 	if len(body.DashboardIDs) == 0 {
@@ -96,8 +95,8 @@ func (h *handler) arrangeDashboard(w http.ResponseWriter, r *http.Request) {
 		Rows    [][]string  `json:"rows"`
 		Weights [][]float64 `json:"weights"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body.Rows) == 0 {
-		jsonErr(w, fmt.Errorf("rows is required: every widget of the dashboard, row by row"), http.StatusBadRequest)
+	if err := h.decodeKnownFields(r, &body); err != nil || len(body.Rows) == 0 {
+		jsonErr(w, unknownFieldOr(err, fmt.Errorf("rows is required: every widget of the dashboard, row by row")), http.StatusBadRequest)
 		return
 	}
 	var modelID string

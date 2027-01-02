@@ -71,8 +71,8 @@ once, in `pkg/license/features.go`, and reported by `GET /api/license`.
 | `audit_export` | Audit log export and streaming | Enterprise |
 | `usage_analytics` | Usage analytics per tenant | Enterprise |
 | `white_label` | Custom branding of the console | Commercial |
-| `tenant_ai_keys` | Tenant-level AI provider keys | Enterprise |
-| `deployment_settings` | Deployment-wide defaults for notification delivery, audit retention and the AI key, inherited by tenants without their own | Enterprise |
+| `tenant_ai_keys` | Tenant-level AI provider keys for the AI Developer (the AI Advisor's are in every edition) | Enterprise |
+| `deployment_settings` | Deployment-wide defaults for notification delivery, audit retention and the AI Developer's key, inherited by tenants without their own | Enterprise |
 | `security_report` | The Security check as a dated report for auditors and questionnaires: a CSV, and a page to print or save as PDF. The checks themselves are in every edition | Enterprise (from schedule `2026-12`) |
 | `new_network_alert` | Administrators, and the person, are told when an administrator signs in from a network (the same /24, or /48 for IPv6) none of their sign-ins of the last 90 days came from. The other security alerts are in every edition | Enterprise (from schedule `2027-01`) |
 
@@ -316,7 +316,12 @@ Every image carries the licences that apply to what is in it, at `/licenses/`:
 | `pg-backup` | `rclone/`: rclone's MIT licence (`COPYING`), `SOURCE.txt`, the build recipe with its `main.go`, and in `modules/` the licence and notice files of every module linked into it (`modules.txt` lists them) |
 | `caddy` | `caddy/`: Caddy's Apache-2.0 `LICENSE`, `SOURCE.txt`, the build recipe with its `main.go`, `go.mod` and `go.sum`, and in `modules/` the licence and notice files of every module linked into it (`modules.txt` lists them) |
 | `postgres-walg` | `rclone/` as above; `wal-g/`: its Apache-2.0 licence and the licence files of every module it vendors |
+| `forecasting`, `forecasting-sandbox`, `forecasting-pretrained` (`forecasting/Dockerfile*`) | `LICENSE`, and `PYTHON_PACKAGES.txt`: each Python package installed, with its version; each package's own licence files are in its `*.dist-info` directory. The pretrained image adds `MODEL_WEIGHTS.txt`: the Chronos-Bolt weights' revision and Apache-2.0 licence. Nearly every package is MIT, BSD or Apache; certifi and tqdm are MPL-2.0, and qpsolvers (the core and pretrained images) LGPL-3.0 |
+| `forecasting-pretrained-gpu`, not published | As `forecasting-pretrained`, with NVIDIA's CUDA libraries: 15 `nvidia-*` packages (the CUDA runtime, cuBLAS, cuDNN, NCCL and others) under NVIDIA's proprietary licences, whose texts are in their `*.dist-info` directories. Releases leave this image out for that reason: a server builds it from the source (`./setup.sh services … gpu`, `scripts/build-images.sh --gpu`) |
 
+- **The Python images' list is not checked.** It is what `pip list` says,
+  written during the build: no step reads each package's licence or fails on
+  one that is not allowed, as the Go and npm notices below do.
 - **Notices are generated, not hand-kept.** `cmd/third-party-notices` (Go)
   and `web/scripts/third-party-notices.mjs` (npm) write them during the image
   build. They fail the build when a dependency's licence is missing or not on

@@ -238,11 +238,14 @@ function table(head, rows) {
 
 function gridTable(d) {
   if (!d) return null;
-  const metricCols = d.group_by ? d.columns.slice(2) : null;
   if (!d.group_by) return table(["Metric", "Value"], d.rows.map((r) =>
     [r.metric, r.value.state === "ok" ? [r.value.value, r] : { absent: r.value.state }]));
-  return table([d.group_by.name, ...metricCols.map((c) => c.label)], d.rows.map((r) =>
-    [r.member, ...metricCols.map((c) => r[c.id] && r[c.id].state === "ok" ? [r[c.id].value, c] : { absent: r[c.id] ? r[c.id].state : "absent" })]));
+  // One column per dimension broken down by: member, member_2, and so on.
+  const dims = [d.group_by, ...(d.then_by || [])];
+  const metricCols = d.columns.slice(2 * dims.length);
+  return table([...dims.map((x) => x.name), ...metricCols.map((c) => c.label)], d.rows.map((r) =>
+    [...dims.map((_, k) => k === 0 ? r.member : r["member_" + (k + 1)]),
+      ...metricCols.map((c) => r[c.id] && r[c.id].state === "ok" ? [r[c.id].value, c] : { absent: r[c.id] ? r[c.id].state : "absent" })]));
 }
 
 function kpis(d) {
@@ -253,7 +256,8 @@ function kpis(d) {
 }
 
 function comparison(cmp) {
-  return table([cmp.group_by ? cmp.group_by.name : "", cmp.current.metric.name, cmp.baseline.metric.name, "Difference", "Change %"],
+  const by = cmp.group_by ? [cmp.group_by, ...(cmp.then_by || [])].map((x) => x.name).join(" · ") : "";
+  return table([by, cmp.current.metric.name, cmp.baseline.metric.name, "Difference", "Change %"],
     cmp.rows.map((r) => [r.label,
       r.current.state === "ok" ? [r.current.value, {}] : { absent: r.current.state },
       r.baseline.state === "ok" ? [r.baseline.value, {}] : { absent: r.baseline.state },

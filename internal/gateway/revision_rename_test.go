@@ -177,7 +177,7 @@ func TestBuildRefusesASystemManagedRevision(t *testing.T) {
 		{"PATCH", "/api/developer/dimensions/" + dim + "/members/" + member, map[string]string{"label": "EU"}},
 		{"DELETE", "/api/developer/dimensions/" + dim + "/members/" + member, nil},
 		{"PUT", "/api/developer/dimensions/" + dim + "/members/order", map[string]any{"member_ids": []string{member}}},
-		{"POST", "/api/developer/grids", map[string]any{"name": "G", "revision_id": f.workingRevID, "metric_ids": []string{metric}, "dimension_ids": []string{dim}}},
+		{"POST", "/api/developer/grids", map[string]any{"name": "G", "revision_id": f.workingRevID}},
 	} {
 		if status, body := f.do(t, c.method, c.path, f.devSub, c.body); status != http.StatusForbidden {
 			t.Errorf("%s %s on a system-managed revision: %d %s, want 403", c.method, c.path, status, body)

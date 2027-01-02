@@ -73,7 +73,7 @@ In a terminal on that machine:
 ```bash
 git clone https://github.com/Mavericka-SARL/maverick-builds-app.git maverickbuilds
 cd maverickbuilds
-git checkout 2026.12.30          # a release: the newest is on the Releases page
+git checkout 2027.01.02          # a release: the newest is on the Releases page
 cd deploy/compose
 ./setup.sh install
 ```
@@ -363,7 +363,7 @@ Certificates cannot be issued until they do.
 ```bash
 git clone https://github.com/Mavericka-SARL/maverick-builds-app.git maverickbuilds
 cd maverickbuilds
-git checkout 2026.12.30          # a release: the newest is on the Releases page
+git checkout 2027.01.02          # a release: the newest is on the Releases page
 cd deploy/compose
 ```
 
@@ -485,7 +485,7 @@ checked out:
 
 ```bash
 COMPOSE_FILE=docker-compose.yml:docker-compose.release.yml
-MAVERICKS_RELEASE=2026.12.30
+MAVERICKS_RELEASE=2027.01.02
 ```
 
 To run changes of your own instead, remove both lines and build from
@@ -847,7 +847,7 @@ read its notes, and put it in the second command:
 
 ```bash
 git fetch --tags
-git checkout 2026.12.30
+git checkout 2027.01.02
 ./setup.sh upgrade
 ```
 
@@ -867,7 +867,7 @@ backup-schedule.sh now`, `git checkout`, `./setup.sh env`, the release's name in
 `./setup.sh keycloak`, `./setup.sh check`. An installation built from source has no
 `MAVERICKS_RELEASE`, and is built again with `docker compose up -d --build`.
 
-**Backups tested, sign-in alerts, old images removed (after 2026.12.30).**
+**Backups tested, sign-in alerts, old images removed (after 2027.01.02).**
 `./setup.sh backup-test` opens the newest backup with its private key and changes
 nothing ([Testing a backup](#testing-a-backup)); the Security check's **Backups**
 row asks for it every 90 days, so it says "attention" until you run it once.
@@ -1177,6 +1177,129 @@ network.
 call. To turn it off again, set `MCP_ENABLED=false` in `.env` and run
 `docker compose up -d gateway`.
 
+### Forecasting and the AI Advisor (optional)
+
+Optional services add forecasting and optimisation, and the AI Advisor. Each
+runs in its own container and can be left out: models, data, calculation,
+access and workflows work the same without them. Turn on those you want:
+
+```bash
+./setup.sh services forecasting advisor
+```
+
+| Name | What it runs |
+|---|---|
+| `forecasting` | Forecasting and optimisation: statistical and machine-learning algorithms, and two solvers. Image about 1.4 GB. |
+| `pretrained` | Beside it, an engine with a pretrained forecasting model (Chronos-Bolt, small). Image about 3.1 GB. |
+| `gpu` | That engine on the server's NVIDIA GPU, from its GPU image, which the server builds (x86-64 Linux only, [below](#on-an-nvidia-gpu)). Image about 9.5 GB. **Not yet run on a GPU**: run its check before you rely on it. |
+| `custom-code` | Tenants' own forecasting algorithms, in a sandbox container with no network. Refused with public sign-up. |
+| `advisor` | The AI Advisor. It calls the AI provider with a key entered in the console. |
+
+It writes `COMPOSE_PROFILES` and a token for each service to `.env`, and
+starts them; `gpu` brings `pretrained`, and `pretrained` and `custom-code`
+bring `forecasting` with them.
+`./setup.sh services none` stops them all and removes their tokens. Save the
+new `.env` lines with the rest of it.
+
+None of them has a database or a key to your data. Each asks the gateway for
+work on a port inside the Compose network (8092, never published), reads what
+a job needs as the person the job runs for, under that person's access, and
+gives the result back. The gateway keeps every job and result in the tenant's
+database. Signed in, `https://mavericks.example.com/api/services/status` says
+whether each is installed, running or stopped.
+
+**Memory.** The forecasting container may use 2 GB and two CPUs, and each job
+runs in a process of its own that may use 1.5 GB; the pretrained engine 3 GB,
+two CPUs and 2 GB a job. Change them with `FORECASTING_MEMORY`,
+`FORECASTING_CPUS`, `FORECASTING_JOB_MEMORY_MB` and the `PRETRAINED_` ones in
+`.env`, then run `docker compose up -d`. Give a job at least 600 MB: the
+forecasting packages alone take about 400 MB of it. A job that needs more than
+it has fails and says so (`out_of_memory`); the engine goes on with the next.
+
+**Limits.** One person may have 5 jobs of a service waiting or running at once,
+and a tenant 50; more are refused with that said, not queued. Change them with
+`SERVICE_MAX_OPEN_JOBS_PER_USER` and `SERVICE_MAX_OPEN_JOBS_PER_TENANT`, then run
+`docker compose up -d gateway`. A tenant admin can set their own tenant's limits
+under Tenant admin › Job limits: the tenant's up to
+`SERVICE_MAX_OPEN_JOBS_PER_TENANT`, one person's up to the tenant's. Forecasts
+that schedules, rules and workflows start count only toward the tenant's limit.
+Tenants take turns: the next job goes to the tenant served longest ago.
+
+**Custom code.** `./setup.sh services custom-code` sets `CUSTOM_CODE=on`. A
+developer's algorithm is tested in the sandbox before any model may use it, and
+each call runs in a fresh process with no network, no files it may write, and
+limits on time and memory. Whoever may run code there is trusted by everyone
+on this server, so it is refused with `SIGNUP_ENABLED=true`. With
+`PROVIDER_CODE=on` in `.env` (then `docker compose up -d gateway`), a developer
+may choose to run an algorithm in the AI provider's sandbox instead (OpenAI's
+code interpreter): the series it forecasts go to OpenAI
+(`PROVIDER_CODE_BASE_URL` points it at a proxy of your own instead).
+
+**The AI Advisor's key.** A developer enters it per application (Developer ›
+AI Advisor), or a tenant admin for the whole tenant, enforced if they choose
+(Tenant admin › AI keys › AI Advisor). The tenant's AI switch (off, or chosen
+providers only, [AI keys](AI_KEYS.md)) applies to it. Its research uses
+OpenAI's web search: with another provider's key, investigations do not
+search. With no key of the application's or the tenant's, it uses the server's
+key for the provider (`OPENAI_API_KEY`, …), at most `ADVISOR_MAX_CALLS_PER_DAY`
+calls a day and `ADVISOR_MAX_CALLS_PER_MONTH` a month (1,000 and 20,000 by
+default), since whoever runs the server pays for those; on Kubernetes they go
+in the gateway's ConfigMap.
+
+**An engine on another machine.** An engine can run on another server, for
+example one with more memory. Open the services' listener to it over HTTPS:
+
+```bash
+./setup.sh remote-engines services.example.com 203.0.113.7
+```
+
+The name must point at this server, as the console's does, and be a name of
+its own; Caddy gets its certificate. Only the addresses named reach it, and
+each engine still signs in with its token. On Docker Desktop every visitor
+seems to come from Docker itself, so the addresses cannot be told apart there:
+use a Linux server. On the other server, run the forecasting image with
+`GATEWAY_SERVICE_URL=https://services.example.com` and `FORECASTING_TOKEN`
+from this `.env`. `./setup.sh remote-engines off` closes it again.
+
+#### On an NVIDIA GPU
+
+> **Not yet run on a GPU.** We have not yet run the GPU image on a GPU
+> ourselves. It is built from the same code as the CPU image and checked on a
+> machine without a GPU, where it runs on the CPU and gives the CPU image's
+> forecasts. Run the check below on your server before you rely on it; the CPU
+> image stays the default.
+
+The pretrained engine has a GPU image, for Linux servers on x86-64 with an
+NVIDIA GPU of compute capability 7.5 or newer (from the T4 and the RTX 20
+series on). The server needs the NVIDIA driver for CUDA 13 (`nvidia-smi` shows
+`CUDA Version: 13.0` or higher) and the
+[NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html),
+set up for Docker: `sudo nvidia-ctk runtime configure --runtime=docker`, then
+restart Docker. Then add `gpu` to the services, which builds the GPU image on
+this server from the release you checked out (several minutes, and a 3.5 GB
+download): releases do not publish it, because the NVIDIA libraries it holds
+come under NVIDIA's own licences ([licensing](LICENSING.md)). `./setup.sh
+upgrade` builds it again for the new release. Then check:
+
+```bash
+./setup.sh services forecasting pretrained gpu advisor
+docker compose exec pretrained python -m mvx_forecasting.gpucheck
+```
+
+The check names the GPU the engine sees, forecasts the same series on the CPU
+and on the GPU, in a process with a job's memory limit, and compares them. It
+ends with `Result: the GPU works for this engine`, or says what is missing:
+until we have run it ourselves, this check is how to know it works on yours.
+
+When it starts, the engine logs where the pretrained model runs
+(`docker compose logs pretrained`), and each forecast's record says where it
+ran. The pretrained model's jobs go to an engine on a GPU while one runs; with
+none, the engines on the CPU take them. `MVX_DEVICE=gpu` in an engine's
+environment sends them to it without a GPU, and `MVX_DEVICE=cpu` keeps a GPU
+engine on the CPU. If the check says a job's memory limit is too small for the
+GPU, raise `PRETRAINED_JOB_MEMORY_MB` and `PRETRAINED_MEMORY`. `./setup.sh
+services` without `gpu` goes back to the CPU image.
+
 ### Sign-in policy
 
 A new install starts with these, in Keycloak's `mavericks` realm:
@@ -1394,7 +1517,7 @@ of your own. Then edit it:
    appear several times and must agree everywhere), the storage class, the
    SMTP relay and sender, and the address the backup watchdog alerts.
 2. **`kustomization.yaml`** — its `images:` block pins every image to the
-   release `2026.12.30`; set the release you deploy, or, if you built your
+   release `2027.01.02`; set the release you deploy, or, if you built your
    own images, replace the block with the one `build-images.sh` printed.
 3. **Object storage.** By default Versity S3 Gateway runs in the cluster (`storage`) and holds the
    backups and WAL archive. To keep them outside the cluster, as you should in
@@ -1584,6 +1707,45 @@ Then sign in at `https://mavericks.example.com` and continue with
 
 ## Operating a Kubernetes deployment
 
+### Forecasting and the AI Advisor (optional)
+
+The optional services are Kustomize components: list them in your overlay's
+`kustomization.yaml`, `services` first, then those you want:
+
+```yaml
+components:
+  - ../../components/services
+  - ../../components/forecasting
+  - ../../components/pretrained   # the pretrained model's engine, about 3.1 GB
+  - ../../components/advisor
+```
+
+Give each its token, the same random value the gateway and the service share:
+
+```bash
+kubectl -n mavericks create secret generic mavericks-services \
+  --from-literal=FORECASTING_TOKEN="$(openssl rand -hex 32)" \
+  --from-literal=ADVISOR_TOKEN="$(openssl rand -hex 32)"
+```
+
+Leave out the token of a service you do not run. Each release publishes their
+images, which the example overlay's `images:` block already names (all but
+the GPU image, below); `scripts/build-images.sh` builds them with the others
+for a registry of your own. The engines reach nothing but the
+gateway's listener (port 8092, open to their pods only); the AI Advisor also
+reaches the AI provider on port 443. Memory, limits and the AI Advisor's key
+work as on Compose ([above](#forecasting-and-the-ai-advisor-optional)).
+
+For the pretrained engine on an NVIDIA GPU, list
+`../../components/pretrained-gpu` after `pretrained`, and build its image with
+`scripts/build-images.sh … --gpu` (x86-64 only; releases do not publish it). The cluster must offer its
+GPUs as `nvidia.com/gpu`, with NVIDIA's device plugin or GPU Operator; the
+engine asks for one, on an x86-64 node. Check it as on Compose
+([above](#on-an-nvidia-gpu)):
+`kubectl -n mavericks exec deploy/pretrained -- python -m mvx_forecasting.gpucheck`.
+Custom code is not offered on Kubernetes: its sandbox needs a container with no
+network at all, and a pod's containers share one.
+
 ### Backups
 
 Two mechanisms, both writing to the object storage configured in step 3:
@@ -1647,7 +1809,7 @@ file as below, or on a Mac straight from the clipboard (`pbpaste |` in front of
 the command instead of `< file` after it):
 
 ```bash
-IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2026.12.30     # the one your overlay runs
+IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2027.01.02     # the one your overlay runs
 kubectl -n mavericks run backup-test --rm -i --quiet --restart=Never --image=$IMG \
   --labels=app=postgres-backup,app.kubernetes.io/part-of=mavericks-engine,app.kubernetes.io/managed-by=kustomize \
   --overrides='{"spec":{"containers":[{"name":"backup-test","image":"'$IMG'","command":["backup-test.sh","latest"],"stdin":true,"stdinOnce":true,"envFrom":[{"configMapRef":{"name":"mavericks-config"}},{"secretRef":{"name":"mavericks-secrets"}}],"env":[{"name":"DATABASE_URL","value":"postgres://mavericks:$(POSTGRES_PASSWORD)@postgres:5432/mavericks?sslmode=disable"},{"name":"BACKUP_TEST_KEY_PIPED","value":"1"}]}]}}' \
@@ -1670,7 +1832,7 @@ dumps are encrypted, give the pod their private key for the time of the restore:
 before, and `kubectl -n mavericks delete secret backup-restore-key` after.
 
 ```bash
-IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2026.12.30     # the one your overlay runs
+IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2027.01.02     # the one your overlay runs
 kubectl -n mavericks scale deployment --replicas=0 \
   -l 'app.kubernetes.io/component in (api-gateway,service,identity)'
 for db in mavericks keycloak; do          # and each tenant_… database, if dedicated
@@ -1772,7 +1934,7 @@ MinIO once the copy has begun (a minute or two in which the platform does not
 answer):
 
 ```bash
-IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2026.12.30     # the one your overlay runs
+IMG=ghcr.io/mavericka-sarl/mavericks/postgres-backup:2027.01.02     # the one your overlay runs
 kubectl apply -k deploy/k8s/overlays/prod      # storage starts beside MinIO
 kubectl -n mavericks rollout status deployment/storage
 kubectl -n mavericks rollout restart statefulset/postgres && kubectl -n mavericks rollout status statefulset/postgres

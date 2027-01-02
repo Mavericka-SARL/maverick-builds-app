@@ -45,6 +45,12 @@ business works in.
 - **AI developer**: builds models, forms, dashboards and workflows together
   with you as a plan to review, on OpenAI, Anthropic, Google, Mistral or
   DeepSeek at no mark-up.
+- **AI Advisor**: answers each planner's questions from what they may see,
+  proposes changes for them to approve, and keeps findings on their dashboards,
+  under rules the model's developer sets.
+- **Forecasting and optimisation**: statistical, machine-learning and pretrained
+  forecasts and optimised plans from a model's own grids, in dashboards, rules
+  and workflows.
 - **Revisions**: each change built and tested in its own revision and
   published in one step; models move between workspaces by export and import.
 
@@ -65,7 +71,7 @@ for x86-64 and ARM, no build:
 ```bash
 git clone https://github.com/Mavericka-SARL/maverick-builds-app.git maverickbuilds
 cd maverickbuilds
-git checkout 2026.12.30          # a release: the newest is on the Releases page
+git checkout 2027.01.02          # a release: the newest is on the Releases page
 cd deploy/compose
 ./setup.sh install
 ```
@@ -247,6 +253,8 @@ it, switched off until a signed, offline license key switches it on; see
 - [HTTP API guide](docs/API.md)
 - [Chat with your data: the ChatGPT and Claude connector](docs/CHAT_CONNECTOR.md)
 - [The AI developer](docs/AI_DEVELOPER.md)
+- [The AI Advisor](docs/AI_ADVISOR.md)
+- [Forecasting and optimisation](docs/FORECASTING.md)
 - [Editions and licensing](docs/LICENSING.md)
 - [Contributing](CONTRIBUTING.md), the [code of conduct](CODE_OF_CONDUCT.md) and
   [reporting a security issue](SECURITY.md)

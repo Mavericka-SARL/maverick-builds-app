@@ -138,10 +138,15 @@ test("the date format is edited with the model's name and description", async ({
   await expect(page.locator(".mvx-admin-model", { hasText: "In Order Planning" })).toContainText("Dates: DD/MM/YYYY (31/12/2026)");
 });
 
+// Not its name; its description, though, which the AI Advisor reads, a model's
+// developers may write (G10, stage 6). Saving only the date format sends only
+// the date format.
 test("a developer who is not an administrator edits the date format alone", async ({ page }) => {
   const model = { name: "In Order Planning", description: "", date_format: "" };
   let format: string | null = null;
   let patchedDetails = false;
+  let described = false;
+  await page.route("**/api/business-admin/models/model-1/description", (route) => { described = true; return route.fulfill(json({ description: "" })); });
   await mockModels(page, () => model, () => ({ name: "Planning", description: "" }));
   await page.route("**/api/admin/models/model-1", (route) => { patchedDetails = true; return route.fulfill(json({ status: "ok" })); });
   await page.route("**/api/developer/models/model-1/date-format", (route) => {
@@ -153,11 +158,12 @@ test("a developer who is not an administrator edits the date format alone", asyn
   await page.getByRole("button", { name: "Edit model In Order Planning" }).click({ timeout: 15_000 });
   const editor = page.getByRole("group", { name: "Edit model In Order Planning" });
   await expect(editor.getByLabel("Model name")).toHaveCount(0);
-  await expect(editor.getByLabel("Description")).toHaveCount(0);
+  await expect(editor.getByLabel("Description")).toBeVisible();
   await editor.getByLabel("Date format").selectOption("YYYY-MM-DD");
   await editor.getByRole("button", { name: "Save" }).click();
   await expect.poll(() => format).toBe("YYYY-MM-DD");
   expect(patchedDetails).toBe(false);
+  expect(described).toBe(false);
 });
 
 test("the tenant administrator describes a model from Applications too", async ({ page }) => {

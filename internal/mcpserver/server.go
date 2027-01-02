@@ -192,7 +192,8 @@ type gridQueryIn struct {
 	GridID     string            `json:"grid_id" jsonschema:"grid id from list_sources"`
 	MetricIDs  []string          `json:"metric_ids,omitempty" jsonschema:"metric ids from describe_source; empty reads the grid's first 20 metrics"`
 	Filters    map[string]string `json:"filters,omitempty" jsonschema:"dimension id to member code; a parent member covers its subtree. Members must come from list_members"`
-	GroupBy    string            `json:"group_by,omitempty" jsonschema:"dimension id to break values down by; empty returns one engine total per metric"`
+	GroupBy    string            `json:"group_by,omitempty" jsonschema:"dimension id to break values down by; empty returns one engine total per metric. Also filtered by this dimension, the rows are the filtered member and the members under it (a year by month)"`
+	ThenBy     []string          `json:"then_by,omitempty" jsonschema:"more dimension ids after group_by: each of its members broken down by these too, one row per combination (member_code_2 and member_2 name the second dimension, and so on); at most 500 rows"`
 	LeavesOnly bool              `json:"leaves_only,omitempty" jsonschema:"with group_by: only leaf members, so rows can be compared without parents beside their children"`
 }
 
@@ -253,6 +254,6 @@ func (t *tools) register(s *sdk.Server) {
 				return nil, err
 			}
 			return s.QueryGrid(ctx, p, reporting.GridQuery{GridID: in.GridID, MetricIDs: in.MetricIDs, Filters: in.Filters,
-				GroupBy: in.GroupBy, LeavesOnly: in.LeavesOnly})
+				GroupBy: in.GroupBy, ThenBy: in.ThenBy, LeavesOnly: in.LeavesOnly})
 		}))
 }

@@ -28,7 +28,7 @@ deleting a metric or a model must not fail because its history exists.
 | Field | Meaning |
 |---|---|
 | `entered_by` | the account that wrote the row |
-| `source.kind` | `typed` — a person in the grid, or an import they ran; `form` — a table integration's posting of records, with the mapping's name (shown as "records: …"); `copied` — the row came with a revision copy (it predates the revision) |
+| `source.kind` | `typed` — a person in the grid, an import they ran, or a write made for them: a forecast or plan they saved from its widget, a value the AI Advisor entered under its developer's policy, or the chat connector at their request (the audit event of the write names the AI Advisor or the connector, `via`); `form` — a table integration's posting of records, with the mapping's name (shown as "records: …"); `copied` — the row came with a revision copy (it predates the revision) |
 | `current` | the row the grid shows now |
 | `deleted_at`, `delete_reason` | for archived rows: when and why |
 

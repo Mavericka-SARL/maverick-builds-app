@@ -25,6 +25,12 @@ secrets, the first deploy, sign-in setup, backups — is in
 | `pdb-gateway.yaml` | Keeps a gateway replica through node drains |
 | `storage-remove.yaml`, `networkpolicy-external-objectstore.yaml` | Listed only when object storage lives outside the cluster — where backups belong |
 
+The optional services (forecasting and the AI Advisor) are Kustomize
+components outside this overlay: list them in `kustomization.yaml`, as the
+self-hosting guide's *Forecasting and the AI Advisor* describes
+([SELF_HOSTING.md](../../../../docs/SELF_HOSTING.md)). Its `images:` block
+already names their images, all but the GPU image's, which you build.
+
 ## Secrets
 
 The overlay ships no Secret, deliberately: pods that need one stay in

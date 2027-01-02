@@ -1,0 +1,11 @@
+# The listener the optional services ask for work on (the gateway's port
+# 8092), for an engine on another machine: HTTPS on SERVICES_HOST, open only
+# to the addresses in SERVICES_FROM, each service still signing in with its
+# own token. ./setup.sh remote-engines copies this file to services.caddy;
+# remove that copy and run `docker compose up -d proxy` to close it again.
+{$SERVICES_HOST} {
+	import hsts
+	@outside not remote_ip {$SERVICES_FROM}
+	respond @outside "This listener is not open to this address: SERVICES_FROM in .env says who may reach it." 403
+	reverse_proxy gateway:8092
+}

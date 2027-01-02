@@ -68,9 +68,9 @@ export function findModel(apps: AppInfo[], name: string, currentAppId: string): 
 // the dashboard to open then waits here, for that model only.
 const PENDING_KEY = "mvx.pendingDashboard";
 
-export function setPendingDashboard(modelId: string, dashboard: string | null) {
+export function setPendingDashboard(modelId: string, dashboard: string | null, filters?: Record<string, string>) {
   try {
-    sessionStorage.setItem(PENDING_KEY, JSON.stringify({ modelId, dashboard }));
+    sessionStorage.setItem(PENDING_KEY, JSON.stringify({ modelId, dashboard, filters }));
   } catch {
     // Storage blocked: the model still opens, at its first dashboard.
   }
@@ -85,6 +85,18 @@ export function peekPendingDashboard(modelId: string): string | null {
     return p.modelId === modelId ? (p.dashboard ?? "") : null;
   } catch {
     return null;
+  }
+}
+
+/** The members the link asked to choose on opening, by dimension id, or none. */
+export function peekPendingFilters(modelId: string): Record<string, string> | undefined {
+  try {
+    const raw = sessionStorage.getItem(PENDING_KEY);
+    if (!raw) return undefined;
+    const p = JSON.parse(raw) as { modelId?: string; filters?: Record<string, string> };
+    return p.modelId === modelId ? p.filters : undefined;
+  } catch {
+    return undefined;
   }
 }
 

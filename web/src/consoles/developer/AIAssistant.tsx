@@ -1,3 +1,4 @@
+import { AI_PROVIDERS } from "../aiProviders";
 import React, { useState, useRef, useEffect, type ClipboardEvent } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -102,11 +103,7 @@ function SettingsPanel({ onClose, initialSettings }: { onClose: () => void; init
 
         <Field label="LLM Provider">
           <Select value={provider} onChange={e => handleProviderChange(e.target.value)} aria-label="LLM provider">
-            <option value="openai">OpenAI</option>
-            <option value="anthropic">Anthropic (Claude)</option>
-            <option value="google">Google (Gemini)</option>
-            <option value="mistral">Mistral</option>
-            <option value="deepseek">DeepSeek</option>
+            {AI_PROVIDERS.map(p => <option key={p.value} value={p.value}>{p.label}</option>)}
           </Select>
         </Field>
 
@@ -435,6 +432,7 @@ const TOOL_LABELS: Record<string, string> = {
   create_api_integration: "Create REST API connector", update_api_integration: "Update REST API connector",
   create_connection: "Create sign-in connection", update_connection: "Update sign-in connection",
   run_integration: "Run integration", trigger_automation_rule: "Trigger automation rule",
+  set_advisor_settings: "AI Advisor settings", set_advisor_policy: "What the AI Advisor may do", set_forecast_algorithm: "Forecasting algorithm",
   rename_draft: "Rename the AI draft",
   recalculate_revision: "Recalculate revision", clear_input_values: "Clear values", fill_sample_values: "Fill with sample values", save_records: "Save records", delete_records: "Delete records",
 };

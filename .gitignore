@@ -27,6 +27,7 @@ web/.env.local
 /calculation
 /diaginstance
 /gateway
+/advisor
 /identity
 /import
 /integration
@@ -77,6 +78,8 @@ web/playwright-report/
 deploy/k8s/overlays/staging/
 # Every secret of a Compose deployment (deploy/compose/.env.example shows the shape).
 deploy/compose/.env
+# The Compose proxy's sites setup.sh writes (deploy/compose/sites/*.caddy.example shows them).
+deploy/compose/sites/*.caddy
 # Caddy's own root certificate, copied out to be trusted by this computer.
 deploy/compose/root.crt
 
@@ -85,5 +88,8 @@ deploy/compose/root.crt
 # generated API code were committed on 2026-10-15 and broke the build in CI.
 * [2-9].*
 
-# Python bytecode, written when a script or its test runs
+# Python (forecasting/ and scripts): environments, caches and bytecode.
 __pycache__/
+.venv/
+.pytest_cache/
+*.pyc

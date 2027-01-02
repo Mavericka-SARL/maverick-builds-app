@@ -25,6 +25,8 @@ tests, and build configuration remain authoritative.
 | [`docs/SECURITY_CHECK.md`](SECURITY_CHECK.md) | current | The Security check page, confirmations, and what administrators are told of new access |
 | [`docs/PENETRATION_TESTING.md`](PENETRATION_TESTING.md) | current | Having a self-hosted installation tested by an outside firm, with a brief ready to send |
 | [`docs/AI_DEVELOPER.md`](AI_DEVELOPER.md) | current | The AI assistant's read and write tools, and what stays human |
+| [`docs/AI_ADVISOR.md`](AI_ADVISOR.md) | current | What the AI Advisor reads, does and leaves to people, and how it is set up |
+| [`docs/FORECASTING.md`](FORECASTING.md) | current | Forecasting and optimisation: the Library, the Forecast and Optimisation widgets, rules and runs |
 | [`docs/AI_KEYS.md`](AI_KEYS.md) | current | Where the AI assistant's provider key comes from: user, tenant, deployment |
 | [`docs/AUDIT_EXPORT.md`](AUDIT_EXPORT.md) | current | Audit export (CSV, JSON Lines for a SIEM) and retention |
 | [`docs/CELL_HISTORY.md`](CELL_HISTORY.md) | current | Per-cell change history |
@@ -36,6 +38,7 @@ tests, and build configuration remain authoritative.
 | [`docs/formulas-manual/`](formulas-manual/) | current | Formulas manual for the developer role (PDF, built from `parts/*.html` by `build.sh`): the formula language, all 74 functions with their edge behaviour, totals, recipes, validation messages and limits; its function index is held equal to the engine by `TestFormulasManualIndexMatchesEngine`. Every deployment also serves its `manual.html` at `/docs/formulas-manual/manual.html` |
 | [`web/README.md`](../web/README.md) | current | Frontend architecture and commands |
 | [`web/src/ui/DESIGN_SYSTEM.md`](../web/src/ui/DESIGN_SYSTEM.md) | current | Shared UI primitives and regression gates |
+| [`docs/uat/ADVISOR_FORECASTING.md`](uat/ADVISOR_FORECASTING.md) | current | Live acceptance cases and execution instructions for Library, Forecast and Optimisation, and their consistency, interface, experience and connections with the AI Advisor and the model's other structures |
 
 ## Contract documentation
 

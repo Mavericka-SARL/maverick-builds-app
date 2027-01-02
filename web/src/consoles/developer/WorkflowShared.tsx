@@ -1,4 +1,4 @@
-import { CheckSquare, BadgeCheck, GitFork, Bell, Merge } from "lucide-react";
+import { CheckSquare, BadgeCheck, GitFork, Bell, Merge, TrendingUp, Target } from "lucide-react";
 import { IconButton, Dialog, Field as UiField, StatusBadge as UiStatusBadge } from "../../ui";
 import type { StepType, TriggerEventCatalogItem } from "../../api/client";
 import {
@@ -13,6 +13,8 @@ export function StepTypeIcon({ type, size = 14 }: { type: StepType; size?: numbe
     case "condition":    return <GitFork {...props} />;
     case "notification": return <Bell {...props} />;
     case "join":         return <Merge {...props} />;
+    case "forecast":     return <TrendingUp {...props} />;
+    case "optimise":     return <Target {...props} />;
     default:             return <CheckSquare {...props} />;
   }
 }

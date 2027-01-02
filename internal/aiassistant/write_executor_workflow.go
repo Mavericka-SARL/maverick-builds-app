@@ -78,10 +78,21 @@ func (e *WriteExecutor) workspaceID(ctx context.Context) (string, error) {
 // same way the editor's Validate button tells a person.
 func (e *WriteExecutor) validationNote(ctx context.Context, def *workflow.WorkflowDefFull) string {
 	errs := append(workflow.ValidateDef(def), workflow.NewStoreOn(e.pool).CheckConditionNames(ctx, def)...)
+	errs = append(errs, e.modelStepErrors(ctx, def.ID)...)
 	if len(errs) == 0 {
 		return "validation: OK — a developer can publish it"
 	}
 	return fmt.Sprintf("validation: %d issue(s) a developer would have to fix before publishing — %s", len(errs), strings.Join(errs, "; "))
+}
+
+// modelStepErrors is what is wrong with a workflow's "Run forecast" and
+// "Run optimisation" steps against the model, as the designer's Validate
+// and Publish find it (the CheckWorkflowSteps hook).
+func (e *WriteExecutor) modelStepErrors(ctx context.Context, defID string) []string {
+	if e.hooks.CheckWorkflowSteps == nil || defID == "" {
+		return nil
+	}
+	return e.hooks.CheckWorkflowSteps(ctx, defID)
 }
 
 // ── delete_workflow_def ───────────────────────────────────────────────────────
@@ -174,6 +185,73 @@ type automationRuleParams struct {
 	FiresOnImport       *bool  `json:"fires_on_import"`
 	// WatchFields: a record_updated rule's fields (migration 199).
 	WatchFields *[]string `json:"watch_fields"`
+	// Action: what the rule does, "workflow" (default), "forecast",
+	// "optimise" or "advisor", with that action's settings; TriggerConfig: a
+	// kpi_threshold's or workflow_event's (docs/ADVISOR_FORECASTING_PLAN.md).
+	Action        string          `json:"action"`
+	Forecast      json.RawMessage `json:"forecast"`
+	Optimisation  json.RawMessage `json:"optimisation"`
+	Advisor       json.RawMessage `json:"advisor"`
+	TriggerConfig json.RawMessage `json:"trigger_config"`
+}
+
+// ruleSettings is the settings p gives for action.
+func ruleSettings(p automationRuleParams, action string) json.RawMessage {
+	switch action {
+	case workflow.RuleActionForecast:
+		return p.Forecast
+	case workflow.RuleActionOptimise:
+		return p.Optimisation
+	case workflow.RuleActionAdvisor:
+		return p.Advisor
+	}
+	return nil
+}
+
+// given reports whether raw holds settings.
+func given(raw json.RawMessage) bool {
+	s := strings.TrimSpace(string(raw))
+	return s != "" && s != "null" && s != "{}"
+}
+
+// keepRuleAction keeps what a rule does and, when setTrigger, its
+// trigger's settings, and that the developer confirming this plan saved it
+// last: a forecast or investigation no person started runs as them.
+func (e *WriteExecutor) keepRuleAction(ctx context.Context, ruleID, action string, settings, triggerConfig json.RawMessage, setTrigger bool) error {
+	ws := workflow.NewStoreOn(e.pool)
+	if err := ws.SetRuleAction(ctx, ruleID, action, settings); err != nil {
+		return fmt.Errorf("set what the rule does: %w", err)
+	}
+	if setTrigger {
+		if err := ws.SetRuleTrigger(ctx, ruleID, triggerConfig); err != nil {
+			return err
+		}
+	}
+	if e.userID != "" {
+		if err := ws.SetRuleSavedBy(ctx, ruleID, e.userID); err != nil {
+			return fmt.Errorf("set who saved the rule: %w", err)
+		}
+	}
+	return nil
+}
+
+// ruleActionWords is what a rule does, in words.
+var ruleActionWords = map[string]string{
+	workflow.RuleActionForecast: "runs a forecast", workflow.RuleActionOptimise: "runs an optimisation",
+	workflow.RuleActionAdvisor: "asks the AI Advisor to investigate",
+}
+
+// checkRule holds a rule's action and trigger settings to what the
+// developer's rule routes accept (the CheckRule hook); a rule that starts a
+// workflow on a trigger with no settings needs no check.
+func (e *WriteExecutor) checkRule(ctx context.Context, trigger, action string, settings, config json.RawMessage) (json.RawMessage, error) {
+	if action == "workflow" && !given(config) && trigger != "kpi_threshold" && trigger != "workflow_event" {
+		return nil, nil
+	}
+	if e.hooks.CheckRule == nil {
+		return nil, errors.New("this rule's settings are checked by the gateway, which is not here: make it in Developer › Triggers")
+	}
+	return e.hooks.CheckRule(ctx, e.revID, RuleCheck{TriggerType: trigger, Action: action, Settings: settings, TriggerConfig: config})
 }
 
 // importNote says, when the plan set it, whether a record rule also fires
@@ -279,11 +357,33 @@ func (e *WriteExecutor) createAutomationRule(ctx context.Context, raw json.RawMe
 	if err != nil {
 		return "", "", err
 	}
-	workflowName, workflowDefID, note, err := e.ruleBinding(ctx, p)
+	action := p.Action
+	if action == "" {
+		action = "workflow"
+	}
+	if action != "workflow" && ruleActionWords[action] == "" {
+		return "", "", fmt.Errorf("action is workflow, forecast, optimise or advisor, not %q", action)
+	}
+	var workflowName, workflowDefID, note string
+	if action == "workflow" {
+		if workflowName, workflowDefID, note, err = e.ruleBinding(ctx, p); err != nil {
+			return "", "", err
+		}
+	} else if p.WorkflowDefID != "" || p.WorkflowName != "" {
+		return "", "", fmt.Errorf("a rule that %s starts no workflow: leave workflow_name out", ruleActionWords[action])
+	}
+	if err := e.ruleSources(ctx, &p); err != nil {
+		return "", "", err
+	}
+	settings, err := e.remapSettingsIDs(ctx, ruleSettings(p, action))
 	if err != nil {
 		return "", "", err
 	}
-	if err := e.ruleSources(ctx, &p); err != nil {
+	if p.TriggerConfig, err = e.remapSettingsIDs(ctx, p.TriggerConfig); err != nil {
+		return "", "", err
+	}
+	triggerConfig, err := e.checkRule(ctx, p.TriggerType, action, settings, p.TriggerConfig)
+	if err != nil {
 		return "", "", err
 	}
 	if p.WatchFields != nil {
@@ -314,6 +414,12 @@ func (e *WriteExecutor) createAutomationRule(ctx context.Context, raw json.RawMe
 		if err := workflow.NewStoreOn(e.pool).SetRuleWatchFields(ctx, rule.ID, *p.WatchFields); err != nil {
 			return "", "", fmt.Errorf("set watch_fields: %w", err)
 		}
+	}
+	if err := e.keepRuleAction(ctx, rule.ID, action, settings, triggerConfig, given(triggerConfig)); err != nil {
+		return "", "", err
+	}
+	if action != "workflow" {
+		return fmt.Sprintf("Automation rule '%s' created (id: %s, trigger: %s, %s)", p.Name, rule.ID, p.TriggerType, ruleActionWords[action]), rule.ID, nil
 	}
 	msg := fmt.Sprintf("Automation rule '%s' created (id: %s, trigger: %s, starts workflow '%s'%s)", p.Name, rule.ID, p.TriggerType, workflowName, importNote(p.FiresOnImport))
 	if note != "" {
@@ -371,6 +477,45 @@ func (e *WriteExecutor) updateAutomationRule(ctx context.Context, raw json.RawMe
 			return "", "", errors.New(msg)
 		}
 	}
+	// What the rule does, and its trigger's settings: as they are unless
+	// this update gives new ones, checked together.
+	var curAction string
+	var curSettings, curConfig []byte
+	if err := e.pool.QueryRow(ctx, `
+		SELECT action, COALESCE(CASE action WHEN 'forecast' THEN forecast WHEN 'optimise' THEN optimisation WHEN 'advisor' THEN advisor END, 'null'::jsonb),
+		       COALESCE(trigger_config, '{}'::jsonb)
+		FROM workflow.automation_rule WHERE id = $1::uuid`, p.AutomationRuleID).Scan(&curAction, &curSettings, &curConfig); err != nil {
+		return "", "", fmt.Errorf("automation rule %s: %w", p.AutomationRuleID, err)
+	}
+	action := p.Action
+	if action == "" {
+		action = curAction
+	}
+	if action != "workflow" && ruleActionWords[action] == "" {
+		return "", "", fmt.Errorf("action is workflow, forecast, optimise or advisor, not %q", action)
+	}
+	settings, err := e.remapSettingsIDs(ctx, ruleSettings(p, action))
+	if err != nil {
+		return "", "", err
+	}
+	if !given(settings) && action == curAction {
+		settings = curSettings
+	}
+	if p.TriggerConfig, err = e.remapSettingsIDs(ctx, p.TriggerConfig); err != nil {
+		return "", "", err
+	}
+	config := p.TriggerConfig
+	if !given(config) && p.TriggerType == curTrigger {
+		config = curConfig
+	}
+	actionChanged := action != curAction || given(ruleSettings(p, action))
+	configChanged := given(p.TriggerConfig) || p.TriggerType != curTrigger
+	var triggerConfig json.RawMessage
+	if actionChanged || configChanged {
+		if triggerConfig, err = e.checkRule(ctx, p.TriggerType, action, settings, config); err != nil {
+			return "", "", err
+		}
+	}
 	// The store treats an empty trigger_type as "unchanged", so only pass it
 	// when the caller actually asked for a change.
 	trigger := p.TriggerType
@@ -392,9 +537,17 @@ func (e *WriteExecutor) updateAutomationRule(ctx context.Context, raw json.RawMe
 			return "", "", fmt.Errorf("set watch_fields: %w", err)
 		}
 	}
+	if actionChanged || configChanged {
+		if err := e.keepRuleAction(ctx, rule.ID, action, settings, triggerConfig, configChanged); err != nil {
+			return "", "", err
+		}
+	}
 	state := "enabled"
 	if !rule.Enabled {
 		state = "disabled"
+	}
+	if action != "workflow" {
+		return fmt.Sprintf("Automation rule '%s' updated (trigger: %s, %s, %s)", rule.Name, rule.TriggerType, ruleActionWords[action], state), "", nil
 	}
 	msg := fmt.Sprintf("Automation rule '%s' updated (trigger: %s, starts workflow '%s', %s%s)", rule.Name, rule.TriggerType, rule.WorkflowName, state, importNote(p.FiresOnImport))
 	if note != "" {

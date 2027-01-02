@@ -10,12 +10,241 @@ import (
 
 	"github.com/go-faster/errors"
 	"github.com/go-faster/jx"
+	"github.com/ogen-go/ogen/conv"
 	ht "github.com/ogen-go/ogen/http"
 	"github.com/ogen-go/ogen/uri"
 )
 
+func encodeActOnAdvisorInsightRequest(
+	req OptActOnAdvisorInsightReq,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	if !req.Set {
+		// Keep request with empty body if value is not set.
+		return nil
+	}
+	e := new(jx.Encoder)
+	{
+		if req.Set {
+			req.Encode(e)
+		}
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeActOnAdvisorProposalRequest(
+	req OptActOnAdvisorProposalReq,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	if !req.Set {
+		// Keep request with empty body if value is not set.
+		return nil
+	}
+	e := new(jx.Encoder)
+	{
+		if req.Set {
+			req.Encode(e)
+		}
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeActOnDeveloperAdvisorInsightRequest(
+	req OptActOnDeveloperAdvisorInsightReq,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	if !req.Set {
+		// Keep request with empty body if value is not set.
+		return nil
+	}
+	e := new(jx.Encoder)
+	{
+		if req.Set {
+			req.Encode(e)
+		}
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
 func encodeAddAdminUserRoleRequest(
 	req *AddUserRoleRequest,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeAddAdvisorDocumentRequest(
+	req *AddAdvisorDocumentReq,
+	r *http.Request,
+) error {
+	const contentType = "multipart/form-data"
+	request := req
+
+	q := uri.NewFormEncoder(map[string]string{})
+	{
+		// Encode "title" form field.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "title",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := request.Title.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "effective_from" form field.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "effective_from",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := request.EffectiveFrom.Get(); ok {
+				return e.EncodeValue(conv.DateToString(val))
+			}
+			return nil
+		}); err != nil {
+			return errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "model_ids" form field.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "model_ids",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := request.ModelIds.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "role_ids" form field.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "role_ids",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := request.RoleIds.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "user_ids" form field.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "user_ids",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := request.UserIds.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "model_id" form field.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "model_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := request.ModelID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return errors.Wrap(err, "encode query")
+		}
+	}
+	body, boundary := ht.CreateMultipartBody(func(w *multipart.Writer) error {
+		if err := request.File.WriteMultipart("file", w); err != nil {
+			return errors.Wrap(err, "write \"file\"")
+		}
+		if err := q.WriteMultipart(w); err != nil {
+			return errors.Wrap(err, "write multipart")
+		}
+		return nil
+	})
+	ht.SetCloserBody(r, body, mime.FormatMediaType(contentType, map[string]string{"boundary": boundary}))
+	return nil
+}
+
+func encodeAddAdvisorDocumentVersionRequest(
+	req *AddAdvisorDocumentVersionReq,
+	r *http.Request,
+) error {
+	const contentType = "multipart/form-data"
+	request := req
+
+	q := uri.NewFormEncoder(map[string]string{})
+	{
+		// Encode "effective_from" form field.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "effective_from",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := request.EffectiveFrom.Get(); ok {
+				return e.EncodeValue(conv.DateToString(val))
+			}
+			return nil
+		}); err != nil {
+			return errors.Wrap(err, "encode query")
+		}
+	}
+	body, boundary := ht.CreateMultipartBody(func(w *multipart.Writer) error {
+		if err := request.File.WriteMultipart("file", w); err != nil {
+			return errors.Wrap(err, "write \"file\"")
+		}
+		if err := q.WriteMultipart(w); err != nil {
+			return errors.Wrap(err, "write multipart")
+		}
+		return nil
+	})
+	ht.SetCloserBody(r, body, mime.FormatMediaType(contentType, map[string]string{"boundary": boundary}))
+	return nil
+}
+
+func encodeAddAdvisorMemoryRequest(
+	req *AddAdvisorMemoryReq,
 	r *http.Request,
 ) error {
 	const contentType = "application/json"
@@ -44,6 +273,20 @@ func encodeAddBARoleMemberRequest(
 
 func encodeAddBusinessMemberRequest(
 	req *BusinessMemberRequest,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeAddDeveloperAdvisorInsightRequest(
+	req *AddDeveloperAdvisorInsightReq,
 	r *http.Request,
 ) error {
 	const contentType = "application/json"
@@ -98,6 +341,20 @@ func encodeAddGridMetricRequest(
 
 func encodeAdminSwitchModelLinkRequest(
 	req *AdminSwitchModelLinkReq,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeAnswerAdvisorInsightMappingRequest(
+	req *AnswerAdvisorInsightMappingReq,
 	r *http.Request,
 ) error {
 	const contentType = "application/json"
@@ -274,6 +531,20 @@ func encodeCopyFormRecordsRequest(
 	return nil
 }
 
+func encodeCorrectDeveloperAdvisorInsightRequest(
+	req *CorrectDeveloperAdvisorInsightReq,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
 func encodeCreateAPITokenRequest(
 	req *APITokenCreate,
 	r *http.Request,
@@ -346,6 +617,20 @@ func encodeCreateAdminUserRequest(
 
 func encodeCreateAdminUserTrailingSlashRequest(
 	req *CreateAdminUserTrailingSlashReq,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeCreateAdvisorConversationRequest(
+	req *CreateAdvisorConversationReq,
 	r *http.Request,
 ) error {
 	const contentType = "application/json"
@@ -748,6 +1033,20 @@ func encodeGetChartDataRequest(
 	return nil
 }
 
+func encodeGiveAdvisorFeedbackRequest(
+	req *GiveAdvisorFeedbackReq,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
 func encodeIgnoreModelCheckFindingRequest(
 	req *IgnoreModelCheckFindingReq,
 	r *http.Request,
@@ -908,8 +1207,36 @@ func encodeMarkNotificationReadRequest(
 	return nil
 }
 
+func encodePostAdvisorMessageRequest(
+	req *PostAdvisorMessageReq,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
 func encodePreviewExportIntegrationRequest(
 	req *PreviewExportIntegrationReq,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodePreviewForecastWidgetSaveRequest(
+	req *ForecastWidgetSave,
 	r *http.Request,
 ) error {
 	const contentType = "application/json"
@@ -1038,6 +1365,48 @@ func encodeQueryFormRecordsRequest(
 	return nil
 }
 
+func encodeRegisterCustomMethodRequest(
+	req *RegisterCustomMethodReq,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeRegisterRemoteMethodRequest(
+	req *RegisterRemoteMethodReq,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeRenameAdvisorConversationRequest(
+	req *RenameAdvisorConversationReq,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
 func encodeRenameAiSessionRequest(
 	req *RenameAiSessionReq,
 	r *http.Request,
@@ -1158,6 +1527,34 @@ func encodeRunReconciliationRequest(
 
 func encodeSaveAiSettingsRequest(
 	req *AiSaveSettingsRequest,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeSaveForecastWidgetPresetRequest(
+	req *SaveForecastWidgetPresetReq,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeSaveForecastWidgetRunRequest(
+	req *ForecastWidgetSave,
 	r *http.Request,
 ) error {
 	const contentType = "application/json"
@@ -1310,8 +1707,78 @@ func encodeSetActiveRevisionRequest(
 	return nil
 }
 
+func encodeSetAdvisorActionPolicyRequest(
+	req *SetAdvisorActionPolicyReq,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeSetAdvisorNotifyPrefRequest(
+	req *SetAdvisorNotifyPrefReq,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeSetAdvisorSettingsRequest(
+	req *SetAdvisorSettingsReq,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeSetApplicationAdvisorKeyRequest(
+	req *SetApplicationAdvisorKeyReq,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
 func encodeSetBARoleDashboardsRequest(
 	req *SetRoleDashboardsRequest,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeSetForecastLibraryMethodRequest(
+	req *SetForecastLibraryMethodReq,
 	r *http.Request,
 ) error {
 	const contentType = "application/json"
@@ -1338,8 +1805,50 @@ func encodeSetModelDateFormatRequest(
 	return nil
 }
 
+func encodeSetModelDescriptionRequest(
+	req *SetModelDescriptionReq,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
 func encodeSetRoleAccessRulesRequest(
 	req *SetUserAccessRulesRequest,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeSetRoleDescriptionRequest(
+	req *SetRoleDescriptionReq,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeSetTenantAdvisorKeyRequest(
+	req *SetTenantAdvisorKeyReq,
 	r *http.Request,
 ) error {
 	const contentType = "application/json"
@@ -1380,6 +1889,62 @@ func encodeSignupRequest(
 	return nil
 }
 
+func encodeStartForecastJobRequest(
+	req *StartForecastJobReq,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeStartForecastRunRequest(
+	req *ForecastDefinition,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeStartForecastWidgetRunRequest(
+	req *ForecastWidgetRun,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeStartInsightsResearchRequest(
+	req *StartInsightsResearchReq,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
 func encodeStartIntegrationOAuthRequest(
 	req OptStartIntegrationOAuthReq,
 	r *http.Request,
@@ -1394,6 +1959,20 @@ func encodeStartIntegrationOAuthRequest(
 		if req.Set {
 			req.Encode(e)
 		}
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeStartOptimisationWidgetRunRequest(
+	req *OptimisationWidgetRun,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
 	}
 	encoded := e.Bytes()
 	ht.SetBody(r, bytes.NewReader(encoded), contentType)
@@ -1592,6 +2171,34 @@ func encodeUpdateAdminUserRequest(
 	return nil
 }
 
+func encodeUpdateAdvisorDocumentRequest(
+	req *UpdateAdvisorDocumentReq,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeUpdateAdvisorMemoryRequest(
+	req *UpdateAdvisorMemoryReq,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
 func encodeUpdateAuditSettingsRequest(
 	req *AuditSettings,
 	r *http.Request,
@@ -1664,6 +2271,20 @@ func encodeUpdateBusinessMemberRequest(
 
 func encodeUpdateConnectorSettingsRequest(
 	req *UpdateConnectorSettingsReq,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeUpdateCustomMethodRequest(
+	req *CustomMethodFields,
 	r *http.Request,
 ) error {
 	const contentType = "application/json"
@@ -1914,8 +2535,36 @@ func encodeUpdateNotificationSettingsRequest(
 	return nil
 }
 
+func encodeUpdateRemoteMethodRequest(
+	req *RemoteMethodFields,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
 func encodeUpdateSecurityAlertsRequest(
 	req *UpdateSecurityAlertsReq,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeUpdateServiceJobLimitsRequest(
+	req *UpdateServiceJobLimitsReq,
 	r *http.Request,
 ) error {
 	const contentType = "application/json"

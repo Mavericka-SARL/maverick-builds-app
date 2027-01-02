@@ -82,7 +82,9 @@ test("Insert widget finds a type as one types, picks it with Enter, and Escape g
   const insert = page.getByRole("button", { name: "Insert widget" });
   await insert.click();
   const list = page.getByRole("dialog", { name: "Insert widget" });
-  await expect(list.getByRole("option")).toHaveCount(12);
+  // Every type: the 12 before, then Forecast, Optimisation and AI Advisor
+  // insights (2026-12).
+  await expect(list.getByRole("option")).toHaveCount(15);
   await page.keyboard.press("Escape");
   await expect(list).toHaveCount(0);
   await expect(insert).toBeFocused();

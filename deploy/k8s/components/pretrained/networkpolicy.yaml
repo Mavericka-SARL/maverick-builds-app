@@ -1,0 +1,13 @@
+# pretrained: no way in (its health is checked by the kubelet), and out only to
+# the gateway's services listener, and DNS.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: pretrained
+spec:
+  podSelector: {matchLabels: {app: pretrained}}
+  policyTypes: [Ingress, Egress]
+  egress:
+    - to: [{podSelector: {matchLabels: {app: gateway}}}]
+      ports: [{protocol: TCP, port: 8092}]
+    - ports: [{protocol: UDP, port: 53}, {protocol: TCP, port: 53}]

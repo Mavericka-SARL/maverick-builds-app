@@ -38,11 +38,12 @@ type GridQueryArgs struct {
 	MetricIDs  []string          `json:"metric_ids,omitempty" jsonschema:"metric ids from describe_source"`
 	Filters    map[string]string `json:"filters,omitempty" jsonschema:"dimension id to member code (from list_members)"`
 	GroupBy    string            `json:"group_by,omitempty" jsonschema:"dimension id to break values down by"`
+	ThenBy     []string          `json:"then_by,omitempty" jsonschema:"more dimension ids after group_by, one row per combination: for tables and comparisons; a chart takes one dimension"`
 	LeavesOnly bool              `json:"leaves_only,omitempty" jsonschema:"with group_by: leaf members only (needed for pie and histogram)"`
 }
 
 func (a GridQueryArgs) query() reporting.GridQuery {
-	return reporting.GridQuery{GridID: a.GridID, MetricIDs: a.MetricIDs, Filters: a.Filters, GroupBy: a.GroupBy, LeavesOnly: a.LeavesOnly}
+	return reporting.GridQuery{GridID: a.GridID, MetricIDs: a.MetricIDs, Filters: a.Filters, GroupBy: a.GroupBy, ThenBy: a.ThenBy, LeavesOnly: a.LeavesOnly}
 }
 
 type chartIn struct {

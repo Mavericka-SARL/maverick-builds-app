@@ -1,0 +1,15 @@
+# advisor: no way in (its health is checked by the kubelet), and out only to
+# the gateway's services listener and the AI provider, and DNS.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: advisor
+spec:
+  podSelector: {matchLabels: {app: advisor}}
+  policyTypes: [Ingress, Egress]
+  egress:
+    - to: [{podSelector: {matchLabels: {app: gateway}}}]
+      ports: [{protocol: TCP, port: 8092}]
+    # The AI provider (and its web search), on whatever address it answers.
+    - ports: [{protocol: TCP, port: 443}]
+    - ports: [{protocol: UDP, port: 53}, {protocol: TCP, port: 53}]

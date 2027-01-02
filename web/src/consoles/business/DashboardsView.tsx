@@ -10,7 +10,7 @@ import { DashboardWidgetGrid } from "./DashboardWidgets";
 import { ApprovalChangesBanner } from "./ApprovalChangesBanner";
 import { ModelSwitcher } from "./ModelSwitcher";
 import { useSelectModel } from "./modelSelection";
-import { clearPendingDashboard, dashboardLinkHref, findModel, parseDashboardLink, peekPendingDashboard, sameName, setPendingDashboard } from "./dashboardLinks";
+import { clearPendingDashboard, dashboardLinkHref, findModel, parseDashboardLink, peekPendingDashboard, peekPendingFilters, sameName, setPendingDashboard } from "./dashboardLinks";
 import { ConsolePageContext, PAGE_SCHEME, pageLinkName } from "../../router/pageLinks";
 
 // Matches the Developer Console's folder controls: "" filters nothing,
@@ -26,6 +26,11 @@ export function DashboardsView({ ctx, onOpenInstance }: { ctx: DemoContext; onOp
   // the console switched to this model, and the dashboard it named opens
   // first. Read once, then forgotten, so a later reload opens as usual.
   const [linkedName, setLinkedName] = useState<string | null>(() => peekPendingDashboard(ctx.model_id));
+  // Members chosen on opening a dashboard, as a notification's finding asks.
+  const [seed, setSeed] = useState<{ dashId: string | null; filters: Record<string, string> } | null>(() => {
+    const filters = peekPendingFilters(ctx.model_id);
+    return filters ? { dashId: null, filters } : null;
+  });
   useEffect(() => { clearPendingDashboard(); }, []);
   const [linkNotice, setLinkNotice] = useState<string | null>(null);
   const queryClient = useQueryClient();
@@ -102,8 +107,8 @@ export function DashboardsView({ ctx, onOpenInstance }: { ctx: DemoContext; onOp
     window.scrollTo({ top: 0 });
   }
 
-  /** Follows a text widget's dashboard: or page: link. */
-  async function followLink(href: string) {
+  /** Follows a text widget's dashboard: or page: link; filters are members to choose on opening. */
+  async function followLink(href: string, filters?: Record<string, string>) {
     if (href.startsWith(PAGE_SCHEME)) {
       if (openPage?.(href)) setLinkNotice(null);
       else setLinkNotice(`“${pageLinkName(href)}” is not a page in your console.`);
@@ -113,13 +118,20 @@ export function DashboardsView({ ctx, onOpenInstance }: { ctx: DemoContext; onOp
     if (!target) return;
     if (!target.model) return openHere(target.dashboard);
     const apps = await queryClient.ensureQueryData({ queryKey: ["apps"], queryFn: api.getApps });
+    if (filters) {
+      const here = findModel(apps as AppInfo[], target.model, ctx.app_id);
+      if (here?.model.id === ctx.model_id) {
+        const d = target.dashboard ? allDashboards.find(x => sameName(x.name, target.dashboard!)) : allDashboards[0];
+        if (d) setSeed({ dashId: d.id, filters });
+      }
+    }
     const hit = findModel(apps as AppInfo[], target.model, ctx.app_id);
     if (!hit) {
       setLinkNotice(`No model named “${target.model}” is open to you.`);
       return;
     }
     if (hit.model.id === ctx.model_id) return openHere(target.dashboard);
-    setPendingDashboard(hit.model.id, target.dashboard);
+    setPendingDashboard(hit.model.id, target.dashboard, filters);
     selectModel(hit.app.id, hit.model.id);
   }
 
@@ -138,11 +150,12 @@ export function DashboardsView({ ctx, onOpenInstance }: { ctx: DemoContext; onOp
       setFilterTag(null);
       setFilterFolder("");
       setActiveDashId(d.id);
+      if (r.filters) setSeed({ dashId: d.id, filters: r.filters });
       window.scrollTo({ top: 0 });
       return;
     }
     // Another model: opened by its name, as a dashboard link opens it.
-    if (r.modelName) void followLink(dashboardLinkHref(r.modelName, r.name));
+    if (r.modelName) void followLink(dashboardLinkHref(r.modelName, r.name), r.filters);
     else setLinkNotice(`“${r.name}” is a dashboard of another model: open that model first.`);
   }, [requested, isLoading]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -272,7 +285,8 @@ export function DashboardsView({ ctx, onOpenInstance }: { ctx: DemoContext; onOp
           {(detail.widgets ?? []).length === 0 ? (
             <p style={{ color: "var(--color-disabled)" }}>This dashboard has no widgets yet.</p>
           ) : (
-            <DashboardWidgetGrid widgets={detail.widgets ?? []} ctx={ctx} dashboardId={activeId ?? undefined} selectorBar={detail.selector_bar} onOpenInstance={onOpenInstance} />
+            <DashboardWidgetGrid widgets={detail.widgets ?? []} ctx={ctx} dashboardId={activeId ?? undefined} selectorBar={detail.selector_bar} onOpenInstance={onOpenInstance}
+              seed={seed && (seed.dashId ?? linked?.id) === activeId ? seed.filters : undefined} />
           )}
         </div>
       )}

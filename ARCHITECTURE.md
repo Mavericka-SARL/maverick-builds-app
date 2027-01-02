@@ -66,7 +66,7 @@ changes invoke recalculation in-process.
 
 ### Integration worker
 
-`cmd/integration` is the only other program. It claims connector runs from a
+`cmd/integration` is the other program every installation runs. It claims connector runs from a
 durable PostgreSQL queue (`FOR UPDATE SKIP LOCKED`), executes them through
 `internal/integration`'s hardened HTTP client, and fires due schedules; in
 dedicated-database mode it runs one worker per tenant database. It serves no
@@ -80,6 +80,34 @@ storage (Versity S3 Gateway; MinIO until 2026.12.23). Until
 and Redis behind them; nothing on the product path called them, and they were
 removed (see [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md#upgrading-and-rolling-back)
 for removing them from a cluster that runs them).
+
+### Optional services: forecasting and the AI Advisor
+
+Two more services run only where an installation chooses them
+([FORECASTING.md](docs/FORECASTING.md), [AI_ADVISOR.md](docs/AI_ADVISOR.md)):
+
+- **Forecasting** (`forecasting/`, Python): forecasts and
+  optimisations. Its core image has the built-in algorithms and the solvers
+  (HiGHS, CP-SAT); the pretrained image adds Chronos-Bolt, on the CPU or an
+  NVIDIA GPU. With custom code on (Compose only), a sandbox container with no
+  network runs a developer's own algorithm, in a fresh process for each call.
+- **The AI Advisor** (`cmd/advisor`, Go): the chat, investigations and
+  findings. It calls the AI provider with the key the gateway hands it for one
+  job, and asks the gateway before each call, which counts it against the
+  limits ([AI_KEYS.md](docs/AI_KEYS.md)).
+
+Both are workers with no database connection of their own. They claim jobs
+from the gateway's services listener (`SERVICE_PORT`, 8092 in Compose; open
+to their own containers only), each signing in with its token
+(`FORECASTING_TOKEN`, `ADVISOR_TOKEN`). A job is a row of `service.job` in its
+tenant's database, claimed with `FOR UPDATE SKIP LOCKED`, the next job going
+to the tenant served longest ago; at most a set number wait or run per person
+and per tenant (`SERVICE_MAX_OPEN_JOBS_PER_USER`, `_PER_TENANT`, and Tenant
+admin › Job limits). A job runs for one person: everything it reads comes
+back through the gateway as that person reads it (`/v1/jobs/{id}/read`), and
+what it produces is written by the gateway, as that person, under the
+developer's action policy for the AI Advisor. The listener's routes are in
+`internal/gateway/services.go`; they are not part of `api/openapi.yaml`.
 
 ## Backend composition
 
@@ -405,6 +433,12 @@ Mistral and DeepSeek adapters; per-user provider settings; per-tenant keys
 messages; streamed responses; PDF/XLSX/DOCX/CSV/text document context; read
 tools; validation tools; and proposal confirmation.
 
+The AI Advisor, the business users' assistant, is the optional service above,
+with keys and limits of its own (per application and per tenant, in every
+edition). Its answers are checked against what it read, and it changes values
+only through proposals that the developer's action policy lets through, as
+the person ([AI_ADVISOR.md](docs/AI_ADVISOR.md)).
+
 Provider keys use AES-256-GCM (`internal/secretbox`) when
 `SECRETS_ENCRYPTION_KEY` (or the legacy `AI_KEY_ENCRYPTION_SECRET`) is set. The
 gateway requires it outside `DEV_MODE` and, at start, encrypts values stored
@@ -511,7 +545,8 @@ Two contract generators are present:
 
 CI runs Go lint, race-enabled tests with coverage, Go build, ogen drift
 checks, Buf lint, frontend ESLint, TypeScript checking, Playwright smoke tests,
-and the production web build.
+the production web build, and the forecasting tests in its own images
+(`forecasting/test-images.sh`, when `forecasting/` changes).
 
 Most package tests use package-local SQL fixtures. Gateway integration tests use
 Testcontainers with a real PostgreSQL instance for access, revision, model

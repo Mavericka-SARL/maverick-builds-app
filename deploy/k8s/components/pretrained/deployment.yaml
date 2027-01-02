@@ -1,0 +1,59 @@
+# The pretrained engine: the forecasting engine with PyTorch and a pretrained
+# model (Chronos-Bolt, small), in its own image (about 3.1 GB). It takes the
+# pretrained model's jobs, and others too.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pretrained
+  labels:
+    app: pretrained
+    app.kubernetes.io/name: pretrained
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: pretrained
+  template:
+    metadata:
+      labels:
+        app: pretrained
+        app.kubernetes.io/name: pretrained
+        app.kubernetes.io/component: optional-service
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: pretrained
+          image: registry.example.com/mavericks/forecasting-pretrained:latest
+          env:
+            - {name: GATEWAY_SERVICE_URL, value: "http://gateway-services:8092"}
+            - name: FORECASTING_TOKEN
+              valueFrom: {secretKeyRef: {name: mavericks-services, key: FORECASTING_TOKEN}}
+            - name: WORKER_ID
+              valueFrom: {fieldRef: {fieldPath: metadata.name}}
+            - {name: JOB_MEMORY_MB, value: "2048"}
+            - {name: WORKER_CONCURRENCY, value: "1"}
+          ports:
+            - {name: health, containerPort: 8080}
+          readinessProbe:
+            httpGet: {path: /healthz, port: health}
+            periodSeconds: 15
+          livenessProbe:
+            httpGet: {path: /healthz, port: health}
+            periodSeconds: 30
+            failureThreshold: 5
+          resources:
+            requests: {cpu: 250m, memory: 1Gi}
+            limits: {cpu: "2", memory: 3Gi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 65534
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 512Mi}

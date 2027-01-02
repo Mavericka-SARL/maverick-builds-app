@@ -10,7 +10,7 @@ import (
 // BusinessAdminGuideName is the model BusinessAdminGuide creates.
 const BusinessAdminGuideName = "Business admin guide"
 
-// The business admin guide: five pages for the person who runs a workspace
+// The business admin guide: six pages for the person who runs a workspace
 // day to day — who opens which dashboards, who sees or changes which
 // numbers, and how requests get decided. Most of what a business admin
 // sets up (business roles, their dashboard grants and members, access
@@ -92,7 +92,7 @@ func BusinessAdminGuide() modeltransfer.Package {
 		Dimensions: []modeltransfer.Dimension{office}, Metrics: metrics, Dependencies: deps,
 		Grids: []modeltransfer.Grid{grid},
 		Dashboards: []modeltransfer.Dashboard{
-			baYourPart(), baTheModel(), baWhoOpens(), baWhoSees(), baRequests(),
+			baYourPart(), baTheModel(), baWhoOpens(), baWhoSees(), baRequests(), baBusinessContext(),
 		},
 		Facts: baFacts(),
 	}
@@ -359,7 +359,34 @@ The bell at the top of the page collects what workflows send you: notification s
 To see who changed a number, right-click an input cell in a grid: its history lists every value it has held, when, by whom and how. Cell history is part of the Enterprise Edition; on other editions the panel says so. See [cell history](`+publicDocs+`CELL_HISTORY.md) and [editions](`+publicDocs+`LICENSING.md).
 
 ---
-That is the business admin guide. For how models, dashboards and workflows are built, see the [developer manual](`+developerManual+`).`, 232),
+Next: [6 · Business context](dashboard:6 · Business context).`, 232),
+	)
+}
+
+func baBusinessContext() modeltransfer.Dashboard {
+	return baPage("ba-dash-context", "6 · Business context",
+		baText(`# Business context for the AI Advisor
+
+The AI Advisor answers from the model's numbers, as each person may see them. What the numbers do not say — what the business is, how it plans, what each role is responsible for — it learns from what you write here. It reads it as soon as you save: nothing waits for approval.
+
+## The model's description
+
+**Business Admin › My models**, the model's **Business context**: describe what the model is for and how the business plans with it, in plain words — which brand is yours, what people type and when, what a good plan looks like. Lists show its first paragraph; the AI Advisor reads all of it. Earlier texts are kept.
+
+## Documents
+
+**Add document** adds a planning method, a policy or a calendar, with the date it takes effect. **People who may read it** decides whom the AI Advisor may read it for: everyone who opens the model, some business roles, or some people. For anyone else it does not read the document, and does not know it exists. A new text of a document keeps the earlier ones.
+
+## Role descriptions
+
+**Business Admin › Roles**: each role's card carries its description for the AI Advisor — what people in it are responsible for. It steers what the AI Advisor looks at for them, and what it treats as material.`, 436),
+
+		baText(`## What it keeps, and what it sends
+
+The AI Advisor keeps what each person tells it, for them alone: one person's feedback never steers another's advice. What it reads for someone, your description and the documents they may read among it, goes to the AI provider of its key. A developer and a tenant admin set it up: see [the AI Advisor](`+publicDocs+`AI_ADVISOR.md).
+
+---
+That is the business admin guide. For how models, dashboards and workflows are built, see the [developer manual](`+developerManual+`).`, 180),
 	)
 }
 

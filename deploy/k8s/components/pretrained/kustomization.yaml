@@ -1,0 +1,6 @@
+# Pretrained: an optional service; list it after ../services (see there).
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - deployment.yaml
+  - networkpolicy.yaml

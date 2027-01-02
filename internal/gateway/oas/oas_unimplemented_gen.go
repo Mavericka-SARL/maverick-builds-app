@@ -13,6 +13,34 @@ type UnimplementedHandler struct{}
 
 var _ Handler = UnimplementedHandler{}
 
+// ActOnAdvisorInsight implements actOnAdvisorInsight operation.
+//
+// Read, acknowledge, dismiss, resolve or reopen one of the caller's insights.
+//
+// POST /api/advisor/insights/{id}/{act}
+func (UnimplementedHandler) ActOnAdvisorInsight(ctx context.Context, req OptActOnAdvisorInsightReq, params ActOnAdvisorInsightParams) (r ActOnAdvisorInsightRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ActOnAdvisorProposal implements actOnAdvisorProposal operation.
+//
+// Approve (checked again, then written once, as the caller), reject, mark done or propose back one
+// of the caller's proposals.
+//
+// POST /api/advisor/proposals/{id}/{act}
+func (UnimplementedHandler) ActOnAdvisorProposal(ctx context.Context, req OptActOnAdvisorProposalReq, params ActOnAdvisorProposalParams) (r ActOnAdvisorProposalRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ActOnDeveloperAdvisorInsight implements actOnDeveloperAdvisorInsight operation.
+//
+// Withdraw an insight from everyone it is for, restore it, or tell them of it now (D31).
+//
+// POST /api/developer/advisor-insights/{id}/{act}
+func (UnimplementedHandler) ActOnDeveloperAdvisorInsight(ctx context.Context, req OptActOnDeveloperAdvisorInsightReq, params ActOnDeveloperAdvisorInsightParams) (r ActOnDeveloperAdvisorInsightRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ActivateRevision implements activateRevision operation.
 //
 // Make a revision the model's active revision.
@@ -34,6 +62,35 @@ func (UnimplementedHandler) AddAdminUserRole(ctx context.Context, req *AddUserRo
 	return r, ht.ErrNotImplemented
 }
 
+// AddAdvisorDocument implements addAdvisorDocument operation.
+//
+// A pdf, docx, xlsx, csv, txt or md file of at most 10 MB; its text is extracted for the Advisor.
+// Linked to models of the workspace (several, one copy); read by everyone who can open one, unless
+// narrowed to some business roles (D26).
+//
+// POST /api/business-admin/documents
+func (UnimplementedHandler) AddAdvisorDocument(ctx context.Context, req *AddAdvisorDocumentReq) (r AddAdvisorDocumentRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// AddAdvisorDocumentVersion implements addAdvisorDocumentVersion operation.
+//
+// Upload a new version of an internal document, in effect from its date (business admins).
+//
+// POST /api/business-admin/documents/{id}/versions
+func (UnimplementedHandler) AddAdvisorDocumentVersion(ctx context.Context, req *AddAdvisorDocumentVersionReq, params AddAdvisorDocumentVersionParams) (r AddAdvisorDocumentVersionRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// AddAdvisorMemory implements addAdvisorMemory operation.
+//
+// Add an item the AI Advisor keeps about the caller.
+//
+// POST /api/advisor/memory
+func (UnimplementedHandler) AddAdvisorMemory(ctx context.Context, req *AddAdvisorMemoryReq) (r AddAdvisorMemoryRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // AddBARoleMember implements addBARoleMember operation.
 //
 // Add a user to a business role.
@@ -51,6 +108,15 @@ func (UnimplementedHandler) AddBARoleMember(ctx context.Context, req *AddRoleMem
 //
 // POST /api/dimensions/{dimId}/members
 func (UnimplementedHandler) AddBusinessMember(ctx context.Context, req *BusinessMemberRequest, params AddBusinessMemberParams) (r AddBusinessMemberRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// AddDeveloperAdvisorInsight implements addDeveloperAdvisorInsight operation.
+//
+// Add an insight by hand, one copy for each person it is for who may see it (D31).
+//
+// POST /api/developer/advisor-insights
+func (UnimplementedHandler) AddDeveloperAdvisorInsight(ctx context.Context, req *AddDeveloperAdvisorInsightReq, params AddDeveloperAdvisorInsightParams) (r AddDeveloperAdvisorInsightRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -120,6 +186,16 @@ func (UnimplementedHandler) AdminSwitchModelLink(ctx context.Context, req *Admin
 	return r, ht.ErrNotImplemented
 }
 
+// AnswerAdvisorInsightMapping implements answerAdvisorInsightMapping operation.
+//
+// Yes keeps the link for the caller's next investigations; no keeps that it does not, and closes the
+// finding. Each person's own.
+//
+// POST /api/advisor/insights/{id}/mapping
+func (UnimplementedHandler) AnswerAdvisorInsightMapping(ctx context.Context, req *AnswerAdvisorInsightMappingReq, params AnswerAdvisorInsightMappingParams) (r AnswerAdvisorInsightMappingRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ApproveAiPlan implements approveAiPlan operation.
 //
 // A new plan, and one re-cut at the developer's request, waits (task_plan.pending_approval);
@@ -175,12 +251,40 @@ func (UnimplementedHandler) BackfillFormMapping(ctx context.Context, params Back
 	return r, ht.ErrNotImplemented
 }
 
+// CancelForecastJob implements cancelForecastJob operation.
+//
+// A waiting job is cancelled at once; a running one when its worker next renews its lease, or when
+// it is next claimed if its worker is gone. 409 when it has finished already.
+//
+// POST /api/forecasting/jobs/{id}/cancel
+func (UnimplementedHandler) CancelForecastJob(ctx context.Context, params CancelForecastJobParams) (r *ServiceJob, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// CancelForecastWidgetRun implements cancelForecastWidgetRun operation.
+//
+// Stop one of the caller's forecast runs.
+//
+// POST /api/dashboard-widgets/{id}/forecast/runs/{jobId}/cancel
+func (UnimplementedHandler) CancelForecastWidgetRun(ctx context.Context, params CancelForecastWidgetRunParams) (r CancelForecastWidgetRunRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // CancelIntegrationRun implements cancelIntegrationRun operation.
 //
 // Cancel a queued run immediately, or request cooperative cancellation of a running one.
 //
 // POST /api/developer/integration-runs/{runId}/cancel
 func (UnimplementedHandler) CancelIntegrationRun(ctx context.Context, params CancelIntegrationRunParams) (r CancelIntegrationRunRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// CancelOptimisationWidgetRun implements cancelOptimisationWidgetRun operation.
+//
+// Cancel one of the caller's optimisation runs that has not finished.
+//
+// POST /api/dashboard-widgets/{id}/optimisation/runs/{jobId}/cancel
+func (UnimplementedHandler) CancelOptimisationWidgetRun(ctx context.Context, params CancelOptimisationWidgetRunParams) (r CancelOptimisationWidgetRunRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -304,7 +408,11 @@ func (UnimplementedHandler) ConvertModelPercentages(ctx context.Context, req Opt
 // In the live revision of the model the admin has open, every value typed into a cell of `from` is
 // written to the same cell of `to` (values a table of records posts stay with their records). Each
 // is checked as a typed value is (access rules, workflow locks, closed and posted cells), all or
-// nothing. At most 20,000 values; `metric_ids` and `only` narrow the copy.
+// nothing. At most 20,000 values; `metric_ids` and `only` narrow the copy. As after a batch of cells,
+//
+//	the revision recalculates after the answer and the `grid_change` automation rules of each metric
+//
+// whose values changed fire.
 //
 // POST /api/business-admin/copy-values
 func (UnimplementedHandler) CopyBAValues(ctx context.Context, req *CopyBAValuesReq) (r CopyBAValuesRes, _ error) {
@@ -321,6 +429,15 @@ func (UnimplementedHandler) CopyBAValues(ctx context.Context, req *CopyBAValuesR
 //
 // POST /api/forms/{id}/records/copy
 func (UnimplementedHandler) CopyFormRecords(ctx context.Context, req *CopyFormRecordsReq, params CopyFormRecordsParams) (r CopyFormRecordsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// CorrectDeveloperAdvisorInsight implements correctDeveloperAdvisorInsight operation.
+//
+// Correct an insight, every copy of it, and what its notifications say (D31).
+//
+// PATCH /api/developer/advisor-insights/{id}
+func (UnimplementedHandler) CorrectDeveloperAdvisorInsight(ctx context.Context, req *CorrectDeveloperAdvisorInsightReq, params CorrectDeveloperAdvisorInsightParams) (r CorrectDeveloperAdvisorInsightRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -409,6 +526,15 @@ func (UnimplementedHandler) CreateAdminUser(ctx context.Context, req *CreateAdmi
 //
 // POST /api/admin/users/
 func (UnimplementedHandler) CreateAdminUserTrailingSlash(ctx context.Context, req *CreateAdminUserTrailingSlashReq) (r *CreateAdminUserTrailingSlashOK, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// CreateAdvisorConversation implements createAdvisorConversation operation.
+//
+// A new conversation of the caller with the AI Advisor in a model.
+//
+// POST /api/advisor/conversations
+func (UnimplementedHandler) CreateAdvisorConversation(ctx context.Context, req *CreateAdvisorConversationReq) (r CreateAdvisorConversationRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -688,6 +814,42 @@ func (UnimplementedHandler) DeleteAdminUser(ctx context.Context, params DeleteAd
 	return r, ht.ErrNotImplemented
 }
 
+// DeleteAdvisorConversation implements deleteAdvisorConversation operation.
+//
+// Delete one of the caller's conversations, its messages and the evidence kept with them.
+//
+// DELETE /api/advisor/conversations/{id}
+func (UnimplementedHandler) DeleteAdvisorConversation(ctx context.Context, params DeleteAdvisorConversationParams) (r DeleteAdvisorConversationRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// DeleteAdvisorFeedback implements deleteAdvisorFeedback operation.
+//
+// The caller removes a piece of their feedback; the AI Advisor no longer reads it.
+//
+// DELETE /api/advisor/feedback/{id}
+func (UnimplementedHandler) DeleteAdvisorFeedback(ctx context.Context, params DeleteAdvisorFeedbackParams) (r DeleteAdvisorFeedbackRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// DeleteAdvisorMemory implements deleteAdvisorMemory operation.
+//
+// Remove an item the AI Advisor keeps about the caller.
+//
+// DELETE /api/advisor/memory/{id}
+func (UnimplementedHandler) DeleteAdvisorMemory(ctx context.Context, params DeleteAdvisorMemoryParams) (r DeleteAdvisorMemoryRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// DeleteAdvisorName implements deleteAdvisorName operation.
+//
+// The memory route lists them (names); their next investigation is not told it.
+//
+// DELETE /api/advisor/names/{id}
+func (UnimplementedHandler) DeleteAdvisorName(ctx context.Context, params DeleteAdvisorNameParams) (r DeleteAdvisorNameRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // DeleteAiDocument implements deleteAiDocument operation.
 //
 // Delete a document from a session.
@@ -799,6 +961,15 @@ func (UnimplementedHandler) DeleteDimensionProperty(ctx context.Context, params 
 // DELETE /api/developer/folders/{id}
 func (UnimplementedHandler) DeleteFolder(ctx context.Context, params DeleteFolderParams) (r *DeleteFolderOK, _ error) {
 	return r, ht.ErrNotImplemented
+}
+
+// DeleteForecastWidgetPreset implements deleteForecastWidgetPreset operation.
+//
+// Delete one of the caller's saved settings.
+//
+// DELETE /api/dashboard-widgets/{id}/forecast/presets/{presetId}
+func (UnimplementedHandler) DeleteForecastWidgetPreset(ctx context.Context, params DeleteForecastWidgetPresetParams) error {
+	return ht.ErrNotImplemented
 }
 
 // DeleteForm implements deleteForm operation.
@@ -984,6 +1155,25 @@ func (UnimplementedHandler) DiscardAiDraft(ctx context.Context, params DiscardAi
 //
 // POST /api/developer/integration-connections/{id}/oauth/disconnect
 func (UnimplementedHandler) DisconnectIntegrationOAuth(ctx context.Context, params DisconnectIntegrationOAuthParams) (r DisconnectIntegrationOAuthRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// DownloadAdvisorDocumentVersion implements downloadAdvisorDocumentVersion operation.
+//
+// Download one version of an internal document as uploaded (business admins and developers).
+//
+// GET /api/business-admin/documents/{id}/versions/{version}/file
+func (UnimplementedHandler) DownloadAdvisorDocumentVersion(ctx context.Context, params DownloadAdvisorDocumentVersionParams) (r DownloadAdvisorDocumentVersionRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// DownloadAdvisorProposalCells implements downloadAdvisorProposalCells operation.
+//
+// One of the caller's value proposals as a file, every cell with its metric, a column per dimension
+// (member name and code), the value now, the proposed one and the change.
+//
+// GET /api/advisor/proposals/{id}/cells
+func (UnimplementedHandler) DownloadAdvisorProposalCells(ctx context.Context, params DownloadAdvisorProposalCellsParams) (r DownloadAdvisorProposalCellsRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -1185,6 +1375,82 @@ func (UnimplementedHandler) GetAdminMe(ctx context.Context) (r *GetAdminMeOK, _ 
 	return r, ht.ErrNotImplemented
 }
 
+// GetAdvisorActionPolicy implements getAdvisorActionPolicy operation.
+//
+// The SOW's actions with their defaults; "configurable" ones are off until set; two are prohibited
+// and stay so. A person holding several business roles gets the most cautious (D25). Nothing grants
+// beyond the model's access rules.
+//
+// GET /api/developer/action-policy
+func (UnimplementedHandler) GetAdvisorActionPolicy(ctx context.Context, params GetAdvisorActionPolicyParams) (r GetAdvisorActionPolicyRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// GetAdvisorChat implements getAdvisorChat operation.
+//
+// Whether the AI Advisor can answer the caller in the model, and their conversations.
+//
+// GET /api/advisor
+func (UnimplementedHandler) GetAdvisorChat(ctx context.Context, params GetAdvisorChatParams) (r GetAdvisorChatRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// GetAdvisorConversation implements getAdvisorConversation operation.
+//
+// One of the caller's conversations with its messages.
+//
+// GET /api/advisor/conversations/{id}
+func (UnimplementedHandler) GetAdvisorConversation(ctx context.Context, params GetAdvisorConversationParams) (r GetAdvisorConversationRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// GetAdvisorEvidence implements getAdvisorEvidence operation.
+//
+// The tool results one of the caller's answers rests on, in order.
+//
+// GET /api/advisor/messages/{id}/evidence
+func (UnimplementedHandler) GetAdvisorEvidence(ctx context.Context, params GetAdvisorEvidenceParams) (r GetAdvisorEvidenceRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// GetAdvisorInsightLink implements getAdvisorInsightLink operation.
+//
+// Checks again that the caller may open the model and see what the finding is about, and names the
+// first dashboard open to them that shows it, with its members as filters; "stale" says why it
+// cannot be opened.
+//
+// GET /api/advisor/insights/{id}/link
+func (UnimplementedHandler) GetAdvisorInsightLink(ctx context.Context, params GetAdvisorInsightLinkParams) (r GetAdvisorInsightLinkOK, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// GetAdvisorMemory implements getAdvisorMemory operation.
+//
+// What the AI Advisor keeps about the caller in a model (MEM-01).
+//
+// GET /api/advisor/memory
+func (UnimplementedHandler) GetAdvisorMemory(ctx context.Context, params GetAdvisorMemoryParams) (r GetAdvisorMemoryRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// GetAdvisorNotifyPref implements getAdvisorNotifyPref operation.
+//
+// How the caller hears of the AI Advisor's findings in a model (UX-03).
+//
+// GET /api/advisor/notify-pref
+func (UnimplementedHandler) GetAdvisorNotifyPref(ctx context.Context, params GetAdvisorNotifyPrefParams) (r GetAdvisorNotifyPrefRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// GetAdvisorSettings implements getAdvisorSettings operation.
+//
+// Whether the AI Advisor chat is on in the model (the model's developers).
+//
+// GET /api/developer/advisor-settings
+func (UnimplementedHandler) GetAdvisorSettings(ctx context.Context, params GetAdvisorSettingsParams) (r GetAdvisorSettingsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // GetAiSession implements getAiSession operation.
 //
 // Get a session with its full message and document history.
@@ -1220,6 +1486,16 @@ func (UnimplementedHandler) GetAiSettings(ctx context.Context) (r *AiLLMSettings
 //
 // GET /api/ai/sessions/{id}/workbook-map
 func (UnimplementedHandler) GetAiWorkbookMap(ctx context.Context, params GetAiWorkbookMapParams) (r GetAiWorkbookMapRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// GetApplicationAdvisorKey implements getApplicationAdvisorKey operation.
+//
+// Never the key itself (has_key says whether one is stored). Which key a call uses, highest first -
+// the tenant's when enforced, the application's, the tenant's, the server's environment key (D2).
+//
+// GET /api/developer/advisor-key
+func (UnimplementedHandler) GetApplicationAdvisorKey(ctx context.Context, params GetApplicationAdvisorKeyParams) (r GetApplicationAdvisorKeyRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -1340,6 +1616,74 @@ func (UnimplementedHandler) GetDeveloperModel(ctx context.Context, params GetDev
 	return r, ht.ErrNotImplemented
 }
 
+// GetForecastAccuracy implements getForecastAccuracy operation.
+//
+// For the model's developers (QAL-01). The latest 30 saved forecasts, each measured as the person it
+// ran for in the model's live revision: per method (and the selected and reconciled values), the
+// values compared, WAPE (absolute errors over the actual total), bias (errors over the same total),
+// MAE and, for the selected values, how often the actuals fell inside each interval. Totals per
+// method over all runs. A run is measured again only when its actuals changed.
+//
+// GET /api/forecasting/accuracy
+func (UnimplementedHandler) GetForecastAccuracy(ctx context.Context, params GetForecastAccuracyParams) (r GetForecastAccuracyOK, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// GetForecastJob implements getForecastJob operation.
+//
+// One forecasting job, with its service's state.
+//
+// GET /api/forecasting/jobs/{id}
+func (UnimplementedHandler) GetForecastJob(ctx context.Context, params GetForecastJobParams) (r *ServiceJob, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// GetForecastLibrary implements getForecastLibrary operation.
+//
+// For the model's developers (LIB-02). Each method and reconciliation of the running engine's
+// catalogue with the model's setting (on or off, pinned version) and whether it can run now. A
+// method without a setting is on. The settings are kept with the model, whichever revision is live;
+// changes lists the latest changes from the audit log, each with the setting before and after, who
+// changed it and the revision live then.
+//
+// GET /api/forecasting/library
+func (UnimplementedHandler) GetForecastLibrary(ctx context.Context, params GetForecastLibraryParams) (r GetForecastLibraryOK, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// GetForecastWidgetRun implements getForecastWidgetRun operation.
+//
+// One of the caller's forecast runs, with its result.
+//
+// GET /api/dashboard-widgets/{id}/forecast/runs/{jobId}
+func (UnimplementedHandler) GetForecastWidgetRun(ctx context.Context, params GetForecastWidgetRunParams) (r *ServiceJob, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// GetForecastWidgetRunPlan implements getForecastWidgetRunPlan operation.
+//
+// For each series and forecast period, the destination's value now (null when blank), so the widget
+// shows the plan beside the forecast and follows every change to it: a save, or a value typed
+// elsewhere.
+//
+// GET /api/dashboard-widgets/{id}/forecast/runs/{jobId}/plan
+func (UnimplementedHandler) GetForecastWidgetRunPlan(ctx context.Context, params GetForecastWidgetRunPlanParams) (r GetForecastWidgetRunPlanRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// GetForecastWidgetSetup implements getForecastWidgetSetup operation.
+//
+// For anyone who may open the widget's dashboard (D10: with the runs, presets, preview and save
+// routes below, the only forecasting routes a business user reaches). The metrics, filters and
+// members offered are those the caller may see; the methods, those the widget offers, the running
+// engine has and the model has on; the destinations, where a result may be saved. configured is
+// false until the developer sets the widget up.
+//
+// GET /api/dashboard-widgets/{id}/forecast
+func (UnimplementedHandler) GetForecastWidgetSetup(ctx context.Context, params GetForecastWidgetSetupParams) (r GetForecastWidgetSetupRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // GetFormRecord implements getFormRecord operation.
 //
 // For a caller who reaches the record's table's application the way the business console opens it
@@ -1379,6 +1723,15 @@ func (UnimplementedHandler) GetGrid(ctx context.Context, params GetGridParams) (
 //
 // GET /api/grid/series
 func (UnimplementedHandler) GetGridSeries(ctx context.Context, params GetGridSeriesParams) (r GetGridSeriesRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// GetInsightsResearch implements getInsightsResearch operation.
+//
+// Where the caller's look outside stands, and how many findings and searches it made.
+//
+// GET /api/dashboard-widgets/{id}/insights/research
+func (UnimplementedHandler) GetInsightsResearch(ctx context.Context, params GetInsightsResearchParams) (r GetInsightsResearchRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -1454,6 +1807,24 @@ func (UnimplementedHandler) GetModelCheck(ctx context.Context, params GetModelCh
 	return r, ht.ErrNotImplemented
 }
 
+// GetModelDescription implements getModelDescription operation.
+//
+// A model's description, with its history (the model's business admins and developers).
+//
+// GET /api/business-admin/models/{id}/description
+func (UnimplementedHandler) GetModelDescription(ctx context.Context, params GetModelDescriptionParams) (r GetModelDescriptionRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// GetModelDescriptionSuggestion implements getModelDescriptionSuggestion operation.
+//
+// Where the caller's draft stands, and the draft once it is written.
+//
+// GET /api/business-admin/models/{id}/description/suggest/{job}
+func (UnimplementedHandler) GetModelDescriptionSuggestion(ctx context.Context, params GetModelDescriptionSuggestionParams) (r GetModelDescriptionSuggestionRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // GetMyIntegrationRun implements getMyIntegrationRun operation.
 //
 // Whoever started the run reads its status, the values written and skipped, and the error; the full
@@ -1485,6 +1856,37 @@ func (UnimplementedHandler) GetMyWorkflowHistory(ctx context.Context, params Get
 //
 // GET /api/notifications/settings
 func (UnimplementedHandler) GetNotificationSettings(ctx context.Context) (r GetNotificationSettingsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// GetOptimisationWidgetRun implements getOptimisationWidgetRun operation.
+//
+// One of the caller's optimisation runs, with its result once finished.
+//
+// GET /api/dashboard-widgets/{id}/optimisation/runs/{jobId}
+func (UnimplementedHandler) GetOptimisationWidgetRun(ctx context.Context, params GetOptimisationWidgetRunParams) (r GetOptimisationWidgetRunRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// GetOptimisationWidgetRunPlan implements getOptimisationWidgetRunPlan operation.
+//
+// For each cell the run decided, its value now (null when blank), so the widget shows the plan in
+// the model beside the run's and follows every change to it.
+//
+// GET /api/dashboard-widgets/{id}/optimisation/runs/{jobId}/plan
+func (UnimplementedHandler) GetOptimisationWidgetRunPlan(ctx context.Context, params GetOptimisationWidgetRunPlanParams) (r GetOptimisationWidgetRunPlanRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// GetOptimisationWidgetSetup implements getOptimisationWidgetSetup operation.
+//
+// For anyone who may open the widget's dashboard (D23): what it decides, its objective and limits
+// named (and which limits' numbers may be changed), the slice they may narrow with the members they
+// can see, the fixed slice, the solver and whether the engine is running. configured is false until
+// the developer sets the widget up.
+//
+// GET /api/dashboard-widgets/{id}/optimisation
+func (UnimplementedHandler) GetOptimisationWidgetSetup(ctx context.Context, params GetOptimisationWidgetSetupParams) (r GetOptimisationWidgetSetupRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -1558,6 +1960,15 @@ func (UnimplementedHandler) GetRelatedRecords(ctx context.Context, params GetRel
 	return r, ht.ErrNotImplemented
 }
 
+// GetRoleDescription implements getRoleDescription operation.
+//
+// A business role's description for the AI Advisor, with its history (business admins and developers).
+//
+// GET /api/business-admin/roles/{id}/description
+func (UnimplementedHandler) GetRoleDescription(ctx context.Context, params GetRoleDescriptionParams) (r GetRoleDescriptionRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // GetSecurityAlerts implements getSecurityAlerts operation.
 //
 // Whether a check that starts to fail is e-mailed too — the tenant's for its administrators;
@@ -1585,6 +1996,29 @@ func (UnimplementedHandler) GetSecurityCheck(ctx context.Context) (r GetSecurity
 //
 // GET /api/admin/security-check/report
 func (UnimplementedHandler) GetSecurityReport(ctx context.Context, params GetSecurityReportParams) (r GetSecurityReportRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// GetServiceJobLimits implements getServiceJobLimits operation.
+//
+// The tenant's own limits (null: the installation's), the limits that count now, the jobs open now,
+// and the installation's limits: the default, and the most a tenant may allow.
+//
+// GET /api/admin/service-limits
+func (UnimplementedHandler) GetServiceJobLimits(ctx context.Context) (r GetServiceJobLimitsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// GetServicesStatus implements getServicesStatus operation.
+//
+// For anyone signed in. Each optional service is not_installed (its token is not set on the gateway),
+//
+//	running (a worker asked for work within the last minute) or stopped. A widget says so when its
+//
+// service is stopped, instead of waiting in silence.
+//
+// GET /api/services/status
+func (UnimplementedHandler) GetServicesStatus(ctx context.Context) (r GetServicesStatusOK, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -1634,6 +2068,16 @@ func (UnimplementedHandler) GetSsoSettings(ctx context.Context) (r GetSsoSetting
 //
 // GET /api/admin/ai-settings
 func (UnimplementedHandler) GetTenantAISettings(ctx context.Context) (r GetTenantAISettingsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// GetTenantAdvisorKey implements getTenantAdvisorKey operation.
+//
+// Never the key itself (has_key says whether one is stored). Which key a call uses, highest first -
+// the tenant's when enforced, the application's, the tenant's, the server's environment key (D2).
+//
+// GET /api/admin/advisor-key
+func (UnimplementedHandler) GetTenantAdvisorKey(ctx context.Context) (r GetTenantAdvisorKeyRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -1762,6 +2206,16 @@ func (UnimplementedHandler) GetWorkflowStatus(ctx context.Context, params GetWor
 //
 // GET /api/developer/workflows/{id}/usage
 func (UnimplementedHandler) GetWorkflowUsage(ctx context.Context, params GetWorkflowUsageParams) (r []WorkflowDefUsage, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// GiveAdvisorFeedback implements giveAdvisorFeedback operation.
+//
+// The caller's verdict on one of the AI Advisor's answers to them, with why and what it should have
+// said (MEM-02).
+//
+// POST /api/advisor/feedback
+func (UnimplementedHandler) GiveAdvisorFeedback(ctx context.Context, req *GiveAdvisorFeedbackReq) (r GiveAdvisorFeedbackRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -1992,6 +2446,43 @@ func (UnimplementedHandler) ListAdminWorkspaces(ctx context.Context) (r []AdminW
 	return r, ht.ErrNotImplemented
 }
 
+// ListAdvisorDocuments implements listAdvisorDocuments operation.
+//
+// A model's internal documents for the AI Advisor, with their versions, and the workspace's others
+// to link (business admins and developers).
+//
+// GET /api/business-admin/documents
+func (UnimplementedHandler) ListAdvisorDocuments(ctx context.Context, params ListAdvisorDocumentsParams) (r ListAdvisorDocumentsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ListAdvisorInsights implements listAdvisorInsights operation.
+//
+// The caller's insights for an Insights widget, only those about what they may still see.
+//
+// GET /api/advisor/insights
+func (UnimplementedHandler) ListAdvisorInsights(ctx context.Context, params ListAdvisorInsightsParams) (r ListAdvisorInsightsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ListAdvisorProposals implements listAdvisorProposals operation.
+//
+// The AI Advisor's proposals to the caller in a model, newest first.
+//
+// GET /api/advisor/proposals
+func (UnimplementedHandler) ListAdvisorProposals(ctx context.Context, params ListAdvisorProposalsParams) (r ListAdvisorProposalsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ListAdvisorSearches implements listAdvisorSearches operation.
+//
+// Every web search the model's investigations sent (D5), newest first.
+//
+// GET /api/developer/advisor-searches
+func (UnimplementedHandler) ListAdvisorSearches(ctx context.Context, params ListAdvisorSearchesParams) (r ListAdvisorSearchesRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ListAiConversions implements listAiConversions operation.
 //
 // An attachment reshaped and column-mapped into the layout an import reads. Session owner only.
@@ -2166,6 +2657,17 @@ func (UnimplementedHandler) ListConnectorConnections(ctx context.Context) (r Lis
 	return r, ht.ErrNotImplemented
 }
 
+// ListCustomMethods implements listCustomMethods operation.
+//
+// Custom code runs only on a self-hosted server whose operator set CUSTOM_CODE=on with the sandbox
+// container; never on the Playground or with public sign-up (D3). allowed says whether it may here,
+// reason why not.
+//
+// GET /api/forecasting/custom-methods
+func (UnimplementedHandler) ListCustomMethods(ctx context.Context, params ListCustomMethodsParams) (r ListCustomMethodsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ListDashboards implements listDashboards operation.
 //
 // List dashboards (with widgets) for a model, defaulting to its active revision.
@@ -2181,6 +2683,16 @@ func (UnimplementedHandler) ListDashboards(ctx context.Context, params ListDashb
 //
 // GET /api/dev/personas
 func (UnimplementedHandler) ListDevPersonas(ctx context.Context) (r ListDevPersonasRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ListDeveloperAdvisorInsights implements listDeveloperAdvisorInsights operation.
+//
+// The AI Advisor's insights from the model's rules and developers (D31), newest first; a person's
+// own chat findings are not listed.
+//
+// GET /api/developer/advisor-insights
+func (UnimplementedHandler) ListDeveloperAdvisorInsights(ctx context.Context, params ListDeveloperAdvisorInsightsParams) (r ListDeveloperAdvisorInsightsRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -2227,6 +2739,45 @@ func (UnimplementedHandler) ListDimensions(ctx context.Context, params ListDimen
 //
 // GET /api/admin/dormancy
 func (UnimplementedHandler) ListDormancy(ctx context.Context) (r ListDormancyRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ListForecastJobs implements listForecastJobs operation.
+//
+// For the model's developers. 404 to anyone else.
+//
+// GET /api/forecasting/jobs
+func (UnimplementedHandler) ListForecastJobs(ctx context.Context, params ListForecastJobsParams) (r *ListForecastJobsOK, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ListForecastMethods implements listForecastMethods operation.
+//
+// What the running engine offers (LIB-01, LIB-02): each method's name, category, version, source
+// package and its version, licence, parameters, capabilities (intervals, covariates, the history it
+// needs), resources, runtime, owner and scopes, and the reconciliation methods. Workers of different
+// versions, during an upgrade, each give their own catalogue. Empty when the engine is not running.
+//
+// GET /api/forecasting/methods
+func (UnimplementedHandler) ListForecastMethods(ctx context.Context) (r *ListForecastMethodsOK, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ListForecastWidgetPresets implements listForecastWidgetPresets operation.
+//
+// The caller's saved settings in the widget's model.
+//
+// GET /api/dashboard-widgets/{id}/forecast/presets
+func (UnimplementedHandler) ListForecastWidgetPresets(ctx context.Context, params ListForecastWidgetPresetsParams) error {
+	return ht.ErrNotImplemented
+}
+
+// ListForecastWidgetRuns implements listForecastWidgetRuns operation.
+//
+// Newest first, at most 20, without results; started from any Forecast widget of the model.
+//
+// GET /api/dashboard-widgets/{id}/forecast/runs
+func (UnimplementedHandler) ListForecastWidgetRuns(ctx context.Context, params ListForecastWidgetRunsParams) (r *ListForecastWidgetRunsOK, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -2351,6 +2902,15 @@ func (UnimplementedHandler) ListNotifications(ctx context.Context) (r []Notifica
 	return r, ht.ErrNotImplemented
 }
 
+// ListOptimisationWidgetRuns implements listOptimisationWidgetRuns operation.
+//
+// The caller's own optimisation runs in the widget's model, newest first.
+//
+// GET /api/dashboard-widgets/{id}/optimisation/runs
+func (UnimplementedHandler) ListOptimisationWidgetRuns(ctx context.Context, params ListOptimisationWidgetRunsParams) (r *ListOptimisationWidgetRunsOK, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ListPlans implements listPlans operation.
 //
 // The edition catalog in display order (platform_admin and tenant_admin; internal/plan).
@@ -2377,6 +2937,27 @@ func (UnimplementedHandler) ListPublicDimensions(ctx context.Context, params Lis
 //
 // GET /api/grids
 func (UnimplementedHandler) ListReadableGrids(ctx context.Context, params ListReadableGridsParams) (r ListReadableGridsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ListRemoteMethodCalls implements listRemoteMethodCalls operation.
+//
+// The latest calls the gateway made to it: when, for which job, how it went and how much went each
+// way (what was sent is not kept).
+//
+// GET /api/forecasting/remote-methods/{id}/calls
+func (UnimplementedHandler) ListRemoteMethodCalls(ctx context.Context, params ListRemoteMethodCallsParams) (r ListRemoteMethodCallsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ListRemoteMethods implements listRemoteMethods operation.
+//
+// Forecasting services outside this server that the tenant's developers registered (stage 5c),
+// answering the remote protocol (mvx-forecast/1). A credential is never answered: credential_set
+// says whether one is kept.
+//
+// GET /api/forecasting/remote-methods
+func (UnimplementedHandler) ListRemoteMethods(ctx context.Context, params ListRemoteMethodsParams) (r ListRemoteMethodsRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -2492,6 +3073,15 @@ func (UnimplementedHandler) MarkNotificationRead(ctx context.Context, req *MarkN
 	return r, ht.ErrNotImplemented
 }
 
+// PostAdvisorMessage implements postAdvisorMessage operation.
+//
+// The caller's message; a turn of the AI Advisor is queued to answer it as them.
+//
+// POST /api/advisor/conversations/{id}/messages
+func (UnimplementedHandler) PostAdvisorMessage(ctx context.Context, req *PostAdvisorMessageReq, params PostAdvisorMessageParams) (r PostAdvisorMessageRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // PreviewExportIntegration implements previewExportIntegration operation.
 //
 // Render a file_export spec against a grid without saving — the columns, the first rows (default
@@ -2500,6 +3090,20 @@ func (UnimplementedHandler) MarkNotificationRead(ctx context.Context, req *MarkN
 //
 // POST /api/developer/integrations/export-preview
 func (UnimplementedHandler) PreviewExportIntegration(ctx context.Context, req *PreviewExportIntegrationReq) (r PreviewExportIntegrationRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// PreviewForecastWidgetSave implements previewForecastWidgetSave operation.
+//
+// The destination's metric and fixed members, each cell with its new value and the value it holds
+// now (the first 1,000 shown), the cells the caller's rights or a lock would refuse (a dry run of
+// the save), the run's record (run): when it was queued, started, read its data and finished, and
+// its revision; and whether the data the forecast learnt from changed since the engine read it
+// (data_changed, checked again by values, with data_changed_warning to show). A change is a warning,
+// not a refusal.
+//
+// POST /api/dashboard-widgets/{id}/forecast/runs/{jobId}/preview
+func (UnimplementedHandler) PreviewForecastWidgetSave(ctx context.Context, req *ForecastWidgetSave, params PreviewForecastWidgetSaveParams) (r PreviewForecastWidgetSaveRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -2519,6 +3123,16 @@ func (UnimplementedHandler) PreviewFormMapping(ctx context.Context, params Previ
 //
 // POST /api/import/reshape-preview
 func (UnimplementedHandler) PreviewImportReshape(ctx context.Context, req *PreviewImportReshapeReq) (r PreviewImportReshapeRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// PreviewOptimisationWidgetRun implements previewOptimisationWidgetRun operation.
+//
+// With the run's record and whether the data it was made from changed since the engine read it
+// (data_changed, data_changed_warning: a warning, not a refusal).
+//
+// POST /api/dashboard-widgets/{id}/optimisation/runs/{jobId}/preview
+func (UnimplementedHandler) PreviewOptimisationWidgetRun(ctx context.Context, params PreviewOptimisationWidgetRunParams) (r PreviewOptimisationWidgetRunRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -2612,6 +3226,28 @@ func (UnimplementedHandler) RecalculateRevision(ctx context.Context, params Reca
 	return r, ht.ErrNotImplemented
 }
 
+// RegisterCustomMethod implements registerCustomMethod operation.
+//
+// The code defines forecast(series, horizon, season_length, levels) and may import only numpy,
+// pandas, scipy, statsmodels and the standard library's math and data modules. It runs once its
+// version passed a test in the sandbox and a developer of a model turned it on there.
+//
+// POST /api/forecasting/custom-methods
+func (UnimplementedHandler) RegisterCustomMethod(ctx context.Context, req *RegisterCustomMethodReq) (r RegisterCustomMethodRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// RegisterRemoteMethod implements registerRemoteMethod operation.
+//
+// The endpoint is checked as a connector's is (HTTPS, a public address). The secret is kept sealed
+// and sent only as the auth header's value on the gateway's own calls. It runs once its version
+// passed a test and a developer of a model turned it on there.
+//
+// POST /api/forecasting/remote-methods
+func (UnimplementedHandler) RegisterRemoteMethod(ctx context.Context, req *RegisterRemoteMethodReq) (r RegisterRemoteMethodRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // RejectAiProposal implements rejectAiProposal operation.
 //
 // Reject a pending proposal without executing it.
@@ -2647,6 +3283,24 @@ func (UnimplementedHandler) RemoveAdminUserFromTenant(ctx context.Context, param
 //
 // DELETE /api/admin/users/{id}/roles/{role}
 func (UnimplementedHandler) RemoveAdminUserRole(ctx context.Context, params RemoveAdminUserRoleParams) (r RemoveAdminUserRoleRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// RemoveAdvisorDocument implements removeAdvisorDocument operation.
+//
+// Remove an internal document with all its versions (business admins).
+//
+// DELETE /api/business-admin/documents/{id}
+func (UnimplementedHandler) RemoveAdvisorDocument(ctx context.Context, params RemoveAdvisorDocumentParams) (r RemoveAdvisorDocumentRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// RemoveApplicationAdvisorKey implements removeApplicationAdvisorKey operation.
+//
+// Remove the AI Advisor's key and limits - an application's, by its developer.
+//
+// DELETE /api/developer/advisor-key
+func (UnimplementedHandler) RemoveApplicationAdvisorKey(ctx context.Context, params RemoveApplicationAdvisorKeyParams) (r RemoveApplicationAdvisorKeyRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -2703,6 +3357,24 @@ func (UnimplementedHandler) RemoveLicense(ctx context.Context) (r RemoveLicenseR
 //
 // DELETE /api/admin/sso
 func (UnimplementedHandler) RemoveSso(ctx context.Context) (r RemoveSsoRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// RemoveTenantAdvisorKey implements removeTenantAdvisorKey operation.
+//
+// Remove the AI Advisor's key and limits - the tenant's, by its tenant admin, in every edition.
+//
+// DELETE /api/admin/advisor-key
+func (UnimplementedHandler) RemoveTenantAdvisorKey(ctx context.Context) (r RemoveTenantAdvisorKeyRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// RenameAdvisorConversation implements renameAdvisorConversation operation.
+//
+// Rename one of the caller's conversations.
+//
+// PATCH /api/advisor/conversations/{id}
+func (UnimplementedHandler) RenameAdvisorConversation(ctx context.Context, req *RenameAdvisorConversationReq, params RenameAdvisorConversationParams) (r RenameAdvisorConversationRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -2811,12 +3483,48 @@ func (UnimplementedHandler) RestoreAiSession(ctx context.Context, params Restore
 	return r, ht.ErrNotImplemented
 }
 
+// RestoreCustomMethod implements restoreCustomMethod operation.
+//
+// Make a retired custom method active again.
+//
+// POST /api/forecasting/custom-methods/{id}/restore
+func (UnimplementedHandler) RestoreCustomMethod(ctx context.Context, params RestoreCustomMethodParams) (r RestoreCustomMethodRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// RestoreRemoteMethod implements restoreRemoteMethod operation.
+//
+// Make a retired remote method active again.
+//
+// POST /api/forecasting/remote-methods/{id}/restore
+func (UnimplementedHandler) RestoreRemoteMethod(ctx context.Context, params RestoreRemoteMethodParams) (r RestoreRemoteMethodRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // RestoreWorkflow implements restoreWorkflow operation.
 //
 // Restore an archived workflow definition to draft.
 //
 // POST /api/developer/workflows/{id}/restore
 func (UnimplementedHandler) RestoreWorkflow(ctx context.Context, params RestoreWorkflowParams) (r RestoreWorkflowRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// RetireCustomMethod implements retireCustomMethod operation.
+//
+// Retire a custom method: no new run uses it.
+//
+// POST /api/forecasting/custom-methods/{id}/retire
+func (UnimplementedHandler) RetireCustomMethod(ctx context.Context, params RetireCustomMethodParams) (r RetireCustomMethodRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// RetireRemoteMethod implements retireRemoteMethod operation.
+//
+// Retire a remote method: no new run uses it.
+//
+// POST /api/forecasting/remote-methods/{id}/retire
+func (UnimplementedHandler) RetireRemoteMethod(ctx context.Context, params RetireRemoteMethodParams) (r RetireRemoteMethodRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -2906,6 +3614,32 @@ func (UnimplementedHandler) SaveAiSettings(ctx context.Context, req *AiSaveSetti
 	return r, ht.ErrNotImplemented
 }
 
+// SaveForecastWidgetPreset implements saveForecastWidgetPreset operation.
+//
+// Save the caller's settings under a name (the same name replaces them).
+//
+// POST /api/dashboard-widgets/{id}/forecast/presets
+func (UnimplementedHandler) SaveForecastWidgetPreset(ctx context.Context, req *SaveForecastWidgetPresetReq, params SaveForecastWidgetPresetParams) error {
+	return ht.ErrNotImplemented
+}
+
+// SaveForecastWidgetRun implements saveForecastWidgetRun operation.
+//
+// All or nothing, through the same checks as a value the caller types (access rules, workflow locks,
+// closed and posted cells). Whether the data the forecast learnt from changed since the engine read
+// it is checked again first; a change is answered as a warning (data_changed, data_changed_warning)
+// and the result is saved as it is, never refused or run again for it. The audit event names the run,
+//
+//	its data cutoff, its methods, when it was queued, started, read its data and finished, its
+//
+// revision and that check (data_changed_since_read: yes, no or unknown); the run records the save
+// with the same.
+//
+// POST /api/dashboard-widgets/{id}/forecast/runs/{jobId}/save
+func (UnimplementedHandler) SaveForecastWidgetRun(ctx context.Context, req *ForecastWidgetSave, params SaveForecastWidgetRunParams) (r SaveForecastWidgetRunRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // SaveIntegrationTemplate implements saveIntegrationTemplate operation.
 //
 // Its target is kept by name and its config as it is (it names metrics, dimensions and fields). A
@@ -2913,6 +3647,17 @@ func (UnimplementedHandler) SaveAiSettings(ctx context.Context, req *AiSaveSetti
 //
 // POST /api/developer/integration-templates
 func (UnimplementedHandler) SaveIntegrationTemplate(ctx context.Context, req *SaveIntegrationTemplateReq) (r SaveIntegrationTemplateRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// SaveOptimisationWidgetRun implements saveOptimisationWidgetRun operation.
+//
+// All or nothing, through the same checks as a value the caller types. The data is checked again
+// first; a change is told, never a refusal. Audited with the widget, the run, its status, objective,
+// solver, times and revision; the run records the save.
+//
+// POST /api/dashboard-widgets/{id}/optimisation/runs/{jobId}/save
+func (UnimplementedHandler) SaveOptimisationWidgetRun(ctx context.Context, params SaveOptimisationWidgetRunParams) (r SaveOptimisationWidgetRunRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -3114,6 +3859,42 @@ func (UnimplementedHandler) SetActiveRevision(ctx context.Context, req *ActiveRe
 	return r, ht.ErrNotImplemented
 }
 
+// SetAdvisorActionPolicy implements setAdvisorActionPolicy operation.
+//
+// Set one action's mode for one business role, or for every role (the model's developers).
+//
+// PUT /api/developer/action-policy
+func (UnimplementedHandler) SetAdvisorActionPolicy(ctx context.Context, req *SetAdvisorActionPolicyReq, params SetAdvisorActionPolicyParams) (r SetAdvisorActionPolicyRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// SetAdvisorNotifyPref implements setAdvisorNotifyPref operation.
+//
+// Choose how the caller hears of the AI Advisor's findings in a model.
+//
+// PUT /api/advisor/notify-pref
+func (UnimplementedHandler) SetAdvisorNotifyPref(ctx context.Context, req *SetAdvisorNotifyPrefReq, params SetAdvisorNotifyPrefParams) (r SetAdvisorNotifyPrefRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// SetAdvisorSettings implements setAdvisorSettings operation.
+//
+// Turn the AI Advisor chat on or off in the model (the model's developers).
+//
+// PUT /api/developer/advisor-settings
+func (UnimplementedHandler) SetAdvisorSettings(ctx context.Context, req *SetAdvisorSettingsReq, params SetAdvisorSettingsParams) (r SetAdvisorSettingsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// SetApplicationAdvisorKey implements setApplicationAdvisorKey operation.
+//
+// Set the AI Advisor's key, provider, model or call limits - an application's, by its developer.
+//
+// PUT /api/developer/advisor-key
+func (UnimplementedHandler) SetApplicationAdvisorKey(ctx context.Context, req *SetApplicationAdvisorKeyReq, params SetApplicationAdvisorKeyParams) (r SetApplicationAdvisorKeyRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // SetBARoleDashboards implements setBARoleDashboards operation.
 //
 // Dashboard_ids is the role's full set of dashboards within one revision: those of revision_id when
@@ -3137,6 +3918,16 @@ func (UnimplementedHandler) SetDefaultModel(ctx context.Context, params SetDefau
 	return r, ht.ErrNotImplemented
 }
 
+// SetForecastLibraryMethod implements setForecastLibraryMethod operation.
+//
+// A method turned off is offered to nobody and refused in any request; a pinned one runs only while
+// the engine offers that version, and is refused otherwise, with that said.
+//
+// PUT /api/forecasting/library/{methodId}
+func (UnimplementedHandler) SetForecastLibraryMethod(ctx context.Context, req *SetForecastLibraryMethodReq, params SetForecastLibraryMethodParams) (r SetForecastLibraryMethodRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // SetModelDateFormat implements setModelDateFormat operation.
 //
 // Date_format is one of DD/MM/YYYY, MM/DD/YYYY, YYYY-MM-DD, DD.MM.YYYY, D MMM YYYY, or "" to leave
@@ -3149,6 +3940,16 @@ func (UnimplementedHandler) SetModelDateFormat(ctx context.Context, req *SetMode
 	return r, ht.ErrNotImplemented
 }
 
+// SetModelDescription implements setModelDescription operation.
+//
+// Write a model's description (G10), as its tenant's administrators can on PATCH
+// /api/admin/models/{id}.
+//
+// PUT /api/business-admin/models/{id}/description
+func (UnimplementedHandler) SetModelDescription(ctx context.Context, req *SetModelDescriptionReq, params SetModelDescriptionParams) (r SetModelDescriptionRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // SetRoleAccessRules implements setRoleAccessRules operation.
 //
 // Every member of the role holds these rules as their own; where one of them and a person's own rule
@@ -3156,6 +3957,25 @@ func (UnimplementedHandler) SetModelDateFormat(ctx context.Context, req *SetMode
 //
 // PUT /api/business-admin/roles/{id}/access-rules
 func (UnimplementedHandler) SetRoleAccessRules(ctx context.Context, req *SetUserAccessRulesRequest, params SetRoleAccessRulesParams) (r SetRoleAccessRulesRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// SetRoleDescription implements setRoleDescription operation.
+//
+// Write a business role's free-text description (ROL-01); it guides the Advisor and grants nothing.
+//
+// PUT /api/business-admin/roles/{id}/description
+func (UnimplementedHandler) SetRoleDescription(ctx context.Context, req *SetRoleDescriptionReq, params SetRoleDescriptionParams) (r SetRoleDescriptionRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// SetTenantAdvisorKey implements setTenantAdvisorKey operation.
+//
+// Set the AI Advisor's key, provider, model or call limits - the tenant's, by its tenant admin, in
+// every edition.
+//
+// PUT /api/admin/advisor-key
+func (UnimplementedHandler) SetTenantAdvisorKey(ctx context.Context, req *SetTenantAdvisorKeyReq) (r SetTenantAdvisorKeyRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -3189,6 +4009,56 @@ func (UnimplementedHandler) SsoDiscover(ctx context.Context, params SsoDiscoverP
 	return r, ht.ErrNotImplemented
 }
 
+// StartForecastJob implements startForecastJob operation.
+//
+// For the model's developers. The job runs as the caller: every read it makes is made as them, under
+// their access rules at that moment. Refused with 503 (code service_not_installed or
+// service_stopped) when forecasting is not installed or not running: nothing is queued in silence. A
+// `forecast` job's input is a ForecastInput, checked here (unknown fields refused; the grid, target
+// and features belong to the model; the methods are in the running engine's library) and again by
+// the engine against the data. A list of jobs leaves out their results; GET one job for its result.
+//
+// POST /api/forecasting/jobs
+func (UnimplementedHandler) StartForecastJob(ctx context.Context, req *StartForecastJobReq, params StartForecastJobParams) (r StartForecastJobRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// StartForecastRun implements startForecastRun operation.
+//
+// For the model's developers (AUT-01). The same definition a rule, a schedule, a workflow step or a
+// dashboard button runs, started now as the caller: the same job. When it says where, the result is
+// saved as the caller once it ends, all or nothing. Whether the data it learnt from changed
+// meanwhile is checked first: a change is told in the save's note and record, never a reason to run
+// it again. The save is in the job's applications and the audit log. 503 when forecasting is not
+// installed or not running.
+//
+// POST /api/forecasting/runs
+func (UnimplementedHandler) StartForecastRun(ctx context.Context, req *ForecastDefinition, params StartForecastRunParams) (r StartForecastRunRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// StartForecastWidgetRun implements startForecastWidgetRun operation.
+//
+// The choices are checked against the widget and against what the caller may see, then sent to the
+// forecasting service as a forecast job (the same request as POST /api/forecasting/jobs), which
+// reads as the caller. Refused with 503 when the engine is not installed or not running.
+//
+// POST /api/dashboard-widgets/{id}/forecast/runs
+func (UnimplementedHandler) StartForecastWidgetRun(ctx context.Context, req *ForecastWidgetRun, params StartForecastWidgetRunParams) (r StartForecastWidgetRunRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// StartInsightsResearch implements startInsightsResearch operation.
+//
+// Outside news for the dashboard of an AI Advisor insights widget whose research is on; an
+// investigation for the caller, with web research about the figures the widget shows and the members
+// chosen.
+//
+// POST /api/dashboard-widgets/{id}/insights/research
+func (UnimplementedHandler) StartInsightsResearch(ctx context.Context, req *StartInsightsResearchReq, params StartInsightsResearchParams) (r StartInsightsResearchRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // StartIntegrationOAuth implements startIntegrationOAuth operation.
 //
 // Begin the OAuth 2.0 authorization-code consent for a connection of that auth type: records the
@@ -3197,6 +4067,19 @@ func (UnimplementedHandler) SsoDiscover(ctx context.Context, params SsoDiscoverP
 //
 // POST /api/developer/integration-connections/{id}/oauth/start
 func (UnimplementedHandler) StartIntegrationOAuth(ctx context.Context, req OptStartIntegrationOAuthReq, params StartIntegrationOAuthParams) (r StartIntegrationOAuthRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// StartOptimisationWidgetRun implements startOptimisationWidgetRun operation.
+//
+// A job of kind optimise. The definition is checked again against the grid as the caller sees it;
+// the engine reads every value it needs in one read as the caller, and answers the solver's status
+// (optimal, feasible at the time limit with its gap, infeasible, unbounded, or no plan found in
+// time), the objective, each limit's groups and each decision before and after. The engine must be
+// running (503 when it is not).
+//
+// POST /api/dashboard-widgets/{id}/optimisation/runs
+func (UnimplementedHandler) StartOptimisationWidgetRun(ctx context.Context, req *OptimisationWidgetRun, params StartOptimisationWidgetRunParams) (r StartOptimisationWidgetRunRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -3215,6 +4098,16 @@ func (UnimplementedHandler) StartWorkflowInstance(ctx context.Context, req *Star
 //
 // POST /api/workflow/submit
 func (UnimplementedHandler) SubmitBudget(ctx context.Context, req *SubmitBudgetRequest) (r SubmitBudgetRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// SuggestModelDescription implements suggestModelDescription operation.
+//
+// The AI Advisor drafts the model's description from the model as the caller may read it (a
+// suggestion; nothing is saved).
+//
+// POST /api/business-admin/models/{id}/description/suggest
+func (UnimplementedHandler) SuggestModelDescription(ctx context.Context, params SuggestModelDescriptionParams) (r SuggestModelDescriptionRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -3253,6 +4146,16 @@ func (UnimplementedHandler) TestAiSettings(ctx context.Context, req OptAiTestSet
 	return r, ht.ErrNotImplemented
 }
 
+// TestCustomMethod implements testCustomMethod operation.
+//
+// Test the current version in the sandbox, with made-up series (no model data); its result is taken
+// when the job ends.
+//
+// POST /api/forecasting/custom-methods/{id}/test
+func (UnimplementedHandler) TestCustomMethod(ctx context.Context, params TestCustomMethodParams) (r TestCustomMethodRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // TestGoogleConnection implements testGoogleConnection operation.
 //
 // Prove the stored key by obtaining an access token from Google; nothing is read (developers and
@@ -3280,6 +4183,16 @@ func (UnimplementedHandler) TestIntegration(ctx context.Context, params TestInte
 //
 // POST /api/developer/integration-connections/{id}/test
 func (UnimplementedHandler) TestIntegrationConnection(ctx context.Context, params TestIntegrationConnectionParams) (r TestIntegrationConnectionRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// TestRemoteMethod implements testRemoteMethod operation.
+//
+// The answer is checked against the protocol: every series answered, the horizon's values, the
+// levels it says it gives. A version runs only once it passed.
+//
+// POST /api/forecasting/remote-methods/{id}/test
+func (UnimplementedHandler) TestRemoteMethod(ctx context.Context, params TestRemoteMethodParams) (r TestRemoteMethodRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -3375,6 +4288,25 @@ func (UnimplementedHandler) UpdateAdminUser(ctx context.Context, req *UpdateAdmi
 	return r, ht.ErrNotImplemented
 }
 
+// UpdateAdvisorDocument implements updateAdvisorDocument operation.
+//
+// Rename an internal document, or change the models it is linked to or the roles it is narrowed to
+// (business admins).
+//
+// PATCH /api/business-admin/documents/{id}
+func (UnimplementedHandler) UpdateAdvisorDocument(ctx context.Context, req *UpdateAdvisorDocumentReq, params UpdateAdvisorDocumentParams) (r UpdateAdvisorDocumentRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// UpdateAdvisorMemory implements updateAdvisorMemory operation.
+//
+// Correct, stop or restart an item the AI Advisor keeps about the caller.
+//
+// PATCH /api/advisor/memory/{id}
+func (UnimplementedHandler) UpdateAdvisorMemory(ctx context.Context, req *UpdateAdvisorMemoryReq, params UpdateAdvisorMemoryParams) (r UpdateAdvisorMemoryRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // UpdateAuditSettings implements updateAuditSettings operation.
 //
 // Set how long audit events are kept; 0 forever, otherwise at least 30 days (administrators;
@@ -3428,6 +4360,15 @@ func (UnimplementedHandler) UpdateBusinessMember(ctx context.Context, req *Busin
 //
 // PUT /api/admin/connector-settings
 func (UnimplementedHandler) UpdateConnectorSettings(ctx context.Context, req *UpdateConnectorSettingsReq) (r UpdateConnectorSettingsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// UpdateCustomMethod implements updateCustomMethod operation.
+//
+// Change a custom method (developer); a change of its code or limits makes a new version, untested.
+//
+// PUT /api/forecasting/custom-methods/{id}
+func (UnimplementedHandler) UpdateCustomMethod(ctx context.Context, req *CustomMethodFields, params UpdateCustomMethodParams) (r UpdateCustomMethodRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -3591,12 +4532,32 @@ func (UnimplementedHandler) UpdateNotificationSettings(ctx context.Context, req 
 	return r, ht.ErrNotImplemented
 }
 
+// UpdateRemoteMethod implements updateRemoteMethod operation.
+//
+// Change a remote method (developer); a change of what it is called with makes a new version,
+// untested.
+//
+// PUT /api/forecasting/remote-methods/{id}
+func (UnimplementedHandler) UpdateRemoteMethod(ctx context.Context, req *RemoteMethodFields, params UpdateRemoteMethodParams) (r UpdateRemoteMethodRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // UpdateSecurityAlerts implements updateSecurityAlerts operation.
 //
 // E-mail the administrators when a check starts to fail, whatever is chosen for e-mail, or no longer.
 //
 // PUT /api/admin/security-alerts
 func (UnimplementedHandler) UpdateSecurityAlerts(ctx context.Context, req *UpdateSecurityAlertsReq) (r UpdateSecurityAlertsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// UpdateServiceJobLimits implements updateServiceJobLimits operation.
+//
+// The tenant's limit is from 1 to the installation's; one person's from 1 to the tenant's. null goes
+// back to the installation's. The change is audited with the limits before and after.
+//
+// PUT /api/admin/service-limits
+func (UnimplementedHandler) UpdateServiceJobLimits(ctx context.Context, req *UpdateServiceJobLimitsReq) (r UpdateServiceJobLimitsRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

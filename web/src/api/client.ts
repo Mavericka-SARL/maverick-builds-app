@@ -83,6 +83,9 @@ export interface DevMetric {
   row_style?: RowStyle;
   // false: approved runs do not keep its figures (a view moving with the calendar).
   approval_watch?: boolean;
+  /** An input recorded only where something happened (a promotion flag) reads as 0 where its cell is empty,
+   *  for charts, the AI Advisor and forecasting; the cell stays empty (migration 227). */
+  blank_as_zero?: boolean;
   // The values its cells accept; {} for any.
   input_rules?: InputRules;
   // Its own total rules by dimension id; {} for none (the dimensions' apply).
@@ -731,6 +734,9 @@ export interface Metric {
   row_style?: RowStyle;
   // false: approved runs do not keep its figures nor report their changes.
   approval_watch?: boolean;
+  /** An input recorded only where something happened (a promotion flag) reads as 0 where its cell is empty,
+   *  for charts, the AI Advisor and forecasting; the cell stays empty (migration 227). */
+  blank_as_zero?: boolean;
   // The values its cells accept (absent: any); every write refuses others.
   input_rules?: InputRules;
   value: number | null;
@@ -1167,6 +1173,9 @@ export interface WidgetProps {
   default_view?: GridDefaultView;
   /** Grid widgets: the metrics shown, in this order. Absent or empty = all of the grid's. */
   metric_ids?: string[];
+  /** AI Advisor insights widgets: people may ask for outside news about the
+   *  dashboard (web research), with what to look out for. Off when absent. */
+  research?: { enabled?: boolean; brief?: string };
   chart?: GridChartConfig;
   context?: Record<string, string>; // static workflow context merged in by automation_button widgets, e.g. {"target_revision_id": "<uuid>"}
   // metric_kpi: scope the shown value to one dimension member instead of
@@ -1212,6 +1221,867 @@ export interface WidgetProps {
   // ahead of it); members show_members / plotted_members list besides
   // follow it (a total). Moves when the date does.
   time_window?: TimeWindow;
+  /** A Forecast widget's settings (ref_id is the grid forecast from). */
+  forecast?: ForecastWidgetConfig;
+  /** An Optimisation widget's settings (ref_id is the grid it plans on). */
+  optimisation?: OptimisationWidgetConfig;
+}
+
+/** What the model holds now in the cells a widget's run would write: per series (or cell key) and period. */
+export interface WidgetPlanValues {
+  destination?: { label: string; metric_label: string };
+  values: { key: Record<string, string>; period: string; value: number | null }[];
+}
+
+/** An optimisation a rule or a workflow's "Run optimisation" step runs: its grid, its definition, and whether the plan is saved. */
+export interface OptimisationAutomationDefinition {
+  grid_id: string;
+  definition: OptimisationDefinition;
+  save: boolean;
+}
+
+/** An Optimisation widget's settings (D23): the optimisation, what a person may narrow, whether they may change limits' numbers. */
+export interface OptimisationWidgetConfig {
+  definition: OptimisationDefinition;
+  filter_dimension_ids?: string[];
+  allow_limit_values?: boolean;
+}
+
+/** A number or a metric, as the Optimisation widget names it to a person. */
+/** How a metric's values are written: grids, KPI tiles and the service widgets alike. */
+export interface ValueFormat {
+  format?: string;
+  format_decimals?: number;
+  format_currency?: string;
+  percent_fraction?: boolean;
+}
+
+export type OptimisationShownValue = { value: number } | { metric_id: string; metric_label: string; value_format?: ValueFormat } | null;
+
+/** An Optimisation widget as the person may run it. */
+export interface OptimisationWidgetSetup {
+  widget_id: string;
+  model_id: string;
+  revision_id: string;
+  configured: boolean;
+  service_status: ServiceStatusInfo;
+  decision?: { metric_id: string; label: string; format: string; value_format?: ValueFormat; integer: boolean; lower: OptimisationShownValue; upper: OptimisationShownValue };
+  objective?: { sense: "maximise" | "minimise"; coefficient: OptimisationShownValue };
+  limits?: { index: number; label: string; op: "<=" | ">=" | "="; bound: OptimisationShownValue; coefficient: OptimisationShownValue; group_by: string[]; adjustable: boolean }[];
+  solver?: string;
+  /** The solver as the library names it. */
+  solver_name?: string;
+  time_limit_seconds?: number;
+  time?: { dimension_id: string; name: string };
+  filters?: { dimension_id: string; name: string; members: { code: string; label: string; parent?: string }[]; default: string[] }[];
+  fixed_filters?: { dimension_id: string; name: string; members: string[] }[];
+  /** The grid's dimensions, and their members' labels (not time's). */
+  dimensions?: { id: string; name: string; time: boolean }[];
+  labels?: Record<string, Record<string, string>>;
+}
+
+// ── Forecasting Engine (docs/ADVISOR_FORECASTING_PLAN.md) ──────────────────
+
+/** An optional service's state (GET /api/services/status). */
+export interface ServiceStatusInfo {
+  service: string;
+  installed: boolean;
+  state: "not_installed" | "running" | "stopped";
+  workers?: number;
+  last_seen_seconds_ago?: number;
+  message?: string;
+}
+
+/** Where a Forecast widget saves a forecast of source_metric_id: the input
+ *  metric metric_id, at the forecast's members and the fixed ones. */
+export interface ForecastDestination {
+  label: string;
+  source_metric_id: string;
+  metric_id: string;
+  fixed_members?: Record<string, string>;
+}
+
+/** widget_props.forecast: what a developer offers in a Forecast widget. */
+export interface ForecastWidgetConfig {
+  metric_ids: string[];
+  time_dimension_id?: string;
+  filter_dimension_ids?: string[];
+  default_filters?: Record<string, string[]>;
+  history_from?: string;
+  horizon: number;
+  max_horizon: number;
+  method_ids?: string[];
+  auto_selection: boolean;
+  levels?: number[];
+  validation_windows?: number;
+  features?: { metric_id: string; blank?: "refuse" | "zero" }[];
+  reconcile?: string;
+  destinations: ForecastDestination[];
+  /** "previous_period": learn up to the period before the one the run is made in (D21). */
+  history_to?: "" | "previous_period";
+  /** People may drag forecast points on the chart before saving (D22). */
+  allow_adjust?: boolean;
+  /** Accuracy figures saved with a forecast, each into an existing input metric (D20). */
+  accuracy?: ForecastAccuracyDest[];
+}
+
+/** An accuracy figure's id, as the engine's library lists them (ForecastLibrary.accuracy). */
+export type ForecastKPI = string;
+
+export interface ForecastAccuracyDest {
+  kpi: ForecastKPI;
+  source_metric_id: string;
+  metric_id: string;
+  fixed_members?: Record<string, string>;
+}
+
+/** A forecast that runs by itself (a rule, a schedule, a workflow step, a
+    dashboard button, the developers' API): the grid it reads, settings in
+    the shape of a Forecast widget's (one metric; its default filters, horizon
+    and methods are what runs) and where it is saved. */
+export interface ForecastDefinition {
+  grid_id: string;
+  forecast: ForecastWidgetConfig;
+  save?: { destination: number; values?: "selected" | "reconciled" };
+}
+
+export interface ForecastMethodChange {
+  at: string;
+  by: string;
+  revision_id?: string;
+  revision_name?: string;
+  change: { method: string; enabled_before: string; enabled: string; pinned_before?: string; pinned?: string };
+}
+
+export interface ForecastAccuracySums {
+  values: number;
+  wape: number | null;
+  bias: number | null;
+  mae: number | null;
+  coverage?: Record<string, number>;
+}
+
+export interface ForecastAccuracy {
+  runs: {
+    job_id: string;
+    created_at: string;
+    trigger_type: string;
+    requested_by: string;
+    applications?: { destination: string; cells: number; at: string; rule?: string; workflow_step?: string }[];
+    measured_at?: string;
+    error?: string;
+    measurement?: { periods: string[]; of: number; methods: Record<string, ForecastAccuracySums>; note?: string };
+  }[];
+  methods: { method: string; accuracy: ForecastAccuracySums }[];
+}
+
+export interface ForecastMethodInfo {
+  id: string;
+  name: string;
+  category: string;
+  description?: string;
+  version?: string;
+  intervals?: string;
+  covariates?: boolean;
+}
+
+/** GET /api/dashboard-widgets/{id}/forecast: the widget as the person may use it. */
+export interface ForecastWidgetSetup {
+  widget_id: string;
+  model_id: string;
+  revision_id: string;
+  configured: boolean;
+  service_status: ServiceStatusInfo;
+  metrics?: { id: string; label: string; format: string; value_format?: ValueFormat }[];
+  /** The dimensions a forecast runs by besides time: each combination of their members is forecast on its own. */
+  series_dimensions?: string[];
+  time?: { dimension_id: string; history_from: string; periods: { code: string; label: string; start?: string }[] };
+  filters?: { dimension_id: string; name: string; members: { code: string; label: string; parent?: string }[]; default: string[] }[];
+  horizon?: { default: number; max: number };
+  methods?: ForecastMethodInfo[];
+  auto_selection?: boolean;
+  levels?: number[];
+  features?: { metric_id: string; label: string; blank?: string }[];
+  reconcile?: ForecastMethodInfo | null;
+  destinations?: (ForecastDestination & { index: number; metric_label: string; value_format?: ValueFormat })[];
+  /** People may drag forecast points on the chart (D22). */
+  allow_adjust?: boolean;
+  /** How many accuracy figures a save writes with each metric's forecast (D20). */
+  accuracy?: Record<string, number>;
+}
+
+/** A person's choices in a Forecast widget. */
+export interface ForecastRunRequest {
+  metric_id: string;
+  filters?: Record<string, string[]>;
+  history_from?: string;
+  horizon: number;
+  methods?: string[];
+  selection?: "auto" | "best_overall" | "fixed";
+  features?: string[];
+  reconcile?: boolean;
+}
+
+export interface ForecastValues {
+  mean: (number | null)[];
+  lo?: Record<string, (number | null)[]>;
+  hi?: Record<string, (number | null)[]>;
+}
+
+export interface ForecastScore {
+  mae: number;
+  rmse: number;
+  wape: number | null;
+  bias: number;
+  bias_pct: number | null;
+  series?: number;
+}
+
+export interface ForecastIssue {
+  code: string;
+  severity: "refused" | "excluded" | "filled" | "warning" | "info";
+  message: string;
+  count: number;
+  series?: Record<string, string>[];
+}
+
+export interface ForecastSeries {
+  key: Record<string, string>;
+  start: string;
+  values: number;
+  history: (number | null)[];
+  selected: string | null;
+  selected_by: string;
+  scores: Record<string, ForecastScore>;
+  forecasts: Record<string, ForecastValues>;
+  reconciled?: ForecastValues;
+  outliers?: string[];
+  outliers_capped?: boolean;
+  filled?: number;
+}
+
+/** A forecast job's result (forecasting/mvx_forecasting/forecast.py). */
+export interface ForecastResult {
+  kind: "forecast";
+  status: "ok" | "partial" | "validated";
+  metric: { id: string; lineage_id?: string; name: string; label: string; format: string; agg_rule: string; is_input: boolean };
+  time: { dimension_id: string; name?: string; grain: string; season_length: number; history_from: string; cutoff: string; periods: { code: string; label: string; start?: string }[] };
+  dimensions: { id: string; name: string; label?: string }[];
+  settings: { methods: string[]; baseline: string; selection: string; selection_metric: string; levels: number[]; min_history: number };
+  data: { series_read: number; series_usable: number; features_used: string[] };
+  series?: ForecastSeries[];
+  aggregates?: { key: Record<string, string>; selected: string | null; start?: string; history?: (number | null)[]; forecast: ForecastValues | null; reconciled: ForecastValues | null }[];
+  reconciliation?: { method: string; done: boolean; coherent?: boolean; series?: number; totals?: number; intervals?: boolean };
+  backtest?: { windows: number; step: number; series: number; compared_on: number; overall: Record<string, ForecastScore>; best_overall: string | null; baseline: string; selected: Record<string, number> };
+  methods?: { id: string; name: string; category: string; version: string; package_version: string; intervals: boolean; features: string[]; series: number; failed?: string }[];
+  issues: ForecastIssue[];
+  assumptions: string[];
+  provenance: { job_id: string; attempt: number; started_at: string; revision_id: string; data_cutoff: string; engine_version: string; adapter_version: string; packages: Record<string, string>; runtime_ms: Record<string, number>; peak_memory_mb: number; pretrained_on?: { device: "cpu" | "gpu"; gpu?: string; cuda?: string } };
+}
+
+// ── What the AI Advisor knows and may do (stage 6) ─────────────────────────
+
+/** A description (a model's, a business role's) with every text saved before. */
+export interface DescriptionWithHistory {
+  description: string;
+  max_length: number;
+  history: { description: string; changed_by: string; changed_at: string }[];
+}
+
+export interface AdvisorDocumentVersion {
+  version: number;
+  filename: string;
+  mime_type: string;
+  effective_from: string;
+  size_bytes: number;
+  truncated: boolean;
+  created_by: string;
+  created_at: string;
+}
+
+export interface AdvisorDocument {
+  id: string;
+  title: string;
+  owner: string;
+  role_ids: string[];
+  /** People who may read it; with no roles and no people, everyone who can open a linked model. */
+  user_ids: string[];
+  model_ids: string[];
+  in_effect: number;
+  versions: AdvisorDocumentVersion[];
+  updated_at: string;
+}
+
+/** A model's documents, and the workspace's others it may link. */
+export interface AdvisorDocuments { documents: AdvisorDocument[]; others?: { id: string; title: string }[]; max_bytes?: number; formats?: string[] }
+
+/** The AI Advisor's key settings: never the key itself. */
+export interface AdvisorKeySettings {
+  has_key: boolean;
+  /** The application the key is for, with its models (a developer's key is per application). */
+  application?: { name: string; models: string[] };
+  provider: string;
+  model: string;
+  enforced?: boolean;
+  daily_limit: number | null;
+  monthly_limit: number | null;
+  updated_by: string;
+  providers: string[];
+  /** The model each provider runs when the model is left empty. */
+  default_models?: Record<string, string>;
+  server: { daily_limit: number; monthly_limit: number };
+  in_use?: {
+    source: "tenant_enforced" | "application" | "tenant" | "server" | "none";
+    provider: string; model: string; server_pays: boolean;
+    daily_limit: number; daily_limit_by: string; monthly_limit: number; monthly_limit_by: string;
+    used_today: number; used_this_month: number;
+  };
+  error?: string;
+}
+
+export interface AdvisorKeyUpdate {
+  provider?: string;
+  model?: string;
+  api_key?: string;
+  enforced?: boolean;
+  daily_limit?: number;
+  monthly_limit?: number;
+  clear_daily_limit?: boolean;
+  clear_monthly_limit?: boolean;
+}
+
+export type AdvisorPolicyMode = "automatic" | "limited" | "approval" | "off";
+export interface AdvisorPolicyLimits { max_values?: number; max_change_percent?: number }
+
+export interface AdvisorSettings {
+  chat_enabled: boolean;
+  /** Whether investigations may notify people (UX-03), apart from the chat. */
+  notify_enabled: boolean;
+  destinations: AdvisorDestination[];
+}
+
+/** How one person hears of the AI Advisor's findings in a model (stage 8). */
+export interface AdvisorNotifyPref {
+  notify_enabled: boolean;
+  delivery: "now" | "digest" | "off";
+  digest_hour: number;
+  time_zone: string;
+  /** Findings waiting for their digest. */
+  waiting?: number;
+}
+
+/** Where a notification about a finding opens (UX-04): its dashboard with
+ * its members chosen, or why it cannot be opened any more. */
+export interface AdvisorInsightLink {
+  stale?: string;
+  model_id: string;
+  model_name?: string;
+  application_id?: string;
+  insight_id?: string;
+  status?: string;
+  dashboard?: { id: string; name: string };
+  filters?: Record<string, string>;
+}
+
+export interface AdvisorConversation {
+  id: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+  /** Searched: the first message holding the text, cut around it. */
+  match?: string;
+}
+
+export interface AdvisorChatState {
+  ready: boolean;
+  reason: string;
+  provider: string;
+  conversations: AdvisorConversation[];
+}
+
+export interface AdvisorAskContext {
+  dashboard_id?: string;
+  dashboard?: string;
+  widget_id?: string;
+  widget?: string;
+  widget_type?: string;
+  grid_id?: string;
+  filters?: Record<string, string>;
+  /** Asked about a finding: its text goes with the question (server side). */
+  insight_id?: string;
+}
+
+export interface AdvisorProposalCell {
+  grid_id: string;
+  metric_id: string;
+  members: Record<string, string>;
+  before: number | null;
+  after: number;
+  label?: string;
+  clear?: boolean;
+}
+
+export interface AdvisorProposal {
+  id: string;
+  kind: "values" | "action" | "run";
+  action?: string;
+  title: string;
+  reason: string;
+  assumptions: string[];
+  effect: string;
+  cells: AdvisorProposalCell[];
+  status: "proposed" | "applied" | "rejected" | "stale" | "failed";
+  policy_mode: string;
+  error?: string;
+  /** A run started on approval: its job. */
+  result?: { job_id?: string; service?: string } | null;
+  created_at: string;
+  decided_at?: string;
+  applied_at?: string;
+}
+
+export interface AdvisorDestination {
+  metric_id: string;
+  members?: Record<string, string[]>;
+}
+
+export interface AdvisorInsight {
+  id: string;
+  kind: "fact" | "forecast" | "hypothesis" | "recommendation" | "risk";
+  title: string;
+  body: string;
+  metric_ids: string[];
+  members: Record<string, string[]>;
+  status: "new" | "read" | "acknowledged" | "dismissed" | "resolved";
+  as_of: string;
+  created_at: string;
+  proposal?: AdvisorProposal;
+  /** Where a finding from web research is from (EXT-02). */
+  sources?: { source: string; title?: string; published?: string }[];
+  /** The outside name the AI Advisor was not sure of, for the person to confirm. */
+  needs_review?: string;
+  /** The members it asks about (absent on older findings: then all of its members). */
+  review_members?: Record<string, string[]>;
+  /** The names of the members a finding that asks is about, by code. */
+  member_names?: Record<string, string>;
+  /** The developer who wrote it, or corrected it last (D31). */
+  added_by?: string;
+  corrected_by?: string;
+  corrected_at?: string;
+}
+
+/** One row of Developer › AI Advisor › Insights (D31): an insight of one
+ * person from a rule, or a developer's own with a copy for each person. */
+export interface DevAdvisorInsight {
+  id: string;
+  kind: AdvisorInsight["kind"];
+  title: string;
+  body: string;
+  metric_ids: string[];
+  members: Record<string, string[]>;
+  /** What it is about, in words. */
+  about: string;
+  source: "investigation" | "research" | "developer";
+  rule?: string;
+  added_by?: string;
+  corrected_by?: string;
+  corrected_at?: string;
+  /** What it said before the first correction. */
+  original?: { kind: string; title: string; body: string } | null;
+  sources: { source: string; title?: string; published?: string }[];
+  /** What its latest notification says, "" when nobody was told. */
+  summary: string;
+  action: string;
+  created_at: string;
+  as_of: string;
+  people: {
+    user_id: string; name: string; insight_id: string;
+    status: AdvisorInsight["status"] | "withdrawn";
+    told: "" | "sent" | "queued"; told_at?: string;
+  }[];
+}
+
+export interface DevAdvisorInsights {
+  insights: DevAdvisorInsight[];
+  roles: { id: string; name: string }[];
+  people: { id: string; name: string }[];
+  notify_enabled: boolean;
+}
+
+export interface DevInsightInput {
+  kind: AdvisorInsight["kind"];
+  title: string;
+  body?: string;
+  metric_ids?: string[];
+  members?: Record<string, string[]>;
+  role_ids?: string[];
+  user_ids?: string[];
+  notify?: boolean;
+  summary?: string;
+  action?: string;
+}
+
+export interface DevInsightTold { sent?: number; queued?: number; off?: number; failed?: number }
+
+/** One web search an investigation sent (D5: every one is logged). */
+export interface AdvisorSearch {
+  id: string;
+  started_at: string;
+  finished_at: string;
+  person: string;
+  rule: string;
+  query: string;
+  why: string;
+  status: "ok" | "failed";
+  attempts: number;
+  findings: number;
+  dropped: number;
+  error: string;
+  /** The findings of the same search sent in this model within the hour: no call made. */
+  reused: boolean;
+}
+
+/** A kpi_threshold's or a workflow_event's settings (stage 8, G5). */
+export interface TriggerConfig {
+  metric_id?: string;
+  slice?: { dimension_id: string; code: string }[];
+  comparison?: ">" | ">=" | "<" | "<=";
+  threshold?: number;
+  cooldown_minutes?: number;
+  workflow_def_id?: string;
+  events?: string[];
+}
+
+export interface AdvisorRuleSettings {
+  role_ids: string[];
+  brief: string;
+  research: boolean;
+  notify: boolean;
+  /** A follow-up: only for people with something open, and about it. */
+  follow_up?: boolean;
+}
+
+export interface AdvisorChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  status: "done" | "pending" | "held_back" | "failed";
+  job_id?: string;
+  context?: AdvisorAskContext;
+  progress?: { step?: string };
+  evidence: number;
+  created_at: string;
+  proposals?: AdvisorProposal[];
+  /** What the person said of this answer (MEM-02). */
+  feedback?: { id: string; verdict: "helpful" | "not_helpful"; reason: string; correction: string };
+}
+
+/** One piece of what a person thought of the AI Advisor's advice (MEM-02). */
+export interface AdvisorFeedbackItem {
+  id: string;
+  subject: "answer" | "proposal" | "insight";
+  subject_id: string;
+  verdict: "helpful" | "not_helpful" | "approved" | "rejected" | "acknowledged" | "dismissed" | "resolved";
+  reason: string;
+  correction: string;
+  about: string;
+  created_at: string;
+}
+
+export interface AdvisorThread {
+  conversation: AdvisorConversation;
+  messages: AdvisorChatMessage[];
+}
+
+export interface AdvisorEvidence {
+  seq: number;
+  tool: string;
+  arguments: Record<string, unknown>;
+  result?: unknown;
+  error?: string;
+  at: string;
+}
+
+export interface AdvisorMemoryItem {
+  id: string;
+  kind: string;
+  kind_name: string;
+  text: string;
+  /** suggested: the AI Advisor suggests it from the person's feedback; used once they keep it. declined: not suggested again. */
+  state: "active" | "stopped" | "suggested" | "declined";
+  /** For a suggestion: the feedback it comes from. */
+  why?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AdvisorMemory {
+  memory: AdvisorMemoryItem[];
+  kinds: { id: string; name: string }[];
+  /** What the person told it outside names mean (EXT-02). */
+  names?: { id: string; external: string; dimension: string; code: string; label: string; status: "confirmed" | "rejected" }[];
+  /** What the person thought of its advice, newest first. */
+  feedback?: AdvisorFeedbackItem[];
+}
+
+export interface AdvisorActionPolicy {
+  actions: { id: string; name: string; default: AdvisorPolicyMode; fixed: boolean; limitable: boolean;
+    settings: { role_id: string; role_name: string; mode: AdvisorPolicyMode; limits: AdvisorPolicyLimits }[] }[];
+  roles: { id: string; name: string }[];
+  changes: { action: string; role: string; before: string; after: string; by: string; at: string }[];
+  modes: AdvisorPolicyMode[];
+}
+
+/** GET /api/admin/service-limits: how many open jobs of each optional service one person and the whole tenant may have. */
+export interface ServiceJobLimits {
+  /** The installation's: the default, and the most a tenant may allow. */
+  installation: { max_open_per_user: number; max_open_per_tenant: number };
+  services: {
+    service: "forecasting" | "advisor";
+    name: string;
+    installed: boolean;
+    /** The tenant's own; null is the installation's. */
+    own: { max_open_per_user: number | null; max_open_per_tenant: number | null };
+    /** What counts now. */
+    max_open_per_user: number;
+    max_open_per_tenant: number;
+    open_now: number;
+  }[];
+  scope: Record<string, unknown>;
+}
+
+/** What a developer sets on a remote method (stage 5c). The secret is write-only. */
+export interface RemoteMethodFields {
+  name: string;
+  description: string;
+  provider: string;
+  retention: string;
+  licence: string;
+  endpoint: string;
+  auth_header: string;
+  timeout_seconds: number;
+  max_series_per_call: number;
+  max_horizon: number;
+  min_history: number;
+  levels: number[];
+  backtest: boolean;
+}
+
+/** What a developer sets on a custom method (stage 5d). */
+export interface CustomMethodFields {
+  name: string;
+  description: string;
+  code: string;
+  timeout_seconds: number;
+  memory_mb: number;
+  max_horizon: number;
+  min_history: number;
+  levels: number[];
+  backtest: boolean;
+  /** Where it runs, chosen when it is registered: this server's sandbox, or the AI provider's (D19). */
+  runs_in?: "sandbox" | "provider";
+}
+
+/** A custom method: the tenant's own code, run in the sandbox. */
+export interface CustomMethod extends CustomMethodFields {
+  id: string;
+  method_id: string;
+  version: number;
+  tested_version?: number;
+  tested_at?: string;
+  test_result?: { passed?: boolean; error?: string; error_kind?: string; ms?: number };
+  test_job_id?: string;
+  status: "active" | "retired";
+  updated_at: string;
+}
+
+/** A remote method: a forecasting service outside this server the tenant registered. */
+export interface RemoteMethod extends RemoteMethodFields {
+  id: string;
+  method_id: string;
+  credential_set: boolean;
+  version: number;
+  tested_version?: number;
+  tested_at?: string;
+  test_result?: { status?: number; ms?: number; error?: string; series?: number; horizon?: number; version?: number };
+  status: "active" | "retired";
+  updated_at: string;
+}
+
+export interface RemoteMethodCall {
+  job_id?: string;
+  version: number;
+  at: string;
+  status: number;
+  ms: number;
+  bytes_out: number;
+  bytes_in: number;
+  series: number;
+  error?: string;
+}
+
+/** A number, or a metric: its value at the decision's cell (a limit's bound: its total over the group). */
+export type OptimisationValue = { value: number } | { metric_id: string };
+
+/** An optimisation's definition (stage 5a), as an Optimisation widget holds it (D23): its grid is the widget's. */
+export interface OptimisationDefinition {
+  grid_id?: string;
+  time_dimension_id?: string;
+  filters?: Record<string, string[]>;
+  decision: { metric_id: string; integer?: boolean; lower: OptimisationValue; upper?: OptimisationValue };
+  objective: { sense: "maximise" | "minimise"; coefficient?: OptimisationValue };
+  limits?: { label: string; group_by?: string[]; coefficient?: OptimisationValue; op: "<=" | ">=" | "="; bound: OptimisationValue }[];
+  /** A solver of the engine's library (ForecastLibrary.optimisation). */
+  solver: string;
+  time_limit_seconds: number;
+  blank?: "refuse" | "zero";
+}
+
+export type OptimisationStatus = "optimal" | "feasible" | "infeasible" | "unbounded" | "infeasible_or_unbounded" | "no_solution_in_time";
+
+/** A run's result (forecasting/mvx_forecasting/optimise.py). */
+export interface OptimisationResult {
+  kind: "optimise";
+  status: OptimisationStatus;
+  status_text: string;
+  proven_optimal: boolean;
+  solver: { id: string; version: string; time_limit_seconds: number; best_bound: number | null; gap: number | null };
+  objective: { sense: string; value: number | null; before: number | null };
+  decisions: { metric_id: string; cells: { key: Record<string, string>; period: string; before: number | null; after: number | null; lower: number; upper: number | null }[] };
+  limits: { label: string; op: string; groups: { group: Record<string, string>; bound: number; before: number | null; after: number | null; slack: number | null; binding: boolean; cannot_be_met: boolean; reachable: { lowest: number; highest: number } }[] }[];
+  time: { dimension_id: string; periods: string[] };
+  notes: string[];
+  provenance: { runtime_ms?: Record<string, number>; engine_version?: string; read_etag?: string };
+}
+
+/** A save's preview or answer. */
+export interface OptimisationSaveAnswer {
+  cells: number;
+  refused?: { index: number; error: string; code?: string }[];
+  can_save?: boolean;
+  status: OptimisationStatus;
+  data_changed: boolean;
+  data_changed_warning: string;
+}
+
+/** A Forecasting Engine job (service.job). */
+export interface ServiceJob {
+  id: string;
+  service: string;
+  kind: string;
+  model_id: string;
+  revision_id?: string;
+  /** The revision it read from, and saves into. */
+  revision_name?: string;
+  trigger_type: string;
+  input: Record<string, unknown>;
+  status: "queued" | "running" | "succeeded" | "failed" | "cancelled";
+  cancel_requested: boolean;
+  attempt_count: number;
+  progress?: { stage?: string; method?: string; done?: number; of?: number; series?: number };
+  result?: ForecastResult;
+  error_code?: string;
+  error?: string;
+  created_at: string;
+  started_at?: string;
+  finished_at?: string;
+  /** When its worker last read the model's values: its result learnt from the data as of then. */
+  data_read_at?: string;
+  source_widget_id?: string;
+  /** The methods it needs: only an engine holding them all runs it. */
+  requires?: string[];
+  applications?: ({ at: string; by: string; destination: string; method: string; cells: number; data_cutoff: string; automation?: boolean; rule?: string; workflow_step?: string } & Partial<ForecastRunRecord>)[];
+  /** A job automation started: what follows its end, and what came of it. */
+  follow_up?: { caller: string; rule_name?: string; step_name?: string; run_as_reason?: "started" | "saved"; save?: { destination: { label: string } } };
+  follow_up_state?: "" | "pending" | "running" | "done" | "failed";
+  follow_up_note?: string;
+  service_status?: ServiceStatusInfo;
+}
+
+/** A value dragged on the chart: a series' key, a period, the value saved in its place. */
+export interface ForecastAdjustment { key: Record<string, string>; period: string; value: number }
+
+export interface ForecastPreview {
+  destination: { label: string; metric_id: string; metric_label: string; fixed_members?: Record<string, string> };
+  method: string;
+  cells: number;
+  accuracy_values?: number;
+  adjusted_by_hand?: number;
+  rows: { members: Record<string, string>; value: number; current?: number }[];
+  shown: number;
+  skipped_series: number;
+  dimensions: { id: string; name: string }[];
+  labels: Record<string, Record<string, string>>;
+  total: number;
+  current_total: number;
+  refused: { index: number; error: string; code?: string }[];
+  can_save: boolean;
+  data_cutoff: string;
+  run: ForecastRunRecord;
+  /** Whether the data the forecast learnt from changed since the engine read it (checked again by values): a warning, never a refusal. */
+  data_changed: boolean;
+  data_changed_warning: string;
+}
+
+/** When a forecast run was queued, started, read its data and finished, and its revision: kept with each of its saves. */
+export interface ForecastRunRecord {
+  run_queued_at: string;
+  run_started_at: string;
+  data_read_at: string;
+  run_finished_at: string;
+  revision_id: string;
+  revision: string;
+  /** Kept with a save: whether that data had changed by then ("unknown": it could not be checked). */
+  data_changed_since_read?: "yes" | "no" | "unknown";
+}
+
+export interface ForecastPreset { id: string; name: string; settings: ForecastRunRequest; updated_at: string }
+
+/** GET /api/forecasting/library: the engine's methods with the model's settings. */
+export interface ForecastLibrary {
+  service_status: ServiceStatusInfo;
+  engine?: { version: string; python?: string; packages?: Record<string, string> };
+  engine_versions?: number;
+  methods: ForecastLibraryEntry[];
+  reconciliation: ForecastLibraryEntry[];
+  /** The optimisation solvers (stage 5a), as the engine's library lists them. */
+  optimisation?: ForecastLibraryEntry[];
+  /** The accuracy figures its backtest scores, by id, with their names. */
+  accuracy?: { id: string; name: string; description?: string }[];
+  /** The latest changes of the model's settings, newest first. */
+  changes?: ForecastMethodChange[];
+}
+
+export interface ForecastLibraryEntry {
+  id: string;
+  name: string;
+  category: string;
+  description?: string;
+  version: string;
+  package?: string;
+  package_version?: string;
+  licence?: string;
+  source?: string;
+  runtime?: string;
+  owner?: string;
+  default_candidate?: boolean;
+  capabilities?: { intervals?: string; covariates?: boolean; global?: boolean; intermittent?: boolean; min_history?: string; interval_levels?: number[] };
+  /** A solver's abilities, in words. */
+  abilities?: string;
+  /** A solver's needs, as the library says them. */
+  needs_upper_bound?: boolean;
+  whole_numbers_only?: boolean;
+  /** "pretrained": only the forecasting-pretrained engine runs it; "remote": called through the gateway. */
+  requires_engine?: string;
+  /** A remote method's: who processes the data, and what they keep. */
+  provider?: string;
+  retention?: string;
+  data_leaves?: boolean;
+  /** False for a custom algorithm run in the AI provider's sandbox (D19). */
+  reproducible?: boolean;
+  resources?: { cost?: string };
+  setting: { method_id: string; enabled: boolean; pinned_version?: string; updated_at?: string };
+  usable: boolean;
 }
 
 export interface TimeWindow {
@@ -2213,13 +3083,24 @@ export interface AutomationRule {
   fires_on_import?: boolean;
   /** record_updated: the record's fields whose change fires it (status included); empty, any change. */
   watch_fields?: string[];
+  /** What it does when it fires: start its workflow, run its forecast or optimisation, or ask the AI Advisor to investigate. */
+  action?: "workflow" | "forecast" | "optimise" | "advisor";
+  /** An "optimise" rule's optimisation (owner, 2026-12-30). */
+  optimisation?: OptimisationAutomationDefinition;
+  /** An "advisor" rule's investigation (stage 8): whose people, the brief, research and notifications. */
+  advisor?: AdvisorRuleSettings;
+  /** A kpi_threshold's or workflow_event's settings (stage 8, G5). */
+  trigger_config?: TriggerConfig;
+  forecast?: ForecastDefinition;
+  /** The developer who saved it last: a forecast no person started runs as them. */
+  saved_by?: string;
 }
 
 // ── Workflow Definitions ──────────────────────────────────────────────────────
 
 export type WorkflowStatus = "draft" | "published" | "archived" | "invalid";
 
-export type StepType = "task" | "approval" | "notification" | "condition" | "join";
+export type StepType = "task" | "approval" | "notification" | "condition" | "join" | "forecast" | "optimise";
 
 // A condition tests a context field ({left, operator, right}) or, with
 // formula, the model: "ABS(company_var_pct) > variance_threshold" — metrics
@@ -2252,6 +3133,10 @@ export interface WorkflowStepDef {
   condition?: StepCondition;
   routes?: Record<string, string>;
   notification?: StepNotification;
+  /** "Run forecast": the forecast it runs; it goes on when done, or when failed. */
+  forecast?: ForecastDefinition;
+  /** "Run optimisation": the optimisation it runs, the same way. */
+  optimisation?: OptimisationAutomationDefinition;
 }
 
 export interface ContextVariable {
@@ -2362,6 +3247,8 @@ export interface Execution {
   status: string;
   trigger_payload: Record<string, string>;
   instance_id?: string;
+  /** A forecast rule's run: its forecast; the run ends when the forecast does. */
+  service_job_id?: string;
   error?: string;
   started_at: string;
   completed_at?: string;
@@ -2462,6 +3349,8 @@ export interface FormImportRowError {
 export interface BARole {
   id: string;
   name: string;
+  /** The role's free-text description for the AI Advisor (ROL-01). */
+  description?: string;
   member_count: number;
   dashboard_ids: string[];
   /** Whether the open model uses the role: its dashboards, access rules,
@@ -2789,7 +3678,9 @@ export interface AITargetModel {
   dimensions?: { name: string; members?: string }[];
   sheets?: { sheet: string; role: string; grid?: string; dimensions?: string[]; metrics?: string[]; owner?: string }[];
   /** A dashboard: a name alone in targets saved before dashboards named their grids. */
-  pages?: (string | { name: string; audience?: string; grids?: string[]; guide?: boolean })[];
+  pages?: (string | { name: string; audience?: string; grids?: string[]; guide?: boolean;
+    /** Grids its widgets save into: a Forecast widget's destinations and accuracy metrics, an Optimisation widget's plan. */
+    saves?: string[] })[];
   roles?: string[];
   workflows?: string[];
   decisions?: { question: string; options?: string[]; choice?: string; sheets?: string[] }[];
@@ -3092,6 +3983,7 @@ async function apiFetch<T>(
     const scopingError = typeof body.error === "string" && /resolve (model|app)/.test(body.error);
     if (res.status === 403 && appId && !retrying && scopingError) {
       localStorage.removeItem("selected_app_id");
+      noteSelectionReplaced("application");
       return retry();
     }
     // A selected model the caller may not open (deleted, its access
@@ -3100,6 +3992,7 @@ async function apiFetch<T>(
     // opens the default as before.
     if (res.status === 404 && modelId && !retrying && body.code === "MODEL_NOT_OPEN") {
       localStorage.removeItem("selected_model_id");
+      noteSelectionReplaced("model");
       return retry();
     }
     // Two-step sign-in became required while this page was open: the
@@ -3112,11 +4005,38 @@ async function apiFetch<T>(
     throw Object.assign(new Error(`${res.status}: ${body.error ?? res.statusText}`), { status: res.status, body });
   }
   revalidate?.onTag(res.headers.get("ETag") ?? "");
+  // No Content has no body to read: a delete that answers 204 succeeded.
+  if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
 }
 
 /** Sent on window when the gateway refuses a request until two-step sign-in is set up. */
 export const TWO_STEP_REQUIRED_EVENT = "mvx:two-step-required";
+
+/** Fired when the stored application or model was gone (deleted, access
+ *  ended, the database rebuilt) and the console opened another in its place:
+ *  the shell says so (SelectionReplacedBanner) rather than leave the next
+ *  change to land somewhere unnoticed. */
+export const SELECTION_REPLACED_EVENT = "mvx:selection-replaced";
+const SELECTION_REPLACED_KEY = "mvx_selection_replaced";
+
+function noteSelectionReplaced(kind: "application" | "model") {
+  // An application replaced takes its model along: say the larger change.
+  if (kind === "model" && sessionStorage.getItem(SELECTION_REPLACED_KEY) === "application") return;
+  sessionStorage.setItem(SELECTION_REPLACED_KEY, kind);
+  window.dispatchEvent(new Event(SELECTION_REPLACED_EVENT));
+}
+
+/** What the console replaced since its notice was last closed: "application", "model" or "". */
+export function selectionReplaced(): "application" | "model" | "" {
+  const v = sessionStorage.getItem(SELECTION_REPLACED_KEY);
+  return v === "application" || v === "model" ? v : "";
+}
+
+export function dismissSelectionReplaced() {
+  sessionStorage.removeItem(SELECTION_REPLACED_KEY);
+  window.dispatchEvent(new Event(SELECTION_REPLACED_EVENT));
+}
 
 /** Thrown by apiFetch on a non-2xx response; carries the parsed JSON error body. */
 export interface ApiError extends Error {
@@ -3127,6 +4047,36 @@ export interface ApiError extends Error {
 // apiFetchBlob is apiFetch's counterpart for file-download endpoints (CSV/
 // XLSX export): same auth headers, but returns the raw Blob plus whatever
 // filename the server chose (Content-Disposition), instead of parsing JSON.
+// inApp names an application and its model for one call, in place of the
+// ones open.
+function inApp(appId: string | undefined, modelId: string): Record<string, string> {
+  return appId ? { "X-App-Id": appId, "X-Model-Id": modelId } : {};
+}
+
+// uploadForm posts a multipart form (the browser sets its boundary) with the
+// headers apiFetch sends.
+async function uploadForm<T>(path: string, form: FormData, headers: Record<string, string> = {}): Promise<T> {
+  const appId = localStorage.getItem("selected_app_id") ?? "";
+  const modelId = localStorage.getItem("selected_model_id") ?? "";
+  const res = await fetch(path, {
+    method: "POST",
+    headers: {
+      "X-Dev-User": persona(),
+      ...tenantHeader(),
+      ...authHeader(),
+      ...(appId ? { "X-App-Id": appId } : {}),
+      ...(modelId ? { "X-Model-Id": modelId } : {}),
+      ...headers,
+    },
+    body: form,
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({ error: noAnswer(res) }));
+    throw new Error(body.error ?? res.statusText);
+  }
+  return res.json() as Promise<T>;
+}
+
 async function apiFetchBlob(path: string, body?: unknown): Promise<{ blob: Blob; filename: string }> {
   const appId = localStorage.getItem("selected_app_id") ?? "";
   const modelId = localStorage.getItem("selected_model_id") ?? "";
@@ -3411,7 +4361,7 @@ export const api = {
   getDevDimensions: (revisionId?: string) =>
     apiFetch<DevDimension[]>(`/api/developer/dimensions${revisionId ? `?revision_id=${revisionId}` : ""}`),
 
-  addMetric: (body: { name: string; label?: string; is_input: boolean; formula: string; revision_id?: string; agg_rule?: string; agg_numerator_metric_id?: string; agg_denominator_metric_id?: string; format?: string; format_decimals?: number; format_currency?: string; time_summary?: TimeSummary; tags?: string[]; picklist_dimension_id?: string; picklist_allow_parents?: boolean; highlight_rules?: HighlightRule[]; closed_when?: ClosedRule[]; input_rules?: InputRules }) =>
+  addMetric: (body: { name: string; label?: string; is_input: boolean; formula: string; revision_id?: string; agg_rule?: string; agg_numerator_metric_id?: string; agg_denominator_metric_id?: string; format?: string; format_decimals?: number; format_currency?: string; blank_as_zero?: boolean; time_summary?: TimeSummary; tags?: string[]; picklist_dimension_id?: string; picklist_allow_parents?: boolean; highlight_rules?: HighlightRule[]; closed_when?: ClosedRule[]; input_rules?: InputRules }) =>
     apiFetch<{ id: string; status: string; warnings?: ModelCheckFinding[] }>("/api/developer/metrics", {
       method: "POST",
       body: JSON.stringify(body),
@@ -3472,6 +4422,109 @@ export const api = {
   installLicense: (key: string) => apiFetch<LicenseInfo>("/api/admin/license", { method: "PUT", body: JSON.stringify({ key }) }),
   /** Remove the key installed in the console: the deployment runs the Community Edition. */
   removeLicense: () => apiFetch<LicenseInfo>("/api/admin/license", { method: "DELETE" }),
+  /** Admin › Job limits: the tenant's limits on open Forecasting Engine and AI Advisor jobs. */
+  getServiceJobLimits: () => apiFetch<ServiceJobLimits>("/api/admin/service-limits"),
+  // What the AI Advisor knows and may do (stage 6).
+  getRoleDescription: (roleId: string) => apiFetch<DescriptionWithHistory>(`/api/business-admin/roles/${roleId}/description`),
+  setRoleDescription: (roleId: string, description: string) =>
+    apiFetch<DescriptionWithHistory>(`/api/business-admin/roles/${roleId}/description`, { method: "PUT", body: JSON.stringify({ description }) }),
+  // appId: the model's application when it is not the one open (the Models
+  // tab lists every application's models).
+  getModelDescription: (modelId: string, appId?: string) =>
+    apiFetch<DescriptionWithHistory>(`/api/business-admin/models/${modelId}/description`, { headers: inApp(appId, modelId) }),
+  suggestModelDescription: (modelId: string, appId?: string) =>
+    apiFetch<{ job_id: string; status: string }>(`/api/business-admin/models/${modelId}/description/suggest`, { method: "POST", headers: inApp(appId, modelId) }),
+  getModelDescriptionSuggestion: (modelId: string, jobId: string, appId?: string) =>
+    apiFetch<{ status: string; draft?: string; note?: string; progress?: { step?: string } }>(
+      `/api/business-admin/models/${modelId}/description/suggest/${jobId}`, { headers: inApp(appId, modelId) }),
+  setModelDescription: (modelId: string, description: string, appId?: string) =>
+    apiFetch<DescriptionWithHistory>(`/api/business-admin/models/${modelId}/description`,
+      { method: "PUT", body: JSON.stringify({ description }), headers: inApp(appId, modelId) }),
+  // A model's Business context (D27): its documents, named with its
+  // application (My models lists every application's models).
+  listAdvisorDocuments: (modelId: string, appId?: string) =>
+    apiFetch<AdvisorDocuments>(`/api/business-admin/documents?model_id=${modelId}`, { headers: inApp(appId, modelId) }),
+  uploadAdvisorDocument: (path: string, form: FormData, modelId: string, appId?: string) =>
+    uploadForm<AdvisorDocuments>(`${path}?model_id=${modelId}`, form, inApp(appId, modelId)),
+  updateAdvisorDocument: (id: string, body: { title?: string; model_ids?: string[]; role_ids?: string[]; user_ids?: string[] }, modelId: string, appId?: string) =>
+    apiFetch<AdvisorDocuments>(`/api/business-admin/documents/${id}?model_id=${modelId}`, { method: "PATCH", body: JSON.stringify(body), headers: inApp(appId, modelId) }),
+  removeAdvisorDocument: (id: string, modelId: string, appId?: string) =>
+    apiFetch<AdvisorDocuments>(`/api/business-admin/documents/${id}?model_id=${modelId}`, { method: "DELETE", headers: inApp(appId, modelId) }),
+  downloadAdvisorDocument: (id: string, version: number) => apiFetchBlob(`/api/business-admin/documents/${id}/versions/${version}/file`),
+  getDeveloperAdvisorKey: (modelId: string) => apiFetch<AdvisorKeySettings>(`/api/developer/advisor-key?model_id=${modelId}`),
+  setDeveloperAdvisorKey: (modelId: string, body: AdvisorKeyUpdate) =>
+    apiFetch<AdvisorKeySettings>(`/api/developer/advisor-key?model_id=${modelId}`, { method: "PUT", body: JSON.stringify(body) }),
+  removeDeveloperAdvisorKey: (modelId: string) => apiFetch<AdvisorKeySettings>(`/api/developer/advisor-key?model_id=${modelId}`, { method: "DELETE" }),
+  getTenantAdvisorKey: () => apiFetch<AdvisorKeySettings>("/api/admin/advisor-key"),
+  setTenantAdvisorKey: (body: AdvisorKeyUpdate) => apiFetch<AdvisorKeySettings>("/api/admin/advisor-key", { method: "PUT", body: JSON.stringify(body) }),
+  removeTenantAdvisorKey: () => apiFetch<AdvisorKeySettings>("/api/admin/advisor-key", { method: "DELETE" }),
+  getAdvisorSettings: (modelId: string) => apiFetch<AdvisorSettings>(`/api/developer/advisor-settings?model_id=${modelId}`),
+  setAdvisorSettings: (modelId: string, body: { chat_enabled?: boolean; notify_enabled?: boolean; destinations?: AdvisorDestination[] }) =>
+    apiFetch<AdvisorSettings>(`/api/developer/advisor-settings?model_id=${modelId}`, { method: "PUT", body: JSON.stringify(body) }),
+  // The AI Advisor's chat (stage 7): the caller's own conversations and memory.
+  getAdvisorChat: (modelId: string, q?: string) =>
+    apiFetch<AdvisorChatState>(`/api/advisor?model_id=${modelId}${q ? `&q=${encodeURIComponent(q)}` : ""}`),
+  createAdvisorConversation: (modelId: string) =>
+    apiFetch<AdvisorConversation>("/api/advisor/conversations", { method: "POST", body: JSON.stringify({ model_id: modelId }) }),
+  getAdvisorConversation: (id: string) => apiFetch<AdvisorThread>(`/api/advisor/conversations/${id}`),
+  renameAdvisorConversation: (id: string, title: string) =>
+    apiFetch<AdvisorThread>(`/api/advisor/conversations/${id}`, { method: "PATCH", body: JSON.stringify({ title }) }),
+  deleteAdvisorConversation: (id: string) => apiFetch<void>(`/api/advisor/conversations/${id}`, { method: "DELETE" }),
+  postAdvisorMessage: (id: string, text: string, context?: AdvisorAskContext | null) =>
+    apiFetch<AdvisorThread>(`/api/advisor/conversations/${id}/messages`, { method: "POST", body: JSON.stringify({ text, ...(context ? { context } : {}) }) }),
+  getAdvisorEvidence: (messageId: string) => apiFetch<{ evidence: AdvisorEvidence[] }>(`/api/advisor/messages/${messageId}/evidence`),
+  /** A value proposal's cells as a CSV or Excel file: metric, a column per
+   *  dimension (name and code), now, proposed and the change. */
+  downloadAdvisorProposalCells: (id: string, format: "csv" | "xlsx") =>
+    apiFetchBlob(`/api/advisor/proposals/${id}/cells?format=${format}`),
+  actOnAdvisorProposal: (id: string, act: "approve" | "reject" | "done" | "reverse", reason?: string) =>
+    apiFetch<{ status: string; note: string; proposal: AdvisorProposal }>(`/api/advisor/proposals/${id}/${act}`,
+      { method: "POST", ...(reason ? { body: JSON.stringify({ reason }) } : {}) }),
+  /** Outside news for the dashboard of an insights widget (its research
+   *  setting on): an investigation for the caller, with web research. */
+  startInsightsResearch: (widgetId: string, filters: Record<string, string>) =>
+    apiFetch<{ job_id: string; status: string; about: string }>(`/api/dashboard-widgets/${widgetId}/insights/research`, { method: "POST", body: JSON.stringify({ filters }) }),
+  getInsightsResearch: (widgetId: string, jobId: string) =>
+    apiFetch<{ job_id: string; status: string; kept: number; searches: number; error?: string }>(`/api/dashboard-widgets/${widgetId}/insights/research?job=${jobId}`),
+  getAdvisorInsights: (modelId: string, metricIds: string[], filters: Record<string, string>, closed: boolean) =>
+    apiFetch<{ insights: AdvisorInsight[] }>(`/api/advisor/insights?model_id=${modelId}&metric_ids=${metricIds.join(",")}` +
+      `&filters=${encodeURIComponent(JSON.stringify(filters))}${closed ? "&closed=1" : ""}`),
+  actOnAdvisorInsight: (id: string, act: "read" | "acknowledge" | "dismiss" | "resolve" | "reopen", reason?: string) =>
+    apiFetch<{ status: string }>(`/api/advisor/insights/${id}/${act}`, { method: "POST", ...(reason ? { body: JSON.stringify({ reason }) } : {}) }),
+  giveAdvisorFeedback: (modelId: string, messageId: string, verdict: "helpful" | "not_helpful", reason = "", correction = "") =>
+    apiFetch<AdvisorFeedbackItem>("/api/advisor/feedback", { method: "POST",
+      body: JSON.stringify({ model_id: modelId, message_id: messageId, verdict, reason, correction }) }),
+  deleteAdvisorFeedback: (id: string) => apiFetch<void>(`/api/advisor/feedback/${id}`, { method: "DELETE" }),
+  getAdvisorInsightLink: (id: string) => apiFetch<AdvisorInsightLink>(`/api/advisor/insights/${id}/link`),
+  answerAdvisorMapping: (id: string, answer: "yes" | "no") =>
+    apiFetch<{ status: string }>(`/api/advisor/insights/${id}/mapping`, { method: "POST", body: JSON.stringify({ answer }) }),
+  listAdvisorSearches: (modelId: string) => apiFetch<{ searches: AdvisorSearch[] }>(`/api/developer/advisor-searches?model_id=${modelId}`),
+  listDeveloperInsights: (modelId: string) => apiFetch<DevAdvisorInsights>(`/api/developer/advisor-insights?model_id=${modelId}`),
+  addDeveloperInsight: (modelId: string, body: DevInsightInput) =>
+    apiFetch<{ id: string; people: number; skipped: { name: string; reason: string }[] } & DevInsightTold>(
+      `/api/developer/advisor-insights?model_id=${modelId}`, { method: "POST", body: JSON.stringify(body) }),
+  correctDeveloperInsight: (modelId: string, id: string,
+    body: Partial<Pick<DevInsightInput, "kind" | "title" | "body" | "metric_ids" | "members" | "summary" | "action">> & { tell_again?: boolean }) =>
+    apiFetch<{ people: number; no_longer_for: { name: string; reason: string }[]; notifications_off: boolean } & DevInsightTold>(
+      `/api/developer/advisor-insights/${id}?model_id=${modelId}`, { method: "PATCH", body: JSON.stringify(body) }),
+  actOnDeveloperInsight: (modelId: string, id: string, act: "withdraw" | "restore" | "notify", body?: { summary?: string; action?: string }) =>
+    apiFetch<{ withdrawn?: number; restored?: number } & DevInsightTold>(
+      `/api/developer/advisor-insights/${id}/${act}?model_id=${modelId}`, { method: "POST", ...(body ? { body: JSON.stringify(body) } : {}) }),
+  getAdvisorNotifyPref: (modelId: string) => apiFetch<AdvisorNotifyPref>(`/api/advisor/notify-pref?model_id=${modelId}`),
+  setAdvisorNotifyPref: (modelId: string, body: { delivery: AdvisorNotifyPref["delivery"]; digest_hour: number; time_zone: string }) =>
+    apiFetch<AdvisorNotifyPref>(`/api/advisor/notify-pref?model_id=${modelId}`, { method: "PUT", body: JSON.stringify(body) }),
+  getAdvisorMemory: (modelId: string) => apiFetch<AdvisorMemory>(`/api/advisor/memory?model_id=${modelId}`),
+  addAdvisorMemory: (modelId: string, kind: string, text: string) =>
+    apiFetch<AdvisorMemory>("/api/advisor/memory", { method: "POST", body: JSON.stringify({ model_id: modelId, kind, text }) }),
+  updateAdvisorMemory: (id: string, body: { text?: string; state?: "active" | "stopped" | "declined" }) =>
+    apiFetch<AdvisorMemoryItem>(`/api/advisor/memory/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+  deleteAdvisorMemory: (id: string) => apiFetch<void>(`/api/advisor/memory/${id}`, { method: "DELETE" }),
+  deleteAdvisorName: (id: string) => apiFetch<void>(`/api/advisor/names/${id}`, { method: "DELETE" }),
+  getAdvisorActionPolicy: (modelId: string) => apiFetch<AdvisorActionPolicy>(`/api/developer/action-policy?model_id=${modelId}`),
+  setAdvisorActionPolicy: (modelId: string, body: { role_id?: string; action: string; mode: AdvisorPolicyMode | ""; limits?: AdvisorPolicyLimits }) =>
+    apiFetch<AdvisorActionPolicy>(`/api/developer/action-policy?model_id=${modelId}`, { method: "PUT", body: JSON.stringify(body) }),
+  updateServiceJobLimits: (body: { service: string; max_open_per_user: number | null; max_open_per_tenant: number | null }) =>
+    apiFetch<ServiceJobLimits>("/api/admin/service-limits", { method: "PUT", body: JSON.stringify(body) }),
   getConnectorSettings: () => apiFetch<ConnectorSettings>("/api/admin/connector-settings"),
   updateConnectorSettings: (body: { chat_writes: boolean }) =>
     apiFetch<ConnectorSettings>("/api/admin/connector-settings", { method: "PUT", body: JSON.stringify(body) }),
@@ -3771,7 +4824,7 @@ export const api = {
   /** withIds: metrics deleted together with this one (they may read each other). */
   deleteMetric: (id: string, withIds: string[] = []) =>
     apiFetch<{ status: string }>(`/api/developer/metrics/${id}${withIds.length ? `?with=${encodeURIComponent(withIds.join(","))}` : ""}`, { method: "DELETE" }),
-  updateMetric: (id: string, body: { name: string; label?: string; formula: string; agg_rule?: string; agg_numerator_metric_id?: string; agg_denominator_metric_id?: string; format?: string; format_decimals?: number; format_currency?: string; time_summary?: TimeSummary; tags?: string[]; picklist_dimension_id?: string; picklist_allow_parents?: boolean; highlight_rules?: HighlightRule[];
+  updateMetric: (id: string, body: { name: string; label?: string; formula: string; agg_rule?: string; agg_numerator_metric_id?: string; agg_denominator_metric_id?: string; format?: string; format_decimals?: number; format_currency?: string; blank_as_zero?: boolean; time_summary?: TimeSummary; tags?: string[]; picklist_dimension_id?: string; picklist_allow_parents?: boolean; highlight_rules?: HighlightRule[];
     closed_when?: ClosedRule[]; input_rules?: InputRules; dimension_rules?: Record<string, TotalRule>; row_style?: RowStyle; approval_watch?: boolean; is_input?: boolean; drop_values?: boolean }) =>
     apiFetch<{ status: string; recalc: Array<{ revision_id: string; metric: string; value: number | null }>; warnings?: ModelCheckFinding[] }>(
       `/api/developer/metrics/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
@@ -3841,7 +4894,7 @@ export const api = {
 
   deleteAutomationRule: (ruleId: string) =>
     apiFetch<{ status: string }>(`/api/automation/rules/${ruleId}`, { method: "DELETE" }),
-  updateAutomationRule: (ruleId: string, body: { name?: string; description?: string; trigger_type?: string; workflow_name?: string; workflow_def_id?: string; source_form_id?: string; source_grid_id?: string; source_integration_id?: string; enabled?: boolean; cron_expr?: string; timezone?: string; misfire_policy?: string; fires_on_import?: boolean; watch_fields?: string[] }) =>
+  updateAutomationRule: (ruleId: string, body: { name?: string; description?: string; trigger_type?: string; workflow_name?: string; workflow_def_id?: string; source_form_id?: string; source_grid_id?: string; source_integration_id?: string; enabled?: boolean; cron_expr?: string; timezone?: string; misfire_policy?: string; fires_on_import?: boolean; watch_fields?: string[]; action?: "workflow" | "forecast" | "optimise" | "advisor"; forecast?: ForecastDefinition; optimisation?: OptimisationAutomationDefinition; advisor?: AdvisorRuleSettings; trigger_config?: TriggerConfig }) =>
     apiFetch<AutomationRule>(`/api/automation/rules/${ruleId}`, { method: "PATCH", body: JSON.stringify(body) }),
 
   // Answers the same whether the address already had an account (which is
@@ -3947,7 +5000,7 @@ export const api = {
     apiFetch<{ status: string }>(`/api/admin/revisions/${id}`, { method: "DELETE" }),
 
   listAutomationRules: (revisionId?: string) => apiFetch<AutomationRule[]>(`/api/automation/rules${revisionId ? `?revision_id=${encodeURIComponent(revisionId)}` : ""}`),
-  createAutomationRule: (body: { name: string; description: string; trigger_type: string; workflow_name: string; workflow_def_id?: string; source_form_id?: string; source_grid_id?: string; source_integration_id?: string; cron_expr?: string; timezone?: string; misfire_policy?: string; fires_on_import?: boolean; watch_fields?: string[] }, revisionId?: string) =>
+  createAutomationRule: (body: { name: string; description: string; trigger_type: string; workflow_name: string; workflow_def_id?: string; source_form_id?: string; source_grid_id?: string; source_integration_id?: string; cron_expr?: string; timezone?: string; misfire_policy?: string; fires_on_import?: boolean; watch_fields?: string[]; action?: "workflow" | "forecast" | "optimise" | "advisor"; forecast?: ForecastDefinition; optimisation?: OptimisationAutomationDefinition; advisor?: AdvisorRuleSettings; trigger_config?: TriggerConfig }, revisionId?: string) =>
     apiFetch<AutomationRule>(`/api/automation/rules${revisionId ? `?revision_id=${encodeURIComponent(revisionId)}` : ""}`, { method: "POST", body: JSON.stringify(body) }),
   triggerRule: (ruleId: string, payload?: Record<string, string>) =>
     apiFetch<Execution>(`/api/automation/trigger/${ruleId}`, { method: "POST", body: JSON.stringify({ payload: payload ?? {} }) }),
@@ -3958,8 +5011,74 @@ export const api = {
     apiFetch<{ codes: string[] | null }>(`/api/time-window?${new URLSearchParams({ revision_id: revisionId, dimension_id: w.dimension_id, from_metric_id: w.from_metric_id, periods: String(w.periods), before: String(w.before ?? 0) })}`),
   freezeBAValues: (body: { pairs: { from: string; to: string }[]; at?: Record<string, string>; dry_run?: boolean }) =>
     apiFetch<{ cells: number; dry_run: boolean; values?: { to: string; members: Record<string, string>; value: number }[] }>("/api/business-admin/freeze-values", { method: "POST", body: JSON.stringify(body) }),
+  // ── Forecasting Engine ──
+  servicesStatus: () => apiFetch<Record<string, ServiceStatusInfo>>("/api/services/status"),
+  forecastWidgetSetup: (widgetId: string) => apiFetch<ForecastWidgetSetup>(`/api/dashboard-widgets/${widgetId}/forecast`),
+  forecastWidgetRuns: (widgetId: string) => apiFetch<{ runs: ServiceJob[] }>(`/api/dashboard-widgets/${widgetId}/forecast/runs`),
+  startForecastWidgetRun: (widgetId: string, body: ForecastRunRequest) =>
+    apiFetch<ServiceJob>(`/api/dashboard-widgets/${widgetId}/forecast/runs`, { method: "POST", body: JSON.stringify(body) }),
+  forecastWidgetRun: (widgetId: string, jobId: string) => apiFetch<ServiceJob>(`/api/dashboard-widgets/${widgetId}/forecast/runs/${jobId}`),
+  cancelForecastWidgetRun: (widgetId: string, jobId: string) =>
+    apiFetch<ServiceJob>(`/api/dashboard-widgets/${widgetId}/forecast/runs/${jobId}/cancel`, { method: "POST" }),
+  previewForecastSave: (widgetId: string, jobId: string, body: { destination: number; method: string; adjustments?: ForecastAdjustment[] }) =>
+    apiFetch<ForecastPreview>(`/api/dashboard-widgets/${widgetId}/forecast/runs/${jobId}/preview`, { method: "POST", body: JSON.stringify(body) }),
+  saveForecast: (widgetId: string, jobId: string, body: { destination: number; method: string; adjustments?: ForecastAdjustment[] }) =>
+    apiFetch<{ cells: number; recalculating: boolean; destination: string; job_id: string; data_cutoff: string }>(
+      `/api/dashboard-widgets/${widgetId}/forecast/runs/${jobId}/save`, { method: "POST", body: JSON.stringify(body) }),
+  /** What a destination holds now in the cells a run's forecast would fill: the chart's plan line, kept in step. */
+  forecastWidgetPlan: (widgetId: string, jobId: string, destination: number) =>
+    apiFetch<WidgetPlanValues>(`/api/dashboard-widgets/${widgetId}/forecast/runs/${jobId}/plan?destination=${destination}`),
+  forecastPresets: (widgetId: string) => apiFetch<{ presets: ForecastPreset[] }>(`/api/dashboard-widgets/${widgetId}/forecast/presets`),
+  saveForecastPreset: (widgetId: string, name: string, settings: ForecastRunRequest) =>
+    apiFetch<ForecastPreset>(`/api/dashboard-widgets/${widgetId}/forecast/presets`, { method: "POST", body: JSON.stringify({ name, settings }) }),
+  deleteForecastPreset: (widgetId: string, presetId: string) =>
+    apiFetch<{ deleted: boolean }>(`/api/dashboard-widgets/${widgetId}/forecast/presets/${presetId}`, { method: "DELETE" }),
+  forecastLibrary: (modelId: string) => apiFetch<ForecastLibrary>(`/api/forecasting/library?model_id=${encodeURIComponent(modelId)}`),
+  setForecastMethod: (modelId: string, methodId: string, body: { enabled: boolean; pinned_version?: string }) =>
+    apiFetch<ForecastLibraryEntry["setting"]>(`/api/forecasting/library/${methodId}?model_id=${encodeURIComponent(modelId)}`, { method: "PUT", body: JSON.stringify(body) }),
+  forecastJobs: (modelId: string) => apiFetch<{ jobs: ServiceJob[] }>(`/api/forecasting/jobs?model_id=${encodeURIComponent(modelId)}`),
+  /** Custom methods (stage 5d): the tenant's own code, where the server allows it. */
+  listCustomMethods: (modelId: string) =>
+    apiFetch<{ allowed: boolean; reason: string; sandbox_allowed?: boolean; provider_allowed?: boolean; provider_reason?: string; custom_methods: CustomMethod[] }>(
+      `/api/forecasting/custom-methods?model_id=${encodeURIComponent(modelId)}`),
+  registerCustomMethod: (modelId: string, body: CustomMethodFields) =>
+    apiFetch<CustomMethod>("/api/forecasting/custom-methods", { method: "POST", body: JSON.stringify({ model_id: modelId, ...body }) }),
+  updateCustomMethod: (modelId: string, id: string, body: CustomMethodFields) =>
+    apiFetch<CustomMethod>(`/api/forecasting/custom-methods/${id}?model_id=${encodeURIComponent(modelId)}`, { method: "PUT", body: JSON.stringify(body) }),
+  customMethodAction: (modelId: string, id: string, action: "test" | "retire" | "restore") =>
+    apiFetch<{ job_id?: string; custom_method?: CustomMethod } & Partial<CustomMethod>>(
+      `/api/forecasting/custom-methods/${id}/${action}?model_id=${encodeURIComponent(modelId)}`, { method: "POST", body: "{}" }),
+  /** Remote methods (stage 5c): the tenant's registrations, by its developers. */
+  listRemoteMethods: (modelId: string) =>
+    apiFetch<{ remote_methods: RemoteMethod[]; protocol: string }>(`/api/forecasting/remote-methods?model_id=${encodeURIComponent(modelId)}`),
+  registerRemoteMethod: (modelId: string, body: RemoteMethodFields & { secret?: string }) =>
+    apiFetch<RemoteMethod>("/api/forecasting/remote-methods", { method: "POST", body: JSON.stringify({ model_id: modelId, ...body }) }),
+  updateRemoteMethod: (modelId: string, id: string, body: RemoteMethodFields & { secret?: string; clear_secret?: boolean }) =>
+    apiFetch<RemoteMethod>(`/api/forecasting/remote-methods/${id}?model_id=${encodeURIComponent(modelId)}`, { method: "PUT", body: JSON.stringify(body) }),
+  remoteMethodAction: (modelId: string, id: string, action: "test" | "retire" | "restore") =>
+    apiFetch<{ passed?: boolean; result?: RemoteMethod["test_result"]; remote_method?: RemoteMethod } & Partial<RemoteMethod>>(
+      `/api/forecasting/remote-methods/${id}/${action}?model_id=${encodeURIComponent(modelId)}`, { method: "POST", body: "{}" }),
+  remoteMethodCalls: (modelId: string, id: string) =>
+    apiFetch<{ calls: RemoteMethodCall[] }>(`/api/forecasting/remote-methods/${id}/calls?model_id=${encodeURIComponent(modelId)}`),
+  /** Optimisation widgets (D23): a widget's setup, the person's runs, and a plan's save as them. */
+  optimisationWidgetSetup: (widgetId: string) => apiFetch<OptimisationWidgetSetup>(`/api/dashboard-widgets/${widgetId}/optimisation`),
+  optimisationWidgetRuns: (widgetId: string) => apiFetch<{ runs: ServiceJob[] }>(`/api/dashboard-widgets/${widgetId}/optimisation/runs`),
+  optimisationWidgetRun: (widgetId: string, jobId: string) => apiFetch<ServiceJob>(`/api/dashboard-widgets/${widgetId}/optimisation/runs/${jobId}`),
+  startOptimisationWidgetRun: (widgetId: string, body: { filters?: Record<string, string[]>; limit_values?: Record<string, number> }) =>
+    apiFetch<ServiceJob>(`/api/dashboard-widgets/${widgetId}/optimisation/runs`, { method: "POST", body: JSON.stringify(body) }),
+  cancelOptimisationWidgetRun: (widgetId: string, jobId: string) =>
+    apiFetch<ServiceJob>(`/api/dashboard-widgets/${widgetId}/optimisation/runs/${jobId}/cancel`, { method: "POST" }),
+  optimisationWidgetPlan: (widgetId: string, jobId: string) =>
+    apiFetch<WidgetPlanValues>(`/api/dashboard-widgets/${widgetId}/optimisation/runs/${jobId}/plan`),
+  previewOptimisationSave: (widgetId: string, jobId: string) =>
+    apiFetch<OptimisationSaveAnswer>(`/api/dashboard-widgets/${widgetId}/optimisation/runs/${jobId}/preview`, { method: "POST", body: "{}" }),
+  saveOptimisation: (widgetId: string, jobId: string) =>
+    apiFetch<OptimisationSaveAnswer>(`/api/dashboard-widgets/${widgetId}/optimisation/runs/${jobId}/save`, { method: "POST", body: "{}" }),
+  forecastAccuracy: (modelId: string) => apiFetch<ForecastAccuracy>(`/api/forecasting/accuracy?model_id=${encodeURIComponent(modelId)}`),
+  startForecastRun: (def: ForecastDefinition) =>
+    apiFetch<ServiceJob>("/api/forecasting/runs", { method: "POST", body: JSON.stringify(def) }),
   copyBAValues: (body: { dimension_id: string; from: string; to: string; metric_ids?: string[]; only?: Record<string, string[]>; dry_run?: boolean }) =>
-    apiFetch<{ cells: number; dry_run: boolean }>("/api/business-admin/copy-values", { method: "POST", body: JSON.stringify(body) }),
+    apiFetch<{ cells: number; dry_run: boolean; recalculating?: boolean }>("/api/business-admin/copy-values", { method: "POST", body: JSON.stringify(body) }),
   reopenWorkflowInstance: (instanceId: string, reason: string) =>
     apiFetch<{ status: string; notified: number }>(`/api/workflow/instances/${instanceId}/reopen`, {
       method: "POST",

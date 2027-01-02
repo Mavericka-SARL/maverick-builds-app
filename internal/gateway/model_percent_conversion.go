@@ -2,7 +2,6 @@ package gateway
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -33,8 +32,8 @@ func (h *handler) developerPercentConversion(w http.ResponseWriter, r *http.Requ
 	var body struct {
 		DryRun bool `json:"dry_run"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		jsonErr(w, fmt.Errorf("invalid body: {\"dry_run\": true|false}"), http.StatusBadRequest)
+	if err := h.decodeKnownFields(r, &body); err != nil {
+		jsonErr(w, unknownFieldOr(err, fmt.Errorf("invalid body: {\"dry_run\": true|false}")), http.StatusBadRequest)
 		return
 	}
 	allowed, err := h.actorCanAccessModel(ctx, act, modelID)

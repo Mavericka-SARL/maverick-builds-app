@@ -16,13 +16,16 @@ days from 1 to 365; default 30).
 | fact rows, calculated rows, records | `runtime.fact_input`, `runtime.calc_result`, `runtime.form_record` of the tenant's models |
 | uploaded files | `storage.object` bytes by uploading user |
 | database | `pg_database_size` of the tenant's own database (dedicated databases only; 0 on a shared one, because that number would be everyone's) |
-| workflow instances, integration runs, AI messages, audit events | started / run / sent / recorded within the period |
+| workflow instances, integration runs, AI Developer messages, audit events | started / run / sent / recorded within the period |
 | last activity | the tenant's newest audit event |
 
 Nothing is sampled or estimated: each is a count over a table that already
 exists. `last_seen_at` is new: the gateway marks an account at most every
 five minutes while it is making requests, so a busy session costs one write
 per interval rather than one per request.
+
+The AI Advisor's calls are not counted here: they count toward its own daily
+and monthly limits ([AI_KEYS.md](AI_KEYS.md#the-ai-advisors-keys)).
 
 ## Where the code lives
 

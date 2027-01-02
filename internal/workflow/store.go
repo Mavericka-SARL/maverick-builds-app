@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -243,6 +244,10 @@ func (s *Store) startWorkflow(ctx context.Context, defID, startedByUserID string
 	}
 	// The people the run's first tasks are assigned to are told they have them.
 	s.NotifyNewTasks(ctx, instanceID, startedByUserID)
+	// Rules watching the workflow hear that a run started (events.go).
+	if !testRun {
+		s.workflowEvent(ctx, instanceID, EventSubmitted, "", startedByUserID)
+	}
 
 	return &workflowv1.WorkflowInstance{
 		Id:            instanceID,
@@ -442,6 +447,12 @@ func (s *Store) CompleteStep(ctx context.Context, stepID, userID, decision, comm
 			s.log.Warn().Err(err).Str("instance_id", instanceID).Msg("on_approve recalc failed")
 		}
 	}
+	// Rules watching the workflow hear of the decision (events.go).
+	event := EventStepApproved
+	if newStatus == "rejected" {
+		event = EventStepRejected
+	}
+	s.workflowEvent(ctx, instanceID, event, stepDefID, userID)
 
 	return &workflowv1.WorkflowStep{
 		Id:          stepID,
@@ -745,6 +756,10 @@ type stepDefRouted struct {
 	Condition    json.RawMessage
 	SlaHours     int32
 	OnApprove    *stepOnApprove
+	// Forecast: a "Run forecast" step's settings (forecast.go).
+	Forecast json.RawMessage
+	// Optimisation: a "Run optimisation" step's settings (forecast.go).
+	Optimisation json.RawMessage
 }
 
 // stepNotificationConfig is a notification step's Designer-configured
@@ -782,6 +797,8 @@ func parseStepDefsRouted(stepsJSON []byte) ([]*stepDefRouted, error) {
 		Condition    json.RawMessage         `json:"condition"`
 		SlaHours     int32                   `json:"sla_hours"`
 		OnApprove    *stepOnApprove          `json:"on_approve"`
+		Forecast     json.RawMessage         `json:"forecast"`
+		Optimisation json.RawMessage         `json:"optimisation"`
 	}
 	if err := json.Unmarshal(stepsJSON, &raw); err != nil {
 		return nil, err
@@ -798,6 +815,8 @@ func parseStepDefsRouted(stepsJSON []byte) ([]*stepDefRouted, error) {
 			Condition:    r.Condition,
 			SlaHours:     r.SlaHours,
 			OnApprove:    r.OnApprove,
+			Forecast:     r.Forecast,
+			Optimisation: r.Optimisation,
 		})
 	}
 	return out, nil
@@ -901,6 +920,7 @@ func (s *Store) reworkStep(ctx context.Context, instanceID string, target, from 
 	if count >= maxReworks {
 		_, _ = s.db.Exec(ctx, `UPDATE workflow.workflow_instance SET status = 'failed', completed_at = now() WHERE id = $1::uuid AND status = 'running'`, instanceID)
 		_, _ = s.db.Exec(ctx, `UPDATE workflow.execution SET status = 'failed', error = 'rework loop cap reached', completed_at = now() WHERE instance_id = $1::uuid AND status = 'running'`, instanceID)
+		s.workflowEvent(ctx, instanceID, EventFailed, "", "")
 		s.log.Warn().Str("instance", instanceID).Str("step", target.ID).Int("reworks", count).Msg("rework loop cap reached; instance failed")
 		return false
 	}
@@ -1051,6 +1071,11 @@ func (s *Store) processAutoStep(ctx context.Context, instanceID string, def *ste
 		`, instanceID, def.ID, decision); err == nil && tag.RowsAffected() > 0 {
 			s.activateNextSteps(ctx, instanceID, def.ID, decision, stepDefs)
 		}
+
+	case stepTypeForecast, stepTypeOptimise:
+		// Runs by itself, and goes on when its forecast or optimisation
+		// ends (FinishForecastStep).
+		s.startForecastStep(ctx, instanceID, def)
 
 	default:
 		// TASK/APPROVAL/JOIN/UNSPECIFIED require human action or are routed
@@ -1324,6 +1349,10 @@ func (s *Store) closeInstanceIfIdle(ctx context.Context, instanceID, finalStatus
 		SET status = $2::workflow.workflow_status, completed_at = now()
 		WHERE id = $1::uuid AND status = 'running'
 	`, instanceID, finalStatus)
+	// Rules watching the workflow hear that the run ended (events.go).
+	if tag.RowsAffected() == 1 {
+		s.workflowEvent(ctx, instanceID, finalStatus, "", "")
+	}
 	// The records the run was about take its decision, once.
 	if tag.RowsAffected() == 1 && finalStatus == "completed" {
 		// An approved run supersedes the approved runs of its workflow and
@@ -1462,8 +1491,9 @@ func resolveNextStepDefIDs(sd *stepDefRouted, decision string) []string {
 		}
 		return nil
 	}
-	// Condition: decision carries "true" or "false".
-	if sd.Type == workflowv1.StepType_STEP_TYPE_CONDITION {
+	// Condition: decision carries "true" or "false"; a forecast step, "done"
+	// or "failed".
+	if sd.Type == workflowv1.StepType_STEP_TYPE_CONDITION || sd.Type == stepTypeForecast || sd.Type == stepTypeOptimise {
 		if target := sd.Routes[decision]; target != "" {
 			return []string{target}
 		}
@@ -1671,6 +1701,10 @@ func workflowStepTypeFromJSON(raw json.RawMessage) workflowv1.StepType {
 			return workflowv1.StepType_STEP_TYPE_CONDITION
 		case "join", "step_type_join":
 			return stepTypeJoin
+		case "forecast", "step_type_forecast":
+			return stepTypeForecast
+		case "optimise", "step_type_optimise":
+			return stepTypeOptimise
 		default:
 			if n, err := strconv.Atoi(s); err == nil {
 				return workflowv1.StepType(n)
@@ -2251,6 +2285,20 @@ type AutomationRule struct {
 	// WatchFields narrows a record_updated rule to a change of one of these
 	// fields of the record; empty: any change (migration 199).
 	WatchFields []string `json:"watch_fields"`
+	// Action: what the rule does when it fires, "workflow" (start
+	// WorkflowName's workflow), "forecast" (run Forecast) or "optimise" (run
+	// Optimisation), forecast.go.
+	Action       string          `json:"action"`
+	Forecast     json.RawMessage `json:"forecast,omitempty"`
+	Optimisation json.RawMessage `json:"optimisation,omitempty"`
+	// Advisor: an "advisor" rule's investigation settings (advisor.go).
+	Advisor json.RawMessage `json:"advisor,omitempty"`
+	// TriggerConfig: what a kpi_threshold or workflow_event trigger needs
+	// beyond a source column (events.go).
+	TriggerConfig json.RawMessage `json:"trigger_config,omitempty"`
+	// SavedBy: the developer who last saved it; a forecast no person
+	// started runs as them.
+	SavedBy string `json:"saved_by,omitempty"`
 
 	// Schedule config — only meaningful when TriggerType == "schedule".
 	CronExpr            string     `json:"cron_expr,omitempty"`
@@ -2273,8 +2321,9 @@ type ScheduleConfig struct {
 	RetryBackoffSeconds int
 }
 
-// nextFireTime parses cronExpr (standard 5-field cron) in the given IANA
-// timezone and returns its next occurrence after now.
+// nextFireTime parses cronExpr (standard 5-field cron, or "workday N HH:MM":
+// the Nth working day of each month, Monday to Friday, at that time) in the
+// given IANA timezone and returns its next occurrence after now.
 func nextFireTime(cronExpr, timezone string, now time.Time) (time.Time, error) {
 	loc := time.UTC
 	if timezone != "" {
@@ -2283,6 +2332,12 @@ func nextFireTime(cronExpr, timezone string, now time.Time) (time.Time, error) {
 			return time.Time{}, fmt.Errorf("%w: invalid timezone %q: %w", ErrRuleScheduleInvalid, timezone, err)
 		}
 		loc = l
+	}
+	if n, hh, mm, ok, err := parseWorkday(cronExpr); ok || err != nil {
+		if err != nil {
+			return time.Time{}, fmt.Errorf("%w: %w", ErrRuleScheduleInvalid, err)
+		}
+		return nextWorkday(n, hh, mm, now.In(loc)), nil
 	}
 	sched, err := cron.ParseStandard(cronExpr)
 	if err != nil {
@@ -2303,6 +2358,8 @@ type Execution struct {
 	CompletedAt    *time.Time        `json:"completed_at,omitempty"`
 	ScheduledFor   *time.Time        `json:"scheduled_for,omitempty"`
 	ClaimedBy      string            `json:"claimed_by,omitempty"`
+	// ServiceJobID: the forecast a forecast rule's run started.
+	ServiceJobID string `json:"service_job_id,omitempty"`
 	// Instance-level fields, filled by ListWorkflowInstancesByDef.
 	Context map[string]string `json:"context,omitempty"`
 	TestRun bool              `json:"test_run,omitempty"`
@@ -2470,7 +2527,8 @@ func (s *Store) ListAutomationRules(ctx context.Context, appID, revisionID strin
 		       COALESCE(source_integration_id::text,''),
 		       enabled, created_at,
 		       COALESCE(cron_expr,''), timezone, misfire_policy, max_retries, retry_backoff_seconds,
-		       next_fire_at, last_fire_at, fires_on_import, watch_fields
+		       next_fire_at, last_fire_at, fires_on_import, watch_fields,
+		       action, forecast, optimisation, advisor, COALESCE(saved_by::text, ''), trigger_config
 		FROM workflow.automation_rule
 		WHERE application_id = $1::uuid
 		  AND ($2 = '' OR revision_id IS NULL OR revision_id::text = $2)
@@ -2489,7 +2547,8 @@ func (s *Store) ListAutomationRules(ctx context.Context, appID, revisionID strin
 			&r.SourceIntegrationID,
 			&r.Enabled, &r.CreatedAt,
 			&r.CronExpr, &r.Timezone, &r.MisfirePolicy, &r.MaxRetries, &r.RetryBackoffSeconds,
-			&r.NextFireAt, &r.LastFireAt, &r.FiresOnImport, &r.WatchFields); err != nil {
+			&r.NextFireAt, &r.LastFireAt, &r.FiresOnImport, &r.WatchFields,
+			&r.Action, &r.Forecast, &r.Optimisation, &r.Advisor, &r.SavedBy, &r.TriggerConfig); err != nil {
 			return nil, err
 		}
 		rules = append(rules, &r)
@@ -2910,14 +2969,26 @@ func (s *Store) fireRule(ctx context.Context, rule AutomationRule, triggeredByUs
 
 // TriggerRule fires an automation rule: resolves the workflow (by
 // workflow_def_id if set, otherwise by workflow_name), starts a workflow
-// instance, and records the execution.
+// instance, and records the execution. A forecast rule starts its forecast
+// instead (forecast.go).
 func (s *Store) TriggerRule(ctx context.Context, ruleID, triggeredByUserID string, payload map[string]string) (*Execution, error) {
+	return s.triggerRule(ctx, ruleID, triggeredByUserID, payload, "event")
+}
+
+// TriggerRuleByHand is TriggerRule for a person who ran the rule (its
+// dashboard button, Run now): a forecast it starts says so.
+func (s *Store) TriggerRuleByHand(ctx context.Context, ruleID, userID string, payload map[string]string) (*Execution, error) {
+	return s.triggerRule(ctx, ruleID, userID, payload, "manual")
+}
+
+func (s *Store) triggerRule(ctx context.Context, ruleID, triggeredByUserID string, payload map[string]string, caller string) (*Execution, error) {
 	var rule AutomationRule
 	err := s.db.QueryRow(ctx, `
 		SELECT id::text, application_id::text, COALESCE(revision_id::text,''), name, workflow_name,
-		       COALESCE(workflow_def_id::text,''), enabled
+		       COALESCE(workflow_def_id::text,''), enabled, trigger_type::text, action, forecast, optimisation, advisor, COALESCE(saved_by::text, '')
 		FROM workflow.automation_rule WHERE id = $1::uuid
-	`, ruleID).Scan(&rule.ID, &rule.ApplicationID, &rule.RevisionID, &rule.Name, &rule.WorkflowName, &rule.WorkflowDefID, &rule.Enabled)
+	`, ruleID).Scan(&rule.ID, &rule.ApplicationID, &rule.RevisionID, &rule.Name, &rule.WorkflowName, &rule.WorkflowDefID, &rule.Enabled,
+		&rule.TriggerType, &rule.Action, &rule.Forecast, &rule.Optimisation, &rule.Advisor, &rule.SavedBy)
 	if err != nil {
 		return nil, fmt.Errorf("load rule: %w", err)
 	}
@@ -2938,6 +3009,42 @@ func (s *Store) TriggerRule(ctx context.Context, ruleID, triggeredByUserID strin
 		err := fmt.Errorf("automation rule %s is disabled", ruleID)
 		recordFailure(err)
 		return nil, err
+	}
+
+	if rule.Action == RuleActionAdvisor {
+		queued, note, err := startAdvisor(ctx, s.pool, AdvisorStart{ApplicationID: rule.ApplicationID, RevisionID: rule.RevisionID,
+			Settings: rule.Advisor, CausedBy: triggeredByUserID, SavedBy: rule.SavedBy, Caller: caller, RuleID: ruleID,
+			RuleName: rule.Name, TriggerType: rule.TriggerType, Payload: payload})
+		status, errText := "completed", note
+		if err != nil {
+			status, errText = "failed", err.Error()
+		}
+		exec := &Execution{RuleID: ruleID, ApplicationID: rule.ApplicationID, Status: status, TriggerPayload: payload}
+		if qerr := s.db.QueryRow(ctx, `
+			INSERT INTO workflow.execution (rule_id, application_id, status, trigger_payload, error, completed_at)
+			VALUES ($1::uuid, $2::uuid, $3::workflow.execution_status, $4, NULLIF($5, ''), now())
+			RETURNING id::text, started_at`, ruleID, rule.ApplicationID, status, payloadJSON, errText).Scan(&exec.ID, &exec.StartedAt); qerr != nil {
+			return nil, fmt.Errorf("record execution: %w", qerr)
+		}
+		_ = queued
+		return exec, err
+	}
+	if rule.Action == RuleActionForecast || rule.Action == RuleActionOptimise {
+		jobID, err := s.fireForecastRule(ctx, rule, triggeredByUserID, caller, "", payload)
+		if err != nil {
+			_, _ = s.db.Exec(ctx, `
+				INSERT INTO workflow.execution (rule_id, application_id, status, trigger_payload, error, completed_at)
+				VALUES ($1::uuid, $2::uuid, 'failed', $3, $4, now())`, ruleID, rule.ApplicationID, payloadJSON, err.Error())
+			return nil, err
+		}
+		exec := &Execution{RuleID: ruleID, ApplicationID: rule.ApplicationID, Status: "running", TriggerPayload: payload, ServiceJobID: jobID}
+		if err := s.db.QueryRow(ctx, `
+			INSERT INTO workflow.execution (rule_id, application_id, status, trigger_payload, service_job_id)
+			VALUES ($1::uuid, $2::uuid, 'running', $3, $4::uuid)
+			RETURNING id::text, started_at`, ruleID, rule.ApplicationID, payloadJSON, jobID).Scan(&exec.ID, &exec.StartedAt); err != nil {
+			return nil, fmt.Errorf("record execution: %w", err)
+		}
+		return exec, nil
 	}
 
 	instanceID, execStatus, instCompletedAt, err := s.fireRule(ctx, rule, triggeredByUserID, payload)
@@ -3036,7 +3143,7 @@ func (s *Store) TriggerScheduledRule(ctx context.Context, rule AutomationRule, s
 		return nil, fmt.Errorf("claim scheduled tick: %w", err)
 	}
 
-	var instanceID, execStatus string
+	var instanceID, execStatus, jobID string
 	var instCompletedAt *time.Time
 	var fireErr error
 	attempts := rule.MaxRetries + 1
@@ -3045,7 +3152,26 @@ func (s *Store) TriggerScheduledRule(ctx context.Context, rule AutomationRule, s
 		if attempt > 0 && backoff > 0 {
 			time.Sleep(backoff)
 		}
-		instanceID, execStatus, instCompletedAt, fireErr = s.fireRule(ctx, rule, systemUserID, payload)
+		switch rule.Action {
+		case RuleActionForecast, RuleActionOptimise:
+			// The run ends when its forecast does; the same tick asked
+			// again gets the same job.
+			jobID, fireErr = s.fireForecastRule(ctx, rule, "", "schedule", "schedule."+execID, payload)
+			execStatus = "running"
+		case RuleActionAdvisor:
+			// Its investigations are queued, one per person; the tick is
+			// their key, so a retry queues no second set.
+			tick := map[string]string{"schedule_tick": scheduledFor.UTC().Format(time.RFC3339)}
+			for k, v := range payload {
+				tick[k] = v
+			}
+			_, _, fireErr = startAdvisor(ctx, s.pool, AdvisorStart{ApplicationID: rule.ApplicationID, RevisionID: rule.RevisionID,
+				Settings: rule.Advisor, SavedBy: rule.SavedBy, Caller: "schedule", RuleID: rule.ID, RuleName: rule.Name,
+				TriggerType: rule.TriggerType, Payload: tick})
+			execStatus = "completed"
+		default:
+			instanceID, execStatus, instCompletedAt, fireErr = s.fireRule(ctx, rule, systemUserID, payload)
+		}
 		if fireErr == nil {
 			break
 		}
@@ -3062,9 +3188,10 @@ func (s *Store) TriggerScheduledRule(ctx context.Context, rule AutomationRule, s
 
 	if _, err := s.db.Exec(ctx, `
 		UPDATE workflow.execution
-		SET status = $2::workflow.execution_status, instance_id = $3::uuid, completed_at = $4
+		SET status = $2::workflow.execution_status, instance_id = NULLIF($3, '')::uuid, completed_at = $4,
+		    service_job_id = NULLIF($5, '')::uuid
 		WHERE id = $1::uuid
-	`, execID, execStatus, instanceID, instCompletedAt); err != nil {
+	`, execID, execStatus, instanceID, instCompletedAt, jobID); err != nil {
 		return nil, fmt.Errorf("record execution: %w", err)
 	}
 
@@ -3080,6 +3207,7 @@ func (s *Store) TriggerScheduledRule(ctx context.Context, rule AutomationRule, s
 		CompletedAt:    instCompletedAt,
 		ScheduledFor:   &scheduledForCopy,
 		ClaimedBy:      workerID,
+		ServiceJobID:   jobID,
 	}, nil
 }
 
@@ -3163,12 +3291,17 @@ func (s *Store) dispatchEventRules(ctx context.Context, appID, revisionID, trigg
 		      SELECT 1 FROM unnest(watch_fields) w WHERE lower(w) = ANY(string_to_array(lower($6), ','))))
 		  AND (
 		      (trigger_type IN ('form_submit','form_approval','record_updated') AND (source_form_id IS NULL OR ($3 <> '' AND source_form_id::text = $3)))
-		      OR (trigger_type = 'grid_change'                 AND (source_grid_id IS NULL OR ($3 <> '' AND source_grid_id::text = $3)))
+		      OR (trigger_type IN ('grid_change', 'forecast_finished', 'optimisation_finished') AND (source_grid_id IS NULL OR ($3 <> '' AND source_grid_id::text = $3)))
 		      OR (trigger_type IN ('integration_completed','integration_failed')
 		          AND (source_integration_id IS NULL OR ($3 <> '' AND source_integration_id::text = $3)))
-		      OR trigger_type NOT IN ('form_submit','form_approval','record_updated','grid_change','integration_completed','integration_failed')
+		      -- workflow_event: the workflow it watches, and one of its events (events.go)
+		      OR (trigger_type = 'workflow_event'
+		          AND (COALESCE(trigger_config->>'workflow_def_id', '') = '' OR ($3 <> '' AND trigger_config->>'workflow_def_id' = $3))
+		          AND (COALESCE(jsonb_array_length(trigger_config->'events'), 0) = 0 OR trigger_config->'events' ? $7))
+		      OR trigger_type NOT IN ('form_submit','form_approval','record_updated','grid_change','forecast_finished','optimisation_finished',
+		                              'integration_completed','integration_failed','workflow_event','kpi_threshold')
 		  )
-	`, appID, triggerType, sourceID, revisionID, payload["record_source"], payload["changed_fields"])
+	`, appID, triggerType, sourceID, revisionID, payload["record_source"], payload["changed_fields"], payload["event"])
 	if err != nil {
 		return
 	}
@@ -3377,7 +3510,7 @@ func (s *Store) ListExecutions(ctx context.Context, appID string, limit int) ([]
 		SELECT id::text, COALESCE(rule_id::text,''), application_id::text,
 		       status::text, trigger_payload,
 		       COALESCE(instance_id::text,''), COALESCE(error,''),
-		       started_at, completed_at, scheduled_for, COALESCE(claimed_by,'')
+		       started_at, completed_at, scheduled_for, COALESCE(claimed_by,''), COALESCE(service_job_id::text, '')
 		FROM workflow.execution
 		WHERE application_id = $1::uuid
 		ORDER BY started_at DESC LIMIT $2
@@ -3394,7 +3527,7 @@ func (s *Store) ListExecutions(ctx context.Context, appID string, limit int) ([]
 		var completedAt *time.Time
 		if err := rows.Scan(&e.ID, &e.RuleID, &e.ApplicationID, &e.Status,
 			&payloadJSON, &e.InstanceID, &e.Error, &e.StartedAt, &completedAt,
-			&e.ScheduledFor, &e.ClaimedBy); err != nil {
+			&e.ScheduledFor, &e.ClaimedBy, &e.ServiceJobID); err != nil {
 			return nil, err
 		}
 		_ = json.Unmarshal(payloadJSON, &e.TriggerPayload)
@@ -3431,4 +3564,50 @@ func (s *Store) IsAssigneeEligible(ctx context.Context, stepID, userID string) (
 		)
 	`, stepID, userID).Scan(&eligible)
 	return eligible, err
+}
+
+var workdayRe = regexp.MustCompile(`^workday\s+(\d{1,2})\s+(\d{1,2}):(\d{2})$`)
+
+// parseWorkday reads "workday N HH:MM" (D21: the owner's example, the 5th
+// working day of each month). ok is false for any other expression.
+func parseWorkday(expr string) (n, hh, mm int, ok bool, err error) {
+	m := workdayRe.FindStringSubmatch(strings.TrimSpace(strings.ToLower(expr)))
+	if m == nil {
+		if strings.HasPrefix(strings.TrimSpace(strings.ToLower(expr)), "workday") {
+			return 0, 0, 0, false, fmt.Errorf("a working-day schedule is \"workday N HH:MM\", such as \"workday 5 08:00\"")
+		}
+		return 0, 0, 0, false, nil
+	}
+	n, _ = strconv.Atoi(m[1])
+	hh, _ = strconv.Atoi(m[2])
+	mm, _ = strconv.Atoi(m[3])
+	// Every month has at least 20 working days (February, 28 days).
+	if n < 1 || n > 20 || hh > 23 || mm > 59 {
+		return 0, 0, 0, false, fmt.Errorf("a working-day schedule names a working day from 1 to 20 and a time from 00:00 to 23:59")
+	}
+	return n, hh, mm, true, nil
+}
+
+// nextWorkday is the first Nth working day (Monday to Friday) of a month at
+// hh:mm, in now's location, after now.
+func nextWorkday(n, hh, mm int, now time.Time) time.Time {
+	loc := now.Location()
+	for k := 0; k < 3; k++ {
+		first := time.Date(now.Year(), now.Month()+time.Month(k), 1, 0, 0, 0, 0, loc)
+		count := 0
+		for d := first; d.Month() == first.Month(); d = d.AddDate(0, 0, 1) {
+			if d.Weekday() == time.Saturday || d.Weekday() == time.Sunday {
+				continue
+			}
+			count++
+			if count == n {
+				at := time.Date(d.Year(), d.Month(), d.Day(), hh, mm, 0, 0, loc)
+				if at.After(now) {
+					return at
+				}
+				break
+			}
+		}
+	}
+	return time.Time{}
 }

@@ -12,6 +12,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -103,11 +104,11 @@ func BuildChart(res *GridResult, opt ChartOptions) (*ChartSpec, error) {
 	if kind == "" {
 		kind = KindBar
 	}
-	spec := &ChartSpec{Kind: kind, Title: opt.Title, Subtitle: filterText(res.Filters)}
-	metricCols := res.Columns
-	if res.GroupBy != nil {
-		metricCols = res.Columns[2:]
+	if len(res.ThenBy) > 0 {
+		return nil, invalid("a chart breaks values down by one dimension: drop then_by, or show the combinations as a table")
 	}
+	spec := &ChartSpec{Kind: kind, Title: opt.Title, Subtitle: filterText(res.Filters)}
+	metricCols := res.Columns[memberColumns(res):]
 	if spec.Title == "" {
 		var names []string
 		for _, m := range res.Metrics {
@@ -335,6 +336,7 @@ type Comparison struct {
 	Current  ComparisonSide  `json:"current"`
 	Baseline ComparisonSide  `json:"baseline"`
 	GroupBy  *Ref            `json:"group_by,omitempty"`
+	ThenBy   []Ref           `json:"then_by,omitempty"`
 	Rows     []ComparisonRow `json:"rows"`
 	Totals   *ComparisonRow  `json:"totals,omitempty"`
 	ReadAt   string          `json:"read_at"`
@@ -349,13 +351,14 @@ type ComparisonSide struct {
 }
 
 // Compare reads current and baseline — each one metric of a grid, with
-// the same group_by — and matches their rows by member.
+// the same group_by and then_by — and matches their rows by member, or by
+// combination of members.
 func (s *Session) Compare(ctx context.Context, p Pinned, current, baseline GridQuery) (*Comparison, error) {
 	if len(current.MetricIDs) != 1 || len(baseline.MetricIDs) != 1 {
 		return nil, invalid("each side of a comparison is exactly one metric")
 	}
-	if current.GroupBy != baseline.GroupBy {
-		return nil, invalid("both sides must break down by the same dimension (group_by), or neither")
+	if current.GroupBy != baseline.GroupBy || !slices.Equal(current.ThenBy, baseline.ThenBy) {
+		return nil, invalid("both sides must break down by the same dimensions (group_by and then_by), or neither")
 	}
 	cur, err := s.QueryGrid(ctx, p, current)
 	if err != nil {
@@ -373,7 +376,7 @@ func (s *Session) Compare(ctx context.Context, p Pinned, current, baseline GridQ
 		Context:  p,
 		Current:  ComparisonSide{Source: cur.Source, Metric: cur.Metrics[0], Filters: cur.Filters},
 		Baseline: ComparisonSide{Source: base.Source, Metric: base.Metrics[0], Filters: base.Filters},
-		GroupBy:  cur.GroupBy, Rows: []ComparisonRow{}, ReadAt: s.s.now().UTC().Format(time.RFC3339),
+		GroupBy:  cur.GroupBy, ThenBy: cur.ThenBy, Rows: []ComparisonRow{}, ReadAt: s.s.now().UTC().Format(time.RFC3339),
 		Notes: []string{
 			"difference = current − baseline; percent_change = difference ÷ |baseline| × 100 (a change in percent, not percentage points)",
 			"members are matched by code; a member on one side only is listed with the other side absent, never as zero",
@@ -384,13 +387,23 @@ func (s *Session) Compare(ctx context.Context, p Pinned, current, baseline GridQ
 		out.Rows = append(out.Rows, row)
 		return out, nil
 	}
+	// A row is matched by its member's code, or by its combination's codes.
+	member := func(r Row) (code, label string) {
+		var codes, labels []string
+		for k := 0; k <= len(cur.ThenBy); k++ {
+			codeKey, labelKey := memberKeys(k)
+			codes, labels = append(codes, fmt.Sprint(r[codeKey])), append(labels, fmt.Sprint(r[labelKey]))
+		}
+		return strings.Join(codes, " · "), strings.Join(labels, " · ")
+	}
 	baseByCode := map[string]Row{}
 	for _, r := range base.Rows {
-		baseByCode[fmt.Sprint(r["member_code"])] = r
+		code, _ := member(r)
+		baseByCode[code] = r
 	}
 	seen := map[string]bool{}
 	for _, r := range cur.Rows {
-		code := fmt.Sprint(r["member_code"])
+		code, label := member(r)
 		seen[code] = true
 		bv := Value{State: "absent"}
 		if br, ok := baseByCode[code]; ok {
@@ -398,12 +411,11 @@ func (s *Session) Compare(ctx context.Context, p Pinned, current, baseline GridQ
 		} else {
 			bv.State = "unmatched"
 		}
-		out.Rows = append(out.Rows, compareValues2(code, fmt.Sprint(r["member"]), valueAt(r, cc.ID), bv))
+		out.Rows = append(out.Rows, compareValues2(code, label, valueAt(r, cc.ID), bv))
 	}
 	for _, r := range base.Rows {
-		code := fmt.Sprint(r["member_code"])
-		if !seen[code] {
-			out.Rows = append(out.Rows, compareValues2(code, fmt.Sprint(r["member"]), Value{State: "unmatched"}, valueAt(r, bc.ID)))
+		if code, label := member(r); !seen[code] {
+			out.Rows = append(out.Rows, compareValues2(code, label, Value{State: "unmatched"}, valueAt(r, bc.ID)))
 		}
 	}
 	return out, nil
@@ -419,7 +431,7 @@ func valueAt(r Row, id string) Value {
 
 func metricColumn(res *GridResult) Column {
 	if res.GroupBy != nil {
-		return res.Columns[2]
+		return res.Columns[memberColumns(res)]
 	}
 	return Column{ID: "value", Format: fmt.Sprint(res.Rows[0]["format"]), Currency: fmt.Sprint(res.Rows[0]["currency"])}
 }

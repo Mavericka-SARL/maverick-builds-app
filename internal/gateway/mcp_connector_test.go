@@ -271,6 +271,102 @@ func TestMCPConnectorReadsAsThePerson(t *testing.T) {
 		}
 	})
 
+	t.Run("a dimension filtered and grouped by reads the members under the filter", func(t *testing.T) {
+		revenue := f.metric["revenue"]
+		read := func(within string, leaves bool) []any {
+			res := reed.must("query_grid", f.ctxArgs(map[string]any{"grid_id": f.gridID, "metric_ids": []string{revenue},
+				"filters": map[string]string{f.geoDim: within}, "group_by": f.geoDim, "leaves_only": leaves}))
+			return res["rows"].([]any)
+		}
+		sorted := func(rows []any) []string {
+			codes := codesOf(rows, "member_code")
+			slices.Sort(codes)
+			return codes
+		}
+		emea := read("EMEA", true)
+		if got := sorted(emea); !slices.Equal(got, []string{"DE", "UK"}) {
+			t.Fatalf("EMEA by country = %v, want DE and UK", got)
+		}
+		for _, r := range emea {
+			row := r.(map[string]any)
+			code := row["member_code"].(string)
+			got, state := valueOf(t, row[revenue])
+			if want := f.restTotals(f.ro, map[string]string{f.geoDim: code})[revenue]; state != "ok" || !nearly(got, want) {
+				t.Errorf("%s under EMEA: %v (%s), scoped total %v", code, got, state, want)
+			}
+		}
+		if got := sorted(read("EMEA", false)); !slices.Equal(got, []string{"DE", "EMEA", "UK"}) {
+			t.Errorf("EMEA and the members under it = %v", got)
+		}
+		// What is hidden stays hidden: the world's countries are Reed's two.
+		if got := sorted(read("WORLD", true)); !slices.Equal(got, []string{"DE", "UK"}) {
+			t.Errorf("the world's countries for Reed = %v, want DE and UK", got)
+		}
+	})
+
+	t.Run("a breakdown by several dimensions gives each combination the engine's total", func(t *testing.T) {
+		revenue := f.metric["revenue"]
+		// Country by product: every visible combination once, grouped by country.
+		res := reed.must("query_grid", f.ctxArgs(map[string]any{"grid_id": f.gridID, "metric_ids": []string{revenue},
+			"group_by": f.geoDim, "then_by": []string{f.prodDim}, "leaves_only": true}))
+		if tb := res["then_by"].([]any); len(tb) != 1 || tb[0].(map[string]any)["id"] != f.prodDim {
+			t.Fatalf("then_by = %v", res["then_by"])
+		}
+		rows := res["rows"].([]any)
+		products := map[string]bool{}
+		seen := map[string]bool{}
+		var geos []string
+		for _, r := range rows {
+			row := r.(map[string]any)
+			geo, prod := row["member_code"].(string), row["member_code_2"].(string)
+			if geo != "DE" && geo != "UK" {
+				t.Fatalf("a country Reed may not see: %v", row)
+			}
+			if seen[geo+"/"+prod] {
+				t.Fatalf("%s/%s twice", geo, prod)
+			}
+			seen[geo+"/"+prod], products[prod] = true, true
+			if len(geos) == 0 || geos[len(geos)-1] != geo {
+				geos = append(geos, geo)
+			}
+			got, state := valueOf(t, row[revenue])
+			want := f.restTotals(f.ro, map[string]string{f.geoDim: geo, f.prodDim: prod})[revenue]
+			if (state == "ok" || want != 0) && !nearly(got, want) {
+				t.Errorf("%s/%s: %v (%s), engine total %v", geo, prod, got, state, want)
+			}
+		}
+		if len(geos) != 2 || len(products) < 2 || len(rows) != 2*len(products) {
+			t.Errorf("countries in turn %v, %d products, %d rows", geos, len(products), len(rows))
+		}
+
+		// Three dimensions, one of them filtered: products by quarter of FY26 by country.
+		res = reed.must("query_grid", f.ctxArgs(map[string]any{"grid_id": f.gridID, "metric_ids": []string{revenue},
+			"filters": map[string]string{f.periodDim: "FY26"}, "group_by": f.prodDim, "then_by": []string{f.periodDim, f.geoDim}, "leaves_only": true}))
+		rows = res["rows"].([]any)
+		quarters := map[string]bool{}
+		for _, r := range rows {
+			row := r.(map[string]any)
+			prod, q, geo := row["member_code"].(string), row["member_code_2"].(string), row["member_code_3"].(string)
+			quarters[q] = true
+			got, _ := valueOf(t, row[revenue])
+			if want := f.restTotals(f.ro, map[string]string{f.prodDim: prod, f.periodDim: q, f.geoDim: geo})[revenue]; !nearly(got, want) {
+				t.Errorf("%s/%s/%s: %v, engine total %v", prod, q, geo, got, want)
+			}
+		}
+		if len(quarters) != 4 || len(rows) != len(products)*4*2 {
+			t.Errorf("FY26's quarters %v, %d rows, want %d", quarters, len(rows), len(products)*4*2)
+		}
+		// then_by without group_by, or a dimension twice, is refused.
+		for name, args := range map[string]map[string]any{
+			"then_by alone":     {"grid_id": f.gridID, "then_by": []string{f.prodDim}},
+			"a dimension twice": {"grid_id": f.gridID, "group_by": f.geoDim, "then_by": []string{f.geoDim}},
+		} {
+			if _, errText := reed.call("query_grid", f.ctxArgs(args)); !strings.HasPrefix(errText, "invalid") {
+				t.Errorf("%s: %q", name, errText)
+			}
+		}
+	})
+
 	t.Run("a metric hidden from the person is not available", func(t *testing.T) {
 		f.setAccessRules(f.roID, member(f.geo["AMER"], "hidden"),
 			map[string]string{"rule_type": "metric", "ref_id": f.metric["cost"], "access": "hidden"})
@@ -475,6 +571,7 @@ func TestMCPConnectorChartsAndReports(t *testing.T) {
 			"line without a breakdown":         f.ctxArgs(map[string]any{"grid_id": f.gridID, "metric_ids": []string{revenue}, "kind": "line"}),
 			"scatter of one metric":            byGeo(map[string]any{"kind": "scatter"}),
 			"a hidden metric":                  byGeo(map[string]any{"metric_ids": []string{f.metric["cost"]}}),
+			"a breakdown by two dimensions":    byGeo(map[string]any{"then_by": []string{f.prodDim}}),
 		} {
 			if res := reed.callRaw("render_chart", args); !res.IsError {
 				t.Errorf("%s: drawn", name)
@@ -503,6 +600,33 @@ func TestMCPConnectorChartsAndReports(t *testing.T) {
 			if pct, ok := row["percent_change"].(float64); ok && tot[target] != 0 && !nearly(pct, want/tot[target]*100) {
 				t.Errorf("%s: percent %v", code, pct)
 			}
+		}
+	})
+
+	t.Run("a comparison by several dimensions matches each combination", func(t *testing.T) {
+		side := func(metric string) map[string]any {
+			return map[string]any{"grid_id": f.gridID, "metric_ids": []string{metric}, "group_by": f.geoDim,
+				"then_by": []string{f.prodDim}, "leaves_only": true}
+		}
+		cmp := reed.must("compare_grid", f.ctxArgs(map[string]any{"current": side(revenue), "baseline": side(target)}))
+		rows := cmp["rows"].([]any)
+		if len(rows) < 4 {
+			t.Fatalf("rows = %v", rows)
+		}
+		for _, r := range rows {
+			row := r.(map[string]any)
+			parts := strings.Split(row["code"].(string), " · ")
+			if len(parts) != 2 {
+				t.Fatalf("a combination's code: %q", row["code"])
+			}
+			tot := f.restTotals(f.ro, map[string]string{f.geoDim: parts[0], f.prodDim: parts[1]})
+			if got, ok := row["difference"].(float64); ok && !nearly(got, tot[revenue]-tot[target]) {
+				t.Errorf("%v: difference %v, want %v", parts, got, tot[revenue]-tot[target])
+			}
+		}
+		if _, errText := reed.call("compare_grid", f.ctxArgs(map[string]any{"current": side(revenue),
+			"baseline": map[string]any{"grid_id": f.gridID, "metric_ids": []string{target}, "group_by": f.geoDim, "leaves_only": true}})); !strings.Contains(errText, "same dimensions") {
+			t.Errorf("sides broken down differently: %q", errText)
 		}
 	})
 

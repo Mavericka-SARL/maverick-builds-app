@@ -10,7 +10,8 @@ import { TRIGGER_FALLBACK, useTriggerEvents, inputStyle, btnPrimary, btnSecondar
 import { CreateAutomationModal } from "./CreateAutomationModal";
 import { WorkflowEditor } from "./WorkflowEditor";
 
-const WORKFLOW_TEMPLATES: { name: string; description: string; steps: WorkflowStepDef[] }[] = [
+// trigger_event: what starts it (the catalog's key); manual when absent.
+const WORKFLOW_TEMPLATES: { name: string; description: string; trigger_event?: string; steps: WorkflowStepDef[] }[] = [
   {
     name: "Simple Approval",
     description: "Single approval step with notification",
@@ -42,6 +43,37 @@ const WORKFLOW_TEMPLATES: { name: string; description: string; steps: WorkflowSt
     description: "Send a notification and complete",
     steps: [
       { id: "step-notify-1", name: "Send Notification", type: "notification", notification: { recipient_type: "role", subject: "Action Required", message: "Please review the submitted data." }, routes: { next: "end-completed" } },
+    ],
+  },
+  // Forecasting (stage 4): the forecast step arrives without settings, since
+  // only the model knows its grids; publishing asks for them.
+  {
+    name: "Monthly forecast refresh",
+    description: "Run a forecast, save it where it says and tell the planners; start it from a schedule trigger",
+    steps: [
+      { id: "step-forecast", name: "Refresh the forecast", type: "forecast", routes: { done: "step-done", failed: "step-failed" } },
+      { id: "step-done", name: "Tell the planners", type: "notification", notification: { recipient_type: "role", subject: "The forecast was refreshed", message: "This month's forecast is saved. Open the dashboard to see it." }, routes: { next: "end-completed" } },
+      { id: "step-failed", name: "Tell the planners it failed", type: "notification", notification: { recipient_type: "role", subject: "The forecast could not be refreshed", message: "This month's forecast failed; last month's stays in place. The Forecasting page says why." }, routes: { next: "end-completed" } },
+    ],
+  },
+  {
+    name: "Import, forecast and review",
+    description: "When an import finishes: forecast from the new actuals, save the forecast, and have a planner review it",
+    trigger_event: "integration.import.completed",
+    steps: [
+      { id: "step-forecast", name: "Forecast from the new actuals", type: "forecast", routes: { done: "step-review", failed: "step-failed" } },
+      { id: "step-review", name: "Review the forecast", type: "task", instructions: "Open the dashboard and check the saved forecast against the new actuals.", assignee_roles: [], sla_hours: 48, routes: { next: "end-completed" } },
+      { id: "step-failed", name: "Tell the importer it failed", type: "notification", notification: { recipient_type: "requester", subject: "The forecast after your import failed", message: "The import finished, but the forecast from it failed. The Forecasting page says why." }, routes: { next: "end-completed" } },
+    ],
+  },
+  {
+    name: "Forecast and approve",
+    description: "Run a forecast, save it as a forecast, and ask for approval",
+    steps: [
+      { id: "step-forecast", name: "Forecast", type: "forecast", routes: { done: "step-approval", failed: "step-failed" } },
+      { id: "step-approval", name: "Approve the forecast", type: "approval", instructions: "Check the saved forecast; approve it, or reject it to run it again later.", assignee_roles: [], sla_hours: 72, routes: { approve: "step-approved", reject: "end-rejected" } },
+      { id: "step-approved", name: "Tell the requester", type: "notification", notification: { recipient_type: "requester", subject: "The forecast was approved", message: "Your forecast was approved." }, routes: { next: "end-completed" } },
+      { id: "step-failed", name: "Tell the requester it failed", type: "notification", notification: { recipient_type: "requester", subject: "The forecast failed", message: "The forecast could not be made. The Forecasting page says why." }, routes: { next: "end-completed" } },
     ],
   },
 ];
@@ -88,7 +120,7 @@ function WorkflowList({ applicationId, revisionId, onOpen }: ListProps) {
   const fromTemplateMutation = useMutation({
     mutationFn: async (tpl: typeof WORKFLOW_TEMPLATES[0]) => {
       const def = await api.createWorkflowDef(applicationId, {
-        name: tpl.name, description: tpl.description, trigger_event: "manual",
+        name: tpl.name, description: tpl.description, trigger_event: tpl.trigger_event ?? "manual",
       }, revisionId);
       return api.updateWorkflowDef(def.id, { steps: tpl.steps });
     },

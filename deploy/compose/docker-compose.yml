@@ -176,6 +176,24 @@ services:
       MCP_ENABLED: ${MCP_ENABLED:-false}
       MCP_RESOURCE_URL: https://${CONSOLE_HOST}/mcp
       MCP_CLIENT_SECRETS: ${MCP_CLIENT_SECRETS:-}
+      # The optional services talk to the gateway on this listener, inside
+      # this project's network only. A service whose token is empty is not
+      # installed (./setup.sh services).
+      SERVICE_PORT: "8092"
+      FORECASTING_TOKEN: ${FORECASTING_TOKEN:-}
+      ADVISOR_TOKEN: ${ADVISOR_TOKEN:-}
+      # Tenants' own forecasting code, run in the sandbox container (profile
+      # custom-code): off unless on, and ignored with public sign-up.
+      CUSTOM_CODE: ${CUSTOM_CODE:-off}
+      # Custom code run by the AI provider instead (OpenAI's code
+      # interpreter), which sends it the series: off unless on.
+      PROVIDER_CODE: ${PROVIDER_CODE:-off}
+      # Jobs of one service waiting or running at once (empty: 5 per person,
+      # 50 per workspace).
+      SERVICE_MAX_OPEN_JOBS_PER_USER: ${SERVICE_MAX_OPEN_JOBS_PER_USER:-}
+      SERVICE_MAX_OPEN_JOBS_PER_TENANT: ${SERVICE_MAX_OPEN_JOBS_PER_TENANT:-}
+      ADVISOR_MAX_CALLS_PER_DAY: ${ADVISOR_MAX_CALLS_PER_DAY:-}
+      ADVISOR_MAX_CALLS_PER_MONTH: ${ADVISOR_MAX_CALLS_PER_MONTH:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -197,6 +215,110 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+
+  # ── Optional services (docs/ADVISOR_FORECASTING_PLAN.md) ──────────────────
+  # Each runs only when its profile is listed in COMPOSE_PROFILES
+  # (./setup.sh services forecasting advisor). Without them the platform is
+  # complete: models, data, calculation, access and workflows do not need
+  # them. Neither has a database or a sealing key: each holds the gateway's
+  # service address and its own token, and nothing else.
+
+  # The Forecasting Engine: forecasting and optimisation jobs, one process
+  # each.
+  forecasting:
+    profiles: [forecasting]
+    build:
+      context: ../..
+      dockerfile: forecasting/Dockerfile
+    restart: unless-stopped
+    logging: *logging
+    read_only: true
+    tmpfs:
+      - /tmp:size=512m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: ${FORECASTING_MEMORY:-2g}
+    cpus: ${FORECASTING_CPUS:-2}
+    environment:
+      GATEWAY_SERVICE_URL: http://gateway:8092
+      FORECASTING_TOKEN: ${FORECASTING_TOKEN:-}
+      # Each job's process may use this much; the container's limit is above.
+      JOB_MEMORY_MB: ${FORECASTING_JOB_MEMORY_MB:-1536}
+      WORKER_CONCURRENCY: ${FORECASTING_CONCURRENCY:-1}
+      # The custom-code sandbox's socket: there only when the sandbox runs.
+      SANDBOX_SOCKET: /run/sandbox/sandbox.sock
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    volumes:
+      - sandbox:/run/sandbox
+
+  # The pretrained engine: the same service with PyTorch and a pretrained
+  # forecasting model (Chronos-Bolt, small), in an image of its own (about
+  # 3.1 GB). It runs beside the forecasting engine and takes the jobs that
+  # use the pretrained model, and others too. With PRETRAINED_GPU=on
+  # (./setup.sh services ... gpu) it is the GPU image, given the machine's
+  # NVIDIA GPU by docker-compose.gpu.yml.
+  pretrained:
+    profiles: [pretrained]
+    build:
+      context: ../..
+      dockerfile: forecasting/Dockerfile.pretrained
+      args:
+        TORCH: ${PRETRAINED_GPU:+cuda}
+    restart: unless-stopped
+    logging: *logging
+    read_only: true
+    tmpfs:
+      - /tmp:size=512m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: ${PRETRAINED_MEMORY:-3g}
+    cpus: ${PRETRAINED_CPUS:-2}
+    environment:
+      GATEWAY_SERVICE_URL: http://gateway:8092
+      FORECASTING_TOKEN: ${FORECASTING_TOKEN:-}
+      JOB_MEMORY_MB: ${PRETRAINED_JOB_MEMORY_MB:-2048}
+      WORKER_CONCURRENCY: ${PRETRAINED_CONCURRENCY:-1}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+
+  # Tenants' own forecasting code (with CUSTOM_CODE=on): each call in a fresh
+  # process of this container, which has no network at all, a read-only
+  # filesystem and no privileges. Only the forecasting engine reaches it,
+  # through a socket on the volume they share.
+  sandbox:
+    profiles: [custom-code]
+    build:
+      context: ../..
+      dockerfile: forecasting/Dockerfile.sandbox
+    restart: unless-stopped
+    logging: *logging
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 64
+    mem_limit: ${SANDBOX_MEMORY:-1g}
+    cpus: ${SANDBOX_CPUS:-1}
+    volumes:
+      - sandbox:/run/sandbox
+
+  # The AI Advisor: each person's advisor, in one shared service.
+  advisor:
+    profiles: [advisor]
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile
+      args:
+        SERVICE: advisor
+    restart: unless-stopped
+    logging: *logging
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: ${ADVISOR_MEMORY:-512m}
+    environment:
+      GATEWAY_SERVICE_URL: http://gateway:8092
+      ADVISOR_TOKEN: ${ADVISOR_TOKEN:-}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
 
   web:
     build:
@@ -311,8 +433,14 @@ services:
       AUTH_HOST: ${AUTH_HOST}
       CADDY_CERTS: ${CADDY_CERTS:-}
       KEYCLOAK_ADMIN_FROM: "${KEYCLOAK_ADMIN_FROM:-0.0.0.0/0 ::/0}"
+      # An engine on another machine (./setup.sh remote-engines): the
+      # services' listener over HTTPS on this name, for these addresses.
+      SERVICES_HOST: ${SERVICES_HOST:-}
+      SERVICES_FROM: "${SERVICES_FROM:-127.0.0.1/32}"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Sites added by setup.sh (sites/*.caddy); none by default.
+      - ./sites:/etc/caddy/sites:ro
       # Certificates and the ACME account. Keep this volume: re-issuing on
       # every recreate runs into Let's Encrypt's rate limits.
       - caddy-data:/data
@@ -327,3 +455,4 @@ volumes:
   storage:
   caddy-data:
   caddy-config:
+  sandbox:

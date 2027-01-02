@@ -530,3 +530,23 @@ func TestWebhookSecretIsStoredSealed(t *testing.T) {
 		t.Fatalf("opened as %q (%v)", got.webhookSecretValue, err)
 	}
 }
+
+// A producer's shorter text for delivery outside the console goes in mail and
+// webhooks; the console keeps the full text. A linked resource's mail opens it
+// by its id alone (UX-04).
+// Requirements: UX-04
+func TestExternalTextAndResourceLink(t *testing.T) {
+	m := Message{Vars: map[string]string{"subject": "Revenue fell in Germany", "message": "Down 12% on the plan.",
+		"external_subject": "The AI Advisor has a finding for you", "external_message": "A risk about Demand."},
+		ResourceType: "advisor_insight", ResourceID: "i-1"}
+	if got := m.Subject(); got != "The AI Advisor has a finding for you" {
+		t.Errorf("subject = %q", got)
+	}
+	if got, want := m.EmailBody("https://app.example.com", ""), "A risk about Demand.\n\nOpen maverickbuilds.app: https://app.example.com/?resource=advisor_insight&id=i-1"; got != want {
+		t.Errorf("body = %q, want %q", got, want)
+	}
+	plain := Message{Vars: map[string]string{"subject": "Approve", "message": "Approve the figures."}}
+	if plain.Subject() != "Approve" || plain.Body() != "Approve the figures." {
+		t.Errorf("without external text: %q %q", plain.Subject(), plain.Body())
+	}
+}

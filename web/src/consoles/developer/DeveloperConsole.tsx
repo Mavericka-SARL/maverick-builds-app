@@ -1,6 +1,8 @@
 import { useState, useMemo, useEffect, Suspense } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Boxes, Users, UserCog, Sigma, ListTree, GitBranch, Zap, FileText, Table2, LayoutDashboard, Workflow, Plug, Sparkles } from "lucide-react";
+import { Boxes, Users, UserCog, Sigma, ListTree, GitBranch, Zap, FileText, Table2, LayoutDashboard, Workflow, Plug, Sparkles, TrendingUp, MessageSquareText } from "lucide-react";
+import { ForecastingTab } from "./ForecastingTab";
+import { AdvisorTab } from "./AdvisorTab";
 import { api, type AdminTenant, type AdminUser, type ApiError } from "../../api/client";
 import { computeAssignableRoles, canManageResourceAccess } from "../admin/roles";
 import { PageLayout, LoadingState, ErrorState, SELECTED_APP_KEY, useConfirm, Button } from "../../ui";
@@ -11,7 +13,7 @@ import { WorkflowsTab, AIAssistant, DevApplicationsTab, FormsTab, AutomationTab,
 
 // ── Section ───────────────────────────────────────────────────────────────────
 
-type Tab = "applications" | "users" | "metrics" | "dimensions" | "graph" | "automation" | "forms" | "grids" | "dashboards" | "workflows" | "roles" | "integrations" | "ai";
+type Tab = "applications" | "users" | "metrics" | "dimensions" | "graph" | "automation" | "forms" | "grids" | "dashboards" | "workflows" | "roles" | "integrations" | "forecasting" | "advisor" | "ai";
 
 const TAB_LABELS: Record<Tab, string> = {
   applications: "Models",
@@ -26,6 +28,8 @@ const TAB_LABELS: Record<Tab, string> = {
   workflows:    "Workflows",
   roles:        "Roles",
   integrations: "Integrations",
+  forecasting:  "Library",
+  advisor:      "AI Advisor",
   ai:           "AI Developer",
 };
 
@@ -188,7 +192,7 @@ export function useDeveloperSection({ enabled, tab, setTab, roles }: SectionInpu
   if (!enabled) return null;
   const t = (id: Tab) => tabId(SECTION, id);
 
-  const noFetch = local === "applications" || local === "users" || local === "automation" || local === "forms" || local === "grids" || local === "dashboards" || local === "integrations" || local === "workflows" || local === "roles";
+  const noFetch = local === "applications" || local === "users" || local === "automation" || local === "forms" || local === "grids" || local === "dashboards" || local === "integrations" || local === "forecasting" || local === "advisor" || local === "workflows" || local === "roles";
   const isLoading = local === "users" ? userTenantsLoading || usersLoading : local === "dimensions" ? dimsLoading : noFetch ? false : modelLoading;
   const error = local === "users" ? userTenantsError || usersError : local === "dimensions" ? dimsError : noFetch ? null : modelError;
 
@@ -201,6 +205,8 @@ export function useDeveloperSection({ enabled, tab, setTab, roles }: SectionInpu
         // Models first (owner, 2026-12-17): "Developer Models" from 2026-10-26.
         { id: t("applications"), label: TAB_LABELS.applications, aliases: ["Developer Models"], icon: <Boxes size={16} /> },
         { id: t("ai"), label: TAB_LABELS.ai, icon: <Sparkles size={16} /> },
+        // The AI Advisor's key, limits and action policy (stage 6), beside the AI Developer.
+        { id: t("advisor"), label: TAB_LABELS.advisor, aliases: ["Advisor"], icon: <MessageSquareText size={16} /> },
         { id: t("metrics"), label: TAB_LABELS.metrics, icon: <Sigma size={16} /> },
         { id: t("dimensions"), label: TAB_LABELS.dimensions, icon: <ListTree size={16} /> },
         { id: t("forms"), label: TAB_LABELS.forms, icon: <FileText size={16} /> },
@@ -212,6 +218,8 @@ export function useDeveloperSection({ enabled, tab, setTab, roles }: SectionInpu
         ...(roles.includes("business_admin") ? [] : [{ id: t("roles"), label: TAB_LABELS.roles, icon: <UserCog size={16} /> }]),
         { id: t("automation"), label: TAB_LABELS.automation, icon: <Zap size={16} /> },
         { id: t("integrations"), label: TAB_LABELS.integrations, icon: <Plug size={16} /> },
+        // "Forecasting" until 2026-12-29: the Forecasting Engine's methods, remote and custom ones, and runs.
+        { id: t("forecasting"), label: TAB_LABELS.forecasting, aliases: ["Forecasting"], icon: <TrendingUp size={16} /> },
         // "Dependency Graph" until 2026-12-17: the Model Map and the metric dependencies.
         { id: t("graph"), label: TAB_LABELS.graph, aliases: ["Dependency Graph"], icon: <GitBranch size={16} /> },
       ],
@@ -274,7 +282,10 @@ export function useDeveloperSection({ enabled, tab, setTab, roles }: SectionInpu
         );
       }
       return (
-        <PageLayout title={TAB_LABELS[cur]}>
+        // The designer's save bar sticks to the window only where the page
+        // has no scroll box of its own: at the foot of a tall dashboard it
+        // was 2,700 px out of sight (found making demo video 15).
+        <PageLayout title={TAB_LABELS[cur]} className={cur === "dashboards" ? "mvx-page--flow" : undefined}>
           {liveConfirmElement}
           {isLoading && <LoadingState />}
           {error && <ErrorState title={`${TAB_LABELS[cur]} could not be loaded`} message={(error as Error).message} onRetry={() => { void retryQueries.refetchQueries({ type: "active" }); }} />}
@@ -290,6 +301,8 @@ export function useDeveloperSection({ enabled, tab, setTab, roles }: SectionInpu
           {cur === "dashboards" && <DashboardsTab revisionId={effectiveRevisionId || undefined} />}
           {cur === "roles" && <RolesTab variant="developer" revisionId={effectiveRevisionId || undefined} />}
           {cur === "integrations" && <IntegrationsTab revisionId={effectiveRevisionId || undefined} />}
+          {cur === "forecasting" && <ForecastingTab revisionId={effectiveRevisionId || undefined} />}
+          {cur === "advisor" && <AdvisorTab revisionId={effectiveRevisionId || undefined} />}
           </Suspense>
         </PageLayout>
       );

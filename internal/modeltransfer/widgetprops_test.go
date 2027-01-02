@@ -44,6 +44,17 @@ func TestRemapWidgetPropsIDs(t *testing.T) {
 			wantChanged: true,
 		},
 		{
+			// A Forecast widget: metrics, time and filter dimensions, default
+			// filters' keys, features and destinations move; method ids and
+			// member codes stay.
+			name: "forecast widget",
+			in: `{"forecast":{"default_filters":{"d-old":["DE"]},"destinations":[{"fixed_members":{"ctx-old":"FORECAST"},"label":"Forecast","metric_id":"y-old","source_metric_id":"m-old"}],` +
+				`"features":[{"blank":"zero","metric_id":"x-old"}],"filter_dimension_ids":["d-old"],"method_ids":["auto_ets"],"metric_ids":["m-old"],"time_dimension_id":"ctx-old"}}`,
+			want: `{"forecast":{"default_filters":{"d-new":["DE"]},"destinations":[{"fixed_members":{"ctx-new":"FORECAST"},"label":"Forecast","metric_id":"y-new","source_metric_id":"m-new"}],` +
+				`"features":[{"blank":"zero","metric_id":"x-new"}],"filter_dimension_ids":["d-new"],"method_ids":["auto_ets"],"metric_ids":["m-new"],"time_dimension_id":"ctx-new"}}`,
+			wantChanged: true,
+		},
+		{
 			name:        "kpi scope dimension",
 			in:          `{"kpi_scope":{"dimension_id":"d-old","member_code":"DEPT_A"},"color":"#123456"}`,
 			want:        `{"kpi_scope":{"dimension_id":"d-new","member_code":"DEPT_A"},"color":"#123456"}`,
@@ -180,6 +191,12 @@ var widgetPropRefs = map[string]string{
 	"hide_total_row": "data", "label_width": "data", "hide_legend": "data", "hide_badges": "data", "footer": "data",
 	// A grid widget's row order: the metric its rows are sorted by.
 	"row_sort": "sort",
+	// A Forecast widget: metrics, dimensions, default filters, features and
+	// destinations (modeledit.ForecastWidget).
+	"forecast": "forecast",
+	// An Optimisation widget (D23): the dimensions a person may narrow, and
+	// its definition's metrics, time dimension, filters and limit groups.
+	"optimisation": "optimisation",
 
 	"chart.chart_type": "data", "chart.dimension_id": "dimension", "chart.metric_ids": "metric list",
 	"chart.x_metric_id": "metric", "chart.y_metric_id": "metric", "chart.context_defaults": "dimension-keyed",
@@ -188,6 +205,9 @@ var widgetPropRefs = map[string]string{
 	"chart.stacked": "data", "chart.actual_metric_id": "metric", "chart.series_names": "metric-keyed",
 	// The plotted dimension's member codes.
 	"chart.plotted_members": "data",
+	// The Insights widget's outside research: {enabled, brief}, a switch and
+	// the developer's words, no ids (2027-01-01).
+	"research": "data",
 }
 
 // Every key the console reads is classified, and every reference among
@@ -240,6 +260,20 @@ func TestWidgetPropKeysAreClassified(t *testing.T) {
 			value = map[string]any{"metric_id": "m-old", "desc": true}
 		case "layout":
 			value = map[string]any{"rows": []any{"d-old"}, "cols": []any{"__metrics__"}, "context": []any{}, "filter_sel": map[string]any{"d-old": "N"}}
+		case "forecast":
+			value = map[string]any{"metric_ids": []any{"m-old"}, "time_dimension_id": "d-old", "filter_dimension_ids": []any{"d-old"},
+				"default_filters": map[string]any{"d-old": []any{"N"}}, "method_ids": []any{"auto_ets"},
+				"features":     []any{map[string]any{"metric_id": "m-old", "blank": "zero"}},
+				"destinations": []any{map[string]any{"label": "F", "metric_id": "m-old", "source_metric_id": "m-old", "fixed_members": map[string]any{"d-old": "F"}}},
+				"accuracy":     []any{map[string]any{"kpi": "wape", "metric_id": "m-old", "source_metric_id": "m-old", "fixed_members": map[string]any{"d-old": "F"}}}}
+		case "optimisation":
+			value = map[string]any{"filter_dimension_ids": []any{"d-old"}, "allow_limit_values": true, "definition": map[string]any{
+				"time_dimension_id": "d-old", "filters": map[string]any{"d-old": []any{"N"}},
+				"decision":  map[string]any{"metric_id": "m-old", "lower": map[string]any{"value": 0}, "upper": map[string]any{"metric_id": "m-old"}},
+				"objective": map[string]any{"sense": "maximise", "coefficient": map[string]any{"metric_id": "m-old"}},
+				"limits": []any{map[string]any{"label": "L", "group_by": []any{"d-old"}, "op": "<=",
+					"coefficient": map[string]any{"metric_id": "m-old"}, "bound": map[string]any{"metric_id": "m-old"}}},
+				"solver": "highs"}}
 		default:
 			t.Fatalf("%s: unknown kind %q", key, kind)
 		}
@@ -255,6 +289,9 @@ func TestWidgetPropKeysAreClassified(t *testing.T) {
 		for walker, out := range map[string]string{"import (rewriteRefs)": imported, "revision copy (RemapWidgetPropsIDs)": string(copied)} {
 			if strings.Contains(out, "-old") || !strings.Contains(out, "-new") {
 				t.Errorf("%s: %s left %s as %s", key, walker, in, out)
+			}
+			if kind == "forecast" && !strings.Contains(out, "auto_ets") {
+				t.Errorf("%s: %s dropped a method id: %s", key, walker, out)
 			}
 		}
 	}

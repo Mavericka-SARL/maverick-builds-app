@@ -38,7 +38,7 @@ func TenantAdminGuide() modeltransfer.Package {
 			Dimensions: []modeltransfer.GridDimension{{DimensionID: taDimStep}},
 		}},
 		Dashboards: []modeltransfer.Dashboard{
-			taWhatYouOwn(), taPeople(), taPackages(), taRecords(), taChecklist(),
+			taWhatYouOwn(), taPeople(), taPackages(), taRecords(), taAIAndForecasting(), taChecklist(),
 		},
 		Facts: taFacts(),
 	}
@@ -175,10 +175,11 @@ They are the **Tenant admin** group in the sidebar. A platform admin who is also
 - **Usage** — activity and size over a period *(Enterprise)*
 - **Model links** — links that import one model's grid into another model of your tenant, with both sides' switches
 - **Notification delivery** — e-mail, webhook and task reminders
-- **AI keys** — one AI provider key for the whole tenant *(Enterprise)*
+- **Job limits** — how many forecasts and optimisations may run at once
+- **AI keys** — the AI Developer's key for the whole tenant *(Enterprise)*, and the AI Advisor's *(every edition)*
 - **Single sign-on** — sign in with your company's identity provider *(Enterprise)*
 - **Provisioning (SCIM)** — let your directory create and deactivate accounts *(Enterprise)*
-- **Branding** — your name, colour and logo on the console *(Commercial and Enterprise)*`, 380),
+- **Branding** — your name, colour and logo on the console *(Commercial and Enterprise)*`, 406),
 
 		taText(`## Edition
 
@@ -293,7 +294,7 @@ func taRecords() modeltransfer.Dashboard {
 
 The rest of the **Tenant admin** group holds settings for the whole tenant, and some of it depends on the edition this deployment runs. A screen your edition does not include stays in the sidebar and says which edition it needs, so nothing is hidden from you.`, 112),
 
-		taPicture(taEditions(), "What each edition includes in the Tenant admin group", 870, 236),
+		taPicture(taEditions(), "What each edition includes in the Tenant admin group", 870, 262),
 
 		taText(`## Audit Log
 
@@ -311,13 +312,13 @@ Notifications always reach the bell at the top of the console. **Tenant admin �
 
 Press **Save settings** to keep them. `+taDoc("Notifications", "NOTIFICATIONS.md")+``, 248),
 
-		taText(`## AI keys — Enterprise
+		taText(`## The AI Developer's key — Enterprise
 
-One AI provider key for the whole tenant, used by every developer's **AI Developer**. You can also require it, so that no personal key is ever used. Without it, each developer adds a key of their own under **Developer › AI Developer**, behind the settings (gear) icon. `+taDoc("AI keys", "AI_KEYS.md")+`
+One AI provider key for the whole tenant, used by every developer's **AI Developer**: the **AI Developer** tab of **Tenant admin › AI keys** (the **AI Advisor** tab is on the next page). You can also require it, so that no personal key is ever used. Without it, each developer adds a key of their own under **Developer › AI Developer**, behind the settings (gear) icon. `+taDoc("AI keys", "AI_KEYS.md")+`
 
 ## Single sign-on and Provisioning (SCIM) — Enterprise
 
-**Single sign-on** registers your company's OpenID Connect or SAML 2.0 identity provider, so people sign in with their company account; you choose the e-mail domains allowed and the role a new account gets. If the deployment is not ready for it, the screen says what its operator has to set. **Provisioning (SCIM)** issues a token with which your directory — Entra ID, Okta and similar — creates and deactivates accounts. `+taDoc("Single sign-on and SCIM", "SSO_SCIM.md")+``, 240),
+**Single sign-on** registers your company's OpenID Connect or SAML 2.0 identity provider, so people sign in with their company account; you choose the e-mail domains allowed and the role a new account gets. If the deployment is not ready for it, the screen says what its operator has to set. **Provisioning (SCIM)** issues a token with which your directory — Entra ID, Okta and similar — creates and deactivates accounts. `+taDoc("Single sign-on and SCIM", "SSO_SCIM.md")+``, 260),
 
 		taText(`## Branding — Commercial and Enterprise
 
@@ -332,7 +333,34 @@ What your tenant holds now: applications and models, revisions, data rows, recor
 A developer of two models can link them: an integration of one model that imports a grid of the other, read as that developer sees it. **Tenant admin › Model links** lists every link in your tenant — what it reads, where it writes, its schedule and last run — with both of its switches. A link runs only while both are on: the **Link's side** belongs to the model it writes into, the **Source side** to the model it reads, whose developers can switch it off too. Switching a side off stops every run that has not started yet.
 
 ---
-Next: [5 · Your setup checklist](dashboard:5 · Your setup checklist).`, 330),
+Next: [5 · AI and forecasting](dashboard:5 · AI and forecasting).`, 330),
+	)
+}
+
+func taAIAndForecasting() modeltransfer.Dashboard {
+	return taDashboard("ta-dash-ai", "5 · AI and forecasting",
+		taText(`# AI and forecasting
+
+Your tenant may have two AI assistants — the AI Developer, which builds with developers, and the AI Advisor, which works with planners — and forecasting, where the server runs it. This page covers what is yours to set for them.
+
+## AI keys
+
+**Tenant admin › AI keys** has a tab for each assistant. The **AI Advisor** tab works in every edition: a key there serves every application of the tenant that has none of its own, and if you enforce it, every application uses yours. Set how many AI calls a day the tenant's AI Advisor may make, too. The **AI Developer** tab needs the Enterprise Edition (the page before). Providers are OpenAI, Anthropic (Claude), Google (Gemini), Mistral and DeepSeek; the AI Advisor's web research needs OpenAI. A key is stored sealed: once saved, it is never shown again.
+
+## The AI switch
+
+On the same page, the tenant's AI switch turns AI off, or allows only the providers you choose. It applies to both assistants and to every key.
+
+## Job limits
+
+**Tenant admin › Job limits**: how many forecasts and optimisations may wait or run at once, for one person and for the whole tenant — 5 and 50 unless you change them, within the server's maximum. One more is refused with a message, not queued. Runs that schedules, rules and workflows start count toward the tenant's limit only.
+
+## What leaves your tenant
+
+The AI Advisor sends what a person types, and what it reads for them, to the provider of its key; its web research goes to OpenAI's web search. `+taDoc("The AI Advisor", "AI_ADVISOR.md")+` · `+taDoc("AI keys", "AI_KEYS.md")+`
+
+---
+Next: [6 · Your setup checklist](dashboard:6 · Your setup checklist).`, 592),
 	)
 }
 
@@ -345,7 +373,7 @@ func taChecklist() modeltransfer.Dashboard {
 			"rows": []string{taDimStep}, "cols": []string{"__metrics__"}, "context": []string{},
 		},
 	})
-	return taDashboard("ta-dash-5-checklist", "5 · Your setup checklist",
+	return taDashboard("ta-dash-5-checklist", "6 · Your setup checklist",
 		taText(`# Your setup checklist
 
 Eight first steps, in four groups. Type **1** beside a step and press Enter when it is done — or when it does not apply to you, such as single sign-on on an edition without it. Nobody types the totals: each group adds up its own steps, and the card below counts them all.`, 112),
@@ -445,15 +473,15 @@ func taGrants() string {
 // (pkg/license/features.go: white_label from Commercial, the rest of the
 // gated features Enterprise).
 func taEditions() string {
-	s := svgHead(870, 236)
+	s := svgHead(870, 262)
 	cols := []struct {
 		title, sub string
 		items      []string
 		strong     bool
 	}{
-		{"Every edition", "Community included", []string{"Applications", "Users", "Audit Log (the table)", "Notification delivery"}, false},
+		{"Every edition", "Community included", []string{"Applications", "Users", "Audit Log (the table)", "Notification delivery", "Job limits", "AI Advisor key"}, false},
 		{"Commercial and Enterprise", "white-labelling", []string{"Branding"}, false},
-		{"Enterprise", "oversight and identity", []string{"Usage", "AI keys", "Single sign-on", "Provisioning (SCIM)", "Audit export and retention"}, true},
+		{"Enterprise", "oversight and identity", []string{"Usage", "AI Developer key", "Single sign-on", "Provisioning (SCIM)", "Audit export and retention"}, true},
 	}
 	for i, c := range cols {
 		x := 10 + i*290
@@ -461,7 +489,7 @@ func taEditions() string {
 		if c.strong {
 			bg, stroke = fill, accent
 		}
-		s += `<rect x="` + itoa(x) + `" y="10" width="270" height="216" rx="10" fill="` + bg + `" stroke="` + stroke + `" stroke-width="1.5"/>`
+		s += `<rect x="` + itoa(x) + `" y="10" width="270" height="242" rx="10" fill="` + bg + `" stroke="` + stroke + `" stroke-width="1.5"/>`
 		s += `<text x="` + itoa(x+20) + `" y="40" font-size="15" font-weight="700" fill="` + ink + `">` + c.title + `</text>`
 		s += `<text x="` + itoa(x+20) + `" y="60" font-size="12" fill="` + muted + `">` + c.sub + `</text>`
 		s += `<line x1="` + itoa(x+20) + `" y1="76" x2="` + itoa(x+250) + `" y2="76" stroke="` + line + `" stroke-width="1"/>`

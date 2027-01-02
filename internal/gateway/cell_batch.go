@@ -8,14 +8,12 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/mavericks-engine/mavericks/internal/calculation"
 	"github.com/mavericks-engine/mavericks/internal/writeguard"
-	"github.com/mavericks-engine/mavericks/pkg/auditlog"
 )
 
 // Cell writes, one (POST /api/cells) or many at once (POST
@@ -375,6 +373,14 @@ func (h *handler) storeCellsChanged(ctx context.Context, modelID, revisionID, us
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	if bulkStorable(cells) {
+		// Many cells, none checked against what its writer read: one
+		// statement per step instead of two per cell (cell_set.go).
+		if changed, err = storeCellsBulk(ctx, tx, modelID, revisionID, userID, cells); err != nil {
+			return nil, err
+		}
+		return changed, tx.Commit(ctx)
+	}
 	for i, c := range cells {
 		checked := c.req.Expected.checks()
 		if checked {
@@ -528,154 +534,28 @@ func (h *handler) cellsBatch(w http.ResponseWriter, r *http.Request) {
 		ref.respond(w)
 		return
 	}
-	// One batch's checks read each member's chain and the writer's rules
-	// once (writeguard.Memo), the rules all at once.
-	memo := writeguard.NewMemo()
-	if err := memo.PreloadRules(ctx, h.db.For(ctx), a.UserID, revisionID); err != nil {
-		h.log.Warn().Err(err).Msg("cell batch: reading the writer's access rules at once failed; checking member by member")
-		memo = writeguard.NewMemo()
+	// The one all-or-nothing write (cell_set.go), at most maxCellBatch cells
+	// here.
+	opt := cellSetOptions{Op: "cells_batch", DryRun: req.DryRun, FireGridChange: true}
+	if delegated {
+		opt.Audit = map[string]string{"via": via}
 	}
-	ctx = writeguard.WithMemo(ctx, memo)
-
-	formats := map[string]cellMetricInfo{}
-	metricRefusals := map[string]*cellRefusal{}
-	cells := make([]preparedCell, 0, len(req.Cells))
-	var refused []cellBatchRefusal
-	seen := map[string]int{}
-	for i, c := range req.Cells {
-		refuse := func(ref *cellRefusal) {
-			refused = append(refused, cellBatchRefusal{Index: i, MetricID: c.MetricID, Status: ref.status, Code: ref.code, Error: ref.message})
-		}
-		if c.MetricID == "" {
-			refuse(refuseCell(http.StatusBadRequest, "metric_id is required"))
-			continue
-		}
-		info, known := formats[c.MetricID]
-		if !known {
-			if mref, done := metricRefusals[c.MetricID]; done {
-				refuse(mref)
-				continue
-			}
-			var mref *cellRefusal
-			if info, mref = h.cellMetric(ctx, a, req.ModelID, c.MetricID); mref != nil {
-				metricRefusals[c.MetricID] = mref
-				refuse(mref)
-				continue
-			}
-			formats[c.MetricID] = info
-		}
-		one := writebackReq{ModelID: req.ModelID, RevisionID: revisionID, MetricID: c.MetricID, DimCodes: c.DimCodes,
-			Value: c.Value, Member: c.Member, Text: c.Text, Clear: c.Clear, Expected: c.Expected}
-		p, cref := h.prepareCell(ctx, a, revisionID, one, info)
-		if cref != nil {
-			refuse(cref)
-			continue
-		}
-		// Two writes to one cell would leave it holding whichever was
-		// stored last: the batch says which it means instead.
-		key := p.metricID + " " + p.dimMembers
-		if first, dup := seen[key]; dup {
-			refuse(refuseCell(http.StatusBadRequest, "the same cell as cell %d of this batch", first))
-			continue
-		}
-		seen[key] = i
-		cells = append(cells, p)
+	if req.Recalc == "background" {
+		opt.Recalc = recalcBackground
 	}
-	if len(refused) > 0 {
-		// A refusal the server could not decide is the server's failure,
-		// not the batch's.
-		for _, rf := range refused {
-			if rf.Status >= http.StatusInternalServerError {
-				jsonErr(w, errors.New(rf.Error), rf.Status)
-				return
-			}
-		}
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusUnprocessableEntity)
-		_ = json.NewEncoder(w).Encode(map[string]any{
-			"error":   fmt.Sprintf("%d of %d cells were refused; nothing was written", len(refused), len(req.Cells)),
-			"refused": refused,
-		})
+	res, err := h.writeCellSet(ctx, a, cellSet{ModelID: req.ModelID, RevisionID: revisionID, Cells: req.Cells}, opt)
+	if err != nil {
+		h.writeCellSetErr(w, err, "")
 		return
-	}
-	if err := h.checkCellLimits(ctx, req.ModelID, cells); err != nil {
-		h.jsonLimitErr(w, err)
-		return
-	}
-
-	cleared := 0
-	var metricIDs []string
-	for _, c := range cells {
-		if c.write.clear {
-			cleared++
-		}
-		if !slices.Contains(metricIDs, c.metricID) {
-			metricIDs = append(metricIDs, c.metricID)
-		}
 	}
 	if req.DryRun {
-		jsonOK(w, map[string]any{"status": "valid", "revision_id": revisionID, "cells": len(cells), "cleared": cleared})
+		jsonOK(w, map[string]any{"status": "valid", "revision_id": revisionID, "cells": res.Cells, "cleared": res.Cleared})
 		return
 	}
-
-	changedMetrics, err := h.storeCellsChanged(ctx, req.ModelID, revisionID, a.UserID, cells)
-	if err != nil {
-		jsonErr(w, err, http.StatusInternalServerError)
-		return
-	}
-	// The cells are stored: what follows runs to its end even if the caller
-	// stops waiting, so a write is never left without its recalculation.
-	done := context.WithoutCancel(ctx)
-
-	md := map[string]string{"model_id": req.ModelID, "revision_id": revisionID,
-		"cells": strconv.Itoa(len(cells)), "cleared": strconv.Itoa(cleared), "metrics": strings.Join(metricIDs, ",")}
-	if delegated {
-		md["via"] = via
-	}
-	auditlog.Log(done, h.db.For(done), h.log, auditlog.Fields{
-		Category: auditlog.CategoryDataChange, EventType: auditlog.EventCellsWritten,
-		ActorUserID: a.UserID, ActorRole: strings.Join(a.Roles, ","),
-		ResourceType: "revision", ResourceID: revisionID, RevisionID: revisionID,
-		Metadata: md,
-	})
-
-	recalc := func(ctx context.Context) {
-		calcLog := h.log.With().Str("op", "cells_batch").Logger()
-		scheduler := calculation.NewScheduler(calcLog, calculation.NewStore(h.db.For(ctx)))
-		if err := recalcWrittenCells(ctx, scheduler, req.ModelID, revisionID, cells); err != nil {
-			h.log.Warn().Err(err).Msg("recalc failed after a batch write")
-		}
-	}
-	// grid_change rules fire once per metric written, as they would for one
-	// cell of it, after the recalculation (cells()).
-	dispatch := func(ctx context.Context) {
-		appID, _ := h.appIDFromModelID(ctx, req.ModelID)
-		if appID == "" {
-			return
-		}
-		for _, metricID := range metricIDs {
-			if !changedMetrics[metricID] {
-				continue // every value written was the one the cell held
-			}
-			var sourceGridID string
-			_ = h.db.QueryRow(ctx, `SELECT grid_id::text FROM model.grid_metric WHERE metric_id=$1::uuid LIMIT 1`, metricID).Scan(&sourceGridID)
-			h.workflowStore(ctx).DispatchEventRules(ctx, appID, revisionID, "grid_change", sourceGridID, a.UserID, map[string]string{
-				"model_id": req.ModelID, "revision_id": revisionID, "metric_id": metricID, "grid_id": sourceGridID,
-			})
-		}
-	}
-	answer := map[string]any{"status": "ok", "revision_id": revisionID, "cells": len(cells), "cleared": cleared}
-	if req.Recalc == "background" {
-		h.recalcInBackgroundScoped(done, revisionID, "recalculation after a batch of cell writes", pendingScopeOf(cells), func(bg context.Context) {
-			recalc(bg)
-			dispatch(bg)
-		})
+	answer := map[string]any{"status": "ok", "revision_id": revisionID, "cells": res.Cells, "cleared": res.Cleared}
+	if res.Recalculating {
 		answer["recalculating"] = true
-		jsonOK(w, answer)
-		return
 	}
-	recalc(done)
-	go dispatch(done)
 	jsonOK(w, answer)
 }
 

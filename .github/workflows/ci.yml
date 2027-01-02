@@ -82,6 +82,7 @@ jobs:
       web: ${{ steps.filter.outputs.web }}
       docs: ${{ steps.filter.outputs.docs }}
       backup: ${{ steps.filter.outputs.backup }}
+      forecasting: ${{ steps.filter.outputs.forecasting }}
       tested: ${{ steps.prior.outputs.tested }}
     steps:
       - uses: actions/checkout@v6
@@ -164,7 +165,7 @@ jobs:
           # may differ (the release-pointer commit changes them), so the
           # tests that read the documents run here.
           if [ "${{ steps.prior.outputs.tested }}" = "true" ]; then
-            printf 'go=false\nweb=false\ndocs=true\nbackup=false\n' >> "$GITHUB_OUTPUT"
+            printf 'go=false\nweb=false\ndocs=true\nbackup=false\nforecasting=false\n' >> "$GITHUB_OUTPUT"
             exit 0
           fi
           if [ "${{ github.event_name }}" = "pull_request" ]; then
@@ -179,6 +180,7 @@ jobs:
             echo "go=true"  >> "$GITHUB_OUTPUT"
             echo "web=true" >> "$GITHUB_OUTPUT"
             echo "backup=true" >> "$GITHUB_OUTPUT"
+            echo "forecasting=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           # What each gate reads is defined there, once.
@@ -502,6 +504,38 @@ jobs:
       - uses: actions/checkout@v6
       - run: bash deploy/docker/pg-backup/roundtrip-test.sh
       - run: bash deploy/docker/postgres-walg/bucket-test.sh
+
+  # ── Forecasting ───────────────────────────────────────────────────────────────
+  # The forecasting Python tests, in its images as they ship: the core engine, the
+  # custom-code sandbox and the pretrained engine, each built here
+  # (forecasting/test-images.sh). Its images are published from a release tag
+  # only, by docker-publish-services, which waits for this.
+  forecasting-test:
+    name: Forecasting tests
+    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-24.04' }}
+    timeout-minutes: 45
+    needs: changes
+    if: needs.changes.outputs.forecasting == 'true'
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+      # The runner's own builder, as the image jobs use (see docker-publish).
+      - name: Name the builder after the runner
+        id: builder
+        run: echo "name=mvx-ci-$(printf '%s' "$RUNNER_NAME" | tr -c 'A-Za-z0-9._-' '-')" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+        with:
+          name: ${{ steps.builder.outputs.name }}
+          keep-state: true
+          buildkitd-config-inline: |
+            [worker.oci]
+              gc = true
+              gckeepstorage = "15GB"
+      - run: forecasting/test-images.sh
+      # 5 GB of images in the runner's Docker, which the next job has no use for.
+      - if: always()
+        run: docker image rm -f mvx-test-forecasting mvx-test-forecasting-sandbox mvx-test-forecasting-pretrained > /dev/null 2>&1 || true
 
   # ── Frontend ──────────────────────────────────────────────────────────────────
 
@@ -1126,6 +1160,93 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.image }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}
 
+  docker-publish-services:
+    name: Publish image (${{ matrix.image }})
+    # Releases only, like docker-publish-extra: the optional services a
+    # self-hosted installation may run and the Playground does not yet
+    # (docs/SELF_HOSTING.md, "Forecasting and the AI Advisor"), each built from
+    # the repository's root; docker-publish-merge pairs them with their arm64
+    # builds. Not the GPU image: its NVIDIA libraries come under NVIDIA's own
+    # licences, so a server builds it itself (owner, 2027-01-02). The
+    # pretrained image is the largest we publish, 3.1 GB unpacked: on a
+    # GitHub-hosted runner it first clears room, and it skips the build cache,
+    # whose 10 GB per repository it would crowd.
+    needs: [go-lint, go-test, go-build, forecasting-test]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-24.04' }}
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: advisor
+            file: deploy/docker/Dockerfile
+            args: SERVICE=advisor
+            cache: true
+          - image: forecasting
+            file: forecasting/Dockerfile
+            cache: true
+          - image: forecasting-sandbox
+            file: forecasting/Dockerfile.sandbox
+            cache: true
+          - image: forecasting-pretrained
+            file: forecasting/Dockerfile.pretrained
+            large: true
+    steps:
+      - uses: actions/checkout@v6
+      # Preinstalled toolchains none of these builds uses, about 30 GB.
+      - name: Make room for a large image
+        if: matrix.large && runner.environment == 'github-hosted'
+        run: |
+          df -h / | tail -1
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          docker system prune --all --force > /dev/null
+          df -h / | tail -1
+      - name: Name the builder after the runner
+        id: builder
+        run: echo "name=mvx-ci-$(printf '%s' "$RUNNER_NAME" | tr -c 'A-Za-z0-9._-' '-')" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+        with:
+          name: ${{ steps.builder.outputs.name }}
+          keep-state: true
+          buildkitd-config-inline: |
+            [worker.oci]
+              gc = true
+              gckeepstorage = "15GB"
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Compute image name prefix
+        id: image
+        run: echo "prefix=ghcr.io/$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')/mavericks" >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.file }}
+          # The newest base, and its packages of today (see the Dockerfiles).
+          pull: true
+          build-args: |
+            REFRESH=${{ github.run_id }}
+            VERSION=${{ github.ref_name }}
+            ${{ matrix.args }}
+          push: true
+          # An SPDX SBOM attestation per image (BuildKit's scanner): the
+          # inventory of what shipped, beside the notices in /licenses/.
+          sbom: true
+          tags: |
+            ${{ steps.image.outputs.prefix }}/${{ matrix.image }}:latest
+            ${{ steps.image.outputs.prefix }}/${{ matrix.image }}:${{ github.ref_name }}
+            ${{ steps.image.outputs.prefix }}/${{ matrix.image }}:${{ github.ref_name }}-amd64
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          cache-from: ${{ matrix.cache && format('type=gha,scope={0}', matrix.image) || '' }}
+          cache-to: ${{ matrix.cache && format('type=gha,mode=max,scope={0}', matrix.image) || '' }}
+
   # ── Image scan ────────────────────────────────────────────────────────────────
   # Known vulnerabilities in what this run would deploy or release: the images
   # just published, and those an installation pulls from others. A release
@@ -1134,10 +1255,11 @@ jobs:
   # image-scan.yml scans the published release every week.
   image-scan:
     name: Image scan
-    needs: [docker-publish, docker-publish-backup, docker-publish-postgres-walg, docker-publish-web, docker-publish-extra]
+    needs: [docker-publish, docker-publish-backup, docker-publish-postgres-walg, docker-publish-web, docker-publish-extra, docker-publish-services]
     if: always() && needs.docker-publish.result == 'success' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
     runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-24.04' }}
-    timeout-minutes: 30
+    # A release's eleven images.
+    timeout-minutes: 45
     permissions:
       contents: read
       packages: read
@@ -1149,7 +1271,7 @@ jobs:
           GRYPE_REGISTRY_AUTH_USERNAME: ${{ github.actor }}
           GRYPE_REGISTRY_AUTH_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ startsWith(github.ref, 'refs/tags/') && format('{0}-amd64', github.ref_name) || github.sha }}
-          EXTRA: ${{ startsWith(github.ref, 'refs/tags/') && 'versitygw caddy' || '' }}
+          EXTRA: ${{ startsWith(github.ref, 'refs/tags/') && 'versitygw caddy advisor forecasting forecasting-sandbox forecasting-pretrained' || '' }}
         run: |
           set -euo pipefail
           prefix="ghcr.io/$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')/mavericks"
@@ -1171,7 +1293,7 @@ jobs:
   # path without making a release.
   docker-publish-arm64:
     name: Publish arm64 image (${{ matrix.image }})
-    needs: [changes, go-lint, go-test, go-build, web-lint, web-typecheck, web-build, web-e2e, web-e2e-keycloak]
+    needs: [changes, go-lint, go-test, go-build, web-lint, web-typecheck, web-build, web-e2e, web-e2e-keycloak, forecasting-test]
     if: always() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && (needs.changes.outputs.tested == 'true' || !contains(needs.*.result, 'skipped')) && (startsWith(github.ref, 'refs/tags/') || (github.event_name == 'workflow_dispatch' && inputs.arm64_trial))
     runs-on: ${{ vars.ARM64_RUNNER_LABEL || 'ubuntu-24.04-arm' }}
     timeout-minutes: 45
@@ -1208,6 +1330,22 @@ jobs:
           - image: caddy
             context: deploy/docker/caddy
             file: deploy/docker/caddy/Dockerfile
+          # The optional services (docker-publish-services). The pretrained
+          # one skips the build cache there too.
+          - image: advisor
+            context: .
+            file: deploy/docker/Dockerfile
+            args: SERVICE=advisor
+          - image: forecasting
+            context: .
+            file: forecasting/Dockerfile
+          - image: forecasting-sandbox
+            context: .
+            file: forecasting/Dockerfile.sandbox
+          - image: forecasting-pretrained
+            context: .
+            file: forecasting/Dockerfile.pretrained
+            nocache: true
     steps:
       - uses: actions/checkout@v6
       - uses: docker/setup-buildx-action@v3
@@ -1241,12 +1379,12 @@ jobs:
           tags: ${{ steps.image.outputs.prefix }}/${{ matrix.image }}:${{ steps.image.outputs.tag }}-arm64
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-          cache-from: type=gha,scope=${{ matrix.image }}-arm64
-          cache-to: type=gha,mode=max,scope=${{ matrix.image }}-arm64
+          cache-from: ${{ !matrix.nocache && format('type=gha,scope={0}-arm64', matrix.image) || '' }}
+          cache-to: ${{ !matrix.nocache && format('type=gha,mode=max,scope={0}-arm64', matrix.image) || '' }}
 
   docker-publish-merge:
     name: Publish multi-arch tags
-    needs: [docker-publish, docker-publish-backup, docker-publish-postgres-walg, docker-publish-web, docker-publish-extra, docker-publish-arm64, image-scan]
+    needs: [docker-publish, docker-publish-backup, docker-publish-postgres-walg, docker-publish-web, docker-publish-extra, docker-publish-services, docker-publish-arm64, image-scan]
     # In a trial the amd64 jobs are skipped (publish_images=false); on a date
     # tag every one of them must have succeeded.
     if: always() && needs.docker-publish-arm64.result == 'success' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
@@ -1270,13 +1408,13 @@ jobs:
         run: |
           set -euo pipefail
           prefix="ghcr.io/$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')/mavericks"
-          for n in gateway integration web postgres-backup postgres-walg versitygw caddy; do
+          for n in gateway integration web postgres-backup postgres-walg versitygw caddy advisor forecasting forecasting-sandbox forecasting-pretrained; do
             img="$prefix/$n"
             if [ "$IS_TAG" = true ]; then
               amd="$img:$TAG-amd64"; arm="$img:$TAG-arm64"
-              # The same tags the amd64 job pushed (versitygw and caddy have no commit tag).
+              # The same tags the amd64 job pushed (the release-only images have no commit tag).
               targets=(-t "$img:$TAG" -t "$img:latest")
-              case "$n" in versitygw|caddy) ;; *) targets+=(-t "$img:$GITHUB_SHA") ;; esac
+              case "$n" in versitygw|caddy|advisor|forecasting*) ;; *) targets+=(-t "$img:$GITHUB_SHA") ;; esac
             else
               [ -n "$TRIAL_FROM" ] || { echo "::error::arm64_trial needs arm64_trial_amd64_from (an existing release)"; exit 1; }
               trial="trial-${GITHUB_SHA::12}"
@@ -1334,7 +1472,7 @@ jobs:
           set -euo pipefail
           prefix="ghcr.io/$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')/mavericks"
           identity="^${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/\.github/workflows/ci\.yml@refs/tags/"
-          for n in gateway integration web postgres-backup postgres-walg versitygw caddy; do
+          for n in gateway integration web postgres-backup postgres-walg versitygw caddy advisor forecasting forecasting-sandbox forecasting-pretrained; do
             # The index's digest: one signature covers both architectures,
             # and the SBOM attestations the index carries.
             digest="$(docker buildx imagetools inspect "$prefix/$n:$TAG" --format '{{json .Manifest}}' | jq -r .digest)"
@@ -1352,7 +1490,7 @@ jobs:
     name: GitHub release
     # The release waits for the signatures: an image that cannot be checked is
     # not handed out as ours.
-    needs: [docker-publish, docker-publish-backup, docker-publish-postgres-walg, docker-publish-web, docker-publish-extra, docker-publish-merge, sign-images]
+    needs: [docker-publish, docker-publish-backup, docker-publish-postgres-walg, docker-publish-web, docker-publish-extra, docker-publish-services, docker-publish-merge, sign-images]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-24.04' }}
     timeout-minutes: 10
@@ -1398,14 +1536,17 @@ jobs:
             echo
             echo "Container images of this release, each tagged \`$TAG\` for linux/amd64 and linux/arm64 (\`docker pull\` picks the machine's):"
             echo
-            for n in gateway integration web postgres-backup postgres-walg versitygw caddy; do
+            for n in gateway integration web postgres-backup postgres-walg versitygw caddy advisor forecasting forecasting-sandbox forecasting-pretrained; do
               echo "- \`$prefix/$n:$TAG\`"
             done
             echo
             echo "Deploy them with the [self-hosting guide]($SERVER/$REPO/blob/$TAG/docs/SELF_HOSTING.md)."
             echo "Database migrations only run forward: take a backup before you upgrade."
           } > notes.md
-          gh release create "$TAG" --repo "$REPO" --verify-tag --title "$TAG" --notes-file notes.md
+          # Every release's name says it carries the AI Advisor (owner,
+          # 2027-01-01: "new release and all next releases must contain
+          # Advisor in their name"); the tag stays the date alone.
+          gh release create "$TAG" --repo "$REPO" --verify-tag --title "$TAG · AI Advisor" --notes-file notes.md
 
   # ── Deploy ────────────────────────────────────────────────────────────────────
   # Rolls every app deployment onto the images this same run just published,

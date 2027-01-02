@@ -233,7 +233,9 @@ export function AppShell({
           />
         )}
       </aside>
-      <div className="mvx-app-shell__main">
+      {/* The one main region of every page (WCAG 1.3.1 / 2.4.1): pages
+          drawn without PageLayout (AI Developer, Workflows) had none. */}
+      <main className="mvx-app-shell__main">
         <ContextBar
           items={contextItems}
           actions={
@@ -246,7 +248,7 @@ export function AppShell({
           }
         />
         {children}
-      </div>
+      </main>
     </div>
   );
 }

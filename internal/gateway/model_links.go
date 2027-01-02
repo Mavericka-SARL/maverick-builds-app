@@ -581,8 +581,8 @@ func (h *handler) developerModelLinkSwitch(w http.ResponseWriter, r *http.Reques
 	var body struct {
 		SourceEnabled *bool `json:"source_enabled"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.SourceEnabled == nil {
-		jsonErr(w, fmt.Errorf("source_enabled is required"), http.StatusBadRequest)
+	if err := h.decodeKnownFields(r, &body); err != nil || body.SourceEnabled == nil {
+		jsonErr(w, unknownFieldOr(err, fmt.Errorf("source_enabled is required")), http.StatusBadRequest)
 		return
 	}
 	a, err := h.resolveActor(ctx, r)

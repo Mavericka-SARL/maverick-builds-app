@@ -1,0 +1,17 @@
+<h2 id="library">Library</h2>
+<p class="path">Sidebar: Developer › Library</p>
+<p>The forecasting algorithms and optimisation solvers this model may use, and every forecast and optimisation run in it. The forecasting service runs them; the Library says whether it runs. What is on, off or pinned belongs to the model and can change in any revision; remote and custom algorithms belong to the whole tenant and are turned on per model.</p>
+<h3 id="library-algorithms">Algorithms</h3>
+<table class="ctl">
+<tr><th>Control</th><th>What it does</th></tr>
+<tr><td>The table</td><td><b>Name</b>, <b>Kind</b> (statistical, machine learning, pretrained, baseline, remote, custom, reconciliation, optimisation), <b>What it can do</b>, <b>Description</b>, <b>Version</b> (the package and its adapter, or the pretrained model's weights), <b>Licence</b>, and where it runs. Search filters it.</td></tr>
+<tr><td><b>On</b></td><td>Whether forecasts and optimisations in this model may use it. A widget, rule or step that names an algorithm turned off is refused when it runs, saying so.</td></tr>
+<tr><td><b>Pinned version</b></td><td>Holds the algorithm at the version the server runs now. If the server is upgraded and offers another, runs that name it are refused until you pin again: results stay reproducible.</td></tr>
+<tr><td><b>Changes</b></td><td>Each change of On or Pinned version: when, who, what it was before and after, and the revision live then.</td></tr>
+</table>
+<h3 id="library-remote">Remote algorithms</h3>
+<p>A forecasting service elsewhere, reached over HTTPS with the protocol <code>mvx-forecast/1</code>: a developer registers it for the tenant (name, the provider who processes the data, what the provider keeps, its terms, the address, and a credential, which is never shown again), tests it, and turns it on in each model that may use it. It is marked <i>data leaves this server, to</i> the provider. Only the series it forecasts leave, each under an opaque id: no member codes or names. Changing the address makes a new version, to test again. Every call is logged with its time, the run or test it was for, the series, the bytes sent and received and the answer. Addresses on private networks are refused.</p>
+<h3 id="library-custom">Custom algorithms</h3>
+<p>A tenant's own forecasting algorithm in Python, run in a sandbox with no network, no files it may write, and limits on time and memory; each call in a fresh process. A version runs only once its test in the sandbox passed, and only in models where a developer turned it on. Only where whoever runs the server allows it (<code>CUSTOM_CODE=on</code>; never with public sign-up). Where they also allow it (<code>PROVIDER_CODE=on</code>), an algorithm may run in the AI provider's sandbox instead (OpenAI's code interpreter), which sends the series to OpenAI and is marked so.</p>
+<h3 id="library-runs">Recent runs</h3>
+<p>Every forecast and optimisation in the model: who or what started it (a widget, a rule, a schedule, a workflow step, the AI Advisor, the API), its status, when it was <b>Queued</b> and <b>Started</b>, the <b>Data as of</b> time it read, when it <b>Finished</b>, and the <b>Revision</b> it read. A saved forecast later shows its accuracy against the actuals entered since: <b>Periods with actuals</b>, <b>Values compared</b>, <b>WAPE</b> and <b>Bias</b>.</p>

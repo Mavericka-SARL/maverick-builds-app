@@ -145,18 +145,21 @@ type Metric struct {
 	// revision (migration 099) — what access rules resolve by. Kept on
 	// import so an imported revision lines up with the source model's
 	// other revisions; absent in packages exported before it existed.
-	LineageID      string   `json:"lineage_id,omitempty"`
-	Name           string   `json:"name"`
-	Label          string   `json:"label,omitempty"` // display label (migration 108); absent = derived from the name
-	Formula        *string  `json:"formula,omitempty"`
-	StorageType    string   `json:"storage_type"`
-	IsInput        bool     `json:"is_input"`
-	AggRule        string   `json:"agg_rule"`
-	Format         string   `json:"format"`
-	FormatDecimals int      `json:"format_decimals"`
-	FormatCurrency string   `json:"format_currency"`
-	TimeSummary    string   `json:"time_summary,omitempty"`
-	Tags           []string `json:"tags,omitempty"`
+	LineageID      string  `json:"lineage_id,omitempty"`
+	Name           string  `json:"name"`
+	Label          string  `json:"label,omitempty"` // display label (migration 108); absent = derived from the name
+	Formula        *string `json:"formula,omitempty"`
+	StorageType    string  `json:"storage_type"`
+	IsInput        bool    `json:"is_input"`
+	AggRule        string  `json:"agg_rule"`
+	Format         string  `json:"format"`
+	FormatDecimals int     `json:"format_decimals"`
+	FormatCurrency string  `json:"format_currency"`
+	// BlankAsZero: an input whose blank reads as 0 (migration 227); absent
+	// in packages exported before it, which then read blanks as blanks.
+	BlankAsZero bool     `json:"blank_as_zero,omitempty"`
+	TimeSummary string   `json:"time_summary,omitempty"`
+	Tags        []string `json:"tags,omitempty"`
 	// AggNumeratorMetricID and AggDenominatorMetricID are the operands of an
 	// agg_rule "rate" (the total is numerator ÷ denominator), as package
 	// metric IDs remapped on import. Absent in packages exported before
@@ -394,6 +397,18 @@ type AutomationRule struct {
 	// WatchFields: a record_updated rule fires for a change of one of these
 	// fields only (migration 199); none, for any change.
 	WatchFields []string `json:"watch_fields,omitempty"`
+	// Action "forecast": the rule runs Forecast (forecasts.go) instead of a
+	// workflow; left out, it starts its workflow.
+	Action   string          `json:"action,omitempty"`
+	Forecast json.RawMessage `json:"forecast,omitempty"`
+	// Optimisation: an "optimise" rule's settings (gateway/optimisation_auto.go).
+	Optimisation json.RawMessage `json:"optimisation,omitempty"`
+	// Advisor: an "advisor" rule's investigation settings, its roles by name
+	// (advisor_rules.go).
+	Advisor json.RawMessage `json:"advisor,omitempty"`
+	// TriggerConfig: a kpi_threshold's or workflow_event's settings, by this
+	// package's ids (migration 227).
+	TriggerConfig json.RawMessage `json:"trigger_config,omitempty"`
 }
 
 type Fact struct {
@@ -591,7 +606,6 @@ func CollectExportWithOptions(ctx context.Context, q Queryer, modelID, revisionI
 	).Scan(&pkg.ModelName, &pkg.ModelDescription, &pkg.StorageType, &pkg.DateFormat, &pkg.PercentMode); err != nil {
 		return nil, fmt.Errorf("model not found: %w", err)
 	}
-
 	// Dimensions + members + typed properties.
 	rows, err := q.Query(ctx, `
 		SELECT id::text, name, NULLIF(label, ''), agg_rule, properties, parent_dimension_id::text, source_dimension_id::text, source_property,
@@ -662,7 +676,7 @@ func CollectExportWithOptions(ctx context.Context, q Queryer, modelID, revisionI
 		       COALESCE(format,''), COALESCE(format_decimals,0), COALESCE(format_currency,''), time_summary, tags, lineage_id::text,
 		       agg_numerator_metric_id::text, agg_denominator_metric_id::text, COALESCE(label,''), picklist_dimension_id::text,
 		       NULLIF(highlight_rules, '[]'::jsonb), picklist_allow_parents, NULLIF(closed_when, '[]'::jsonb), row_style,
-		       NULLIF(input_rules, '{}'::jsonb), approval_watch
+		       NULLIF(input_rules, '{}'::jsonb), approval_watch, blank_as_zero
 		FROM model.metric_def WHERE model_id=$1::uuid AND (revision_id=$2::uuid OR revision_id IS NULL) ORDER BY created_at`,
 		modelID, revisionID)
 	if err != nil {
@@ -672,7 +686,7 @@ func CollectExportWithOptions(ctx context.Context, q Queryer, modelID, revisionI
 		var m Metric
 		watch := true
 		if err := rows.Scan(&m.ID, &m.Name, &m.Formula, &m.StorageType, &m.IsInput, &m.AggRule, &m.Format, &m.FormatDecimals, &m.FormatCurrency, &m.TimeSummary, &m.Tags, &m.LineageID,
-			&m.AggNumeratorMetricID, &m.AggDenominatorMetricID, &m.Label, &m.PicklistDimensionID, &m.HighlightRules, &m.PicklistAllowParents, &m.ClosedWhen, &m.RowStyle, &m.InputRules, &watch); err != nil {
+			&m.AggNumeratorMetricID, &m.AggDenominatorMetricID, &m.Label, &m.PicklistDimensionID, &m.HighlightRules, &m.PicklistAllowParents, &m.ClosedWhen, &m.RowStyle, &m.InputRules, &watch, &m.BlankAsZero); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -1014,7 +1028,8 @@ func CollectExportWithOptions(ctx context.Context, q Queryer, modelID, revisionI
 		SELECT ar.id::text, ar.name, COALESCE(ar.description,''), ar.trigger_type::text, ar.workflow_name, ar.enabled,
 		       ar.workflow_def_id::text, ar.source_form_id::text, ar.source_grid_id::text, ar.source_integration_id::text,
 		       COALESCE(ar.cron_expr,''), ar.timezone, ar.misfire_policy, ar.max_retries, ar.retry_backoff_seconds,
-		       ar.fires_on_import, ar.watch_fields
+		       ar.fires_on_import, ar.watch_fields, ar.action, ar.forecast, ar.optimisation, ar.advisor,
+		       NULLIF(ar.trigger_config, '{}'::jsonb)
 		FROM workflow.automation_rule ar
 		WHERE ar.application_id = (SELECT application_id FROM core.model WHERE id=$1::uuid)
 		  AND (ar.revision_id=$2::uuid OR ar.revision_id IS NULL)
@@ -1029,7 +1044,8 @@ func CollectExportWithOptions(ctx context.Context, q Queryer, modelID, revisionI
 		var firesOnImport bool
 		if err := rows.Scan(&ar.ID, &ar.Name, &ar.Description, &ar.TriggerType, &ar.WorkflowName, &ar.Enabled,
 			&ar.WorkflowDefID, &ar.SourceFormID, &ar.SourceGridID, &ar.SourceIntegrationID,
-			&ar.CronExpr, &ar.Timezone, &ar.MisfirePolicy, &ar.MaxRetries, &backoff, &firesOnImport, &ar.WatchFields); err != nil {
+			&ar.CronExpr, &ar.Timezone, &ar.MisfirePolicy, &ar.MaxRetries, &backoff, &firesOnImport, &ar.WatchFields,
+			&ar.Action, &ar.Forecast, &ar.Optimisation, &ar.Advisor, &ar.TriggerConfig); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -1045,6 +1061,9 @@ func CollectExportWithOptions(ctx context.Context, q Queryer, modelID, revisionI
 		}
 		if len(ar.WatchFields) == 0 {
 			ar.WatchFields = nil // left out
+		}
+		if ar.Action == "workflow" {
+			ar.Action = "" // left out: the default
 		}
 		pkg.AutomationRules = append(pkg.AutomationRules, ar)
 	}
@@ -1065,6 +1084,14 @@ func CollectExportWithOptions(ctx context.Context, q Queryer, modelID, revisionI
 			pkg.Reconciliation = &rec
 		case !errors.Is(err, pgx.ErrNoRows):
 			return nil, err
+		}
+	}
+	// An investigation's business roles travel by name (advisor_rules.go).
+	for i := range pkg.AutomationRules {
+		if pkg.AutomationRules[i].Advisor != nil {
+			if pkg.AutomationRules[i].Advisor, err = exportAdvisorRule(ctx, q, pkg.AutomationRules[i].Advisor); err != nil {
+				return nil, err
+			}
 		}
 	}
 
@@ -1440,8 +1467,12 @@ type jsonRefs struct {
 
 // dimensionKeyedObjects are object fields keyed by dimension ID whose values
 // are member codes: a chart's context_defaults, a grid layout's filter_sel, a
-// grid widget's show_members (lists of codes).
-var dimensionKeyedObjects = map[string]bool{"context_defaults": true, "filter_sel": true, "show_members": true}
+// grid widget's show_members (lists of codes), a Forecast widget's
+// default_filters and fixed_members.
+var dimensionKeyedObjects = map[string]bool{"context_defaults": true, "filter_sel": true, "show_members": true,
+	// A Forecast widget's default filters (codes) and a destination's fixed
+	// members (a code each).
+	"default_filters": true, "fixed_members": true}
 
 // metricKeyedObjects are object fields keyed by metric ID whose values are
 // data: a chart's series_names (a series' name in the legend).
@@ -1535,6 +1566,9 @@ func rewriteRefs(raw json.RawMessage, spec jsonRefs, fn refFunc) (json.RawMessag
 					obj[k] = strs(refKind(k), t)
 				case name == "default_view" && layoutAxes[k]:
 					obj[k] = strs("dimension", t)
+				case name == "limits" && k == "group_by":
+					// An optimisation's limit (D23): the dimensions it sums by.
+					obj[k] = strs("dimension", t)
 				case !spec.topOnly:
 					walkArr(t, k)
 				}
@@ -1543,7 +1577,9 @@ func rewriteRefs(raw json.RawMessage, spec jsonRefs, fn refFunc) (json.RawMessag
 					continue
 				}
 				switch {
-				case dimensionKeyedObjects[k]:
+				case dimensionKeyedObjects[k], name == "definition" && k == "filters":
+					// An optimisation's definition (D23): its filters are
+					// keyed by dimension.
 					t = keysOf("dimension", t)
 					obj[k] = t
 				case metricKeyedObjects[k]:
@@ -1656,7 +1692,7 @@ func (w Widget) name() string {
 // kinds the dashboard writer checks it against); a type not listed resolves
 // through every kind.
 var widgetRefKinds = map[string]string{
-	"grid": "grid", "chart": "grid", "import": "grid", "form": "form", "board": "form", "gantt": "form",
+	"grid": "grid", "chart": "grid", "import": "grid", "forecast": "grid", "optimisation": "grid", "form": "form", "board": "form", "gantt": "form",
 	"metric_kpi": "metric", "integration_button": "integration", "automation_button": "rule",
 }
 
@@ -2390,14 +2426,14 @@ func importRevision(ctx context.Context, tx pgx.Tx, modelID, revisionName string
 			timeSummary = "sum"
 		}
 		if err = tx.QueryRow(ctx, `
-			INSERT INTO model.metric_def (model_id, revision_id, name, formula, storage_type, is_input, agg_rule, format, format_decimals, format_currency, time_summary, tags, lineage_id, label)
+			INSERT INTO model.metric_def (model_id, revision_id, name, formula, storage_type, is_input, agg_rule, format, format_decimals, format_currency, time_summary, tags, lineage_id, label, blank_as_zero)
 			VALUES ($1::uuid, $2::uuid, $3, $4, COALESCE(NULLIF($5::text,''),'oltp')::core.storage_type, $6,
 			        COALESCE(NULLIF($7::text,''),'sum'), COALESCE(NULLIF($8::text,''),'number'), $9,
 			        COALESCE(NULLIF($10::text,''),'$'), $11,
-			        COALESCE($12::text[],'{}'), COALESCE($13::uuid, gen_random_uuid()), NULLIF(btrim($14::text),''))
+			        COALESCE($12::text[],'{}'), COALESCE($13::uuid, gen_random_uuid()), NULLIF(btrim($14::text),''), $15)
 			RETURNING id::text`,
 			modelID, revisionID, m.Name, m.Formula, m.StorageType, m.IsInput, m.AggRule, m.Format, m.FormatDecimals, m.FormatCurrency, timeSummary, m.Tags,
-			lineage(m.LineageID), m.Label).Scan(&newID); err != nil {
+			lineage(m.LineageID), m.Label, m.IsInput && m.BlankAsZero).Scan(&newID); err != nil {
 			return "", fmt.Errorf("metric %q: %w", m.Name, err)
 		}
 		metricMap[m.ID] = newID
@@ -2738,6 +2774,11 @@ func importRevision(ctx context.Context, tx pgx.Tx, modelID, revisionName string
 		// source-model IDs and must land on the freshly created objects, or
 		// the imported workflow keeps pointing at another tenant's form.
 		subject := refs.doc(wf.SubjectConfig, jsonRefs{})
+		// A "Run forecast" step's settings name the package's grids, metrics
+		// and dimensions; the other steps are imported as written.
+		steps, _ := MapStepForecasts(wf.Steps, func(_ string, raw json.RawMessage) (json.RawMessage, bool) {
+			return refs.doc(raw, jsonRefs{}), true
+		})
 		status := wf.Status
 		if status == "" {
 			status = "draft"
@@ -2753,7 +2794,7 @@ func importRevision(ctx context.Context, tx pgx.Tx, modelID, revisionName string
 			        COALESCE($12::boolean, true), COALESCE($13::boolean, false), $14::jsonb, $15::jsonb)
 			RETURNING id::text`,
 			appID, revisionID, wf.Name, wf.Description, wf.TriggerEvent, wf.SubjectType, jsonArg(subject),
-			jsonArg(wf.Steps), jsonArg(schema), status, importerID, wf.SingleActiveInstance, wf.ApproverMayStart,
+			jsonArg(steps), jsonArg(schema), status, importerID, wf.SingleActiveInstance, wf.ApproverMayStart,
 			startRolesArg(wf.StartRoles), startRolesArg(wf.ReopenRoles)).Scan(&newID); err != nil {
 			return "", fmt.Errorf("workflow %q: %w", wf.Name, err)
 		}
@@ -2811,20 +2852,34 @@ func importRevision(ctx context.Context, tx pgx.Tx, modelID, revisionName string
 			return "", fmt.Errorf("automation rule %q runs on a schedule, but the package carries no schedule for it: "+
 				"export the model again from release 2026.10.28.1 or later, or remove the rule from the file", ar.Name)
 		}
+		// An investigation's business roles by name: the workspace's own;
+		// one it lacks is left out of the rule, which its editor shows.
+		advisorSettings, _, err := importAdvisorRule(ctx, tx, appID, ar.Advisor)
+		if err != nil {
+			return "", fmt.Errorf("automation rule %q: %w", ar.Name, err)
+		}
 		var newRuleID string
 		if err = tx.QueryRow(ctx, `
 			INSERT INTO workflow.automation_rule
 			  (application_id, revision_id, name, description, trigger_type, workflow_name, enabled,
 			   workflow_def_id, source_form_id, source_grid_id,
-			   cron_expr, timezone, misfire_policy, max_retries, retry_backoff_seconds, fires_on_import, watch_fields)
+			   cron_expr, timezone, misfire_policy, max_retries, retry_backoff_seconds, fires_on_import, watch_fields,
+			   action, forecast, saved_by, optimisation, advisor, trigger_config)
 			VALUES ($1::uuid, $2::uuid, $3, $4, COALESCE(NULLIF($5::text,''),'manual')::workflow.trigger_type, $6, COALESCE($7::bool, true),
 			        $8::uuid, $9::uuid, $10::uuid,
 			        NULLIF($11,''), COALESCE(NULLIF($12,''),'UTC'), COALESCE(NULLIF($13,''),'skip'), $14, COALESCE($15::int, 60),
-			        COALESCE($16::bool, true), COALESCE($17::text[], '{}'))
+			        COALESCE($16::bool, true), COALESCE($17::text[], '{}'),
+			        COALESCE(NULLIF($18,''), 'workflow'), $19::jsonb, NULLIF($20, '')::uuid, $21::jsonb, $22::jsonb, COALESCE($23::jsonb, '{}'::jsonb))
 			RETURNING id::text`,
 			appID, revisionID, ar.Name, ar.Description, ar.TriggerType, ar.WorkflowName, ar.Enabled,
 			wfID, formID, gridID,
-			ar.CronExpr, ar.Timezone, ar.MisfirePolicy, ar.MaxRetries, ar.RetryBackoffSeconds, ar.FiresOnImport, ar.WatchFields).Scan(&newRuleID); err != nil {
+			ar.CronExpr, ar.Timezone, ar.MisfirePolicy, ar.MaxRetries, ar.RetryBackoffSeconds, ar.FiresOnImport, ar.WatchFields,
+			// A forecast names the grid, metrics and dimensions it reads by
+			// this package's ids: they land on the imported ones. The
+			// importer, a developer, is the one it runs as when no person
+			// starts it.
+			ar.Action, jsonArg(refs.doc(ar.Forecast, jsonRefs{})), importerID, jsonArg(refs.doc(ar.Optimisation, jsonRefs{})), jsonArg(advisorSettings),
+			jsonArg(RemapTriggerConfigWorkflows(refs.doc(ar.TriggerConfig, jsonRefs{}), wfMap))).Scan(&newRuleID); err != nil {
 			return "", fmt.Errorf("automation rule %q: %w", ar.Name, err)
 		}
 		ruleIDs[i] = newRuleID

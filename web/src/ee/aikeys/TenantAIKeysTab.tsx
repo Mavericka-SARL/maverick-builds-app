@@ -1,3 +1,4 @@
+import { AI_PROVIDERS } from "../../consoles/aiProviders";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { KeyRound } from "lucide-react";
@@ -8,13 +9,7 @@ import { Button, Card, Checkbox, Field, InlineAlert, LoadingState, Select, TextI
 
 /** The providers the gateway can build (internal/gateway/ai_handler.go).
  *  Keys must match `buildProvider`, which refuses anything else. */
-const PROVIDERS = [
-  { value: "openai", label: "OpenAI" },
-  { value: "anthropic", label: "Anthropic" },
-  { value: "google", label: "Google (Gemini)" },
-  { value: "mistral", label: "Mistral" },
-  { value: "deepseek", label: "DeepSeek" },
-];
+const PROVIDERS = AI_PROVIDERS;
 
 const EMPTY: TenantAISettings = { provider: "openai", model: "", has_key: false, enforced: false };
 

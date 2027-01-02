@@ -296,6 +296,7 @@ function MetricRow({ m, modelId, percentFractions, allMetrics, dimNames, dims, o
   const dimensionRulesChanged = JSON.stringify(dimensionRules) !== JSON.stringify(m.dimension_rules ?? {});
   const [rowStyle, setRowStyle] = useState<RowStyle>(m.row_style ?? "");
   const [approvalWatch, setApprovalWatch] = useState(m.approval_watch !== false);
+  const [blankAsZero, setBlankAsZero] = useState(m.blank_as_zero === true);
   const [recalcResults, setRecalcResults] = useState<RecalcRow[] | null>(null);
   // The recalc reports revision ids; the banner names them. Fetched only
   // while a banner is showing, for this metric's own model.
@@ -332,7 +333,7 @@ function MetricRow({ m, modelId, percentFractions, allMetrics, dimNames, dims, o
       highlight_rules: highlightRules,
       row_style: rowStyle,
       approval_watch: approvalWatch,
-      ...(isInput ? { closed_when: closedRules } : {}),
+      ...(isInput ? { closed_when: closedRules, blank_as_zero: blankAsZero } : {}),
       // Left out for any other metric: the server drops rules that no
       // longer apply.
       ...(takesInputRules ? { input_rules: inputRules } : {}),
@@ -512,6 +513,17 @@ function MetricRow({ m, modelId, percentFractions, allMetrics, dimNames, dims, o
                 </span>
               </span>
             </label>
+            {isInput && (
+              <label style={{ display: "flex", gap: 6, alignItems: "flex-start", marginTop: 8 }}>
+                <input type="checkbox" aria-label="A blank cell counts as 0" checked={blankAsZero} onChange={e => setBlankAsZero(e.target.checked)} style={{ marginTop: 3 }} />
+                <span>
+                  <Txt>A blank cell counts as 0</Txt>
+                  <span className="mvx-admin-muted">
+                    {" — for an input recorded only where something happened (a promotion flag, a holiday): charts, the AI Advisor and forecasting read its empty cells as 0, and the cell stays empty. Leave it off where empty means not known yet."}
+                  </span>
+                </span>
+              </label>
+            )}
             <div style={{ marginTop: 8 }}>
               <div className="mvx-admin-muted" style={{ marginBottom: 4 }}>Highlight cells (the first rule that holds tints the cell):</div>
               <HighlightRulesEditor rules={highlightRules} onChange={setHighlightRules} pctScale={pctScale}
@@ -576,6 +588,11 @@ function MetricRow({ m, modelId, percentFractions, allMetrics, dimNames, dims, o
             {onTimeGrid && (m.time_summary ?? "sum") !== "sum" && (
               <span title={`Time summary: ${TIME_SUMMARY_HELP[m.time_summary ?? "sum"]}`}>
                 <StatusBadge>time: <Txt>{m.time_summary}</Txt></StatusBadge>
+              </span>
+            )}
+            {m.is_input && m.blank_as_zero && (
+              <span title="An empty cell of this input reads as 0 for charts, the AI Advisor and forecasting.">
+                <StatusBadge>blank = 0</StatusBadge>
               </span>
             )}
             {m.approval_watch === false && (

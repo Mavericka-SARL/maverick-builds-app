@@ -1,3 +1,4 @@
+import { firstParagraph } from "../firstParagraph";
 import React, { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Trash2, Plus, Pencil, RefreshCw, ArrowRight } from "lucide-react";
@@ -599,10 +600,11 @@ export function DevApplicationsTab({
                     </Button>
                   )}
                 </div>
-                {m.description && <p className="mvx-admin-muted mvx-revision-tree__description">{m.description}</p>}
+                {m.description && <p className="mvx-admin-muted mvx-revision-tree__description">{firstParagraph(m.description)}</p>}
                 {editing === `model:${m.id}` && (
                   <DetailsEditor kind="model" id={m.id} tenantId={tenantOfApp.get(app.id) ?? ""} name={m.name} description={m.description ?? ""}
-                    dateFormat={m.date_format ?? ""} percentMode={m.percent_mode ?? "units"} canRename={canEdit(tenantOfApp.get(app.id) ?? "")} onClose={() => setEditing("")} />
+                    dateFormat={m.date_format ?? ""} percentMode={m.percent_mode ?? "units"} canRename={canEdit(tenantOfApp.get(app.id) ?? "")}
+                    canDescribe appId={app.id} onClose={() => setEditing("")} />
                 )}
                   </td>
                 </tr>

@@ -10,6 +10,7 @@
 | Node.js | 24 in CI |
 | npm dependencies | `web/package-lock.json` |
 | PostgreSQL | 16 in the Docker development stack |
+| Python | 3.13, inside the forecasting images (`forecasting/`): its tests run there, so it needs no local install |
 | Buf | 1.69.0 in CI |
 | ogen | v1.20.3, pinned in the `Makefile` (`OGEN_VERSION`) and CI; other versions produce drift |
 
@@ -262,6 +263,12 @@ example `AI_DEFAULT_MODEL_OPENAI=gpt-5.5`) sets that default per deployment. The
 built-in OpenAI default is gpt-6.1-terra (gpt-5-mini until OpenAI shut it down on
 2026-12-11).
 
+The optional services reach the gateway on a listener of its own,
+`SERVICE_PORT` (8092 in Compose) on `SERVICE_HOST` (by default the gateway's
+own host), each signing in with its token: `FORECASTING_TOKEN` or
+`ADVISOR_TOKEN`. A service whose token is empty does not run
+([SELF_HOSTING.md](SELF_HOSTING.md), "Forecasting and the AI Advisor").
+
 ## Migrations are frozen once released
 
 `pkg/migrate` matches an already-applied migration by filename **and**
@@ -292,6 +299,10 @@ development placeholders and must be replaced for any deployed environment.
 - API schema change: run ogen and its drift check.
 - SQL query/schema change: run migrations and the affected package tests.
 - Protobuf change: run `buf lint`, `buf generate`, and Go tests.
+- Forecasting change (`forecasting/`): `forecasting/test-images.sh` builds
+  the core, sandbox and pretrained images and runs the tests in each, as CI's
+  *Forecasting tests* does. A changed lock file or
+  Dockerfile: also `scripts/scan-images.sh docker:<image>` for each image.
 - Access or workflow change: run gateway integration tests with real
   PostgreSQL, including negative authorization cases.
 - UI behavior change: run ESLint, TypeScript, focused Playwright scenarios, and

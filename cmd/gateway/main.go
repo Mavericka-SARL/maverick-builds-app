@@ -28,6 +28,7 @@ import (
 	"github.com/mavericks-engine/mavericks/internal/notification"
 	"github.com/mavericks-engine/mavericks/internal/plan"
 	"github.com/mavericks-engine/mavericks/internal/secretbox"
+	"github.com/mavericks-engine/mavericks/internal/services"
 	"github.com/mavericks-engine/mavericks/internal/startersync"
 	"github.com/mavericks-engine/mavericks/internal/tokenhash"
 	"github.com/mavericks-engine/mavericks/internal/workflow"
@@ -84,6 +85,24 @@ type cfg struct {
 	// GATEWAY_INTERNAL_TOKEN is the token gateways call each other with;
 	// empty: derived from SECRETS_ENCRYPTION_KEY (gateway.InternalToken).
 	GatewayInternalToken string `mapstructure:"GATEWAY_INTERNAL_TOKEN"`
+	// The optional services (gateway.Services): FORECASTING_TOKEN and
+	// ADVISOR_TOKEN are what each service's workers present, empty when that
+	// service is not installed; SERVICE_PORT is the listener they talk to
+	// (0: none, and neither service can connect), on SERVICE_HOST (empty:
+	// as HTTP_HOST). Never published by the proxy.
+	ForecastingToken string `mapstructure:"FORECASTING_TOKEN"`
+	// CUSTOM_CODE=on lets tenants run their own forecasting code in the
+	// sandbox container (stage 5d); ignored on the Playground and with
+	// public sign-up.
+	CustomCode   string `mapstructure:"CUSTOM_CODE"`
+	ProviderCode string `mapstructure:"PROVIDER_CODE"`
+	AdvisorToken string `mapstructure:"ADVISOR_TOKEN"`
+	ServicePort  int    `mapstructure:"SERVICE_PORT"`
+	ServiceHost  string `mapstructure:"SERVICE_HOST"`
+	// SERVICE_MAX_OPEN_JOBS_PER_USER and _PER_TENANT bound the jobs of one
+	// service waiting or running at once (0: 5 per person, 50 per workspace).
+	ServiceMaxOpenPerUser   int `mapstructure:"SERVICE_MAX_OPEN_JOBS_PER_USER"`
+	ServiceMaxOpenPerTenant int `mapstructure:"SERVICE_MAX_OPEN_JOBS_PER_TENANT"`
 	// HTTPHost is the address the gateway listens on. Empty: every interface,
 	// except in DEV_MODE, where it is 127.0.0.1 (listenHost).
 	HTTPHost       string `mapstructure:"HTTP_HOST"`
@@ -505,6 +524,14 @@ func main() {
 	// Model links read their source through the handler's own grid route,
 	// so they run here rather than in the integration worker.
 	modelLinks := gateway.NewModelLinks()
+	// The Forecasting Engine and the AI Advisor, each when its token is set.
+	svc := gateway.NewServices(gateway.ServicesConfig{ForecastingToken: c.ForecastingToken, AdvisorToken: c.AdvisorToken,
+		SharedSecret: os.Getenv("SECRETS_ENCRYPTION_KEY"), MaxOpenPerUser: c.ServiceMaxOpenPerUser, MaxOpenPerTenant: c.ServiceMaxOpenPerTenant,
+		CustomCode: c.CustomCode == "on" || c.CustomCode == "true", ProviderCode: c.ProviderCode == "on" || c.ProviderCode == "true",
+		ProviderBaseURL: os.Getenv("PROVIDER_CODE_BASE_URL")})
+	if (c.CustomCode == "on" || c.CustomCode == "true") && (c.Playground || c.SignupEnabled) {
+		log.Warn().Msg("CUSTOM_CODE is ignored on the Playground and with public sign-up: tenants there do not trust one another")
+	}
 	// Retiring unused workspaces (internal/dormancy) deletes through the
 	// handler's one tenant deletion path.
 	tenantDeleter := gateway.NewTenantDeleter()
@@ -538,6 +565,7 @@ func main() {
 			TokenClients: splitList(c.TokenClients),
 			MCP:          mcpConfig(c, log),
 			ModelLinks:   modelLinks,
+			Services:     svc,
 		})),
 		"gateway",
 		otelhttp.WithMessageEvents(otelhttp.ReadEvents, otelhttp.WriteEvents),
@@ -647,6 +675,19 @@ func main() {
 			once(func() { capTenants(bgCtx, dbPool, false, blog) })
 		}
 		go modelLinks.Run(bgCtx, dbPool, customerID, blog, id, gate)
+		// Forecasts automation started: what is done once they end, and the
+		// workflow steps whose forecast is still to start
+		// (gateway.Services.RunFollowUps).
+		go svc.RunFollowUps(bgCtx, dbPool, customerID, blog, gate)
+		// The AI Advisor's daily digests, each at its person's hour.
+		go svc.RunAdvisorDigests(bgCtx, dbPool, blog, gate)
+		// KPI thresholds, and workflow steps that came past due (G5).
+		go svc.RunTriggerChecks(bgCtx, dbPool, blog, gate)
+		// A job stored just before a stop, whose hint was not written, is
+		// found again (gateway.Services.RehintAll).
+		if customerID != "" {
+			once(func() { svc.RehintAll(bgCtx, dbPool, customerID) })
+		}
 	}
 	if router != nil {
 		// Each tenant's next scheduled item, for the loops above: a quiet
@@ -660,7 +701,12 @@ func main() {
 			},
 			func(ctx context.Context, p *pgxpool.Pool) (time.Time, error) {
 				return (&notification.Reminder{Store: notification.NewStore(p)}).NextAt(ctx)
-			})
+			},
+			func(ctx context.Context, p *pgxpool.Pool) (time.Time, error) {
+				return services.NewStore(p).NextFollowUpAt(ctx)
+			},
+			gateway.AdvisorDigestNextAt,
+			gateway.TriggerChecksNextAt)
 		waker.Start(schedCtx)
 		router.SetWaker(waker)
 		// In the Playground only, workspaces nobody uses are told, then
@@ -687,6 +733,8 @@ func main() {
 	// (gateway.PassOwners), when the internal listener is configured.
 	owners, internalSrv := startPassOwners(schedCtx, c, pool, router, devMode, log)
 
+	serviceSrv := startServiceListener(c, svc, devMode, log)
+
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGTERM, syscall.SIGINT)
 
@@ -710,9 +758,48 @@ func main() {
 	if internalSrv != nil {
 		_ = internalSrv.Shutdown(context.Background())
 	}
+	if serviceSrv != nil {
+		_ = serviceSrv.Shutdown(context.Background())
+	}
 	if err := srv.Shutdown(context.Background()); err != nil {
 		log.Error().Err(err).Msg("shutdown error")
 	}
+}
+
+// startServiceListener serves the optional services' workers on
+// SERVICE_PORT (gateway.Services); nil when it is not set.
+func startServiceListener(c cfg, svc *gateway.Services, devMode bool, log zerolog.Logger) *http.Server {
+	if c.ServicePort <= 0 {
+		if c.ForecastingToken != "" || c.AdvisorToken != "" {
+			log.Warn().Msg("a service token is set but SERVICE_PORT is not: the Forecasting Engine and the AI Advisor cannot connect")
+		}
+		return nil
+	}
+	host := c.ServiceHost
+	if host == "" {
+		host = listenHost(c.HTTPHost, devMode)
+	}
+	// A stop ends the workers' claims held open at once, answered "no work"
+	// (they ask again elsewhere), instead of waiting up to 25 s for each.
+	base, cancel := context.WithCancel(context.Background())
+	srv := &http.Server{
+		Addr:              net.JoinHostPort(host, strconv.Itoa(c.ServicePort)),
+		Handler:           svc.Handler(),
+		BaseContext:       func(net.Listener) context.Context { return base },
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       2 * time.Minute,
+		WriteTimeout:      10 * time.Minute, // a large read, or a claim held open
+		IdleTimeout:       2 * time.Minute,
+	}
+	srv.RegisterOnShutdown(cancel)
+	go func() {
+		log.Info().Str("address", srv.Addr).Bool("forecasting", c.ForecastingToken != "").Bool("advisor", c.AdvisorToken != "").
+			Msg("listener for the optional services' workers")
+		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			log.Error().Err(err).Msg("the optional services' listener stopped: their workers cannot connect")
+		}
+	}()
+	return srv
 }
 
 // startPassOwners starts the internal listener and the ownership router

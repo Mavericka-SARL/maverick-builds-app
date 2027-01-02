@@ -1,6 +1,6 @@
 import { useState, Suspense } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Boxes, Users, ScrollText, Server, KeyRound, Bell, Sparkles, Fingerprint, UserPlus, BarChart3, Palette, Layers, Link2, MessageSquare, ShieldCheck, LogIn } from "lucide-react";
+import { Boxes, Users, ScrollText, Server, KeyRound, Bell, Sparkles, Fingerprint, UserPlus, BarChart3, Palette, Layers, Link2, MessageSquare, Gauge, ShieldCheck, LogIn } from "lucide-react";
 import { api } from "../../api/client";
 import { SettingsScopePicker, DEPLOYMENT_SCOPE } from "./SettingsScopePicker";
 import { UsersScopePicker } from "./UsersScopePicker";
@@ -8,10 +8,10 @@ import { ALL_PEOPLE, peopleIn } from "./people";
 import { computeAssignableRoles, canManageResourceAccess } from "../admin/roles";
 import { PageLayout, LoadingState, ErrorState } from "../../ui";
 import { tabId, localTab, sectionOf, type ConsoleSection, type SectionId, type SectionInput } from "../../router/sections";
-import { InfraNodesTab, SecurityCheckTab, SignInsTab, LicenseTab, PlansTab, NotificationSettingsTab, ModelLinksTab, ChatConnectorSettingsTab, AIPolicyCard, TenantAIKeysTab, SsoTab, ScimTab, UsageTab, BrandingTab, ApplicationsView, AuditView, UsersPanel } from "./screens";
+import { InfraNodesTab, SecurityCheckTab, SignInsTab, LicenseTab, PlansTab, NotificationSettingsTab, ModelLinksTab, ChatConnectorSettingsTab, AIPolicyCard, ServiceLimitsTab, AdvisorKeyTab, AIKeysTab, TenantAIKeysTab, SsoTab, ScimTab, UsageTab, BrandingTab, ApplicationsView, AuditView, UsersPanel } from "./screens";
 
 /** Tabs whose content is one tenant's (or the deployment's) settings. */
-const SCOPED_TABS = new Set<string>(["security", "sign-ins", "notifications", "chat-connector", "ai-keys", "sso", "scim", "branding", "audit"]);
+const SCOPED_TABS = new Set<string>(["security", "sign-ins", "notifications", "chat-connector", "job-limits", "ai-keys", "sso", "scim", "branding", "audit"]);
 /** Of those, the ones with a deployment-wide row to inherit from. */
 const DEPLOYMENT_ROW_TABS = new Set<string>(["security", "sign-ins", "notifications", "ai-keys", "audit"]);
 
@@ -20,8 +20,8 @@ function tenantChosen(scope: "platform" | "tenant", settingsScope: string): bool
   return scope === "tenant" || settingsScope !== DEPLOYMENT_SCOPE;
 }
 
-type Tab = "applications" | "users" | "security" | "sign-ins" | "audit" | "usage" | "model-links" | "notifications" | "chat-connector" | "ai-keys" | "sso" | "scim" | "branding" | "plans" | "infra" | "license";
-const TAB_LABELS: Record<Tab, string> = { applications: "Applications", users: "Users", security: "Security check", "sign-ins": "Sign-ins", audit: "Audit Log", usage: "Usage", "model-links": "Model links", notifications: "Notification delivery", "chat-connector": "Chat connector", "ai-keys": "AI keys", sso: "Single sign-on", scim: "Provisioning (SCIM)", branding: "Branding", plans: "Editions", infra: "Infrastructure", license: "License" };
+type Tab = "applications" | "users" | "security" | "sign-ins" | "audit" | "usage" | "model-links" | "notifications" | "chat-connector" | "job-limits" | "ai-keys" | "sso" | "scim" | "branding" | "plans" | "infra" | "license";
+const TAB_LABELS: Record<Tab, string> = { applications: "Applications", users: "Users", security: "Security check", "sign-ins": "Sign-ins", audit: "Audit Log", usage: "Usage", "model-links": "Model links", notifications: "Notification delivery", "chat-connector": "Chat connector", "job-limits": "Job limits", "ai-keys": "AI keys", sso: "Single sign-on", scim: "Provisioning (SCIM)", branding: "Branding", plans: "Editions", infra: "Infrastructure", license: "License" };
 
 /**
  * The administration section of the console — Applications (models,
@@ -79,6 +79,9 @@ export function useAdminSection({ enabled, tab, setTab, scope }: SectionInput & 
     // Whether people may change grid data and records from ChatGPT or Claude: one
     // tenant's call, with no deployment row.
     { id: t("chat-connector"), label: TAB_LABELS["chat-connector"], icon: <MessageSquare size={16} /> },
+    // How many forecasts (and Advisor jobs) one person and the tenant may have
+    // open at once: one tenant's call, within the installation's.
+    { id: t("job-limits"), label: TAB_LABELS["job-limits"], icon: <Gauge size={16} /> },
     // So is the AI key. The tab always shows: on a non-enterprise edition it
     // renders the feature gate, which is how an admin learns the option
     // exists at all.
@@ -151,7 +154,8 @@ export function useAdminSection({ enabled, tab, setTab, scope }: SectionInput & 
           {cur === "notifications" && <NotificationSettingsTab />}
           {cur === "chat-connector" && tenantChosen(scope, settingsScope) && <ChatConnectorSettingsTab />}
           {cur === "ai-keys" && tenantChosen(scope, settingsScope) && <AIPolicyCard />}
-          {cur === "ai-keys" && <TenantAIKeysTab />}
+          {cur === "job-limits" && tenantChosen(scope, settingsScope) && <ServiceLimitsTab />}
+          {cur === "ai-keys" && <AIKeysTab developer={<TenantAIKeysTab />} advisor={tenantChosen(scope, settingsScope) ? <AdvisorKeyTab /> : null} />}
           {cur === "usage" && <UsageTab scope={scope} />}
           {cur === "model-links" && <ModelLinksTab />}
           {cur === "sso" && tenantChosen(scope, settingsScope) && <SsoTab />}

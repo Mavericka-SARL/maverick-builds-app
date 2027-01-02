@@ -11,13 +11,14 @@ import { shortcutsUserKey, useShortcuts, type DashboardShortcut } from "../shell
 import { PersonaSwitcher } from "../shell/PersonaSwitcher";
 import { PlanBanner } from "../shell/PlanBanner";
 import { SecurityUpdateBanner } from "../shell/SecurityUpdateBanner";
+import { SelectionReplacedBanner } from "../shell/SelectionReplacedBanner";
 import { UserMenu } from "../shell/UserMenu";
 import { useBusinessSection } from "../consoles/business/BusinessConsole";
 import { useModelSwitches } from "../consoles/business/modelSelection";
 import { useBusinessAdminSection } from "../consoles/business-admin/section";
 import { useDeveloperSection } from "../consoles/developer/DeveloperConsole";
 import { useAdminSection } from "../consoles/platform-admin/section";
-import { OPEN_TAB_KEY, enabledSections, linkedTab, pageTab, resolveTab, sectionOf, tabId, type ConsoleSection, type SectionId } from "./sections";
+import { LINKED_RESOURCES, OPEN_TAB_KEY, enabledSections, linkedTab, pageTab, resolveTab, sectionOf, tabId, type ConsoleSection, type SectionId } from "./sections";
 import { ConsolePageContext, parsePageLink, resolvePageLink } from "./pageLinks";
 import { useDemo } from "../api/useDemo";
 import { DateFormatContext } from "../consoles/dateFormat";
@@ -79,6 +80,25 @@ export default function UnifiedConsole() {
     useAdminSection({ ...input("platform-admin"), scope: "platform" }),
   ];
   const sections = candidates.filter((s): s is ConsoleSection => s !== null);
+  // A link that names a resource — an AI Advisor notification's e-mail,
+  // "…/?resource=advisor_insight&id=…" — opens it as clicking the
+  // notification does, once a section can; the address keeps no trace of it.
+  const [linkedResource, setLinkedResource] = useState<{ type: string; id: string } | null>(() => {
+    const url = new URL(window.location.href);
+    const type = url.searchParams.get("resource") ?? "";
+    const id = url.searchParams.get("id") ?? "";
+    if (url.searchParams.has("resource")) {
+      url.searchParams.delete("resource");
+      url.searchParams.delete("id");
+      window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+    }
+    return LINKED_RESOURCES.includes(type) && id ? { type, id } : null;
+  });
+  useEffect(() => {
+    if (!linkedResource) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- a link is followed once, as soon as a section can open it
+    if (sections.some((s) => s.onNotificationNavigate?.(linkedResource.type, linkedResource.id))) setLinkedResource(null);
+  }, [linkedResource, sections]);
   // The open model's date format, for every page — the inbox and history
   // too, not only dashboards (which provide their own model's).
   const { data: demo } = useDemo(undefined, { enabled: ids.some((id) => id === "business" || id === "business-admin" || id === "developer") });
@@ -203,6 +223,7 @@ export default function UnifiedConsole() {
     >
       <SecurityUpdateBanner />
       <PlanBanner />
+      <SelectionReplacedBanner appId={demo?.app_id} modelId={demo?.model_id} />
       {/* A model switch opens the page again in the new model; the sidebar
           and header stay (consoles/business/modelSelection). */}
       <DateFormatContext.Provider value={demo?.date_format ?? ""}>

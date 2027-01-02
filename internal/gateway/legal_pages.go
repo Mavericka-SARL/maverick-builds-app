@@ -11,6 +11,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/mavericks-engine/mavericks/internal/services"
 )
 
 // GET /terms and GET /privacy: the two documents as finished HTML, rendered
@@ -91,7 +93,11 @@ func (h *handler) builtinLegalDocument(ctx context.Context, r *http.Request, doc
 		return legalDocument{}, false
 	}
 	if doc == "privacy" {
-		return privacyDocument(l, product, h.mcp.Enabled), true
+		return privacyDocument(l, product, privacyFacts{
+			ChatConnector: h.mcp.Enabled,
+			Advisor:       h.services.Installed(services.Advisor),
+			ProviderCode:  h.services != nil && h.services.cfg.ProviderCode,
+		}), true
 	}
 	return termsDocument(l, product, h.signupPlanFacts(ctx)), true
 }

@@ -1,0 +1,30 @@
+# The pretrained engine on the machine's NVIDIA GPU: ./setup.sh services ...
+# gpu adds this file to COMPOSE_FILE and sets PRETRAINED_GPU=on, which builds
+# the GPU image on this server (below). Needs a
+# Linux x86-64 server with an NVIDIA driver for CUDA 13 and the NVIDIA
+# Container Toolkit; Docker refuses to start the engine without them.
+#
+#   docker compose exec pretrained python -m mvx_forecasting.gpucheck
+#
+# says whether the engine uses the GPU, and forecasts the same as on the CPU.
+services:
+  pretrained:
+    platform: linux/amd64
+    # Built here, from this checkout's source: releases do not publish the
+    # GPU image, whose NVIDIA libraries come under NVIDIA's own licences
+    # (owner, 2027-01-02). ./setup.sh services ... gpu and ./setup.sh upgrade
+    # build it; docker compose pull leaves it alone.
+    image: mavericks-forecasting-pretrained-gpu:local
+    build:
+      context: ../..
+      dockerfile: forecasting/Dockerfile.pretrained
+      args:
+        TORCH: cuda
+    pull_policy: build
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]

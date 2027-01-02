@@ -20,6 +20,9 @@ import { readKeptChoice, writeKeptChoice } from "../keptChoice";
 import { DashboardContextSyncProvider } from "../DashboardContextSyncProvider";
 import { modelMetaQuery } from "../modelDataQueries";
 import { ChartWidget } from "../dashboard/lazyChart";
+import { ForecastWidget, OptimisationWidget } from "../dashboard/lazyForecast";
+import { AskAdvisorButton } from "./AskAdvisorButton";
+import { InsightsWidget } from "./InsightsWidget";
 import { FormPanel } from "./FormPanel";
 import { BoardPanel } from "./BoardPanel";
 import { GanttPanel } from "./GanttPanel";
@@ -37,7 +40,7 @@ import { memberFormatAt } from "./memberFormat";
 // a fixed height + overflow:hidden) so taller-than-designed content grows
 // the row instead of getting silently clipped. See INTRINSIC_HEIGHT_WIDGET_TYPES
 // for why small widgets don't stretch to match a taller row-mate.
-export function DashboardWidgetGrid({ widgets, ctx, dashboardId, selectorBar, onOpenInstance }: { widgets: DashboardWidget[]; ctx: DemoContext; dashboardId?: string; selectorBar?: SelectorBarEntry[]; onOpenInstance?: (instanceId: string) => void }) {
+export function DashboardWidgetGrid({ widgets, ctx, dashboardId, selectorBar, onOpenInstance, seed }: { widgets: DashboardWidget[]; ctx: DemoContext; dashboardId?: string; selectorBar?: SelectorBarEntry[]; onOpenInstance?: (instanceId: string) => void; seed?: Record<string, string> }) {
   // Widgets keep the design canvas's coordinates: placed and sized in 20px
   // columns exactly as in Design, so Design and Preview stay identical.
   // Pinning 60 columns squeezed or cut anything designed beyond 1200px
@@ -45,14 +48,14 @@ export function DashboardWidgetGrid({ widgets, ctx, dashboardId, selectorBar, on
   // own widgets (DashboardBody); wider than the viewport, it scrolls sideways
   // rather than reflowing.
   const bar = (selectorBar ?? []).filter(e => e.dimension_id);
-  const barKey = bar.map(e => `${e.dimension_id}=${e.default ?? ""}`).join(",");
+  const barKey = bar.map(e => `${e.dimension_id}=${e.default ?? ""}`).join(",") + (seed ? "|" + JSON.stringify(seed) : "");
   // The bar is part of the key: a changed bar (the designer's Preview)
   // starts the shared selection, and who follows it, again.
   return (
     // The model's date format, for every widget that shows or takes a date.
     <DateFormatContext.Provider value={ctx.date_format ?? ""}>
       <DashboardBody key={`${dashboardId ?? "default"}|${barKey}`} widgets={widgets} ctx={ctx} bar={bar}
-        onOpenInstance={onOpenInstance} />
+        onOpenInstance={onOpenInstance} seed={seed} />
     </DateFormatContext.Provider>
   );
 }
@@ -105,7 +108,7 @@ function ScrollSegment({ children }: { children: React.ReactNode }) {
   );
 }
 
-function DashboardBody({ widgets, ctx, bar, onOpenInstance }: { widgets: DashboardWidget[]; ctx: DemoContext; bar: SelectorBarEntry[]; onOpenInstance?: (instanceId: string) => void }) {
+function DashboardBody({ widgets, ctx, bar, onOpenInstance, seed }: { widgets: DashboardWidget[]; ctx: DemoContext; bar: SelectorBarEntry[]; onOpenInstance?: (instanceId: string) => void; seed?: Record<string, string> }) {
   // The bar stands above the first row with a widget that follows it, so a
   // changed selector shows its effect right below it; rows above (a grid
   // with the scenarios as columns, text) ignore it. Until a widget says it
@@ -223,6 +226,7 @@ function DashboardBody({ widgets, ctx, bar, onOpenInstance }: { widgets: Dashboa
                 } as unknown as React.CSSProperties}
               >
                 <DashboardSlotContext.Provider value={widget.id}>
+                  {full?.id !== widget.id && <AskAdvisorButton widget={widget} ctx={ctx} />}
                   {FULL_SCREEN_TYPES.has(widget.widget_type) && full?.id !== widget.id && (
                     <button type="button" className="mvx-dash-cell__expand" title="Full screen"
                       aria-label={`Full screen: ${widget.title || widget.widget_type.replace(/_/g, " ")}`}
@@ -268,9 +272,13 @@ function DashboardBody({ widgets, ctx, bar, onOpenInstance }: { widgets: Dashboa
   return (
     <DashboardContextSyncProvider
       reserved={bar.map(e => e.dimension_id)}
-      initial={Object.fromEntries(bar
-        .map(e => [e.dimension_id, (e.keep_choice ? readKeptChoice(ctx.model_id, e.dimension_id) : undefined) ?? e.default] as const)
-        .filter((kv): kv is readonly [string, string] => !!kv[1]))}
+      initial={{
+        ...Object.fromEntries(bar
+          .map(e => [e.dimension_id, (e.keep_choice ? readKeptChoice(ctx.model_id, e.dimension_id) : undefined) ?? e.default] as const)
+          .filter((kv): kv is readonly [string, string] => !!kv[1])),
+        // A notification's finding: its members, chosen on opening.
+        ...seed,
+      }}
       followBar={bar.length > 0 ? followBar : undefined}
     >
       {segment(rows.slice(0, barRow), "above")}
@@ -467,6 +475,12 @@ export function WidgetRenderer({ widget, ctx, onOpenInstance }: { widget: Dashbo
     inner = <Suspense fallback={<LoadingState />}><ChartWidget widget={widget} ctx={ctx} /></Suspense>;
   } else if (widget.widget_type === "metric_kpi" && widget.ref_id) {
     inner = <MetricKpiWidget metricId={widget.ref_id} ctx={ctx} widgetProps={widget.widget_props ?? undefined} title={widget.show_title && widget.title ? widget.title : undefined} />;
+  } else if (widget.widget_type === "forecast") {
+    inner = <Suspense fallback={<LoadingState />}><ForecastWidget widgetId={widget.id} title={widget.show_title && widget.title ? widget.title : undefined} /></Suspense>;
+  } else if (widget.widget_type === "optimisation") {
+    inner = <Suspense fallback={<LoadingState />}><OptimisationWidget widgetId={widget.id} title={widget.show_title && widget.title ? widget.title : undefined} /></Suspense>;
+  } else if (widget.widget_type === "advisor_insights") {
+    inner = <InsightsWidget widget={widget} ctx={ctx} />;
   } else if (widget.widget_type === "import" && widget.ref_id) {
     inner = (
       <div className="mvx-panel" style={{ padding: 16 }}>
@@ -477,13 +491,13 @@ export function WidgetRenderer({ widget, ctx, onOpenInstance }: { widget: Dashbo
 
   if (!inner) return null;
 
-  const isNoPad = widget.widget_type === "grid" || widget.widget_type === "form" || widget.widget_type === "chart" || widget.widget_type === "image";
+  const isNoPad = widget.widget_type === "grid" || widget.widget_type === "form" || widget.widget_type === "chart" || widget.widget_type === "image" || widget.widget_type === "forecast" || widget.widget_type === "optimisation";
   const widgetLabel = widget.title || widget.widget_type.replace(/_/g, " ");
 
   // A grid, a records list, a board, a Gantt and a KPI tile carry their
   // title in their own header or card; the others get a title band above
   // them (a Gantt showed its title twice, 2026-11-27).
-  const titleInside = widget.widget_type === "grid" || widget.widget_type === "form" || widget.widget_type === "board" || widget.widget_type === "gantt" || widget.widget_type === "metric_kpi"
+  const titleInside = widget.widget_type === "advisor_insights" || widget.widget_type === "grid" || widget.widget_type === "form" || widget.widget_type === "board" || widget.widget_type === "gantt" || widget.widget_type === "metric_kpi" || widget.widget_type === "forecast" || widget.widget_type === "optimisation"
     || (BUTTON_WIDGET_TYPES.has(widget.widget_type) && !buttonTitleBand(widget));
   if (widget.show_title && widget.title && !titleInside) {
     return (
@@ -954,6 +968,8 @@ export function AutomationButtonWidget({ ruleId, label, buttonColor, corners, ct
             ) : (
               <>Run started — instance <code>{instanceId.slice(0, 8)}</code></>
             )
+          ) : trigger.data?.service_job_id ? (
+            <>Forecast started — it is saved when it ends; you are told if it fails.</>
           ) : (
             <>Started, but no instance was recorded.</>
           )}
@@ -972,6 +988,7 @@ function triggerWhen(triggerType: string): string {
     case "form_approval": return "when a record is approved";
     case "record_updated": return "when a record changes";
     case "grid_change": return "when grid values change";
+    case "forecast_finished": return "when a forecast finishes";
     case "schedule": return "on its schedule";
     case "integration_completed": return "when an integration run completes";
     case "integration_failed": return "when an integration run fails";

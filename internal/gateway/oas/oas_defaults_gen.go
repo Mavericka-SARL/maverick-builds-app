@@ -44,6 +44,10 @@ func (s *AutomationRuleRequest) setDefaults() {
 		val := bool(true)
 		s.FiresOnImport.SetTo(val)
 	}
+	{
+		val := AutomationRuleRequestAction("workflow")
+		s.Action.SetTo(val)
+	}
 }
 
 // setDefaults set default value of fields.
@@ -203,6 +207,22 @@ func (s *ExportSpec) setDefaults() {
 	{
 		val := bool(false)
 		s.FollowSelector.SetTo(val)
+	}
+}
+
+// setDefaults set default value of fields.
+func (s *ForecastDefinitionSave) setDefaults() {
+	{
+		val := ForecastDefinitionSaveValues("selected")
+		s.Values.SetTo(val)
+	}
+}
+
+// setDefaults set default value of fields.
+func (s *ForecastWidgetRun) setDefaults() {
+	{
+		val := ForecastWidgetRunSelection("auto")
+		s.Selection.SetTo(val)
 	}
 }
 

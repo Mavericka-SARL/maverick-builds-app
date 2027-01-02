@@ -6,13 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
-
-	"github.com/mavericks-engine/mavericks/internal/calculation"
-	"github.com/mavericks-engine/mavericks/pkg/auditlog"
 )
 
 // Copying values from one member to another — the plan into the budget, one
@@ -160,22 +156,22 @@ func (h *handler) baCopyValues(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	cells := make([]preparedCell, 0, len(sources))
+	// The one all-or-nothing write (cell_set.go). The metrics' formats are
+	// known from the values read; their labels and dimensions are read once.
+	cells := make([]cellBatchCell, 0, len(sources))
 	infos := map[string]cellMetricInfo{}
-	var refused []cellBatchRefusal
 	for _, s := range sources {
-		req := writebackReq{ModelID: modelID, RevisionID: revisionID, MetricID: s.metricID, DimCodes: s.codes}
+		c := cellBatchCell{MetricID: s.metricID, DimCodes: s.codes}
 		switch {
 		case s.text != nil:
-			req.Text = s.text
+			c.Text = s.text
 		case s.value != nil:
-			req.Value = *s.value
+			c.Value = *s.value
 		default:
 			continue
 		}
-		info, known := infos[s.metricID]
-		if !known {
-			info = cellMetricInfo{format: s.format}
+		if _, known := infos[s.metricID]; !known {
+			info := cellMetricInfo{format: s.format}
 			var lerr error
 			_ = h.db.QueryRow(ctx, `SELECT COALESCE(NULLIF(label,''), name) FROM model.metric_def WHERE id=$1::uuid`, s.metricID).Scan(&info.label)
 			if info.gridName, info.dims, lerr = h.metricOwnDimensions(ctx, s.metricID); lerr != nil {
@@ -184,56 +180,20 @@ func (h *handler) baCopyValues(w http.ResponseWriter, r *http.Request) {
 			}
 			infos[s.metricID] = info
 		}
-		c, ref := h.prepareCell(ctx, a, revisionID, req, info)
-		if ref != nil {
-			if len(refused) < 20 {
-				refused = append(refused, cellBatchRefusal{MetricID: s.metricID, Status: ref.status, Code: ref.code, Error: ref.message})
-			}
-			if ref.status >= http.StatusInternalServerError {
-				jsonErr(w, errors.New(ref.message), ref.status)
-				return
-			}
-			continue
-		}
 		cells = append(cells, c)
 	}
-	if len(refused) > 0 {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusUnprocessableEntity)
-		_ = json.NewEncoder(w).Encode(map[string]any{
-			"error":   fmt.Sprintf("some values cannot be written to %s (a lock or an access rule); nothing was copied", body.To),
-			"refused": refused,
-		})
+	res, err := h.writeCellSet(ctx, a, cellSet{ModelID: modelID, RevisionID: revisionID, Cells: cells, Infos: infos},
+		cellSetOptions{Op: "copy_values", DryRun: body.DryRun, KeepRefusals: 20, Recalc: recalcBackground, FireGridChange: true,
+			Audit: map[string]string{"via": "copy_values", "dimension": dimName, "from": body.From, "to": body.To, "only": onlyText(body.Only)}})
+	if err != nil {
+		h.writeCellSetErr(w, err, fmt.Sprintf("some values cannot be written to %s (a lock or an access rule); nothing was copied", body.To))
 		return
 	}
-	if body.DryRun {
-		jsonOK(w, map[string]any{"cells": len(cells), "dry_run": true})
-		return
+	answer := map[string]any{"cells": res.Cells, "dry_run": body.DryRun}
+	if res.Recalculating {
+		answer["recalculating"] = true
 	}
-	if err := h.checkCellLimits(ctx, modelID, cells); err != nil {
-		h.jsonLimitErr(w, err)
-		return
-	}
-	if err := h.storeCells(ctx, modelID, revisionID, a.UserID, cells); err != nil {
-		jsonErr(w, err, http.StatusInternalServerError)
-		return
-	}
-	done := context.WithoutCancel(ctx)
-	auditlog.Log(done, h.db.For(done), h.log, auditlog.Fields{
-		Category: auditlog.CategoryDataChange, EventType: auditlog.EventCellsWritten,
-		ActorUserID: a.UserID, ActorRole: strings.Join(a.Roles, ","),
-		ResourceType: "revision", ResourceID: revisionID, RevisionID: revisionID,
-		Metadata: map[string]string{"model_id": modelID, "cells": strconv.Itoa(len(cells)), "via": "copy_values",
-			"dimension": dimName, "from": body.From, "to": body.To, "only": onlyText(body.Only)},
-	})
-	go func() { //nolint:contextcheck
-		calcLog := h.log.With().Str("op", "copy_values").Logger()
-		scheduler := calculation.NewScheduler(calcLog, calculation.NewStore(h.db.For(done)))
-		if err := recalcWrittenCells(done, scheduler, modelID, revisionID, cells); err != nil {
-			h.log.Warn().Err(err).Msg("recalc failed after copying values")
-		}
-	}()
-	jsonOK(w, map[string]any{"cells": len(cells), "dry_run": false})
+	jsonOK(w, answer)
 }
 
 // copyValuesSlice resolves a copy's "only": each dimension of the revision

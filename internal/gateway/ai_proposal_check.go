@@ -165,6 +165,7 @@ func (h *handler) runStepsOn(ctx context.Context, tx pgx.Tx, sessionID, modelID,
 	// run or a trigger reaches outside the database and is left to the
 	// confirmation.
 	a, aerr := h.actorByUserID(ctx, userID)
+	checkRule, checkWidget, checkSteps := h.dryRunModelChecks(tx, modelID)
 	ex := aiassistant.NewDryRunWriteExecutor(tx, modelID, revID, userID).WithHooks(aiassistant.Hooks{
 		SaveConnector: func(ctx context.Context, req aiassistant.ConnectorSave) (string, error) {
 			if aerr != nil {
@@ -190,6 +191,15 @@ func (h *handler) runStepsOn(ctx context.Context, tx pgx.Tx, sessionID, modelID,
 			return "", aiassistant.ErrNotDryRunnable
 		},
 		CheckMetrics: live.CheckMetrics, CheckMembers: live.CheckMembers,
+		CheckRule: checkRule, CheckWidget: checkWidget, CheckWorkflowSteps: checkSteps,
+		// The model's AI Advisor settings: checked, not set, unless they
+		// name something this plan makes (checked once confirmed).
+		SetAdvisor: func(ctx context.Context, tool string, params json.RawMessage) (string, error) {
+			if h.madeInPlan(ctx, tx, idsInText.FindAllString(string(params), -1)) {
+				return "", aiassistant.ErrNotDryRunnable
+			}
+			return h.aiSetAdvisor(ctx, modelID, userID, tool, params, true)
+		},
 		ImportFile: func(ctx context.Context, req aiassistant.FileImportRequest) (string, error) {
 			return h.aiCheckImportFile(ctx, tx, sessionID, userID, req)
 		},

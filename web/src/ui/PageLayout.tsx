@@ -31,7 +31,7 @@ export function PageLayout({
 }: PageLayoutProps) {
   const widthClass = width === "full" ? "" : `mvx-page--${width}`;
   return (
-    <main className={["mvx-page", widthClass, className].filter(Boolean).join(" ")}>
+    <div className={["mvx-page", widthClass, className].filter(Boolean).join(" ")}>
       {(title || subtitle || meta || actions) && (
         <header className="mvx-page__header">
           <div>
@@ -48,7 +48,7 @@ export function PageLayout({
         </header>
       )}
       {children}
-    </main>
+    </div>
   );
 }
 

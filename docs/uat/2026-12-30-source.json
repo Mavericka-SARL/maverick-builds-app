@@ -1,0 +1,48 @@
+{
+  "recorded_at_utc": "2026-12-30T11:32:54.541000+00:00",
+  "source_worktree": "~/Downloads/advisor-forecasting/engine",
+  "branch": "feat/advisor-forecasting",
+  "head": "7573db486ac87e7adbdf51ecf2f1990279c343f1",
+  "working_tree_modified": true,
+  "sha256": {
+    "web/src/consoles/developer/ForecastingTab.tsx": "f8a4f3a3024a856e78e0e096f9feba72b240bc388376e5fe80facb5cf497231e",
+    "web/src/consoles/developer/ForecastWidgetSettings.tsx": "11ecc2d7c9854fb5b687b1b2c268a18d98b8f274792fb1be2888a2d9b2811e80",
+    "web/src/consoles/developer/OptimisationWidgetSettings.tsx": "e01fa678631706f4da29e8181dfb46c481dcf23d569e74dc597b06b124243b1d",
+    "web/src/consoles/dashboard/ForecastWidget.tsx": "74d4d49cc49870068bfc05b95c3d3017d77710c954d377f5efbd766d55705d5f",
+    "web/src/consoles/dashboard/OptimisationWidget.tsx": "85a46c9e17952742bbcdc34f56012ba7194e2b99731bedd00414c374324bfb8f",
+    "web/src/consoles/dashboard/useBarFilters.ts": "0f9c134ab4f7b8c71acef4f5af4ac3753083abc52d5d421496a2edd87884f050",
+    "web/src/ui/ChipPicks.tsx": "7a184f4989015ca74a2d1040c6c538880a040cdc670c1f200519362b8e44e727",
+    "internal/gateway/forecast_widget_save.go": "9345b6babb0216a07489840a7b2a1cdef226aefff05f63b4dbfb84d109d2a459",
+    "internal/gateway/optimisation.go": "ed4d04e3e99585969568b3646fbfb133bf6d15d41d982b242411864cca5f30b8",
+    "forecasting/mvx_forecasting/library.py": "ecd85462a3940e03866679ce9576540b64a26881bad130fcfb219fc31a8569f4",
+    "forecasting/mvx_forecasting/forecast.py": "3ea9dcd60a3c2d04a913d466c6d525d3b03f23d380b55ee6d0275b837f57556c",
+    "forecasting/mvx_forecasting/optimise.py": "d02d1ff8053dde11da2763ba05b9b8da667250d48134798f93d3211e4985484c",
+    "web/src/ui/SearchSelect.tsx": "2bcdd8be201d6f9d0f255c2b13c522668252a1a59309c9b27881a13221430bca",
+    "web/src/consoles/dashboard/planFingerprint.ts": "0893303c4a539c7ce998859891959a910c6b8e7d4eebdcb7bf56f81dad26d04b",
+    "web/src/consoles/dashboard/metricFormat.ts": "17c21be715eb0516da612c302398ebc77a2213a283a0bbe6d8ee6432db08c72b",
+    "web/src/consoles/developer/AIArchitecture.tsx": "5af1d3c3170e7fe522b224774c581e45ec2eb6d53cfea9e390e9fb31a1a17a4f",
+    "web/src/consoles/developer/DependencyGraphPage.tsx": "dd7d57e6afffb46cdc917742f2e964a264da61b5be2e6cfcd239d3a632ffd9a7",
+    "internal/gateway/forecast_widget.go": "9ac32880b0fabaf6ef71f26baa58883bf9ecf46d2f77b48aa7cb8d3a5b78b2b9",
+    "internal/gateway/optimisation_auto.go": "ba0cabb69438f5ca6f319fe6e70246984c132707e230944767b18ccae94d1c6b"
+  },
+  "earlier_runs": [
+    {
+      "what": "First execution, 30 December 2026 morning (DES-04 failed)",
+      "recorded_at_utc": "2026-12-30T09:26:10.832570+00:00",
+      "sha256": {
+        "web/src/consoles/developer/ForecastingTab.tsx": "f8a4f3a3024a856e78e0e096f9feba72b240bc388376e5fe80facb5cf497231e",
+        "web/src/consoles/developer/ForecastWidgetSettings.tsx": "11ecc2d7c9854fb5b687b1b2c268a18d98b8f274792fb1be2888a2d9b2811e80",
+        "web/src/consoles/developer/OptimisationWidgetSettings.tsx": "463ababedef9b49d63c351509e5d657d2823844173c4c3f09ac3ee82986f056e",
+        "web/src/consoles/dashboard/ForecastWidget.tsx": "921b9ed25c5eb44e3dca21c9a90c2e072a5da0859f059f524001e5127060a2a7",
+        "web/src/consoles/dashboard/OptimisationWidget.tsx": "8d5084ebbe36d75d4d14287b02fbc73f7c2aa609342047a017853f94048cae57",
+        "web/src/consoles/dashboard/useBarFilters.ts": "0f9c134ab4f7b8c71acef4f5af4ac3753083abc52d5d421496a2edd87884f050",
+        "web/src/ui/ChipPicks.tsx": "41af3bbea3e46570c8a1bb618bab47d7417a13c046ae4906b49af95eb15b7051",
+        "internal/gateway/forecast_widget_save.go": "9345b6babb0216a07489840a7b2a1cdef226aefff05f63b4dbfb84d109d2a459",
+        "internal/gateway/optimisation.go": "f882e247d536fdb66ca7e44a02002b467a172558562141135dd6ce2256d213b2",
+        "forecasting/mvx_forecasting/library.py": "ecd85462a3940e03866679ce9576540b64a26881bad130fcfb219fc31a8569f4",
+        "forecasting/mvx_forecasting/forecast.py": "3ea9dcd60a3c2d04a913d466c6d525d3b03f23d380b55ee6d0275b837f57556c",
+        "forecasting/mvx_forecasting/optimise.py": "d02d1ff8053dde11da2763ba05b9b8da667250d48134798f93d3211e4985484c"
+      }
+    }
+  ]
+}

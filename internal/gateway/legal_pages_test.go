@@ -104,7 +104,7 @@ func TestTermsDocumentPlaygroundDormancy(t *testing.T) {
 }
 
 func TestPrivacyDocument(t *testing.T) {
-	text := docText(privacyDocument(acmeLegal, "maverickbuilds.app", false))
+	text := docText(privacyDocument(acmeLegal, "maverickbuilds.app", privacyFacts{}))
 	mustContain(t, text,
 		"Acme Software SARL, 1 Rue de Test, L-1000 Luxembourg is the controller of the personal data",
 		"There is no analytics, tracking or advertising technology",
@@ -114,15 +114,27 @@ func TestPrivacyDocument(t *testing.T) {
 	)
 	// The chat connector is described only where it runs.
 	mustNotContain(t, text, "ChatGPT")
-	mustContain(t, docText(privacyDocument(acmeLegal, "maverickbuilds.app", true)),
+	mustContain(t, docText(privacyDocument(acmeLegal, "maverickbuilds.app", privacyFacts{ChatConnector: true})),
 		"You can also connect ChatGPT or Claude to your account.",
 		"the text of the dashboards and workflows you may open",
 		"your workspace's administrator can turn this off")
 
+	// The AI Advisor and the provider's sandbox likewise, only where they run.
+	mustNotContain(t, text, "AI Advisor", "code interpreter")
+	mustContain(t, text, "an assistant for developers, the AI Developer")
+	mustContain(t, docText(privacyDocument(acmeLegal, "maverickbuilds.app", privacyFacts{Advisor: true})),
+		"the AI Advisor answers questions about planning data",
+		"which are only what your access lets you see",
+		"whether it waits for your approval",
+		"saved as entered by you, through the AI Advisor",
+		"OpenAI's search service")
+	mustContain(t, docText(privacyDocument(acmeLegal, "maverickbuilds.app", privacyFacts{ProviderCode: true})),
+		"custom forecasting code to run in OpenAI's code interpreter")
+
 	// No hosting provider configured: the clauses that would name it go.
 	cfg := acmeLegal
 	cfg.Hosting = ""
-	text = docText(privacyDocument(cfg, "maverickbuilds.app", false))
+	text = docText(privacyDocument(cfg, "maverickbuilds.app", privacyFacts{}))
 	mustNotContain(t, text, "9. Where it is processed", "which hosts the servers")
 	mustContain(t, text, "the e-mail relay that delivers invitations")
 }
@@ -150,7 +162,7 @@ func TestPrivacyDocumentNamesTheSignInRecords(t *testing.T) {
 			t.Errorf("the notice names what %s records, and the realm does not record it", e)
 		}
 	}
-	mustContain(t, docText(privacyDocument(acmeLegal, "maverickbuilds.app", false)),
+	mustContain(t, docText(privacyDocument(acmeLegal, "maverickbuilds.app", privacyFacts{})),
 		"a record of sign-ins, failed sign-ins and changes to your password or two-step sign-in, with the time and your IP address",
 		"the request log, the sign-in records and the audit record let us, and your workspace's administrators, investigate",
 		"Sign-in records: ninety days, after which they are deleted.")
@@ -163,7 +175,7 @@ func TestPrivacyDocumentNamesTheAdministratorsAsReaders(t *testing.T) {
 	if failedSignInBurst != 5 || failedSignInWindow != 15*time.Minute {
 		t.Fatalf("the alert is %d failed sign-ins within %s; the notice says five within fifteen minutes", failedSignInBurst, failedSignInWindow)
 	}
-	mustContain(t, docText(privacyDocument(acmeLegal, "maverickbuilds.app", false)),
+	mustContain(t, docText(privacyDocument(acmeLegal, "maverickbuilds.app", privacyFacts{})),
 		"Your workspace's administrators see the sign-in records of the people in their workspace",
 		"the IP address it came from, the application used, and why a sign-in failed",
 		"five failed sign-ins to your account within fifteen minutes, they and you are told by e-mail, with the IP addresses the attempts came from")
@@ -188,7 +200,7 @@ func TestPlanAllowanceProse(t *testing.T) {
 // The console renders body blocks as a string (paragraph) or an array of
 // strings (a list): the JSON keeps that shape.
 func TestLegalDocumentJSONShape(t *testing.T) {
-	raw, err := json.Marshal(privacyDocument(acmeLegal, "maverickbuilds.app", false))
+	raw, err := json.Marshal(privacyDocument(acmeLegal, "maverickbuilds.app", privacyFacts{}))
 	if err != nil {
 		t.Fatal(err)
 	}

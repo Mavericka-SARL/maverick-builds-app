@@ -624,8 +624,8 @@ func (h *handler) integrationConnections(w http.ResponseWriter, r *http.Request)
 			// Secret is write-only: absent → no credential yet.
 			Secret *json.RawMessage `json:"secret,omitempty"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			jsonErr(w, fmt.Errorf("invalid body"), http.StatusBadRequest)
+		if err := h.decodeKnownFields(r, &body); err != nil {
+			jsonErr(w, unknownFieldOr(err, fmt.Errorf("invalid body")), http.StatusBadRequest)
 			return
 		}
 		var secret []byte

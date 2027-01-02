@@ -116,6 +116,34 @@ func ValidateDef(def *WorkflowDefFull) []string {
 			if routes["false"] == nil {
 				errs = append(errs, fmt.Sprintf("Condition step %q missing false route", label))
 			}
+		case "forecast":
+			// "Run forecast" (forecast.go): its settings are checked against
+			// the model by the gateway; here, that it has them and goes on.
+			if f, _ := s["forecast"].(map[string]any); len(f) == 0 {
+				errs = append(errs, fmt.Sprintf("Forecast step %q is not set up: choose what it forecasts", label))
+			}
+			if routes["done"] == nil {
+				errs = append(errs, fmt.Sprintf("Forecast step %q missing done route", label))
+			}
+			for key := range routes {
+				if key != "done" && key != "failed" {
+					errs = append(errs, fmt.Sprintf("Forecast step %q has a route %q: it goes on when done, or when failed", label, key))
+				}
+			}
+		case "optimise":
+			// "Run optimisation" (forecast.go), the same way: its settings
+			// are checked against the model by the gateway.
+			if o, _ := s["optimisation"].(map[string]any); len(o) == 0 {
+				errs = append(errs, fmt.Sprintf("Optimisation step %q is not set up: choose what it decides", label))
+			}
+			if routes["done"] == nil {
+				errs = append(errs, fmt.Sprintf("Optimisation step %q missing done route", label))
+			}
+			for key := range routes {
+				if key != "done" && key != "failed" {
+					errs = append(errs, fmt.Sprintf("Optimisation step %q has a route %q: it goes on when done, or when failed", label, key))
+				}
+			}
 		}
 
 		for routeKey, routeVal := range routes {

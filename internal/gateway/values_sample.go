@@ -44,8 +44,8 @@ func (h *handler) fillSampleValues(w http.ResponseWriter, r *http.Request) {
 		DryRun    bool                            `json:"dry_run"`
 		Format    string                          `json:"format"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		jsonErr(w, fmt.Errorf("invalid JSON body"), http.StatusBadRequest)
+	if err := h.decodeKnownFields(r, &body); err != nil {
+		jsonErr(w, unknownFieldOr(err, fmt.Errorf("invalid JSON body")), http.StatusBadRequest)
 		return
 	}
 	var modelID, revisionID string

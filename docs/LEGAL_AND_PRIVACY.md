@@ -81,6 +81,9 @@ checkable in this repository:
 |---|---|
 | The sign-up edition's name and limits, and that the workspace goes read-only | The edition sign-up offers when the page is served (`signupOffer` in `internal/gateway/signup.go`, the one `GET /api/signup/options` returns) — the seeded edition, not a number typed into the page |
 | Backups are kept for fourteen days | `BACKUP_RETENTION_DAYS` in `deploy/docker/pg-backup/pg-backup.sh` |
+| The AI Advisor, only where it runs: what goes to its key's provider, that the developer's policy decides what it may change without asking, and that each change is saved as the person's, through it, and can be undone | `Installed(services.Advisor)` in `internal/gateway/services.go`; the key in `advisor_keys.go`, the policy in `advisor_policy.go`, the writes (`Via("AI Advisor")`) in `advisor_proposals.go` |
+| Its web searches go to OpenAI, for investigations whose rule allows them | `research` in `internal/gateway/advisor_research.go` |
+| Custom forecasting code in OpenAI's code interpreter, where the operator allows it, sends it the series it forecasts | `PROVIDER_CODE` (`ServicesConfig.ProviderCode`) and `internal/gateway/provider_code.go`. A remote algorithm is left out, as the REST API connector is: it goes where the tenant's own developer points it |
 | No analytics, tracking, or third-party script | `web/index.html` loads none, and the CSP-relevant surface is the app's own bundle |
 | Sign-in stores a cookie and an in-memory token | `web/src/auth/AuthProvider.tsx` — `check-sso` with PKCE, the token in React state |
 | You can take your data out | The model, grid, records and audit export endpoints in `internal/gateway/handler.go` |

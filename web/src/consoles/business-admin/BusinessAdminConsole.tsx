@@ -1,3 +1,4 @@
+import { DescriptionEditor } from "../DescriptionEditor";
 import React, { useState, useEffect, useMemo } from "react";
 import { groupTick } from "../../ui/rangeTicks";
 import { useCellPaste, pasteHint } from "../../ui/cellPaste";
@@ -323,6 +324,8 @@ export function RolesTab({ variant = "business-admin", revisionId, builds = fals
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  // The role whose description for the AI Advisor is being written.
+  const [describingId, setDescribingId] = useState<string | null>(null);
   const [addingUser, setAddingUser] = useState<string | null>(null);
   const [selectedUserId, setSelectedUserId] = useState<string>("");
 
@@ -498,7 +501,8 @@ export function RolesTab({ variant = "business-admin", revisionId, builds = fals
         <p className="mvx-admin-error">{(deleteRole.error as Error).message}</p>
       )}
       {shownRoles.length === 0 && (
-        <EmptyState label={roles.length === 0 ? "No roles yet. Create one above." : "This model uses no role yet. Create one above."} />
+        <EmptyState label={roles.length === 0 ? "No roles yet. Create one above; its description tells the AI Advisor what people in it do."
+          : "This model uses no role yet. Create one above; its description tells the AI Advisor what people in it do."} />
       )}
 
       {shownRoles.map(role => {
@@ -506,7 +510,7 @@ export function RolesTab({ variant = "business-admin", revisionId, builds = fals
         return (
           <div key={role.id} className="mvx-admin-object">
             {/* Header */}
-            <div className="mvx-admin-object__header" style={expanded ? undefined : { borderBottom: "none" }}>
+            <div className="mvx-admin-object__header">
               {editingId === role.id ? (
                 <div className="mvx-admin-inline-form" style={{ flex: 1 }}>
                   <TextInput value={editName} onChange={e => setEditName(e.target.value)}
@@ -561,6 +565,27 @@ export function RolesTab({ variant = "business-admin", revisionId, builds = fals
               )}
             </div>
 
+            {/* The role's description for the AI Advisor, on the card itself
+                (owner, 2026-12-30): what people in it do, aim at and decide. */}
+            <div className="mvx-admin-object__body" style={{ flexDirection: "column", gap: 6, borderBottom: expanded ? "1px solid var(--color-border)" : "none" }}>
+              {describingId === role.id ? (
+                <>
+                  <DescriptionEditor queryKey={["role-description", role.id]} load={() => api.getRoleDescription(role.id)}
+                    save={text => api.setRoleDescription(role.id, text).then(d => { qc.invalidateQueries({ queryKey: ["ba-roles"] }); return d; })}
+                    placeholder="What people in this role are responsible for, their goals and KPIs, how they decide. It grants no access." />
+                  <div><Button size="sm" variant="ghost" onClick={() => setDescribingId(null)}>Close</Button></div>
+                </>
+              ) : (
+                <div style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
+                  <span className={role.description ? undefined : "mvx-admin-muted"} style={{ flex: 1, fontSize: 13, whiteSpace: "pre-wrap" }}>
+                    {role.description || "No description for the AI Advisor yet."}
+                  </span>
+                  <Button size="sm" variant="ghost" leadingIcon={<Pencil size={13} />} onClick={() => setDescribingId(role.id)}>
+                    {role.description ? "Edit description" : "Add a description"}
+                  </Button>
+                </div>
+              )}
+            </div>
             {expanded && (
               <div className="mvx-admin-object__body" style={{ flexDirection: "row", gap: 32 }}>
                 {/* Dashboards */}

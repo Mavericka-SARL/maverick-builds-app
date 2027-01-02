@@ -80,7 +80,9 @@ assistant. We run it on our own servers, release [release, for example
   [github.com/Mavericka-SARL/maverick-builds-app](https://github.com/Mavericka-SARL/maverick-builds-app).
 - The stack: a Go API gateway, a React/TypeScript console, PostgreSQL 16,
   Keycloak 26 for sign-in, and Caddy (Compose) or Traefik (Kubernetes) in
-  front. The container images of each release are signed.
+  front. [With the optional services: forecasting (Python), the
+  sandbox that runs custom forecasting code, and the AI Advisor.] The
+  container images of each release are signed.
 - [One database for every workspace / A database per workspace.]
 
 #### 2. What we want to learn
@@ -96,12 +98,14 @@ Whether an attacker could:
    two-step sign-in a workspace requires;
 4. **reach our internal network** through the features that call out: the REST
    API connector, SFTP file sources, notification webhooks, links between
-   models and installations, and AI provider settings;
+   models and installations, remote forecasting algorithms, and AI provider
+   settings;
 5. **run code or read files on the servers** through formulas, file imports
-   (Excel, CSV), model packages or anything else that reads what people type or
-   upload;
+   (Excel, CSV), model packages, custom forecasting code [where the sandbox
+   runs] or anything else that reads what people type or upload;
 6. **use the AI features against their users:** instructions hidden in data,
-   or making the assistant read or write beyond the person's own access;
+   or making the AI Developer or the AI Advisor read or write beyond the
+   person's own access, or the AI Advisor do more than its developer allowed;
 7. **find weaknesses in how we installed it:** open ports, the Keycloak admin
    console, secrets, backups and their encryption keys.
 

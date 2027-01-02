@@ -13,6 +13,9 @@ import (
 const (
 	maxDetailsName        = 120
 	maxDetailsDescription = 300
+	// A model's description is the business context the AI Advisor reads
+	// (D6, D14): paragraphs, not a sentence. Lists show its first paragraph.
+	maxModelDescription = 20000
 )
 
 // detailsPatch is the body that renames an application or a model or
@@ -25,7 +28,12 @@ type detailsPatch struct {
 
 // clean trims what was sent and checks it: something must change, a name
 // cannot be empty, and neither can run past its length.
-func (p *detailsPatch) clean() error {
+func (p *detailsPatch) clean() error { return p.cleanUpTo(maxDetailsDescription) }
+
+// cleanModel is clean for a model, whose description may run to paragraphs.
+func (p *detailsPatch) cleanModel() error { return p.cleanUpTo(maxModelDescription) }
+
+func (p *detailsPatch) cleanUpTo(maxDescription int) error {
 	if p.Name == nil && p.Description == nil {
 		return errors.New("nothing to change: send a name or a description")
 	}
@@ -41,8 +49,8 @@ func (p *detailsPatch) clean() error {
 	}
 	if p.Description != nil {
 		desc := strings.TrimSpace(*p.Description)
-		if utf8.RuneCountInString(desc) > maxDetailsDescription {
-			return fmt.Errorf("the description can be at most %d characters", maxDetailsDescription)
+		if utf8.RuneCountInString(desc) > maxDescription {
+			return fmt.Errorf("the description can be at most %d characters", maxDescription)
 		}
 		p.Description = &desc
 	}

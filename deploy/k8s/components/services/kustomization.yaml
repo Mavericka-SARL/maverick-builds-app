@@ -1,0 +1,22 @@
+# The gateway's listener for the optional services: forecasting, its
+# pretrained engine and the AI Advisor (docs/SELF_HOSTING.md, "Forecasting and
+# the AI Advisor"). Port 8092 on the gateway's pods, reachable only from those
+# services' pods, each signing in with its token from the mavericks-services
+# Secret. An overlay that runs any of them lists this component with theirs:
+#
+#   components:
+#     - ../../components/services
+#     - ../../components/forecasting
+#
+# Custom code is not offered on Kubernetes: its sandbox needs a container with
+# no network at all, and a pod's containers share one.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - service.yaml
+  - networkpolicy.yaml
+patches:
+  - path: gateway-patch.yaml
+    target:
+      kind: Deployment
+      name: gateway

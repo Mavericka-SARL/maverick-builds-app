@@ -3,6 +3,8 @@ package reporting
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"maps"
 	"net/url"
 	"slices"
 	"strings"
@@ -112,6 +114,8 @@ type gridMetric struct {
 	Format         string `json:"format"`
 	FormatDecimals int    `json:"format_decimals"`
 	FormatCurrency string `json:"format_currency"`
+	// BlankAsZero: an input whose blank reads as 0 (migration 227).
+	BlankAsZero bool `json:"blank_as_zero"`
 	// PercentFraction: a percentage of a model holding fractions (0.25 is
 	// 25%, migration 208). The connector reads and writes percentages in
 	// percent units whatever the model holds: shown(), and written ÷100.
@@ -160,6 +164,28 @@ func (m gridMetric) picked(key float64) (Value, bool) {
 		}
 	}
 	return Value{}, false
+}
+
+// subtree is code and every member under it, in members' hierarchy.
+func subtree(members []member, code string) map[string]bool {
+	children := map[string][]string{}
+	for _, m := range members {
+		if m.ParentCode != "" {
+			children[m.ParentCode] = append(children[m.ParentCode], m.Code)
+		}
+	}
+	out := map[string]bool{code: true}
+	for stack := []string{code}; len(stack) > 0; {
+		c := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		for _, k := range children[c] {
+			if !out[k] {
+				out[k] = true
+				stack = append(stack, k)
+			}
+		}
+	}
+	return out
 }
 
 type member struct {
@@ -229,6 +255,9 @@ type MetricInfo struct {
 	// InputRules: the values an input metric's cells accept — {"min": n,
 	// "max": n, "whole": true}, any of them; write_cells refuses others.
 	InputRules json.RawMessage `json:"input_rules,omitempty"`
+	// BlankAsZero: the developer said an empty cell of this input means
+	// none (a month without a promotion): reads give it as 0, not absent.
+	BlankAsZero bool `json:"blank_as_zero,omitempty"`
 }
 
 // DimensionInfo describes a grid dimension.
@@ -273,7 +302,7 @@ func (s *Session) DescribeGrid(ctx context.Context, p Pinned, gridID string) (*G
 		d.Metrics = append(d.Metrics, MetricInfo{
 			ID: m.ID, Name: m.Name, Label: m.Label, Kind: kind, Aggregation: m.AggRule, TimeSummary: m.TimeSummary,
 			Format: m.Format, Decimals: m.FormatDecimals, Currency: m.FormatCurrency, ReadOnly: m.Readonly,
-			DimensionIDs: m.DimensionIDs, InputRules: m.InputRules,
+			DimensionIDs: m.DimensionIDs, InputRules: m.InputRules, BlankAsZero: m.IsInput && m.BlankAsZero,
 		})
 	}
 	for _, dim := range g.meta.Dimensions {
@@ -385,6 +414,9 @@ type GridQuery struct {
 	// GroupBy is the dimension the values are broken down by; empty asks
 	// for one total per metric.
 	GroupBy string
+	// ThenBy are further dimensions each group is broken down by: one row
+	// per combination of their members and GroupBy's.
+	ThenBy []string
 	// LeavesOnly keeps only the group-by dimension's leaf members (no
 	// parent subtotals beside their children).
 	LeavesOnly bool
@@ -398,6 +430,7 @@ type GridResult struct {
 	Metrics []Ref     `json:"metrics"`
 	Filters []Filter  `json:"filters"`
 	GroupBy *Ref      `json:"group_by,omitempty"`
+	ThenBy  []Ref     `json:"then_by,omitempty"`
 	// LeavesOnly: the breakdown holds leaf members only.
 	LeavesOnly bool     `json:"leaves_only,omitempty"`
 	Columns    []Column `json:"columns"`
@@ -430,6 +463,29 @@ type Column struct {
 type Row map[string]any
 
 const maxGroupMembers = 500
+
+// maxGroupReads bounds the reads of one breakdown by several dimensions:
+// one per combination of the outer dimensions' members, and per five metrics.
+const maxGroupReads = 120
+
+// memberKeys are the row keys naming the k-th dimension broken down by:
+// member_code and member for group_by, member_code_2 and member_2 for the
+// first of then_by, and so on.
+func memberKeys(k int) (code, label string) {
+	if k == 0 {
+		return "member_code", "member"
+	}
+	return fmt.Sprintf("member_code_%d", k+1), fmt.Sprintf("member_%d", k+1)
+}
+
+// memberColumns is how many leading columns of a result name its members:
+// two per dimension broken down by.
+func memberColumns(res *GridResult) int {
+	if res.GroupBy == nil {
+		return 0
+	}
+	return 2 * (1 + len(res.ThenBy))
+}
 
 // QueryGrid reads metric values of a grid: engine totals for the filtered
 // slice, or the engine's per-member values along one dimension.
@@ -484,6 +540,9 @@ func (s *Session) QueryGrid(ctx context.Context, p Pinned, q GridQuery) (*GridRe
 			meta: m,
 		})
 		res.Metrics = append(res.Metrics, Ref{ID: m.ID, Name: label})
+		if m.IsInput && m.BlankAsZero {
+			res.Notes = append(res.Notes, fmt.Sprintf("%s: an empty cell means none (the developer's setting), so it reads as 0, not absent", label))
+		}
 	}
 
 	// Filters: a dimension of the grid and a member the person sees in it,
@@ -504,6 +563,9 @@ func (s *Session) QueryGrid(ctx context.Context, p Pinned, q GridQuery) (*GridRe
 	slices.SortFunc(res.Filters, func(a, b Filter) int { return strings.Compare(a.DimensionName, b.DimensionName) })
 	scope, _ := json.Marshal(q.Filters)
 
+	if q.GroupBy == "" && len(q.ThenBy) > 0 {
+		return nil, invalid("then_by breaks each group of group_by down further: give group_by first")
+	}
 	if q.GroupBy == "" {
 		res.Columns = []Column{{ID: "metric", Label: "Metric", Type: "string"}, {ID: "value", Label: "Value", Type: "number"}}
 		var totals struct {
@@ -565,92 +627,255 @@ func (s *Session) QueryGrid(ctx context.Context, p Pinned, q GridQuery) (*GridRe
 			default:
 				if t, ok := totals.Totals[m.ref.ID]; ok {
 					v = m.meta.shown(t)
+				} else if m.meta.IsInput && m.meta.BlankAsZero {
+					v = m.meta.shown(0) // nothing recorded in the slice: none
 				}
 			}
 			res.Rows = append(res.Rows, Row{"metric_id": m.ref.ID, "metric": m.ref.Name, "value": v,
 				"format": m.col.Format, "currency": m.col.Currency})
 		}
 	} else {
-		i, ok := g.dimension(q.GroupBy)
-		if !ok {
-			return nil, invalid("group_by %s is not a dimension of this grid", q.GroupBy)
+		// The dimensions broken down by: group_by, then then_by in order.
+		// One row per combination of their members.
+		grouped := append([]string{q.GroupBy}, q.ThenBy...)
+		dimAt := make([]int, len(grouped))
+		for k, id := range grouped {
+			i, ok := g.dimension(id)
+			if !ok {
+				field := "group_by"
+				if k > 0 {
+					field = "then_by"
+				}
+				return nil, invalid("%s %s is not a dimension of this grid", field, id)
+			}
+			if slices.Contains(grouped[:k], id) {
+				return nil, invalid("%s is broken down by twice", g.meta.Dimensions[i].Name)
+			}
+			dimAt[k] = i
 		}
-		if _, filtered := q.Filters[q.GroupBy]; filtered {
-			return nil, invalid("a dimension cannot be both filtered and grouped by; filter another dimension or drop the group_by")
+		// Every read is pinned to the filters. A dimension both filtered and
+		// broken down by, as a person reads "2026 by month" or "beverages
+		// by product", has rows for the filtered member and those under it
+		// (with leaves_only, the leaves under it).
+		pins := map[string]string{}
+		maps.Copy(pins, q.Filters)
+		under := make([]map[string]bool, len(grouped))
+		for k, i := range dimAt {
+			dim := g.meta.Dimensions[i]
+			if within, filtered := q.Filters[dim.ID]; filtered {
+				under[k] = subtree(dim.Members, within)
+				delete(pins, dim.ID)
+				res.Notes = append(res.Notes, fmt.Sprintf("%s is both filtered and grouped by: the rows are %s and the members under it.", dim.Name, within))
+			}
 		}
-		dim := g.meta.Dimensions[i]
-		res.GroupBy = &Ref{ID: dim.ID, Name: dim.Name}
+		var names []string
+		for k, i := range dimAt {
+			dim := g.meta.Dimensions[i]
+			if k == 0 {
+				res.GroupBy = &Ref{ID: dim.ID, Name: dim.Name}
+			} else {
+				res.ThenBy = append(res.ThenBy, Ref{ID: dim.ID, Name: dim.Name})
+			}
+			code, label := memberKeys(k)
+			res.Columns = append(res.Columns, Column{ID: code, Label: dim.Name + " code", Type: "string"}, Column{ID: label, Label: dim.Name, Type: "string"})
+			names = append(names, dim.Name)
+		}
 		res.LeavesOnly = q.LeavesOnly
-		res.Columns = []Column{{ID: "member_code", Label: dim.Name + " code", Type: "string"}, {ID: "member", Label: dim.Name, Type: "string"}}
 		for _, m := range metrics {
 			res.Columns = append(res.Columns, m.col)
 		}
-		rowsByCode := map[string]Row{}
-		var order []string
-		for start := 0; start < len(metrics); start += 5 {
-			batch := metrics[start:min(start+5, len(metrics))]
-			batchIDs := make([]string, len(batch))
+		type category struct {
+			Key   string `json:"key"`
+			Label string `json:"label"`
+		}
+		type seriesRead struct {
+			Categories []category `json:"categories"`
+			Series     []struct {
+				MetricID string     `json:"metric_id"`
+				Values   []*float64 `json:"values"`
+			} `json:"series"`
+			Context map[string]string `json:"context"`
+		}
+		// read breaks dimension dimID down for batch, pinned to at: the
+		// engine's totals per member, as a dashboard's chart reads them.
+		read := func(dimID string, at map[string]string, batch []metricCol) (*seriesRead, error) {
+			ids := make([]string, len(batch))
 			for k, m := range batch {
-				batchIDs[k] = m.ref.ID
+				ids[k] = m.ref.ID
 			}
 			qv := url.Values{
 				"grid_def_id": {q.GridID}, "revision_id": {p.RevisionID}, "chart_type": {"bar"},
-				"dimension_id": {q.GroupBy}, "metric_ids": {strings.Join(batchIDs, ",")},
+				"dimension_id": {dimID}, "metric_ids": {strings.Join(ids, ",")},
 			}
-			if len(q.Filters) > 0 {
-				qv.Set("context", string(scope))
+			if len(at) > 0 {
+				raw, _ := json.Marshal(at)
+				qv.Set("context", string(raw))
 			}
 			if q.LeavesOnly {
 				qv.Set("hide_rollup_members", "1")
 			}
-			var series struct {
-				Categories []struct {
-					Key   string `json:"key"`
-					Label string `json:"label"`
-				} `json:"categories"`
-				Series []struct {
-					MetricID string     `json:"metric_id"`
-					Values   []*float64 `json:"values"`
-				} `json:"series"`
-				Context map[string]string `json:"context"`
-			}
-			if _, err := s.get(ctx, "grid", p.request("/api/grid/series", qv), &series); err != nil {
+			var out seriesRead
+			if _, err := s.get(ctx, "grid", p.request("/api/grid/series", qv), &out); err != nil {
 				return nil, err
 			}
-			for dimID, want := range q.Filters {
-				if series.Context[dimID] != want {
+			for d, want := range at {
+				if out.Context[d] != want {
 					return nil, invalid("a filter could not be applied as given; run describe_source and list_members again")
 				}
 			}
-			if len(series.Categories) > maxGroupMembers {
-				return nil, invalid("%s has %d members here; filter it or set leaves_only", dim.Name, len(series.Categories))
+			return &out, nil
+		}
+		kept := func(k int, cats []category) []category {
+			if under[k] == nil {
+				return cats
 			}
-			for ci, c := range series.Categories {
-				row, seen := rowsByCode[c.Key]
-				if !seen {
-					row = Row{"member_code": c.Key, "member": c.Label}
-					rowsByCode[c.Key] = row
-					order = append(order, c.Key)
+			var out []category
+			for _, c := range cats {
+				if under[k][c.Key] {
+					out = append(out, c)
 				}
-				for _, sr := range series.Series {
-					v := Value{State: "absent"}
-					meta := metrics[slices.IndexFunc(metrics, func(m metricCol) bool { return m.ref.ID == sr.MetricID })].meta
-					switch {
-					case meta.Format == "text":
-						// Words have no series: read them filtered to one member of every dimension.
-					case ci < len(sr.Values) && sr.Values[ci] != nil && meta.Format == "picklist":
-						if pv, ok := meta.picked(*sr.Values[ci]); ok {
-							v = pv
-						}
-					case ci < len(sr.Values) && sr.Values[ci] != nil:
-						v = meta.shown(*sr.Values[ci])
-					}
-					row[sr.MetricID] = v
+			}
+			return out
+		}
+		// With more than one dimension, each one's members are read first;
+		// the innermost read then breaks down the one with the most, so the
+		// fewest reads cover every combination.
+		members := make([][]category, len(grouped))
+		inner, combos := 0, 0
+		if len(grouped) > 1 {
+			if len(metrics) == 0 {
+				return nil, invalid("this grid has no metric to read")
+			}
+			combos = 1
+			for k, i := range dimAt {
+				out, err := read(g.meta.Dimensions[i].ID, pins, metrics[:1])
+				if err != nil {
+					return nil, err
 				}
+				members[k] = kept(k, out.Categories)
+				if len(members[k]) > len(members[inner]) {
+					inner = k
+				}
+				combos *= len(members[k])
+			}
+			if combos > maxGroupMembers {
+				return nil, invalid("%s have %d combinations here (at most %d); filter them or set leaves_only", strings.Join(names, " × "), combos, maxGroupMembers)
+			}
+			if reads := combos / max(len(members[inner]), 1) * ((len(metrics) + 4) / 5); reads > maxGroupReads {
+				return nil, invalid("%s need %d reads here (at most %d); filter a dimension or set leaves_only", strings.Join(names, " × "), reads, maxGroupReads)
 			}
 		}
-		for _, code := range order {
-			res.Rows = append(res.Rows, rowsByCode[code])
+		rows := map[string]Row{}
+		var order []string
+		pos := make([]int, len(grouped)) // the outer dimensions' members, as an odometer
+		for len(grouped) == 1 || combos > 0 {
+			at := maps.Clone(pins)
+			if len(grouped) > 1 {
+				for k, i := range dimAt {
+					if k != inner {
+						at[g.meta.Dimensions[i].ID] = members[k][pos[k]].Key
+					}
+				}
+			}
+			for start := 0; start < len(metrics); start += 5 {
+				batch := metrics[start:min(start+5, len(metrics))]
+				out, err := read(g.meta.Dimensions[dimAt[inner]].ID, at, batch)
+				if err != nil {
+					return nil, err
+				}
+				if len(grouped) == 1 {
+					if n := len(kept(0, out.Categories)); n > maxGroupMembers {
+						return nil, invalid("%s has %d members here; filter it or set leaves_only", names[0], n)
+					}
+				}
+				for ci, c := range out.Categories {
+					if under[inner] != nil && !under[inner][c.Key] {
+						continue
+					}
+					codes, labels := make([]string, len(grouped)), make([]string, len(grouped))
+					for k := range grouped {
+						if k == inner {
+							codes[k], labels[k] = c.Key, c.Label
+						} else {
+							codes[k], labels[k] = members[k][pos[k]].Key, members[k][pos[k]].Label
+						}
+					}
+					key := strings.Join(codes, "\x1f")
+					row, seen := rows[key]
+					if !seen {
+						row = Row{}
+						for k := range grouped {
+							codeKey, labelKey := memberKeys(k)
+							row[codeKey], row[labelKey] = codes[k], labels[k]
+						}
+						rows[key] = row
+						order = append(order, key)
+					}
+					for _, sr := range out.Series {
+						v := Value{State: "absent"}
+						meta := metrics[slices.IndexFunc(metrics, func(m metricCol) bool { return m.ref.ID == sr.MetricID })].meta
+						switch {
+						case meta.Format == "text":
+							// Words have no series: read them filtered to one member of every dimension.
+						case ci < len(sr.Values) && sr.Values[ci] != nil && meta.Format == "picklist":
+							if pv, ok := meta.picked(*sr.Values[ci]); ok {
+								v = pv
+							}
+						case ci < len(sr.Values) && sr.Values[ci] != nil:
+							v = meta.shown(*sr.Values[ci])
+						}
+						row[sr.MetricID] = v
+					}
+				}
+			}
+			if len(grouped) == 1 {
+				break
+			}
+			// The next combination of the outer dimensions' members.
+			k := len(grouped) - 1
+			for ; k >= 0; k-- {
+				if k == inner {
+					continue
+				}
+				if pos[k]++; pos[k] < len(members[k]) {
+					break
+				}
+				pos[k] = 0
+			}
+			if k < 0 {
+				break
+			}
+		}
+		if len(grouped) > 1 {
+			// Rows in the order asked for: by each dimension's members in turn.
+			rank := make([]map[string]int, len(grouped))
+			for k := range grouped {
+				rank[k] = map[string]int{}
+				for n, c := range members[k] {
+					rank[k][c.Key] = n
+				}
+			}
+			slices.SortStableFunc(order, func(a, b string) int {
+				ca, cb := strings.Split(a, "\x1f"), strings.Split(b, "\x1f")
+				for k := range grouped {
+					if ra, rb := rank[k][ca[k]], rank[k][cb[k]]; ra != rb {
+						if ra < rb {
+							return -1
+						}
+						return 1
+					}
+				}
+				return 0
+			})
+			var parts []string
+			for k := range grouped {
+				codeKey, labelKey := memberKeys(k)
+				parts = append(parts, fmt.Sprintf("%s and %s for %s", codeKey, labelKey, names[k]))
+			}
+			res.Notes = append(res.Notes, "each row is one combination: "+strings.Join(parts, "; "))
+		}
+		for _, key := range order {
+			res.Rows = append(res.Rows, rows[key])
 		}
 		res.Notes = append(res.Notes, "\"absent\" values have no number for you: nothing recorded or calculable there, or the value depends on data hidden from you. They are not zero.")
 		if !q.LeavesOnly {

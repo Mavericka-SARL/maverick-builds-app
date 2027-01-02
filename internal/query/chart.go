@@ -233,6 +233,9 @@ type metricDef struct {
 	FormatDecimals int
 	FormatCurrency string
 	TimeSummary    string // reduction across a time dimension (sum | average | min | max | first | last | none)
+	// BlankAsZero: an input recorded only where something happened (a
+	// promotion, a holiday) reads as 0 where it has no value (migration 227).
+	BlankAsZero bool
 	// DimensionIDs are this metric's own native dimensions (via
 	// grid_metric -> grid_dimension on whatever grid it actually lives
 	// on), used to resolve its value through rollup.Resolve.
@@ -834,6 +837,12 @@ func (r *ChartResolver) resolveMetricPerMember(
 				}
 			}
 			v, ok, err := rollup.ResolveTime(inputCtx, allDims, m.ID, m.DimensionIDs, aggRule, rollup.TimeSummaryRule(m.TimeSummary), combo, facts.fetch)
+			if err == nil && !ok && m.BlankAsZero {
+				// Nothing recorded here: for this input, none (a month
+				// without a promotion). Hidden members' facts are left out
+				// of the read, not this point, so it is no withheld value.
+				return 0, true
+			}
 			return v, err == nil && ok
 		}
 		v, ok, err := r.evalCalcMetric(ctx, m, combo, allDims, cc)
@@ -1943,7 +1952,7 @@ func (r *ChartResolver) loadGridMetrics(ctx context.Context, gridDefID, revision
 	}
 	rows, err := r.pool.Query(ctx, `
 		SELECT rev.id::text, rev.name, COALESCE(btrim(rev.label),''), rev.is_input, COALESCE(rev.formula,''), COALESCE(rev.agg_rule,'sum'),
-		       rev.format, rev.format_decimals, rev.format_currency, rev.time_summary
+		       rev.format, rev.format_decimals, rev.format_currency, rev.time_summary, rev.blank_as_zero
 		FROM model.grid_metric gm
 		JOIN model.metric_def orig ON orig.id = gm.metric_id
 		JOIN model.metric_def rev
@@ -1960,7 +1969,7 @@ func (r *ChartResolver) loadGridMetrics(ctx context.Context, gridDefID, revision
 	defs := make(map[string]*metricDef)
 	for rows.Next() {
 		var d metricDef
-		if err := rows.Scan(&d.ID, &d.Name, &d.Label, &d.IsInput, &d.Formula, &d.AggRule, &d.Format, &d.FormatDecimals, &d.FormatCurrency, &d.TimeSummary); err != nil {
+		if err := rows.Scan(&d.ID, &d.Name, &d.Label, &d.IsInput, &d.Formula, &d.AggRule, &d.Format, &d.FormatDecimals, &d.FormatCurrency, &d.TimeSummary, &d.BlankAsZero); err != nil {
 			return nil, err
 		}
 		if d.Label == "" {

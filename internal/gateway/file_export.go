@@ -366,8 +366,8 @@ func (h *handler) exportPreview(w http.ResponseWriter, r *http.Request) {
 		Config   dataexport.Spec `json:"config"`
 		Rows     int             `json:"rows"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.TargetID == "" {
-		jsonErr(w, fmt.Errorf("target_id (the grid) and config are required"), http.StatusBadRequest)
+	if err := h.decodeKnownFields(r, &body); err != nil || body.TargetID == "" {
+		jsonErr(w, unknownFieldOr(err, fmt.Errorf("target_id (the grid) and config are required")), http.StatusBadRequest)
 		return
 	}
 	// The grid names its own model (an app may have several); its

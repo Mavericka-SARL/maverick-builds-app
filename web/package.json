@@ -10,6 +10,8 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "e2e": "playwright test",
+    "uat:forecasting": "playwright test --config=playwright.uat.config.ts",
+    "uat:forecasting:check": "tsc --project tsconfig.uat.json && eslint e2e-uat/ playwright.uat.config.ts",
     "e2e:ui": "playwright test --ui",
     "e2e:keycloak": "playwright test --config=playwright.keycloak.config.ts",
     "manual:screenshots": "playwright test --config=playwright.manual.config.ts"

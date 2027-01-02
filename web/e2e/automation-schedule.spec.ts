@@ -29,9 +29,11 @@ test("a developer creates a schedule rule for a manual workflow", async ({ page 
   await page.getByRole("button", { name: "New rule" }).click();
   await page.getByPlaceholder("rule_name").fill("close_monthly");
 
-  const selects = page.locator(".mvx-panel select");
-  const workflow = selects.nth(0);
-  const triggerType = selects.nth(1);
+  // By label: the form first asks what the rule does (start a workflow, or
+  // have the AI Advisor investigate), so position says nothing.
+  const panel = page.locator(".mvx-panel");
+  const workflow = panel.getByLabel("Workflow", { exact: true });
+  const triggerType = panel.getByLabel("Trigger type", { exact: true });
 
   // An event workflow fixes the trigger type.
   await workflow.selectOption("wf-form");
@@ -47,7 +49,7 @@ test("a developer creates a schedule rule for a manual workflow", async ({ page 
   await expect(create).toBeDisabled(); // no cron expression yet
   await page.getByPlaceholder("0 6 * * 1").fill("0 6 1 * *");
   await page.getByPlaceholder("UTC").fill("Europe/Paris");
-  await selects.nth(2).selectOption("fire_now");
+  await panel.getByLabel("Missed run", { exact: true }).selectOption("fire_now");
   await create.click();
 
   await expect.poll(() => posted).not.toBeNull();

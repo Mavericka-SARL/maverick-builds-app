@@ -1,0 +1,19 @@
+# One GPU for the pretrained engine's pod; GPU nodes are often tainted so
+# that only pods asking for one run there.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pretrained
+spec:
+  template:
+    spec:
+      nodeSelector:
+        kubernetes.io/arch: amd64
+      tolerations:
+        - {key: nvidia.com/gpu, operator: Exists, effect: NoSchedule}
+      containers:
+        - name: pretrained
+          image: registry.example.com/mavericks/forecasting-pretrained-gpu:latest
+          resources:
+            limits:
+              nvidia.com/gpu: 1

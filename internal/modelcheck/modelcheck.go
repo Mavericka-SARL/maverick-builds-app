@@ -87,6 +87,7 @@ func Rules() []Rule {
 		rulePicklistTotal,
 		ruleUnsummedSpan,
 		rulePinnedMembers,
+		ruleServiceRefs,
 		ruleHiddenReads,
 		ruleOpenInput,
 	}

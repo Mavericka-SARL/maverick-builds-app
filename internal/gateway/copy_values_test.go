@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"testing"
+	"time"
 )
 
 // A business admin copies the values typed into one member to another — the
@@ -44,15 +45,43 @@ func TestBusinessAdminCopiesValues(t *testing.T) {
 	if got := latest("US"); got != -1 {
 		t.Fatalf("a dry run wrote US laptops: %v", got)
 	}
+	// A copy behaves as a batch of cells (owner, 2026-12-22): the grid's
+	// grid_change rule fires for each metric whose values changed, and the
+	// revision is marked as recalculating meanwhile.
+	ctx := context.Background()
+	var wfDef, rule string
+	if err := d.pool.QueryRow(ctx, `
+		INSERT INTO workflow.workflow_def (application_id, name, trigger_event, steps, status, published_at)
+		VALUES ($1::uuid, 'Review copy', 'manual', $2::jsonb, 'published', now()) RETURNING id::text`, d.appID, wtStepsJSON).Scan(&wfDef); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.pool.QueryRow(ctx, `
+		INSERT INTO workflow.automation_rule (application_id, name, trigger_type, workflow_name, workflow_def_id, enabled, revision_id, source_grid_id)
+		VALUES ($1::uuid, 'On Sales', 'grid_change', 'Review copy', $2::uuid, true, $3::uuid, $4::uuid) RETURNING id::text`,
+		d.appID, wfDef, d.revID, d.gridID).Scan(&rule); err != nil {
+		t.Fatal(err)
+	}
 	res := d.call("POST", path, d.admin, body)
-	if res["cells"] != float64(4) {
-		t.Fatalf("copy: %v", res)
+	if res["cells"] != float64(4) || res["recalculating"] != true {
+		t.Fatalf("copy: %v, want 4 cells, recalculating", res)
 	}
 	if got := latest("US"); got != 900_000 {
 		t.Errorf("US laptop revenue after the copy = %v, want the UK's 900,000", got)
 	}
 	if got := latest("UK"); got != 900_000 {
 		t.Errorf("the copy changed its source: UK = %v", got)
+	}
+	runs := func() int {
+		var n int
+		_ = d.pool.QueryRow(ctx, `SELECT count(*) FROM workflow.execution WHERE rule_id=$1::uuid`, rule).Scan(&n)
+		return n
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for runs() < 4 && time.Now().Before(deadline) {
+		time.Sleep(50 * time.Millisecond)
+	}
+	if got := runs(); got != 4 {
+		t.Errorf("the grid_change rule ran %d time(s) after the copy, want 4 (one per metric changed)", got)
 	}
 }
 

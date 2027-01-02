@@ -2,7 +2,6 @@ package gateway
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -64,7 +63,7 @@ func (h *handler) modelCheckIgnores(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method == http.MethodDelete {
 		body.RevisionID, body.Key = r.URL.Query().Get("revision_id"), r.URL.Query().Get("key")
-	} else if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+	} else if err := h.decodeKnownFields(r, &body); err != nil {
 		jsonErr(w, fmt.Errorf("invalid body: %w", err), http.StatusBadRequest)
 		return
 	}

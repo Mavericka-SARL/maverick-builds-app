@@ -1,0 +1,26 @@
+[project]
+name = "mvx-forecasting"
+version = "0.1.0"
+description = "The Forecasting Engine of maverickbuilds.app: an optional service that runs forecasting jobs for the platform"
+requires-python = ">=3.12"
+license = { text = "See LICENSE at the repository root" }
+# The direct packages; requirements.lock pins every package the image holds.
+dependencies = [
+    "fastapi==0.168.4",
+    "uvicorn==0.58.0",
+    "httpx==0.29.0",
+    "numpy==2.5.5",
+    "pandas==2.3.3",
+    "statsforecast==2.1.1",
+    "mlforecast==1.1.0",
+    "lightgbm==4.7.0",
+    "hierarchicalforecast==1.5.3",
+    "highspy==1.16.1",
+    "ortools==9.15.6755",
+]
+
+[project.optional-dependencies]
+test = ["pytest==9.2.0"]
+
+[tool.setuptools]
+packages = ["mvx_forecasting"]

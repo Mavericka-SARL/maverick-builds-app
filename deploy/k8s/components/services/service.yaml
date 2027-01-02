@@ -1,0 +1,14 @@
+# The optional services ask for work here, never through the ingress.
+apiVersion: v1
+kind: Service
+metadata:
+  name: gateway-services
+  labels:
+    app.kubernetes.io/name: gateway-services
+spec:
+  selector:
+    app: gateway
+  ports:
+    - name: services
+      port: 8092
+      targetPort: 8092

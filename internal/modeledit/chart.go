@@ -291,7 +291,7 @@ func seriesGrids(ctx context.Context, db DB, metricIDs []string) string {
 // WidgetTypes are the dashboard widget types the console renders
 // (DashboardWidgets.tsx). Another type saved, drew nothing, and said
 // nothing: the AI Developer added "workflow_button" widgets for a trigger.
-var WidgetTypes = []string{"grid", "chart", "form", "board", "gantt", "metric_kpi", "automation_button", "integration_button", "text", "image", "import", "workflow_status"}
+var WidgetTypes = []string{"grid", "chart", "form", "board", "gantt", "metric_kpi", "automation_button", "integration_button", "text", "image", "import", "workflow_status", "forecast", "optimisation", "advisor_insights"}
 
 // CheckWidgetType refuses a widget type the console does not render.
 func CheckWidgetType(t string) error {
@@ -313,7 +313,7 @@ func CheckWidgetType(t string) error {
 // {"Scenario": "RF", "Month": "FY2026"} showed the whole model's total, and
 // a button's "button_label" left it saying "Trigger".
 var (
-	WidgetPropKeys = map[string]bool{"selectors_position": true, "background": true, "font_size": true, "font_weight": true,
+	WidgetPropKeys = map[string]bool{"research": true, "selectors_position": true, "background": true, "font_size": true, "font_weight": true,
 		"color": true, "font_family": true, "text_align": true, "alt": true, "image_fit": true, "button_color": true, "default_view": true,
 		"metric_ids": true, "chart": true, "context": true, "kpi_scope": true, "kpi_context_mode": true, "confirm_text": true,
 		"sync_context": true, "show_members": true, "time_window": true, "rows_collapsed": true, "multi_select": true, "hide_search": true, "button_corners": true,
@@ -321,7 +321,7 @@ var (
 		"record_selects": true, "record_follows": true, "follow_rows": true, "follow_columns": true,
 		"kpi_compare": true, "kpi_good": true, "number_scale": true, "decimals": true,
 		"hide_total_row": true, "label_width": true, "hide_legend": true, "hide_badges": true, "footer": true,
-		"hide_empty_rows": true, "row_sort": true}
+		"hide_empty_rows": true, "row_sort": true, "forecast": true, "optimisation": true}
 	ChartSettingKeys = map[string]bool{"chart_type": true, "dimension_id": true, "metric_ids": true, "x_metric_id": true,
 		"y_metric_id": true, "context_defaults": true, "bin_count": true, "show_legend": true, "show_values": true,
 		"value_format": true, "refresh_seconds": true, "hide_rollup_members": true, "y_axis_from_zero": true,
@@ -366,6 +366,21 @@ func CheckWidgetPropKeys(props, stored json.RawMessage) error {
 	for k := range p {
 		if _, old := s[k]; !WidgetPropKeys[k] && !old {
 			return fmt.Errorf("widget_props has no key %q: its keys are %s", k, sortedKeys(WidgetPropKeys))
+		}
+	}
+	// An insights widget's outside research: {enabled, brief} and no more.
+	if raw, ok := p["research"]; ok && string(raw) != "null" {
+		dec := json.NewDecoder(bytes.NewReader(raw))
+		dec.DisallowUnknownFields()
+		var r struct {
+			Enabled bool   `json:"enabled"`
+			Brief   string `json:"brief"`
+		}
+		if err := dec.Decode(&r); err != nil {
+			return fmt.Errorf("research is {\"enabled\": true or false, \"brief\": what to look out for}: %w", err)
+		}
+		if len([]rune(r.Brief)) > 1000 {
+			return fmt.Errorf("research's brief is at most 1,000 characters")
 		}
 	}
 	if raw, ok := p["text_align"]; ok {

@@ -104,13 +104,19 @@ func TestCreationRefusesARevisionOfAnotherModel(t *testing.T) {
 	// from the console (reported live, 2026-10-10: dashboard Create did
 	// nothing).
 	q(`INSERT INTO core.model (application_id, name) VALUES ($1::uuid, 'Second') RETURNING id::text`, f.appID)
-	for _, c := range []struct{ what, path, table, name string }{
-		{"metric", "/api/developer/metrics", "model.metric_def", "m_sibling"},
-		{"dimension", "/api/developer/dimensions", "model.dimension_def", "d_sibling"},
-		{"dashboard", "/api/developer/dashboards", "model.dashboard_def", "db_sibling"},
+	for _, c := range []struct {
+		what, path, table, name string
+		extra                   map[string]any // what only this route takes
+	}{
+		{"metric", "/api/developer/metrics", "model.metric_def", "m_sibling", map[string]any{"is_input": true}},
+		{"dimension", "/api/developer/dimensions", "model.dimension_def", "d_sibling", nil},
+		{"dashboard", "/api/developer/dashboards", "model.dashboard_def", "db_sibling", nil},
 	} {
-		expect(c.what+", revision of a sibling model", http.StatusOK, "POST", c.path,
-			map[string]any{"name": c.name, "is_input": true, "revision_id": f.workingRevID})
+		body := map[string]any{"name": c.name, "revision_id": f.workingRevID}
+		for k, v := range c.extra {
+			body[k] = v
+		}
+		expect(c.what+", revision of a sibling model", http.StatusOK, "POST", c.path, body)
 		var sameModel bool
 		if err := f.pool.QueryRow(ctx, `SELECT d.model_id = r.model_id FROM `+c.table+` d JOIN model.revision r ON r.id = d.revision_id WHERE d.name=$1`, c.name).Scan(&sameModel); err != nil || !sameModel {
 			t.Errorf("%s written into a model its revision does not belong to (%v)", c.what, err)

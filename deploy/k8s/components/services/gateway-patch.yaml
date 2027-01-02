@@ -1,0 +1,18 @@
+# The gateway opens its services' listener and takes each service's token
+# (a service whose token is absent is not installed).
+- op: add
+  path: /spec/template/spec/containers/0/env/-
+  value: {name: SERVICE_PORT, value: "8092"}
+- op: add
+  path: /spec/template/spec/containers/0/env/-
+  value:
+    name: FORECASTING_TOKEN
+    valueFrom: {secretKeyRef: {name: mavericks-services, key: FORECASTING_TOKEN, optional: true}}
+- op: add
+  path: /spec/template/spec/containers/0/env/-
+  value:
+    name: ADVISOR_TOKEN
+    valueFrom: {secretKeyRef: {name: mavericks-services, key: ADVISOR_TOKEN, optional: true}}
+- op: add
+  path: /spec/template/spec/containers/0/ports/-
+  value: {name: services, containerPort: 8092}

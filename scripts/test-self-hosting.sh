@@ -173,6 +173,19 @@ for _ in $(seq 1 60); do ./setup.sh check > /dev/null 2>&1 && break; sleep 2; do
 follow "Step 7" "### Step 7 — Check" 1; signs_in "the administrator signs in" $ME "$PW"
 closed "the admin console is closed to the network"; opens_here "and opens on this computer"
 is "the tenant of Step 8" "$(api $ME "$PW" POST /api/admin/tenants '{"name":"Northwind Trading","getting_started":true,"join":true}' | cut -c1-3)" 200
+follow "the optional services" "### Forecasting and the AI Advisor (optional)" 1
+services() { api $ME "$PW" GET /api/services/status | python3 -c 'import json,sys; t=sys.stdin.read(); d=json.loads(t[t.index("{"):]); print(d["forecasting"]["state"], d["advisor"]["state"])' 2> /dev/null; }
+for _ in $(seq 1 60); do [ "$(services)" = "running running" ] && break; sleep 5; done
+is "forecasting and the AI Advisor run" "$(services)" "running running"
+# An engine on another machine: the services' listener over HTTPS, for the addresses named only.
+svc() { curl -sk -o /dev/null --max-time 10 -w '%{http_code}' --resolve "services.mavericks.localhost:443:127.0.0.1" -X POST "https://services.mavericks.localhost$1"; }
+./setup.sh remote-engines services.mavericks.localhost 0.0.0.0/0 ::/0 > /dev/null 2>&1
+for _ in $(seq 1 30); do [ "$(svc /v1/claim)" = 401 ] && break; sleep 2; done
+is "an engine elsewhere reaches the services over HTTPS, and must sign in" "$(svc /v1/claim)" 401
+./setup.sh remote-engines services.mavericks.localhost 203.0.113.7 > /dev/null 2>&1
+for _ in $(seq 1 30); do [ "$(svc /v1/claim)" = 403 ] && break; sleep 2; done
+is "and only from the addresses named" "$(svc /v1/claim)" 403
+./setup.sh remote-engines off > /dev/null 2>&1
 fi; if want 4; then
 # From the release just before, because only what changed is started anew: from an
 # older one everything is, and what breaks between two like releases stays hidden.

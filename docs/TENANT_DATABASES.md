@@ -183,7 +183,10 @@ applications the same way, and builds in each through a stand-in.
 Workflow schedulers and integration workers run per database, one goroutine
 set each, discovered through `Router.Watch` — including tenants created while
 the process is running. A run is only ever claimed by a worker connected to
-the database that holds it.
+the database that holds it. So do the optional services' own loops in the
+gateway: what is done once a forecast that a rule or a workflow started ends
+(`RunFollowUps`), the AI Advisor's daily digests (`RunAdvisorDigests`), and
+KPI thresholds and workflow steps that came past due (`RunTriggerChecks`).
 
 Those loops sleep while their tenant is quiet, so an idle tenant costs no
 queries (`pkg/tenantdb` `Waker`, `pkg/wake`):

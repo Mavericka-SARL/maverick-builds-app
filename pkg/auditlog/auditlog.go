@@ -290,6 +290,42 @@ const (
 	EventAutomationRuleDeleted           EventType = "automation_rule.deleted"
 	EventAutomationRuleTriggeredManually EventType = "automation_rule.triggered_manually"
 
+	// The Forecasting Engine's methods, per model (stage 3-4 of
+	// docs/ADVISOR_FORECASTING_PLAN.md): a method turned on or off, or
+	// pinned to a version. Its metadata keeps the setting before and after,
+	// and the revision live when it changed.
+	EventForecastMethodChanged EventType = "forecast_method.changed"
+	// A tenant's own limits on its open jobs of a service (per person, per
+	// tenant), set by its tenant admin; metadata keeps before and after.
+	EventServiceJobLimitsChanged EventType = "service_job_limits.changed"
+	// A remote method registered, changed, tested, retired or restored
+	// (stage 5c); metadata: action, method id, provider, endpoint host and
+	// version, never the credential.
+	EventRemoteMethodChanged EventType = "remote_method.changed"
+	// A custom method registered, changed, tested, retired or restored
+	// (stage 5d); metadata: action, method id, version and the code's digest.
+	EventCustomMethodChanged EventType = "custom_method.changed"
+	// Business context for the AI Advisor (stage 6): a model's or business
+	// role's description changed (metadata: the lengths before and after;
+	// the text is kept in service.description_log); an internal document
+	// added, changed, given a new version or removed; the Advisor's key or
+	// its action policy changed.
+	EventDescriptionChanged         EventType = "description.changed"
+	EventAdvisorDocumentChanged     EventType = "advisor_document.changed"
+	EventAdvisorKeyChanged          EventType = "advisor_key.changed"
+	EventAdvisorActionPolicyChanged EventType = "advisor_action_policy.changed"
+	// A model's AI Advisor settings changed (its chat turned on or off); a
+	// proposal of the Advisor was approved, rejected or applied (stage 7).
+	EventAdvisorSettingsChanged EventType = "advisor_settings.changed"
+	EventAdvisorProposalDecided EventType = "advisor_proposal.decided"
+	// A developer added an AI Advisor insight by hand, corrected one,
+	// withdrew or restored one, or sent its notification (stage 9, D31).
+	EventAdvisorInsightAdded     EventType = "advisor_insight.added"
+	EventAdvisorInsightCorrected EventType = "advisor_insight.corrected"
+	EventAdvisorInsightWithdrawn EventType = "advisor_insight.withdrawn"
+	EventAdvisorInsightRestored  EventType = "advisor_insight.restored"
+	EventAdvisorInsightNotified  EventType = "advisor_insight.notified"
+
 	// Batch 9 — Import (/api/import/...). Closes the last audit-coverage
 	// gap identified in the original mutation inventory.
 	EventImportUploaded   EventType = "import.uploaded"

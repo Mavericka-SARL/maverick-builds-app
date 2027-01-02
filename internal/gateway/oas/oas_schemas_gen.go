@@ -454,6 +454,290 @@ func (s *APITokenCreated) SetAPIToken(val OptAPIToken) {
 
 func (*APITokenCreated) createAPITokenRes() {}
 
+type ActOnAdvisorInsightAct string
+
+const (
+	ActOnAdvisorInsightActRead        ActOnAdvisorInsightAct = "read"
+	ActOnAdvisorInsightActAcknowledge ActOnAdvisorInsightAct = "acknowledge"
+	ActOnAdvisorInsightActDismiss     ActOnAdvisorInsightAct = "dismiss"
+	ActOnAdvisorInsightActResolve     ActOnAdvisorInsightAct = "resolve"
+	ActOnAdvisorInsightActReopen      ActOnAdvisorInsightAct = "reopen"
+)
+
+// AllValues returns all ActOnAdvisorInsightAct values.
+func (ActOnAdvisorInsightAct) AllValues() []ActOnAdvisorInsightAct {
+	return []ActOnAdvisorInsightAct{
+		ActOnAdvisorInsightActRead,
+		ActOnAdvisorInsightActAcknowledge,
+		ActOnAdvisorInsightActDismiss,
+		ActOnAdvisorInsightActResolve,
+		ActOnAdvisorInsightActReopen,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ActOnAdvisorInsightAct) MarshalText() ([]byte, error) {
+	switch s {
+	case ActOnAdvisorInsightActRead:
+		return []byte(s), nil
+	case ActOnAdvisorInsightActAcknowledge:
+		return []byte(s), nil
+	case ActOnAdvisorInsightActDismiss:
+		return []byte(s), nil
+	case ActOnAdvisorInsightActResolve:
+		return []byte(s), nil
+	case ActOnAdvisorInsightActReopen:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ActOnAdvisorInsightAct) UnmarshalText(data []byte) error {
+	switch ActOnAdvisorInsightAct(data) {
+	case ActOnAdvisorInsightActRead:
+		*s = ActOnAdvisorInsightActRead
+		return nil
+	case ActOnAdvisorInsightActAcknowledge:
+		*s = ActOnAdvisorInsightActAcknowledge
+		return nil
+	case ActOnAdvisorInsightActDismiss:
+		*s = ActOnAdvisorInsightActDismiss
+		return nil
+	case ActOnAdvisorInsightActResolve:
+		*s = ActOnAdvisorInsightActResolve
+		return nil
+	case ActOnAdvisorInsightActReopen:
+		*s = ActOnAdvisorInsightActReopen
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// ActOnAdvisorInsightNotFound is response for ActOnAdvisorInsight operation.
+type ActOnAdvisorInsightNotFound struct{}
+
+func (*ActOnAdvisorInsightNotFound) actOnAdvisorInsightRes() {}
+
+type ActOnAdvisorInsightOK map[string]jx.Raw
+
+func (s *ActOnAdvisorInsightOK) init() ActOnAdvisorInsightOK {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+func (*ActOnAdvisorInsightOK) actOnAdvisorInsightRes() {}
+
+type ActOnAdvisorInsightReq struct {
+	// Why, when the person says (MEM-02): kept for their later advice.
+	Reason OptString `json:"reason"`
+}
+
+// GetReason returns the value of Reason.
+func (s *ActOnAdvisorInsightReq) GetReason() OptString {
+	return s.Reason
+}
+
+// SetReason sets the value of Reason.
+func (s *ActOnAdvisorInsightReq) SetReason(val OptString) {
+	s.Reason = val
+}
+
+type ActOnAdvisorProposalAct string
+
+const (
+	ActOnAdvisorProposalActApprove ActOnAdvisorProposalAct = "approve"
+	ActOnAdvisorProposalActReject  ActOnAdvisorProposalAct = "reject"
+	ActOnAdvisorProposalActDone    ActOnAdvisorProposalAct = "done"
+	ActOnAdvisorProposalActReverse ActOnAdvisorProposalAct = "reverse"
+)
+
+// AllValues returns all ActOnAdvisorProposalAct values.
+func (ActOnAdvisorProposalAct) AllValues() []ActOnAdvisorProposalAct {
+	return []ActOnAdvisorProposalAct{
+		ActOnAdvisorProposalActApprove,
+		ActOnAdvisorProposalActReject,
+		ActOnAdvisorProposalActDone,
+		ActOnAdvisorProposalActReverse,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ActOnAdvisorProposalAct) MarshalText() ([]byte, error) {
+	switch s {
+	case ActOnAdvisorProposalActApprove:
+		return []byte(s), nil
+	case ActOnAdvisorProposalActReject:
+		return []byte(s), nil
+	case ActOnAdvisorProposalActDone:
+		return []byte(s), nil
+	case ActOnAdvisorProposalActReverse:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ActOnAdvisorProposalAct) UnmarshalText(data []byte) error {
+	switch ActOnAdvisorProposalAct(data) {
+	case ActOnAdvisorProposalActApprove:
+		*s = ActOnAdvisorProposalActApprove
+		return nil
+	case ActOnAdvisorProposalActReject:
+		*s = ActOnAdvisorProposalActReject
+		return nil
+	case ActOnAdvisorProposalActDone:
+		*s = ActOnAdvisorProposalActDone
+		return nil
+	case ActOnAdvisorProposalActReverse:
+		*s = ActOnAdvisorProposalActReverse
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// ActOnAdvisorProposalConflict is response for ActOnAdvisorProposal operation.
+type ActOnAdvisorProposalConflict struct{}
+
+func (*ActOnAdvisorProposalConflict) actOnAdvisorProposalRes() {}
+
+// ActOnAdvisorProposalNotFound is response for ActOnAdvisorProposal operation.
+type ActOnAdvisorProposalNotFound struct{}
+
+func (*ActOnAdvisorProposalNotFound) actOnAdvisorProposalRes() {}
+
+type ActOnAdvisorProposalOK map[string]jx.Raw
+
+func (s *ActOnAdvisorProposalOK) init() ActOnAdvisorProposalOK {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+func (*ActOnAdvisorProposalOK) actOnAdvisorProposalRes() {}
+
+type ActOnAdvisorProposalReq struct {
+	// Why, when the person says (MEM-02): kept for their later advice.
+	Reason OptString `json:"reason"`
+}
+
+// GetReason returns the value of Reason.
+func (s *ActOnAdvisorProposalReq) GetReason() OptString {
+	return s.Reason
+}
+
+// SetReason sets the value of Reason.
+func (s *ActOnAdvisorProposalReq) SetReason(val OptString) {
+	s.Reason = val
+}
+
+type ActOnDeveloperAdvisorInsightAct string
+
+const (
+	ActOnDeveloperAdvisorInsightActWithdraw ActOnDeveloperAdvisorInsightAct = "withdraw"
+	ActOnDeveloperAdvisorInsightActRestore  ActOnDeveloperAdvisorInsightAct = "restore"
+	ActOnDeveloperAdvisorInsightActNotify   ActOnDeveloperAdvisorInsightAct = "notify"
+)
+
+// AllValues returns all ActOnDeveloperAdvisorInsightAct values.
+func (ActOnDeveloperAdvisorInsightAct) AllValues() []ActOnDeveloperAdvisorInsightAct {
+	return []ActOnDeveloperAdvisorInsightAct{
+		ActOnDeveloperAdvisorInsightActWithdraw,
+		ActOnDeveloperAdvisorInsightActRestore,
+		ActOnDeveloperAdvisorInsightActNotify,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ActOnDeveloperAdvisorInsightAct) MarshalText() ([]byte, error) {
+	switch s {
+	case ActOnDeveloperAdvisorInsightActWithdraw:
+		return []byte(s), nil
+	case ActOnDeveloperAdvisorInsightActRestore:
+		return []byte(s), nil
+	case ActOnDeveloperAdvisorInsightActNotify:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ActOnDeveloperAdvisorInsightAct) UnmarshalText(data []byte) error {
+	switch ActOnDeveloperAdvisorInsightAct(data) {
+	case ActOnDeveloperAdvisorInsightActWithdraw:
+		*s = ActOnDeveloperAdvisorInsightActWithdraw
+		return nil
+	case ActOnDeveloperAdvisorInsightActRestore:
+		*s = ActOnDeveloperAdvisorInsightActRestore
+		return nil
+	case ActOnDeveloperAdvisorInsightActNotify:
+		*s = ActOnDeveloperAdvisorInsightActNotify
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// ActOnDeveloperAdvisorInsightBadRequest is response for ActOnDeveloperAdvisorInsight operation.
+type ActOnDeveloperAdvisorInsightBadRequest struct{}
+
+func (*ActOnDeveloperAdvisorInsightBadRequest) actOnDeveloperAdvisorInsightRes() {}
+
+// ActOnDeveloperAdvisorInsightNotFound is response for ActOnDeveloperAdvisorInsight operation.
+type ActOnDeveloperAdvisorInsightNotFound struct{}
+
+func (*ActOnDeveloperAdvisorInsightNotFound) actOnDeveloperAdvisorInsightRes() {}
+
+type ActOnDeveloperAdvisorInsightOK map[string]jx.Raw
+
+func (s *ActOnDeveloperAdvisorInsightOK) init() ActOnDeveloperAdvisorInsightOK {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+func (*ActOnDeveloperAdvisorInsightOK) actOnDeveloperAdvisorInsightRes() {}
+
+type ActOnDeveloperAdvisorInsightReq struct {
+	Summary OptString `json:"summary"`
+	Action  OptString `json:"action"`
+}
+
+// GetSummary returns the value of Summary.
+func (s *ActOnDeveloperAdvisorInsightReq) GetSummary() OptString {
+	return s.Summary
+}
+
+// GetAction returns the value of Action.
+func (s *ActOnDeveloperAdvisorInsightReq) GetAction() OptString {
+	return s.Action
+}
+
+// SetSummary sets the value of Summary.
+func (s *ActOnDeveloperAdvisorInsightReq) SetSummary(val OptString) {
+	s.Summary = val
+}
+
+// SetAction sets the value of Action.
+func (s *ActOnDeveloperAdvisorInsightReq) SetAction(val OptString) {
+	s.Action = val
+}
+
 type ActivateRevisionBadRequest Error
 
 func (*ActivateRevisionBadRequest) activateRevisionRes() {}
@@ -633,6 +917,271 @@ func (s *AddAdminUserRoleOK) SetStatus(val OptString) {
 
 func (*AddAdminUserRoleOK) addAdminUserRoleRes() {}
 
+// AddAdvisorDocumentBadRequest is response for AddAdvisorDocument operation.
+type AddAdvisorDocumentBadRequest struct{}
+
+func (*AddAdvisorDocumentBadRequest) addAdvisorDocumentRes() {}
+
+// AddAdvisorDocumentForbidden is response for AddAdvisorDocument operation.
+type AddAdvisorDocumentForbidden struct{}
+
+func (*AddAdvisorDocumentForbidden) addAdvisorDocumentRes() {}
+
+type AddAdvisorDocumentReq struct {
+	File          ht.MultipartFile `json:"file"`
+	Title         OptString        `json:"title"`
+	EffectiveFrom OptDate          `json:"effective_from"`
+	// Model ids.
+	ModelIds OptString `json:"model_ids"`
+	// Business role ids.
+	RoleIds OptString `json:"role_ids"`
+	// People's ids, comma-separated; with no roles and no people, everyone who can open a linked model
+	// reads it.
+	UserIds OptString `json:"user_ids"`
+	// The model whose documents the answer lists.
+	ModelID OptUUID `json:"model_id"`
+}
+
+// GetFile returns the value of File.
+func (s *AddAdvisorDocumentReq) GetFile() ht.MultipartFile {
+	return s.File
+}
+
+// GetTitle returns the value of Title.
+func (s *AddAdvisorDocumentReq) GetTitle() OptString {
+	return s.Title
+}
+
+// GetEffectiveFrom returns the value of EffectiveFrom.
+func (s *AddAdvisorDocumentReq) GetEffectiveFrom() OptDate {
+	return s.EffectiveFrom
+}
+
+// GetModelIds returns the value of ModelIds.
+func (s *AddAdvisorDocumentReq) GetModelIds() OptString {
+	return s.ModelIds
+}
+
+// GetRoleIds returns the value of RoleIds.
+func (s *AddAdvisorDocumentReq) GetRoleIds() OptString {
+	return s.RoleIds
+}
+
+// GetUserIds returns the value of UserIds.
+func (s *AddAdvisorDocumentReq) GetUserIds() OptString {
+	return s.UserIds
+}
+
+// GetModelID returns the value of ModelID.
+func (s *AddAdvisorDocumentReq) GetModelID() OptUUID {
+	return s.ModelID
+}
+
+// SetFile sets the value of File.
+func (s *AddAdvisorDocumentReq) SetFile(val ht.MultipartFile) {
+	s.File = val
+}
+
+// SetTitle sets the value of Title.
+func (s *AddAdvisorDocumentReq) SetTitle(val OptString) {
+	s.Title = val
+}
+
+// SetEffectiveFrom sets the value of EffectiveFrom.
+func (s *AddAdvisorDocumentReq) SetEffectiveFrom(val OptDate) {
+	s.EffectiveFrom = val
+}
+
+// SetModelIds sets the value of ModelIds.
+func (s *AddAdvisorDocumentReq) SetModelIds(val OptString) {
+	s.ModelIds = val
+}
+
+// SetRoleIds sets the value of RoleIds.
+func (s *AddAdvisorDocumentReq) SetRoleIds(val OptString) {
+	s.RoleIds = val
+}
+
+// SetUserIds sets the value of UserIds.
+func (s *AddAdvisorDocumentReq) SetUserIds(val OptString) {
+	s.UserIds = val
+}
+
+// SetModelID sets the value of ModelID.
+func (s *AddAdvisorDocumentReq) SetModelID(val OptUUID) {
+	s.ModelID = val
+}
+
+// AddAdvisorDocumentVersionBadRequest is response for AddAdvisorDocumentVersion operation.
+type AddAdvisorDocumentVersionBadRequest struct{}
+
+func (*AddAdvisorDocumentVersionBadRequest) addAdvisorDocumentVersionRes() {}
+
+// AddAdvisorDocumentVersionForbidden is response for AddAdvisorDocumentVersion operation.
+type AddAdvisorDocumentVersionForbidden struct{}
+
+func (*AddAdvisorDocumentVersionForbidden) addAdvisorDocumentVersionRes() {}
+
+// AddAdvisorDocumentVersionNotFound is response for AddAdvisorDocumentVersion operation.
+type AddAdvisorDocumentVersionNotFound struct{}
+
+func (*AddAdvisorDocumentVersionNotFound) addAdvisorDocumentVersionRes() {}
+
+type AddAdvisorDocumentVersionReq struct {
+	File          ht.MultipartFile `json:"file"`
+	EffectiveFrom OptDate          `json:"effective_from"`
+}
+
+// GetFile returns the value of File.
+func (s *AddAdvisorDocumentVersionReq) GetFile() ht.MultipartFile {
+	return s.File
+}
+
+// GetEffectiveFrom returns the value of EffectiveFrom.
+func (s *AddAdvisorDocumentVersionReq) GetEffectiveFrom() OptDate {
+	return s.EffectiveFrom
+}
+
+// SetFile sets the value of File.
+func (s *AddAdvisorDocumentVersionReq) SetFile(val ht.MultipartFile) {
+	s.File = val
+}
+
+// SetEffectiveFrom sets the value of EffectiveFrom.
+func (s *AddAdvisorDocumentVersionReq) SetEffectiveFrom(val OptDate) {
+	s.EffectiveFrom = val
+}
+
+// AddAdvisorMemoryNotFound is response for AddAdvisorMemory operation.
+type AddAdvisorMemoryNotFound struct{}
+
+func (*AddAdvisorMemoryNotFound) addAdvisorMemoryRes() {}
+
+type AddAdvisorMemoryOK map[string]jx.Raw
+
+func (s *AddAdvisorMemoryOK) init() AddAdvisorMemoryOK {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+func (*AddAdvisorMemoryOK) addAdvisorMemoryRes() {}
+
+type AddAdvisorMemoryReq struct {
+	ModelID uuid.UUID               `json:"model_id"`
+	Kind    AddAdvisorMemoryReqKind `json:"kind"`
+	Text    string                  `json:"text"`
+}
+
+// GetModelID returns the value of ModelID.
+func (s *AddAdvisorMemoryReq) GetModelID() uuid.UUID {
+	return s.ModelID
+}
+
+// GetKind returns the value of Kind.
+func (s *AddAdvisorMemoryReq) GetKind() AddAdvisorMemoryReqKind {
+	return s.Kind
+}
+
+// GetText returns the value of Text.
+func (s *AddAdvisorMemoryReq) GetText() string {
+	return s.Text
+}
+
+// SetModelID sets the value of ModelID.
+func (s *AddAdvisorMemoryReq) SetModelID(val uuid.UUID) {
+	s.ModelID = val
+}
+
+// SetKind sets the value of Kind.
+func (s *AddAdvisorMemoryReq) SetKind(val AddAdvisorMemoryReqKind) {
+	s.Kind = val
+}
+
+// SetText sets the value of Text.
+func (s *AddAdvisorMemoryReq) SetText(val string) {
+	s.Text = val
+}
+
+type AddAdvisorMemoryReqKind string
+
+const (
+	AddAdvisorMemoryReqKindObjective      AddAdvisorMemoryReqKind = "objective"
+	AddAdvisorMemoryReqKindPreference     AddAdvisorMemoryReqKind = "preference"
+	AddAdvisorMemoryReqKindResponsibility AddAdvisorMemoryReqKind = "responsibility"
+	AddAdvisorMemoryReqKindDecision       AddAdvisorMemoryReqKind = "decision"
+	AddAdvisorMemoryReqKindFeedback       AddAdvisorMemoryReqKind = "feedback"
+	AddAdvisorMemoryReqKindFinding        AddAdvisorMemoryReqKind = "finding"
+	AddAdvisorMemoryReqKindFollowUp       AddAdvisorMemoryReqKind = "follow_up"
+)
+
+// AllValues returns all AddAdvisorMemoryReqKind values.
+func (AddAdvisorMemoryReqKind) AllValues() []AddAdvisorMemoryReqKind {
+	return []AddAdvisorMemoryReqKind{
+		AddAdvisorMemoryReqKindObjective,
+		AddAdvisorMemoryReqKindPreference,
+		AddAdvisorMemoryReqKindResponsibility,
+		AddAdvisorMemoryReqKindDecision,
+		AddAdvisorMemoryReqKindFeedback,
+		AddAdvisorMemoryReqKindFinding,
+		AddAdvisorMemoryReqKindFollowUp,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s AddAdvisorMemoryReqKind) MarshalText() ([]byte, error) {
+	switch s {
+	case AddAdvisorMemoryReqKindObjective:
+		return []byte(s), nil
+	case AddAdvisorMemoryReqKindPreference:
+		return []byte(s), nil
+	case AddAdvisorMemoryReqKindResponsibility:
+		return []byte(s), nil
+	case AddAdvisorMemoryReqKindDecision:
+		return []byte(s), nil
+	case AddAdvisorMemoryReqKindFeedback:
+		return []byte(s), nil
+	case AddAdvisorMemoryReqKindFinding:
+		return []byte(s), nil
+	case AddAdvisorMemoryReqKindFollowUp:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *AddAdvisorMemoryReqKind) UnmarshalText(data []byte) error {
+	switch AddAdvisorMemoryReqKind(data) {
+	case AddAdvisorMemoryReqKindObjective:
+		*s = AddAdvisorMemoryReqKindObjective
+		return nil
+	case AddAdvisorMemoryReqKindPreference:
+		*s = AddAdvisorMemoryReqKindPreference
+		return nil
+	case AddAdvisorMemoryReqKindResponsibility:
+		*s = AddAdvisorMemoryReqKindResponsibility
+		return nil
+	case AddAdvisorMemoryReqKindDecision:
+		*s = AddAdvisorMemoryReqKindDecision
+		return nil
+	case AddAdvisorMemoryReqKindFeedback:
+		*s = AddAdvisorMemoryReqKindFeedback
+		return nil
+	case AddAdvisorMemoryReqKindFinding:
+		*s = AddAdvisorMemoryReqKindFinding
+		return nil
+	case AddAdvisorMemoryReqKindFollowUp:
+		*s = AddAdvisorMemoryReqKindFollowUp
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
 type AddBARoleMemberBadRequest Error
 
 func (*AddBARoleMemberBadRequest) addBARoleMemberRes() {}
@@ -704,6 +1253,219 @@ func (s *AddBusinessMemberOK) SetCode(val OptString) {
 }
 
 func (*AddBusinessMemberOK) addBusinessMemberRes() {}
+
+// AddDeveloperAdvisorInsightBadRequest is response for AddDeveloperAdvisorInsight operation.
+type AddDeveloperAdvisorInsightBadRequest struct{}
+
+func (*AddDeveloperAdvisorInsightBadRequest) addDeveloperAdvisorInsightRes() {}
+
+// AddDeveloperAdvisorInsightNotFound is response for AddDeveloperAdvisorInsight operation.
+type AddDeveloperAdvisorInsightNotFound struct{}
+
+func (*AddDeveloperAdvisorInsightNotFound) addDeveloperAdvisorInsightRes() {}
+
+type AddDeveloperAdvisorInsightOK map[string]jx.Raw
+
+func (s *AddDeveloperAdvisorInsightOK) init() AddDeveloperAdvisorInsightOK {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+func (*AddDeveloperAdvisorInsightOK) addDeveloperAdvisorInsightRes() {}
+
+type AddDeveloperAdvisorInsightReq struct {
+	Kind      AddDeveloperAdvisorInsightReqKind `json:"kind"`
+	Title     string                            `json:"title"`
+	Body      OptString                         `json:"body"`
+	MetricIds []uuid.UUID                       `json:"metric_ids"`
+	// Dimension id to member codes.
+	Members OptAddDeveloperAdvisorInsightReqMembers `json:"members"`
+	RoleIds []uuid.UUID                             `json:"role_ids"`
+	// With role_ids empty too: everyone with a business role of the model's workspace.
+	UserIds []uuid.UUID `json:"user_ids"`
+	// Tell them now, as each chose to hear.
+	Notify  OptBool   `json:"notify"`
+	Summary OptString `json:"summary"`
+	Action  OptString `json:"action"`
+}
+
+// GetKind returns the value of Kind.
+func (s *AddDeveloperAdvisorInsightReq) GetKind() AddDeveloperAdvisorInsightReqKind {
+	return s.Kind
+}
+
+// GetTitle returns the value of Title.
+func (s *AddDeveloperAdvisorInsightReq) GetTitle() string {
+	return s.Title
+}
+
+// GetBody returns the value of Body.
+func (s *AddDeveloperAdvisorInsightReq) GetBody() OptString {
+	return s.Body
+}
+
+// GetMetricIds returns the value of MetricIds.
+func (s *AddDeveloperAdvisorInsightReq) GetMetricIds() []uuid.UUID {
+	return s.MetricIds
+}
+
+// GetMembers returns the value of Members.
+func (s *AddDeveloperAdvisorInsightReq) GetMembers() OptAddDeveloperAdvisorInsightReqMembers {
+	return s.Members
+}
+
+// GetRoleIds returns the value of RoleIds.
+func (s *AddDeveloperAdvisorInsightReq) GetRoleIds() []uuid.UUID {
+	return s.RoleIds
+}
+
+// GetUserIds returns the value of UserIds.
+func (s *AddDeveloperAdvisorInsightReq) GetUserIds() []uuid.UUID {
+	return s.UserIds
+}
+
+// GetNotify returns the value of Notify.
+func (s *AddDeveloperAdvisorInsightReq) GetNotify() OptBool {
+	return s.Notify
+}
+
+// GetSummary returns the value of Summary.
+func (s *AddDeveloperAdvisorInsightReq) GetSummary() OptString {
+	return s.Summary
+}
+
+// GetAction returns the value of Action.
+func (s *AddDeveloperAdvisorInsightReq) GetAction() OptString {
+	return s.Action
+}
+
+// SetKind sets the value of Kind.
+func (s *AddDeveloperAdvisorInsightReq) SetKind(val AddDeveloperAdvisorInsightReqKind) {
+	s.Kind = val
+}
+
+// SetTitle sets the value of Title.
+func (s *AddDeveloperAdvisorInsightReq) SetTitle(val string) {
+	s.Title = val
+}
+
+// SetBody sets the value of Body.
+func (s *AddDeveloperAdvisorInsightReq) SetBody(val OptString) {
+	s.Body = val
+}
+
+// SetMetricIds sets the value of MetricIds.
+func (s *AddDeveloperAdvisorInsightReq) SetMetricIds(val []uuid.UUID) {
+	s.MetricIds = val
+}
+
+// SetMembers sets the value of Members.
+func (s *AddDeveloperAdvisorInsightReq) SetMembers(val OptAddDeveloperAdvisorInsightReqMembers) {
+	s.Members = val
+}
+
+// SetRoleIds sets the value of RoleIds.
+func (s *AddDeveloperAdvisorInsightReq) SetRoleIds(val []uuid.UUID) {
+	s.RoleIds = val
+}
+
+// SetUserIds sets the value of UserIds.
+func (s *AddDeveloperAdvisorInsightReq) SetUserIds(val []uuid.UUID) {
+	s.UserIds = val
+}
+
+// SetNotify sets the value of Notify.
+func (s *AddDeveloperAdvisorInsightReq) SetNotify(val OptBool) {
+	s.Notify = val
+}
+
+// SetSummary sets the value of Summary.
+func (s *AddDeveloperAdvisorInsightReq) SetSummary(val OptString) {
+	s.Summary = val
+}
+
+// SetAction sets the value of Action.
+func (s *AddDeveloperAdvisorInsightReq) SetAction(val OptString) {
+	s.Action = val
+}
+
+type AddDeveloperAdvisorInsightReqKind string
+
+const (
+	AddDeveloperAdvisorInsightReqKindFact           AddDeveloperAdvisorInsightReqKind = "fact"
+	AddDeveloperAdvisorInsightReqKindForecast       AddDeveloperAdvisorInsightReqKind = "forecast"
+	AddDeveloperAdvisorInsightReqKindHypothesis     AddDeveloperAdvisorInsightReqKind = "hypothesis"
+	AddDeveloperAdvisorInsightReqKindRecommendation AddDeveloperAdvisorInsightReqKind = "recommendation"
+	AddDeveloperAdvisorInsightReqKindRisk           AddDeveloperAdvisorInsightReqKind = "risk"
+)
+
+// AllValues returns all AddDeveloperAdvisorInsightReqKind values.
+func (AddDeveloperAdvisorInsightReqKind) AllValues() []AddDeveloperAdvisorInsightReqKind {
+	return []AddDeveloperAdvisorInsightReqKind{
+		AddDeveloperAdvisorInsightReqKindFact,
+		AddDeveloperAdvisorInsightReqKindForecast,
+		AddDeveloperAdvisorInsightReqKindHypothesis,
+		AddDeveloperAdvisorInsightReqKindRecommendation,
+		AddDeveloperAdvisorInsightReqKindRisk,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s AddDeveloperAdvisorInsightReqKind) MarshalText() ([]byte, error) {
+	switch s {
+	case AddDeveloperAdvisorInsightReqKindFact:
+		return []byte(s), nil
+	case AddDeveloperAdvisorInsightReqKindForecast:
+		return []byte(s), nil
+	case AddDeveloperAdvisorInsightReqKindHypothesis:
+		return []byte(s), nil
+	case AddDeveloperAdvisorInsightReqKindRecommendation:
+		return []byte(s), nil
+	case AddDeveloperAdvisorInsightReqKindRisk:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *AddDeveloperAdvisorInsightReqKind) UnmarshalText(data []byte) error {
+	switch AddDeveloperAdvisorInsightReqKind(data) {
+	case AddDeveloperAdvisorInsightReqKindFact:
+		*s = AddDeveloperAdvisorInsightReqKindFact
+		return nil
+	case AddDeveloperAdvisorInsightReqKindForecast:
+		*s = AddDeveloperAdvisorInsightReqKindForecast
+		return nil
+	case AddDeveloperAdvisorInsightReqKindHypothesis:
+		*s = AddDeveloperAdvisorInsightReqKindHypothesis
+		return nil
+	case AddDeveloperAdvisorInsightReqKindRecommendation:
+		*s = AddDeveloperAdvisorInsightReqKindRecommendation
+		return nil
+	case AddDeveloperAdvisorInsightReqKindRisk:
+		*s = AddDeveloperAdvisorInsightReqKindRisk
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// Dimension id to member codes.
+type AddDeveloperAdvisorInsightReqMembers map[string][]string
+
+func (s *AddDeveloperAdvisorInsightReqMembers) init() AddDeveloperAdvisorInsightReqMembers {
+	m := *s
+	if m == nil {
+		m = map[string][]string{}
+		*s = m
+	}
+	return m
+}
 
 type AddGridDimensionOK struct {
 	Status OptString `json:"status"`
@@ -2012,6 +2774,423 @@ func (s *AdminWorkspace) SetGrantableRoles(val []string) {
 // SetManageAccess sets the value of ManageAccess.
 func (s *AdminWorkspace) SetManageAccess(val bool) {
 	s.ManageAccess = val
+}
+
+// Ref: #/components/schemas/AdvisorDocuments
+type AdvisorDocuments struct {
+	// The workspace's documents not linked to the model asked for.
+	Others    []AdvisorDocumentsOthersItem    `json:"others"`
+	MaxBytes  OptInt                          `json:"max_bytes"`
+	Formats   []string                        `json:"formats"`
+	Documents []AdvisorDocumentsDocumentsItem `json:"documents"`
+}
+
+// GetOthers returns the value of Others.
+func (s *AdvisorDocuments) GetOthers() []AdvisorDocumentsOthersItem {
+	return s.Others
+}
+
+// GetMaxBytes returns the value of MaxBytes.
+func (s *AdvisorDocuments) GetMaxBytes() OptInt {
+	return s.MaxBytes
+}
+
+// GetFormats returns the value of Formats.
+func (s *AdvisorDocuments) GetFormats() []string {
+	return s.Formats
+}
+
+// GetDocuments returns the value of Documents.
+func (s *AdvisorDocuments) GetDocuments() []AdvisorDocumentsDocumentsItem {
+	return s.Documents
+}
+
+// SetOthers sets the value of Others.
+func (s *AdvisorDocuments) SetOthers(val []AdvisorDocumentsOthersItem) {
+	s.Others = val
+}
+
+// SetMaxBytes sets the value of MaxBytes.
+func (s *AdvisorDocuments) SetMaxBytes(val OptInt) {
+	s.MaxBytes = val
+}
+
+// SetFormats sets the value of Formats.
+func (s *AdvisorDocuments) SetFormats(val []string) {
+	s.Formats = val
+}
+
+// SetDocuments sets the value of Documents.
+func (s *AdvisorDocuments) SetDocuments(val []AdvisorDocumentsDocumentsItem) {
+	s.Documents = val
+}
+
+func (*AdvisorDocuments) addAdvisorDocumentRes()        {}
+func (*AdvisorDocuments) addAdvisorDocumentVersionRes() {}
+func (*AdvisorDocuments) listAdvisorDocumentsRes()      {}
+func (*AdvisorDocuments) removeAdvisorDocumentRes()     {}
+func (*AdvisorDocuments) updateAdvisorDocumentRes()     {}
+
+type AdvisorDocumentsDocumentsItem struct {
+	ID       OptUUID     `json:"id"`
+	Title    OptString   `json:"title"`
+	Owner    OptString   `json:"owner"`
+	RoleIds  []uuid.UUID `json:"role_ids"`
+	UserIds  []uuid.UUID `json:"user_ids"`
+	ModelIds []uuid.UUID `json:"model_ids"`
+	// The version in effect today; 0 when none is yet.
+	InEffect  OptInt                                      `json:"in_effect"`
+	UpdatedAt OptDateTime                                 `json:"updated_at"`
+	Versions  []AdvisorDocumentsDocumentsItemVersionsItem `json:"versions"`
+}
+
+// GetID returns the value of ID.
+func (s *AdvisorDocumentsDocumentsItem) GetID() OptUUID {
+	return s.ID
+}
+
+// GetTitle returns the value of Title.
+func (s *AdvisorDocumentsDocumentsItem) GetTitle() OptString {
+	return s.Title
+}
+
+// GetOwner returns the value of Owner.
+func (s *AdvisorDocumentsDocumentsItem) GetOwner() OptString {
+	return s.Owner
+}
+
+// GetRoleIds returns the value of RoleIds.
+func (s *AdvisorDocumentsDocumentsItem) GetRoleIds() []uuid.UUID {
+	return s.RoleIds
+}
+
+// GetUserIds returns the value of UserIds.
+func (s *AdvisorDocumentsDocumentsItem) GetUserIds() []uuid.UUID {
+	return s.UserIds
+}
+
+// GetModelIds returns the value of ModelIds.
+func (s *AdvisorDocumentsDocumentsItem) GetModelIds() []uuid.UUID {
+	return s.ModelIds
+}
+
+// GetInEffect returns the value of InEffect.
+func (s *AdvisorDocumentsDocumentsItem) GetInEffect() OptInt {
+	return s.InEffect
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *AdvisorDocumentsDocumentsItem) GetUpdatedAt() OptDateTime {
+	return s.UpdatedAt
+}
+
+// GetVersions returns the value of Versions.
+func (s *AdvisorDocumentsDocumentsItem) GetVersions() []AdvisorDocumentsDocumentsItemVersionsItem {
+	return s.Versions
+}
+
+// SetID sets the value of ID.
+func (s *AdvisorDocumentsDocumentsItem) SetID(val OptUUID) {
+	s.ID = val
+}
+
+// SetTitle sets the value of Title.
+func (s *AdvisorDocumentsDocumentsItem) SetTitle(val OptString) {
+	s.Title = val
+}
+
+// SetOwner sets the value of Owner.
+func (s *AdvisorDocumentsDocumentsItem) SetOwner(val OptString) {
+	s.Owner = val
+}
+
+// SetRoleIds sets the value of RoleIds.
+func (s *AdvisorDocumentsDocumentsItem) SetRoleIds(val []uuid.UUID) {
+	s.RoleIds = val
+}
+
+// SetUserIds sets the value of UserIds.
+func (s *AdvisorDocumentsDocumentsItem) SetUserIds(val []uuid.UUID) {
+	s.UserIds = val
+}
+
+// SetModelIds sets the value of ModelIds.
+func (s *AdvisorDocumentsDocumentsItem) SetModelIds(val []uuid.UUID) {
+	s.ModelIds = val
+}
+
+// SetInEffect sets the value of InEffect.
+func (s *AdvisorDocumentsDocumentsItem) SetInEffect(val OptInt) {
+	s.InEffect = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *AdvisorDocumentsDocumentsItem) SetUpdatedAt(val OptDateTime) {
+	s.UpdatedAt = val
+}
+
+// SetVersions sets the value of Versions.
+func (s *AdvisorDocumentsDocumentsItem) SetVersions(val []AdvisorDocumentsDocumentsItemVersionsItem) {
+	s.Versions = val
+}
+
+type AdvisorDocumentsDocumentsItemVersionsItem struct {
+	Version       OptInt      `json:"version"`
+	Filename      OptString   `json:"filename"`
+	MimeType      OptString   `json:"mime_type"`
+	EffectiveFrom OptDate     `json:"effective_from"`
+	SizeBytes     OptInt      `json:"size_bytes"`
+	Truncated     OptBool     `json:"truncated"`
+	CreatedBy     OptString   `json:"created_by"`
+	CreatedAt     OptDateTime `json:"created_at"`
+}
+
+// GetVersion returns the value of Version.
+func (s *AdvisorDocumentsDocumentsItemVersionsItem) GetVersion() OptInt {
+	return s.Version
+}
+
+// GetFilename returns the value of Filename.
+func (s *AdvisorDocumentsDocumentsItemVersionsItem) GetFilename() OptString {
+	return s.Filename
+}
+
+// GetMimeType returns the value of MimeType.
+func (s *AdvisorDocumentsDocumentsItemVersionsItem) GetMimeType() OptString {
+	return s.MimeType
+}
+
+// GetEffectiveFrom returns the value of EffectiveFrom.
+func (s *AdvisorDocumentsDocumentsItemVersionsItem) GetEffectiveFrom() OptDate {
+	return s.EffectiveFrom
+}
+
+// GetSizeBytes returns the value of SizeBytes.
+func (s *AdvisorDocumentsDocumentsItemVersionsItem) GetSizeBytes() OptInt {
+	return s.SizeBytes
+}
+
+// GetTruncated returns the value of Truncated.
+func (s *AdvisorDocumentsDocumentsItemVersionsItem) GetTruncated() OptBool {
+	return s.Truncated
+}
+
+// GetCreatedBy returns the value of CreatedBy.
+func (s *AdvisorDocumentsDocumentsItemVersionsItem) GetCreatedBy() OptString {
+	return s.CreatedBy
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *AdvisorDocumentsDocumentsItemVersionsItem) GetCreatedAt() OptDateTime {
+	return s.CreatedAt
+}
+
+// SetVersion sets the value of Version.
+func (s *AdvisorDocumentsDocumentsItemVersionsItem) SetVersion(val OptInt) {
+	s.Version = val
+}
+
+// SetFilename sets the value of Filename.
+func (s *AdvisorDocumentsDocumentsItemVersionsItem) SetFilename(val OptString) {
+	s.Filename = val
+}
+
+// SetMimeType sets the value of MimeType.
+func (s *AdvisorDocumentsDocumentsItemVersionsItem) SetMimeType(val OptString) {
+	s.MimeType = val
+}
+
+// SetEffectiveFrom sets the value of EffectiveFrom.
+func (s *AdvisorDocumentsDocumentsItemVersionsItem) SetEffectiveFrom(val OptDate) {
+	s.EffectiveFrom = val
+}
+
+// SetSizeBytes sets the value of SizeBytes.
+func (s *AdvisorDocumentsDocumentsItemVersionsItem) SetSizeBytes(val OptInt) {
+	s.SizeBytes = val
+}
+
+// SetTruncated sets the value of Truncated.
+func (s *AdvisorDocumentsDocumentsItemVersionsItem) SetTruncated(val OptBool) {
+	s.Truncated = val
+}
+
+// SetCreatedBy sets the value of CreatedBy.
+func (s *AdvisorDocumentsDocumentsItemVersionsItem) SetCreatedBy(val OptString) {
+	s.CreatedBy = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *AdvisorDocumentsDocumentsItemVersionsItem) SetCreatedAt(val OptDateTime) {
+	s.CreatedAt = val
+}
+
+type AdvisorDocumentsOthersItem struct {
+	ID    OptUUID   `json:"id"`
+	Title OptString `json:"title"`
+}
+
+// GetID returns the value of ID.
+func (s *AdvisorDocumentsOthersItem) GetID() OptUUID {
+	return s.ID
+}
+
+// GetTitle returns the value of Title.
+func (s *AdvisorDocumentsOthersItem) GetTitle() OptString {
+	return s.Title
+}
+
+// SetID sets the value of ID.
+func (s *AdvisorDocumentsOthersItem) SetID(val OptUUID) {
+	s.ID = val
+}
+
+// SetTitle sets the value of Title.
+func (s *AdvisorDocumentsOthersItem) SetTitle(val OptString) {
+	s.Title = val
+}
+
+// Ref: #/components/schemas/AdvisorKeySettings
+type AdvisorKeySettings struct {
+	HasKey          OptBool                    `json:"has_key"`
+	Provider        OptString                  `json:"provider"`
+	Model           OptString                  `json:"model"`
+	Enforced        OptBool                    `json:"enforced"`
+	DailyLimit      OptNilInt                  `json:"daily_limit"`
+	MonthlyLimit    OptNilInt                  `json:"monthly_limit"`
+	UpdatedBy       OptString                  `json:"updated_by"`
+	Providers       []string                   `json:"providers"`
+	InUse           OptAdvisorKeySettingsInUse `json:"in_use"`
+	AdditionalProps AdvisorKeySettingsAdditional
+}
+
+// GetHasKey returns the value of HasKey.
+func (s *AdvisorKeySettings) GetHasKey() OptBool {
+	return s.HasKey
+}
+
+// GetProvider returns the value of Provider.
+func (s *AdvisorKeySettings) GetProvider() OptString {
+	return s.Provider
+}
+
+// GetModel returns the value of Model.
+func (s *AdvisorKeySettings) GetModel() OptString {
+	return s.Model
+}
+
+// GetEnforced returns the value of Enforced.
+func (s *AdvisorKeySettings) GetEnforced() OptBool {
+	return s.Enforced
+}
+
+// GetDailyLimit returns the value of DailyLimit.
+func (s *AdvisorKeySettings) GetDailyLimit() OptNilInt {
+	return s.DailyLimit
+}
+
+// GetMonthlyLimit returns the value of MonthlyLimit.
+func (s *AdvisorKeySettings) GetMonthlyLimit() OptNilInt {
+	return s.MonthlyLimit
+}
+
+// GetUpdatedBy returns the value of UpdatedBy.
+func (s *AdvisorKeySettings) GetUpdatedBy() OptString {
+	return s.UpdatedBy
+}
+
+// GetProviders returns the value of Providers.
+func (s *AdvisorKeySettings) GetProviders() []string {
+	return s.Providers
+}
+
+// GetInUse returns the value of InUse.
+func (s *AdvisorKeySettings) GetInUse() OptAdvisorKeySettingsInUse {
+	return s.InUse
+}
+
+// GetAdditionalProps returns the value of AdditionalProps.
+func (s *AdvisorKeySettings) GetAdditionalProps() AdvisorKeySettingsAdditional {
+	return s.AdditionalProps
+}
+
+// SetHasKey sets the value of HasKey.
+func (s *AdvisorKeySettings) SetHasKey(val OptBool) {
+	s.HasKey = val
+}
+
+// SetProvider sets the value of Provider.
+func (s *AdvisorKeySettings) SetProvider(val OptString) {
+	s.Provider = val
+}
+
+// SetModel sets the value of Model.
+func (s *AdvisorKeySettings) SetModel(val OptString) {
+	s.Model = val
+}
+
+// SetEnforced sets the value of Enforced.
+func (s *AdvisorKeySettings) SetEnforced(val OptBool) {
+	s.Enforced = val
+}
+
+// SetDailyLimit sets the value of DailyLimit.
+func (s *AdvisorKeySettings) SetDailyLimit(val OptNilInt) {
+	s.DailyLimit = val
+}
+
+// SetMonthlyLimit sets the value of MonthlyLimit.
+func (s *AdvisorKeySettings) SetMonthlyLimit(val OptNilInt) {
+	s.MonthlyLimit = val
+}
+
+// SetUpdatedBy sets the value of UpdatedBy.
+func (s *AdvisorKeySettings) SetUpdatedBy(val OptString) {
+	s.UpdatedBy = val
+}
+
+// SetProviders sets the value of Providers.
+func (s *AdvisorKeySettings) SetProviders(val []string) {
+	s.Providers = val
+}
+
+// SetInUse sets the value of InUse.
+func (s *AdvisorKeySettings) SetInUse(val OptAdvisorKeySettingsInUse) {
+	s.InUse = val
+}
+
+// SetAdditionalProps sets the value of AdditionalProps.
+func (s *AdvisorKeySettings) SetAdditionalProps(val AdvisorKeySettingsAdditional) {
+	s.AdditionalProps = val
+}
+
+func (*AdvisorKeySettings) getApplicationAdvisorKeyRes()    {}
+func (*AdvisorKeySettings) getTenantAdvisorKeyRes()         {}
+func (*AdvisorKeySettings) removeApplicationAdvisorKeyRes() {}
+func (*AdvisorKeySettings) removeTenantAdvisorKeyRes()      {}
+func (*AdvisorKeySettings) setApplicationAdvisorKeyRes()    {}
+func (*AdvisorKeySettings) setTenantAdvisorKeyRes()         {}
+
+type AdvisorKeySettingsAdditional map[string]jx.Raw
+
+func (s *AdvisorKeySettingsAdditional) init() AdvisorKeySettingsAdditional {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+type AdvisorKeySettingsInUse map[string]jx.Raw
+
+func (s *AdvisorKeySettingsInUse) init() AdvisorKeySettingsInUse {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
 }
 
 // Ref: #/components/schemas/AiChatMessage
@@ -4040,6 +5219,89 @@ func (s *AiToolCallArguments) init() AiToolCallArguments {
 	return m
 }
 
+// AnswerAdvisorInsightMappingBadRequest is response for AnswerAdvisorInsightMapping operation.
+type AnswerAdvisorInsightMappingBadRequest struct{}
+
+func (*AnswerAdvisorInsightMappingBadRequest) answerAdvisorInsightMappingRes() {}
+
+// AnswerAdvisorInsightMappingConflict is response for AnswerAdvisorInsightMapping operation.
+type AnswerAdvisorInsightMappingConflict struct{}
+
+func (*AnswerAdvisorInsightMappingConflict) answerAdvisorInsightMappingRes() {}
+
+// AnswerAdvisorInsightMappingNotFound is response for AnswerAdvisorInsightMapping operation.
+type AnswerAdvisorInsightMappingNotFound struct{}
+
+func (*AnswerAdvisorInsightMappingNotFound) answerAdvisorInsightMappingRes() {}
+
+type AnswerAdvisorInsightMappingOK map[string]jx.Raw
+
+func (s *AnswerAdvisorInsightMappingOK) init() AnswerAdvisorInsightMappingOK {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+func (*AnswerAdvisorInsightMappingOK) answerAdvisorInsightMappingRes() {}
+
+type AnswerAdvisorInsightMappingReq struct {
+	Answer AnswerAdvisorInsightMappingReqAnswer `json:"answer"`
+}
+
+// GetAnswer returns the value of Answer.
+func (s *AnswerAdvisorInsightMappingReq) GetAnswer() AnswerAdvisorInsightMappingReqAnswer {
+	return s.Answer
+}
+
+// SetAnswer sets the value of Answer.
+func (s *AnswerAdvisorInsightMappingReq) SetAnswer(val AnswerAdvisorInsightMappingReqAnswer) {
+	s.Answer = val
+}
+
+type AnswerAdvisorInsightMappingReqAnswer string
+
+const (
+	AnswerAdvisorInsightMappingReqAnswerYes AnswerAdvisorInsightMappingReqAnswer = "yes"
+	AnswerAdvisorInsightMappingReqAnswerNo  AnswerAdvisorInsightMappingReqAnswer = "no"
+)
+
+// AllValues returns all AnswerAdvisorInsightMappingReqAnswer values.
+func (AnswerAdvisorInsightMappingReqAnswer) AllValues() []AnswerAdvisorInsightMappingReqAnswer {
+	return []AnswerAdvisorInsightMappingReqAnswer{
+		AnswerAdvisorInsightMappingReqAnswerYes,
+		AnswerAdvisorInsightMappingReqAnswerNo,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s AnswerAdvisorInsightMappingReqAnswer) MarshalText() ([]byte, error) {
+	switch s {
+	case AnswerAdvisorInsightMappingReqAnswerYes:
+		return []byte(s), nil
+	case AnswerAdvisorInsightMappingReqAnswerNo:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *AnswerAdvisorInsightMappingReqAnswer) UnmarshalText(data []byte) error {
+	switch AnswerAdvisorInsightMappingReqAnswer(data) {
+	case AnswerAdvisorInsightMappingReqAnswerYes:
+		*s = AnswerAdvisorInsightMappingReqAnswerYes
+		return nil
+	case AnswerAdvisorInsightMappingReqAnswerNo:
+		*s = AnswerAdvisorInsightMappingReqAnswerNo
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
 type ApproveAiPlanOK struct {
 	TaskPlan OptApproveAiPlanOKTaskPlan `json:"task_plan"`
 }
@@ -4580,6 +5842,8 @@ type AutomationExecution struct {
 	// Worker-instance identifier that claimed this scheduled tick, for execution-ownership observability.
 	ClaimedBy   OptString      `json:"claimed_by"`
 	CompletedAt OptNilDateTime `json:"completed_at"`
+	// A forecast rule's run: its forecast job; the run ends when the forecast does.
+	ServiceJobID OptUUID `json:"service_job_id"`
 }
 
 // GetID returns the value of ID.
@@ -4637,6 +5901,11 @@ func (s *AutomationExecution) GetCompletedAt() OptNilDateTime {
 	return s.CompletedAt
 }
 
+// GetServiceJobID returns the value of ServiceJobID.
+func (s *AutomationExecution) GetServiceJobID() OptUUID {
+	return s.ServiceJobID
+}
+
 // SetID sets the value of ID.
 func (s *AutomationExecution) SetID(val uuid.UUID) {
 	s.ID = val
@@ -4692,6 +5961,11 @@ func (s *AutomationExecution) SetCompletedAt(val OptNilDateTime) {
 	s.CompletedAt = val
 }
 
+// SetServiceJobID sets the value of ServiceJobID.
+func (s *AutomationExecution) SetServiceJobID(val OptUUID) {
+	s.ServiceJobID = val
+}
+
 func (*AutomationExecution) triggerAutomationRuleRes() {}
 
 type AutomationExecutionTriggerPayload map[string]string
@@ -4742,6 +6016,12 @@ type AutomationRule struct {
 	// A record_updated rule fires only for a change of one of these fields of the record (or status);
 	// empty, for any change. Its run gets changed_fields and old_<field> / new_<field>.
 	WatchFields []string `json:"watch_fields"`
+	// What the rule does when it fires: start its workflow, run its forecast or run its optimisation.
+	Action       OptAutomationRuleAction             `json:"action"`
+	Forecast     OptForecastDefinition               `json:"forecast"`
+	Optimisation OptOptimisationAutomationDefinition `json:"optimisation"`
+	// The developer who saved it last; a forecast no person started runs as them.
+	SavedBy OptUUID `json:"saved_by"`
 }
 
 // GetMayRun returns the value of MayRun.
@@ -4859,6 +6139,26 @@ func (s *AutomationRule) GetWatchFields() []string {
 	return s.WatchFields
 }
 
+// GetAction returns the value of Action.
+func (s *AutomationRule) GetAction() OptAutomationRuleAction {
+	return s.Action
+}
+
+// GetForecast returns the value of Forecast.
+func (s *AutomationRule) GetForecast() OptForecastDefinition {
+	return s.Forecast
+}
+
+// GetOptimisation returns the value of Optimisation.
+func (s *AutomationRule) GetOptimisation() OptOptimisationAutomationDefinition {
+	return s.Optimisation
+}
+
+// GetSavedBy returns the value of SavedBy.
+func (s *AutomationRule) GetSavedBy() OptUUID {
+	return s.SavedBy
+}
+
 // SetMayRun sets the value of MayRun.
 func (s *AutomationRule) SetMayRun(val OptBool) {
 	s.MayRun = val
@@ -4974,8 +6274,77 @@ func (s *AutomationRule) SetWatchFields(val []string) {
 	s.WatchFields = val
 }
 
+// SetAction sets the value of Action.
+func (s *AutomationRule) SetAction(val OptAutomationRuleAction) {
+	s.Action = val
+}
+
+// SetForecast sets the value of Forecast.
+func (s *AutomationRule) SetForecast(val OptForecastDefinition) {
+	s.Forecast = val
+}
+
+// SetOptimisation sets the value of Optimisation.
+func (s *AutomationRule) SetOptimisation(val OptOptimisationAutomationDefinition) {
+	s.Optimisation = val
+}
+
+// SetSavedBy sets the value of SavedBy.
+func (s *AutomationRule) SetSavedBy(val OptUUID) {
+	s.SavedBy = val
+}
+
 func (*AutomationRule) createAutomationRuleRes() {}
 func (*AutomationRule) updateAutomationRuleRes() {}
+
+// What the rule does when it fires: start its workflow, run its forecast or run its optimisation.
+type AutomationRuleAction string
+
+const (
+	AutomationRuleActionWorkflow AutomationRuleAction = "workflow"
+	AutomationRuleActionForecast AutomationRuleAction = "forecast"
+	AutomationRuleActionOptimise AutomationRuleAction = "optimise"
+)
+
+// AllValues returns all AutomationRuleAction values.
+func (AutomationRuleAction) AllValues() []AutomationRuleAction {
+	return []AutomationRuleAction{
+		AutomationRuleActionWorkflow,
+		AutomationRuleActionForecast,
+		AutomationRuleActionOptimise,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s AutomationRuleAction) MarshalText() ([]byte, error) {
+	switch s {
+	case AutomationRuleActionWorkflow:
+		return []byte(s), nil
+	case AutomationRuleActionForecast:
+		return []byte(s), nil
+	case AutomationRuleActionOptimise:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *AutomationRuleAction) UnmarshalText(data []byte) error {
+	switch AutomationRuleAction(data) {
+	case AutomationRuleActionWorkflow:
+		*s = AutomationRuleActionWorkflow
+		return nil
+	case AutomationRuleActionForecast:
+		*s = AutomationRuleActionForecast
+		return nil
+	case AutomationRuleActionOptimise:
+		*s = AutomationRuleActionOptimise
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
 
 // What happens to a tick found significantly overdue (e.g. after downtime): skip it, or fire once
 // for the most recent one.
@@ -5043,6 +6412,20 @@ type AutomationRuleRequest struct {
 	// Record_updated only: the record's fields whose change fires the rule (status included); a name
 	// that is no field of the rule's table is refused (400). Omitted keeps them; [] fires for any change.
 	WatchFields []string `json:"watch_fields"`
+	// Forecast or optimise: the rule runs its forecast or optimisation instead of a workflow, as the
+	// person who fired it (its button, the event's person) or, for a schedule, as the developer who
+	// saved it. A forecast_finished or optimisation_finished rule cannot run either (400). advisor: the
+	// AI Advisor investigates for each person of the roles named (advisor).
+	Action       OptAutomationRuleRequestAction      `json:"action"`
+	Forecast     OptForecastDefinition               `json:"forecast"`
+	Optimisation OptOptimisationAutomationDefinition `json:"optimisation"`
+	// An advisor rule's investigation (stage 8).
+	Advisor OptAutomationRuleRequestAdvisor `json:"advisor"`
+	// Kpi_threshold: {metric_id, slice: [{dimension_id, code}], comparison (>, >=, <, <=), threshold,
+	// cooldown_minutes}; fires when the comparison becomes true, not again within the cooldown.
+	// workflow_event: {workflow_def_id (empty: any), events (empty: any) of submitted, step_approved,
+	// step_rejected, overdue, completed, rejected, failed, cancelled}. Others take none (400).
+	TriggerConfig OptAutomationRuleRequestTriggerConfig `json:"trigger_config"`
 }
 
 // GetName returns the value of Name.
@@ -5125,6 +6508,31 @@ func (s *AutomationRuleRequest) GetWatchFields() []string {
 	return s.WatchFields
 }
 
+// GetAction returns the value of Action.
+func (s *AutomationRuleRequest) GetAction() OptAutomationRuleRequestAction {
+	return s.Action
+}
+
+// GetForecast returns the value of Forecast.
+func (s *AutomationRuleRequest) GetForecast() OptForecastDefinition {
+	return s.Forecast
+}
+
+// GetOptimisation returns the value of Optimisation.
+func (s *AutomationRuleRequest) GetOptimisation() OptOptimisationAutomationDefinition {
+	return s.Optimisation
+}
+
+// GetAdvisor returns the value of Advisor.
+func (s *AutomationRuleRequest) GetAdvisor() OptAutomationRuleRequestAdvisor {
+	return s.Advisor
+}
+
+// GetTriggerConfig returns the value of TriggerConfig.
+func (s *AutomationRuleRequest) GetTriggerConfig() OptAutomationRuleRequestTriggerConfig {
+	return s.TriggerConfig
+}
+
 // SetName sets the value of Name.
 func (s *AutomationRuleRequest) SetName(val OptString) {
 	s.Name = val
@@ -5205,6 +6613,152 @@ func (s *AutomationRuleRequest) SetWatchFields(val []string) {
 	s.WatchFields = val
 }
 
+// SetAction sets the value of Action.
+func (s *AutomationRuleRequest) SetAction(val OptAutomationRuleRequestAction) {
+	s.Action = val
+}
+
+// SetForecast sets the value of Forecast.
+func (s *AutomationRuleRequest) SetForecast(val OptForecastDefinition) {
+	s.Forecast = val
+}
+
+// SetOptimisation sets the value of Optimisation.
+func (s *AutomationRuleRequest) SetOptimisation(val OptOptimisationAutomationDefinition) {
+	s.Optimisation = val
+}
+
+// SetAdvisor sets the value of Advisor.
+func (s *AutomationRuleRequest) SetAdvisor(val OptAutomationRuleRequestAdvisor) {
+	s.Advisor = val
+}
+
+// SetTriggerConfig sets the value of TriggerConfig.
+func (s *AutomationRuleRequest) SetTriggerConfig(val OptAutomationRuleRequestTriggerConfig) {
+	s.TriggerConfig = val
+}
+
+// Forecast or optimise: the rule runs its forecast or optimisation instead of a workflow, as the
+// person who fired it (its button, the event's person) or, for a schedule, as the developer who
+// saved it. A forecast_finished or optimisation_finished rule cannot run either (400). advisor: the
+// AI Advisor investigates for each person of the roles named (advisor).
+type AutomationRuleRequestAction string
+
+const (
+	AutomationRuleRequestActionWorkflow AutomationRuleRequestAction = "workflow"
+	AutomationRuleRequestActionForecast AutomationRuleRequestAction = "forecast"
+	AutomationRuleRequestActionOptimise AutomationRuleRequestAction = "optimise"
+	AutomationRuleRequestActionAdvisor  AutomationRuleRequestAction = "advisor"
+)
+
+// AllValues returns all AutomationRuleRequestAction values.
+func (AutomationRuleRequestAction) AllValues() []AutomationRuleRequestAction {
+	return []AutomationRuleRequestAction{
+		AutomationRuleRequestActionWorkflow,
+		AutomationRuleRequestActionForecast,
+		AutomationRuleRequestActionOptimise,
+		AutomationRuleRequestActionAdvisor,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s AutomationRuleRequestAction) MarshalText() ([]byte, error) {
+	switch s {
+	case AutomationRuleRequestActionWorkflow:
+		return []byte(s), nil
+	case AutomationRuleRequestActionForecast:
+		return []byte(s), nil
+	case AutomationRuleRequestActionOptimise:
+		return []byte(s), nil
+	case AutomationRuleRequestActionAdvisor:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *AutomationRuleRequestAction) UnmarshalText(data []byte) error {
+	switch AutomationRuleRequestAction(data) {
+	case AutomationRuleRequestActionWorkflow:
+		*s = AutomationRuleRequestActionWorkflow
+		return nil
+	case AutomationRuleRequestActionForecast:
+		*s = AutomationRuleRequestActionForecast
+		return nil
+	case AutomationRuleRequestActionOptimise:
+		*s = AutomationRuleRequestActionOptimise
+		return nil
+	case AutomationRuleRequestActionAdvisor:
+		*s = AutomationRuleRequestActionAdvisor
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// An advisor rule's investigation (stage 8).
+type AutomationRuleRequestAdvisor struct {
+	RoleIds []uuid.UUID `json:"role_ids"`
+	Brief   OptString   `json:"brief"`
+	// May search the web (research), once per investigation.
+	Research OptBool `json:"research"`
+	// May notify its person, when notifications are on in the model.
+	Notify OptBool `json:"notify"`
+	// Only for people with open findings, decisions or follow-ups, and about them.
+	FollowUp OptBool `json:"follow_up"`
+}
+
+// GetRoleIds returns the value of RoleIds.
+func (s *AutomationRuleRequestAdvisor) GetRoleIds() []uuid.UUID {
+	return s.RoleIds
+}
+
+// GetBrief returns the value of Brief.
+func (s *AutomationRuleRequestAdvisor) GetBrief() OptString {
+	return s.Brief
+}
+
+// GetResearch returns the value of Research.
+func (s *AutomationRuleRequestAdvisor) GetResearch() OptBool {
+	return s.Research
+}
+
+// GetNotify returns the value of Notify.
+func (s *AutomationRuleRequestAdvisor) GetNotify() OptBool {
+	return s.Notify
+}
+
+// GetFollowUp returns the value of FollowUp.
+func (s *AutomationRuleRequestAdvisor) GetFollowUp() OptBool {
+	return s.FollowUp
+}
+
+// SetRoleIds sets the value of RoleIds.
+func (s *AutomationRuleRequestAdvisor) SetRoleIds(val []uuid.UUID) {
+	s.RoleIds = val
+}
+
+// SetBrief sets the value of Brief.
+func (s *AutomationRuleRequestAdvisor) SetBrief(val OptString) {
+	s.Brief = val
+}
+
+// SetResearch sets the value of Research.
+func (s *AutomationRuleRequestAdvisor) SetResearch(val OptBool) {
+	s.Research = val
+}
+
+// SetNotify sets the value of Notify.
+func (s *AutomationRuleRequestAdvisor) SetNotify(val OptBool) {
+	s.Notify = val
+}
+
+// SetFollowUp sets the value of FollowUp.
+func (s *AutomationRuleRequestAdvisor) SetFollowUp(val OptBool) {
+	s.FollowUp = val
+}
+
 type AutomationRuleRequestMisfirePolicy string
 
 const (
@@ -5246,6 +6800,21 @@ func (s *AutomationRuleRequestMisfirePolicy) UnmarshalText(data []byte) error {
 	}
 }
 
+// Kpi_threshold: {metric_id, slice: [{dimension_id, code}], comparison (>, >=, <, <=), threshold,
+// cooldown_minutes}; fires when the comparison becomes true, not again within the cooldown.
+// workflow_event: {workflow_def_id (empty: any), events (empty: any) of submitted, step_approved,
+// step_rejected, overdue, completed, rejected, failed, cancelled}. Others take none (400).
+type AutomationRuleRequestTriggerConfig map[string]jx.Raw
+
+func (s *AutomationRuleRequestTriggerConfig) init() AutomationRuleRequestTriggerConfig {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
 type AutomationRuleRequestTriggerType string
 
 const (
@@ -5258,6 +6827,10 @@ const (
 	AutomationRuleRequestTriggerTypeSchedule             AutomationRuleRequestTriggerType = "schedule"
 	AutomationRuleRequestTriggerTypeIntegrationCompleted AutomationRuleRequestTriggerType = "integration_completed"
 	AutomationRuleRequestTriggerTypeIntegrationFailed    AutomationRuleRequestTriggerType = "integration_failed"
+	AutomationRuleRequestTriggerTypeForecastFinished     AutomationRuleRequestTriggerType = "forecast_finished"
+	AutomationRuleRequestTriggerTypeOptimisationFinished AutomationRuleRequestTriggerType = "optimisation_finished"
+	AutomationRuleRequestTriggerTypeKpiThreshold         AutomationRuleRequestTriggerType = "kpi_threshold"
+	AutomationRuleRequestTriggerTypeWorkflowEvent        AutomationRuleRequestTriggerType = "workflow_event"
 )
 
 // AllValues returns all AutomationRuleRequestTriggerType values.
@@ -5272,6 +6845,10 @@ func (AutomationRuleRequestTriggerType) AllValues() []AutomationRuleRequestTrigg
 		AutomationRuleRequestTriggerTypeSchedule,
 		AutomationRuleRequestTriggerTypeIntegrationCompleted,
 		AutomationRuleRequestTriggerTypeIntegrationFailed,
+		AutomationRuleRequestTriggerTypeForecastFinished,
+		AutomationRuleRequestTriggerTypeOptimisationFinished,
+		AutomationRuleRequestTriggerTypeKpiThreshold,
+		AutomationRuleRequestTriggerTypeWorkflowEvent,
 	}
 }
 
@@ -5295,6 +6872,14 @@ func (s AutomationRuleRequestTriggerType) MarshalText() ([]byte, error) {
 	case AutomationRuleRequestTriggerTypeIntegrationCompleted:
 		return []byte(s), nil
 	case AutomationRuleRequestTriggerTypeIntegrationFailed:
+		return []byte(s), nil
+	case AutomationRuleRequestTriggerTypeForecastFinished:
+		return []byte(s), nil
+	case AutomationRuleRequestTriggerTypeOptimisationFinished:
+		return []byte(s), nil
+	case AutomationRuleRequestTriggerTypeKpiThreshold:
+		return []byte(s), nil
+	case AutomationRuleRequestTriggerTypeWorkflowEvent:
 		return []byte(s), nil
 	default:
 		return nil, errors.Errorf("invalid value: %q", s)
@@ -5331,6 +6916,18 @@ func (s *AutomationRuleRequestTriggerType) UnmarshalText(data []byte) error {
 	case AutomationRuleRequestTriggerTypeIntegrationFailed:
 		*s = AutomationRuleRequestTriggerTypeIntegrationFailed
 		return nil
+	case AutomationRuleRequestTriggerTypeForecastFinished:
+		*s = AutomationRuleRequestTriggerTypeForecastFinished
+		return nil
+	case AutomationRuleRequestTriggerTypeOptimisationFinished:
+		*s = AutomationRuleRequestTriggerTypeOptimisationFinished
+		return nil
+	case AutomationRuleRequestTriggerTypeKpiThreshold:
+		*s = AutomationRuleRequestTriggerTypeKpiThreshold
+		return nil
+	case AutomationRuleRequestTriggerTypeWorkflowEvent:
+		*s = AutomationRuleRequestTriggerTypeWorkflowEvent
+		return nil
 	default:
 		return errors.Errorf("invalid value: %q", data)
 	}
@@ -5348,6 +6945,10 @@ const (
 	AutomationRuleTriggerTypeSchedule             AutomationRuleTriggerType = "schedule"
 	AutomationRuleTriggerTypeIntegrationCompleted AutomationRuleTriggerType = "integration_completed"
 	AutomationRuleTriggerTypeIntegrationFailed    AutomationRuleTriggerType = "integration_failed"
+	AutomationRuleTriggerTypeForecastFinished     AutomationRuleTriggerType = "forecast_finished"
+	AutomationRuleTriggerTypeOptimisationFinished AutomationRuleTriggerType = "optimisation_finished"
+	AutomationRuleTriggerTypeKpiThreshold         AutomationRuleTriggerType = "kpi_threshold"
+	AutomationRuleTriggerTypeWorkflowEvent        AutomationRuleTriggerType = "workflow_event"
 )
 
 // AllValues returns all AutomationRuleTriggerType values.
@@ -5362,6 +6963,10 @@ func (AutomationRuleTriggerType) AllValues() []AutomationRuleTriggerType {
 		AutomationRuleTriggerTypeSchedule,
 		AutomationRuleTriggerTypeIntegrationCompleted,
 		AutomationRuleTriggerTypeIntegrationFailed,
+		AutomationRuleTriggerTypeForecastFinished,
+		AutomationRuleTriggerTypeOptimisationFinished,
+		AutomationRuleTriggerTypeKpiThreshold,
+		AutomationRuleTriggerTypeWorkflowEvent,
 	}
 }
 
@@ -5385,6 +6990,14 @@ func (s AutomationRuleTriggerType) MarshalText() ([]byte, error) {
 	case AutomationRuleTriggerTypeIntegrationCompleted:
 		return []byte(s), nil
 	case AutomationRuleTriggerTypeIntegrationFailed:
+		return []byte(s), nil
+	case AutomationRuleTriggerTypeForecastFinished:
+		return []byte(s), nil
+	case AutomationRuleTriggerTypeOptimisationFinished:
+		return []byte(s), nil
+	case AutomationRuleTriggerTypeKpiThreshold:
+		return []byte(s), nil
+	case AutomationRuleTriggerTypeWorkflowEvent:
 		return []byte(s), nil
 	default:
 		return nil, errors.Errorf("invalid value: %q", s)
@@ -5420,6 +7033,18 @@ func (s *AutomationRuleTriggerType) UnmarshalText(data []byte) error {
 		return nil
 	case AutomationRuleTriggerTypeIntegrationFailed:
 		*s = AutomationRuleTriggerTypeIntegrationFailed
+		return nil
+	case AutomationRuleTriggerTypeForecastFinished:
+		*s = AutomationRuleTriggerTypeForecastFinished
+		return nil
+	case AutomationRuleTriggerTypeOptimisationFinished:
+		*s = AutomationRuleTriggerTypeOptimisationFinished
+		return nil
+	case AutomationRuleTriggerTypeKpiThreshold:
+		*s = AutomationRuleTriggerTypeKpiThreshold
+		return nil
+	case AutomationRuleTriggerTypeWorkflowEvent:
+		*s = AutomationRuleTriggerTypeWorkflowEvent
 		return nil
 	default:
 		return errors.Errorf("invalid value: %q", data)
@@ -6056,6 +7681,16 @@ func (s *BusinessMemberRequestProperties) init() BusinessMemberRequestProperties
 	return m
 }
 
+// CancelForecastWidgetRunConflict is response for CancelForecastWidgetRun operation.
+type CancelForecastWidgetRunConflict struct{}
+
+func (*CancelForecastWidgetRunConflict) cancelForecastWidgetRunRes() {}
+
+// CancelForecastWidgetRunOK is response for CancelForecastWidgetRun operation.
+type CancelForecastWidgetRunOK struct{}
+
+func (*CancelForecastWidgetRunOK) cancelForecastWidgetRunRes() {}
+
 type CancelIntegrationRunConflict Error
 
 func (*CancelIntegrationRunConflict) cancelIntegrationRunRes() {}
@@ -6079,6 +7714,16 @@ func (s *CancelIntegrationRunOK) SetStatus(val OptString) {
 }
 
 func (*CancelIntegrationRunOK) cancelIntegrationRunRes() {}
+
+// CancelOptimisationWidgetRunConflict is response for CancelOptimisationWidgetRun operation.
+type CancelOptimisationWidgetRunConflict struct{}
+
+func (*CancelOptimisationWidgetRunConflict) cancelOptimisationWidgetRunRes() {}
+
+// CancelOptimisationWidgetRunOK is response for CancelOptimisationWidgetRun operation.
+type CancelOptimisationWidgetRunOK struct{}
+
+func (*CancelOptimisationWidgetRunOK) cancelOptimisationWidgetRunRes() {}
 
 type CancelWorkflowInstanceBadRequest Error
 
@@ -7460,6 +9105,8 @@ func (*CopyBAValuesNotFound) copyBAValuesRes() {}
 type CopyBAValuesOK struct {
 	Cells  OptInt  `json:"cells"`
 	DryRun OptBool `json:"dry_run"`
+	// The revision recalculates after the answer, as after a batch of cells; grid reads say so meanwhile.
+	Recalculating OptBool `json:"recalculating"`
 }
 
 // GetCells returns the value of Cells.
@@ -7472,6 +9119,11 @@ func (s *CopyBAValuesOK) GetDryRun() OptBool {
 	return s.DryRun
 }
 
+// GetRecalculating returns the value of Recalculating.
+func (s *CopyBAValuesOK) GetRecalculating() OptBool {
+	return s.Recalculating
+}
+
 // SetCells sets the value of Cells.
 func (s *CopyBAValuesOK) SetCells(val OptInt) {
 	s.Cells = val
@@ -7480,6 +9132,11 @@ func (s *CopyBAValuesOK) SetCells(val OptInt) {
 // SetDryRun sets the value of DryRun.
 func (s *CopyBAValuesOK) SetDryRun(val OptBool) {
 	s.DryRun = val
+}
+
+// SetRecalculating sets the value of Recalculating.
+func (s *CopyBAValuesOK) SetRecalculating(val OptBool) {
+	s.Recalculating = val
 }
 
 func (*CopyBAValuesOK) copyBAValuesRes() {}
@@ -7672,6 +9329,194 @@ func (s *CopyFormRecordsUnprocessableEntity) init() CopyFormRecordsUnprocessable
 }
 
 func (*CopyFormRecordsUnprocessableEntity) copyFormRecordsRes() {}
+
+// CorrectDeveloperAdvisorInsightBadRequest is response for CorrectDeveloperAdvisorInsight operation.
+type CorrectDeveloperAdvisorInsightBadRequest struct{}
+
+func (*CorrectDeveloperAdvisorInsightBadRequest) correctDeveloperAdvisorInsightRes() {}
+
+// CorrectDeveloperAdvisorInsightNotFound is response for CorrectDeveloperAdvisorInsight operation.
+type CorrectDeveloperAdvisorInsightNotFound struct{}
+
+func (*CorrectDeveloperAdvisorInsightNotFound) correctDeveloperAdvisorInsightRes() {}
+
+type CorrectDeveloperAdvisorInsightOK map[string]jx.Raw
+
+func (s *CorrectDeveloperAdvisorInsightOK) init() CorrectDeveloperAdvisorInsightOK {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+func (*CorrectDeveloperAdvisorInsightOK) correctDeveloperAdvisorInsightRes() {}
+
+type CorrectDeveloperAdvisorInsightReq struct {
+	Kind      OptCorrectDeveloperAdvisorInsightReqKind    `json:"kind"`
+	Title     OptString                                   `json:"title"`
+	Body      OptString                                   `json:"body"`
+	MetricIds []uuid.UUID                                 `json:"metric_ids"`
+	Members   OptCorrectDeveloperAdvisorInsightReqMembers `json:"members"`
+	Summary   OptString                                   `json:"summary"`
+	Action    OptString                                   `json:"action"`
+	// Tell the people told of it before that it was corrected.
+	TellAgain OptBool `json:"tell_again"`
+}
+
+// GetKind returns the value of Kind.
+func (s *CorrectDeveloperAdvisorInsightReq) GetKind() OptCorrectDeveloperAdvisorInsightReqKind {
+	return s.Kind
+}
+
+// GetTitle returns the value of Title.
+func (s *CorrectDeveloperAdvisorInsightReq) GetTitle() OptString {
+	return s.Title
+}
+
+// GetBody returns the value of Body.
+func (s *CorrectDeveloperAdvisorInsightReq) GetBody() OptString {
+	return s.Body
+}
+
+// GetMetricIds returns the value of MetricIds.
+func (s *CorrectDeveloperAdvisorInsightReq) GetMetricIds() []uuid.UUID {
+	return s.MetricIds
+}
+
+// GetMembers returns the value of Members.
+func (s *CorrectDeveloperAdvisorInsightReq) GetMembers() OptCorrectDeveloperAdvisorInsightReqMembers {
+	return s.Members
+}
+
+// GetSummary returns the value of Summary.
+func (s *CorrectDeveloperAdvisorInsightReq) GetSummary() OptString {
+	return s.Summary
+}
+
+// GetAction returns the value of Action.
+func (s *CorrectDeveloperAdvisorInsightReq) GetAction() OptString {
+	return s.Action
+}
+
+// GetTellAgain returns the value of TellAgain.
+func (s *CorrectDeveloperAdvisorInsightReq) GetTellAgain() OptBool {
+	return s.TellAgain
+}
+
+// SetKind sets the value of Kind.
+func (s *CorrectDeveloperAdvisorInsightReq) SetKind(val OptCorrectDeveloperAdvisorInsightReqKind) {
+	s.Kind = val
+}
+
+// SetTitle sets the value of Title.
+func (s *CorrectDeveloperAdvisorInsightReq) SetTitle(val OptString) {
+	s.Title = val
+}
+
+// SetBody sets the value of Body.
+func (s *CorrectDeveloperAdvisorInsightReq) SetBody(val OptString) {
+	s.Body = val
+}
+
+// SetMetricIds sets the value of MetricIds.
+func (s *CorrectDeveloperAdvisorInsightReq) SetMetricIds(val []uuid.UUID) {
+	s.MetricIds = val
+}
+
+// SetMembers sets the value of Members.
+func (s *CorrectDeveloperAdvisorInsightReq) SetMembers(val OptCorrectDeveloperAdvisorInsightReqMembers) {
+	s.Members = val
+}
+
+// SetSummary sets the value of Summary.
+func (s *CorrectDeveloperAdvisorInsightReq) SetSummary(val OptString) {
+	s.Summary = val
+}
+
+// SetAction sets the value of Action.
+func (s *CorrectDeveloperAdvisorInsightReq) SetAction(val OptString) {
+	s.Action = val
+}
+
+// SetTellAgain sets the value of TellAgain.
+func (s *CorrectDeveloperAdvisorInsightReq) SetTellAgain(val OptBool) {
+	s.TellAgain = val
+}
+
+type CorrectDeveloperAdvisorInsightReqKind string
+
+const (
+	CorrectDeveloperAdvisorInsightReqKindFact           CorrectDeveloperAdvisorInsightReqKind = "fact"
+	CorrectDeveloperAdvisorInsightReqKindForecast       CorrectDeveloperAdvisorInsightReqKind = "forecast"
+	CorrectDeveloperAdvisorInsightReqKindHypothesis     CorrectDeveloperAdvisorInsightReqKind = "hypothesis"
+	CorrectDeveloperAdvisorInsightReqKindRecommendation CorrectDeveloperAdvisorInsightReqKind = "recommendation"
+	CorrectDeveloperAdvisorInsightReqKindRisk           CorrectDeveloperAdvisorInsightReqKind = "risk"
+)
+
+// AllValues returns all CorrectDeveloperAdvisorInsightReqKind values.
+func (CorrectDeveloperAdvisorInsightReqKind) AllValues() []CorrectDeveloperAdvisorInsightReqKind {
+	return []CorrectDeveloperAdvisorInsightReqKind{
+		CorrectDeveloperAdvisorInsightReqKindFact,
+		CorrectDeveloperAdvisorInsightReqKindForecast,
+		CorrectDeveloperAdvisorInsightReqKindHypothesis,
+		CorrectDeveloperAdvisorInsightReqKindRecommendation,
+		CorrectDeveloperAdvisorInsightReqKindRisk,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s CorrectDeveloperAdvisorInsightReqKind) MarshalText() ([]byte, error) {
+	switch s {
+	case CorrectDeveloperAdvisorInsightReqKindFact:
+		return []byte(s), nil
+	case CorrectDeveloperAdvisorInsightReqKindForecast:
+		return []byte(s), nil
+	case CorrectDeveloperAdvisorInsightReqKindHypothesis:
+		return []byte(s), nil
+	case CorrectDeveloperAdvisorInsightReqKindRecommendation:
+		return []byte(s), nil
+	case CorrectDeveloperAdvisorInsightReqKindRisk:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *CorrectDeveloperAdvisorInsightReqKind) UnmarshalText(data []byte) error {
+	switch CorrectDeveloperAdvisorInsightReqKind(data) {
+	case CorrectDeveloperAdvisorInsightReqKindFact:
+		*s = CorrectDeveloperAdvisorInsightReqKindFact
+		return nil
+	case CorrectDeveloperAdvisorInsightReqKindForecast:
+		*s = CorrectDeveloperAdvisorInsightReqKindForecast
+		return nil
+	case CorrectDeveloperAdvisorInsightReqKindHypothesis:
+		*s = CorrectDeveloperAdvisorInsightReqKindHypothesis
+		return nil
+	case CorrectDeveloperAdvisorInsightReqKindRecommendation:
+		*s = CorrectDeveloperAdvisorInsightReqKindRecommendation
+		return nil
+	case CorrectDeveloperAdvisorInsightReqKindRisk:
+		*s = CorrectDeveloperAdvisorInsightReqKindRisk
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+type CorrectDeveloperAdvisorInsightReqMembers map[string][]string
+
+func (s *CorrectDeveloperAdvisorInsightReqMembers) init() CorrectDeveloperAdvisorInsightReqMembers {
+	m := *s
+	if m == nil {
+		m = map[string][]string{}
+		*s = m
+	}
+	return m
+}
 
 // CreateAPITokenBadRequest is response for CreateAPIToken operation.
 type CreateAPITokenBadRequest struct{}
@@ -8158,6 +10003,49 @@ func (s *CreateAdminUserTrailingSlashReq) SetDisplayName(val string) {
 // SetRole sets the value of Role.
 func (s *CreateAdminUserTrailingSlashReq) SetRole(val OptString) {
 	s.Role = val
+}
+
+type CreateAdvisorConversationCreated map[string]jx.Raw
+
+func (s *CreateAdvisorConversationCreated) init() CreateAdvisorConversationCreated {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+func (*CreateAdvisorConversationCreated) createAdvisorConversationRes() {}
+
+// CreateAdvisorConversationNotFound is response for CreateAdvisorConversation operation.
+type CreateAdvisorConversationNotFound struct{}
+
+func (*CreateAdvisorConversationNotFound) createAdvisorConversationRes() {}
+
+type CreateAdvisorConversationReq struct {
+	ModelID uuid.UUID `json:"model_id"`
+	Title   OptString `json:"title"`
+}
+
+// GetModelID returns the value of ModelID.
+func (s *CreateAdvisorConversationReq) GetModelID() uuid.UUID {
+	return s.ModelID
+}
+
+// GetTitle returns the value of Title.
+func (s *CreateAdvisorConversationReq) GetTitle() OptString {
+	return s.Title
+}
+
+// SetModelID sets the value of ModelID.
+func (s *CreateAdvisorConversationReq) SetModelID(val uuid.UUID) {
+	s.ModelID = val
+}
+
+// SetTitle sets the value of Title.
+func (s *CreateAdvisorConversationReq) SetTitle(val OptString) {
+	s.Title = val
 }
 
 // Ref: #/components/schemas/CreateApplicationRequest
@@ -9584,7 +11472,11 @@ type CreateMetricRequest struct {
 	Format         OptString `json:"format"`
 	FormatDecimals OptInt    `json:"format_decimals"`
 	FormatCurrency OptString `json:"format_currency"`
-	Tags           []string  `json:"tags"`
+	// An input recorded only where something happened (a promotion flag) reads as 0 where its cell is
+	// empty, for charts, the AI Advisor and forecasting; the cell stays empty. Ignored for a calculated
+	// metric (migration 227).
+	BlankAsZero OptBool  `json:"blank_as_zero"`
+	Tags        []string `json:"tags"`
 	// Required for format picklist, refused for any other: a dimension of the revision (id or name)
 	// whose members the metric's cells hold. A pick-list's agg_rule is none (default) or, calculated,
 	// formula; its time_summary none. A calculated text (format text) has the same rules; a date (format
@@ -9659,6 +11551,11 @@ func (s *CreateMetricRequest) GetFormatDecimals() OptInt {
 // GetFormatCurrency returns the value of FormatCurrency.
 func (s *CreateMetricRequest) GetFormatCurrency() OptString {
 	return s.FormatCurrency
+}
+
+// GetBlankAsZero returns the value of BlankAsZero.
+func (s *CreateMetricRequest) GetBlankAsZero() OptBool {
+	return s.BlankAsZero
 }
 
 // GetTags returns the value of Tags.
@@ -9754,6 +11651,11 @@ func (s *CreateMetricRequest) SetFormatDecimals(val OptInt) {
 // SetFormatCurrency sets the value of FormatCurrency.
 func (s *CreateMetricRequest) SetFormatCurrency(val OptString) {
 	s.FormatCurrency = val
+}
+
+// SetBlankAsZero sets the value of BlankAsZero.
+func (s *CreateMetricRequest) SetBlankAsZero(val OptBool) {
+	s.BlankAsZero = val
 }
 
 // SetTags sets the value of Tags.
@@ -10512,6 +12414,397 @@ func (s *CreateWorkflowRequest) SetTriggerEvent(val OptString) {
 	s.TriggerEvent = val
 }
 
+// Ref: #/components/schemas/CustomMethod
+type CustomMethod struct {
+	ID             OptUUID                   `json:"id"`
+	MethodID       OptString                 `json:"method_id"`
+	Name           OptString                 `json:"name"`
+	Description    OptString                 `json:"description"`
+	Code           OptString                 `json:"code"`
+	TimeoutSeconds OptInt                    `json:"timeout_seconds"`
+	MemoryMB       OptInt                    `json:"memory_mb"`
+	MaxHorizon     OptInt                    `json:"max_horizon"`
+	MinHistory     OptInt                    `json:"min_history"`
+	Levels         []int                     `json:"levels"`
+	Backtest       OptBool                   `json:"backtest"`
+	Version        OptInt                    `json:"version"`
+	TestedVersion  OptInt                    `json:"tested_version"`
+	TestedAt       OptDateTime               `json:"tested_at"`
+	TestResult     OptCustomMethodTestResult `json:"test_result"`
+	TestJobID      OptString                 `json:"test_job_id"`
+	Status         OptCustomMethodStatus     `json:"status"`
+	UpdatedAt      OptDateTime               `json:"updated_at"`
+}
+
+// GetID returns the value of ID.
+func (s *CustomMethod) GetID() OptUUID {
+	return s.ID
+}
+
+// GetMethodID returns the value of MethodID.
+func (s *CustomMethod) GetMethodID() OptString {
+	return s.MethodID
+}
+
+// GetName returns the value of Name.
+func (s *CustomMethod) GetName() OptString {
+	return s.Name
+}
+
+// GetDescription returns the value of Description.
+func (s *CustomMethod) GetDescription() OptString {
+	return s.Description
+}
+
+// GetCode returns the value of Code.
+func (s *CustomMethod) GetCode() OptString {
+	return s.Code
+}
+
+// GetTimeoutSeconds returns the value of TimeoutSeconds.
+func (s *CustomMethod) GetTimeoutSeconds() OptInt {
+	return s.TimeoutSeconds
+}
+
+// GetMemoryMB returns the value of MemoryMB.
+func (s *CustomMethod) GetMemoryMB() OptInt {
+	return s.MemoryMB
+}
+
+// GetMaxHorizon returns the value of MaxHorizon.
+func (s *CustomMethod) GetMaxHorizon() OptInt {
+	return s.MaxHorizon
+}
+
+// GetMinHistory returns the value of MinHistory.
+func (s *CustomMethod) GetMinHistory() OptInt {
+	return s.MinHistory
+}
+
+// GetLevels returns the value of Levels.
+func (s *CustomMethod) GetLevels() []int {
+	return s.Levels
+}
+
+// GetBacktest returns the value of Backtest.
+func (s *CustomMethod) GetBacktest() OptBool {
+	return s.Backtest
+}
+
+// GetVersion returns the value of Version.
+func (s *CustomMethod) GetVersion() OptInt {
+	return s.Version
+}
+
+// GetTestedVersion returns the value of TestedVersion.
+func (s *CustomMethod) GetTestedVersion() OptInt {
+	return s.TestedVersion
+}
+
+// GetTestedAt returns the value of TestedAt.
+func (s *CustomMethod) GetTestedAt() OptDateTime {
+	return s.TestedAt
+}
+
+// GetTestResult returns the value of TestResult.
+func (s *CustomMethod) GetTestResult() OptCustomMethodTestResult {
+	return s.TestResult
+}
+
+// GetTestJobID returns the value of TestJobID.
+func (s *CustomMethod) GetTestJobID() OptString {
+	return s.TestJobID
+}
+
+// GetStatus returns the value of Status.
+func (s *CustomMethod) GetStatus() OptCustomMethodStatus {
+	return s.Status
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *CustomMethod) GetUpdatedAt() OptDateTime {
+	return s.UpdatedAt
+}
+
+// SetID sets the value of ID.
+func (s *CustomMethod) SetID(val OptUUID) {
+	s.ID = val
+}
+
+// SetMethodID sets the value of MethodID.
+func (s *CustomMethod) SetMethodID(val OptString) {
+	s.MethodID = val
+}
+
+// SetName sets the value of Name.
+func (s *CustomMethod) SetName(val OptString) {
+	s.Name = val
+}
+
+// SetDescription sets the value of Description.
+func (s *CustomMethod) SetDescription(val OptString) {
+	s.Description = val
+}
+
+// SetCode sets the value of Code.
+func (s *CustomMethod) SetCode(val OptString) {
+	s.Code = val
+}
+
+// SetTimeoutSeconds sets the value of TimeoutSeconds.
+func (s *CustomMethod) SetTimeoutSeconds(val OptInt) {
+	s.TimeoutSeconds = val
+}
+
+// SetMemoryMB sets the value of MemoryMB.
+func (s *CustomMethod) SetMemoryMB(val OptInt) {
+	s.MemoryMB = val
+}
+
+// SetMaxHorizon sets the value of MaxHorizon.
+func (s *CustomMethod) SetMaxHorizon(val OptInt) {
+	s.MaxHorizon = val
+}
+
+// SetMinHistory sets the value of MinHistory.
+func (s *CustomMethod) SetMinHistory(val OptInt) {
+	s.MinHistory = val
+}
+
+// SetLevels sets the value of Levels.
+func (s *CustomMethod) SetLevels(val []int) {
+	s.Levels = val
+}
+
+// SetBacktest sets the value of Backtest.
+func (s *CustomMethod) SetBacktest(val OptBool) {
+	s.Backtest = val
+}
+
+// SetVersion sets the value of Version.
+func (s *CustomMethod) SetVersion(val OptInt) {
+	s.Version = val
+}
+
+// SetTestedVersion sets the value of TestedVersion.
+func (s *CustomMethod) SetTestedVersion(val OptInt) {
+	s.TestedVersion = val
+}
+
+// SetTestedAt sets the value of TestedAt.
+func (s *CustomMethod) SetTestedAt(val OptDateTime) {
+	s.TestedAt = val
+}
+
+// SetTestResult sets the value of TestResult.
+func (s *CustomMethod) SetTestResult(val OptCustomMethodTestResult) {
+	s.TestResult = val
+}
+
+// SetTestJobID sets the value of TestJobID.
+func (s *CustomMethod) SetTestJobID(val OptString) {
+	s.TestJobID = val
+}
+
+// SetStatus sets the value of Status.
+func (s *CustomMethod) SetStatus(val OptCustomMethodStatus) {
+	s.Status = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *CustomMethod) SetUpdatedAt(val OptDateTime) {
+	s.UpdatedAt = val
+}
+
+func (*CustomMethod) registerCustomMethodRes() {}
+func (*CustomMethod) restoreCustomMethodRes()  {}
+func (*CustomMethod) retireCustomMethodRes()   {}
+func (*CustomMethod) updateCustomMethodRes()   {}
+
+// Ref: #/components/schemas/CustomMethodFields
+type CustomMethodFields struct {
+	Name        string    `json:"name"`
+	Description OptString `json:"description"`
+	// Python defining forecast(series, horizon, season_length, levels).
+	Code           string  `json:"code"`
+	TimeoutSeconds OptInt  `json:"timeout_seconds"`
+	MemoryMB       OptInt  `json:"memory_mb"`
+	MaxHorizon     OptInt  `json:"max_horizon"`
+	MinHistory     OptInt  `json:"min_history"`
+	Levels         []int   `json:"levels"`
+	Backtest       OptBool `json:"backtest"`
+}
+
+// GetName returns the value of Name.
+func (s *CustomMethodFields) GetName() string {
+	return s.Name
+}
+
+// GetDescription returns the value of Description.
+func (s *CustomMethodFields) GetDescription() OptString {
+	return s.Description
+}
+
+// GetCode returns the value of Code.
+func (s *CustomMethodFields) GetCode() string {
+	return s.Code
+}
+
+// GetTimeoutSeconds returns the value of TimeoutSeconds.
+func (s *CustomMethodFields) GetTimeoutSeconds() OptInt {
+	return s.TimeoutSeconds
+}
+
+// GetMemoryMB returns the value of MemoryMB.
+func (s *CustomMethodFields) GetMemoryMB() OptInt {
+	return s.MemoryMB
+}
+
+// GetMaxHorizon returns the value of MaxHorizon.
+func (s *CustomMethodFields) GetMaxHorizon() OptInt {
+	return s.MaxHorizon
+}
+
+// GetMinHistory returns the value of MinHistory.
+func (s *CustomMethodFields) GetMinHistory() OptInt {
+	return s.MinHistory
+}
+
+// GetLevels returns the value of Levels.
+func (s *CustomMethodFields) GetLevels() []int {
+	return s.Levels
+}
+
+// GetBacktest returns the value of Backtest.
+func (s *CustomMethodFields) GetBacktest() OptBool {
+	return s.Backtest
+}
+
+// SetName sets the value of Name.
+func (s *CustomMethodFields) SetName(val string) {
+	s.Name = val
+}
+
+// SetDescription sets the value of Description.
+func (s *CustomMethodFields) SetDescription(val OptString) {
+	s.Description = val
+}
+
+// SetCode sets the value of Code.
+func (s *CustomMethodFields) SetCode(val string) {
+	s.Code = val
+}
+
+// SetTimeoutSeconds sets the value of TimeoutSeconds.
+func (s *CustomMethodFields) SetTimeoutSeconds(val OptInt) {
+	s.TimeoutSeconds = val
+}
+
+// SetMemoryMB sets the value of MemoryMB.
+func (s *CustomMethodFields) SetMemoryMB(val OptInt) {
+	s.MemoryMB = val
+}
+
+// SetMaxHorizon sets the value of MaxHorizon.
+func (s *CustomMethodFields) SetMaxHorizon(val OptInt) {
+	s.MaxHorizon = val
+}
+
+// SetMinHistory sets the value of MinHistory.
+func (s *CustomMethodFields) SetMinHistory(val OptInt) {
+	s.MinHistory = val
+}
+
+// SetLevels sets the value of Levels.
+func (s *CustomMethodFields) SetLevels(val []int) {
+	s.Levels = val
+}
+
+// SetBacktest sets the value of Backtest.
+func (s *CustomMethodFields) SetBacktest(val OptBool) {
+	s.Backtest = val
+}
+
+type CustomMethodStatus string
+
+const (
+	CustomMethodStatusActive  CustomMethodStatus = "active"
+	CustomMethodStatusRetired CustomMethodStatus = "retired"
+)
+
+// AllValues returns all CustomMethodStatus values.
+func (CustomMethodStatus) AllValues() []CustomMethodStatus {
+	return []CustomMethodStatus{
+		CustomMethodStatusActive,
+		CustomMethodStatusRetired,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s CustomMethodStatus) MarshalText() ([]byte, error) {
+	switch s {
+	case CustomMethodStatusActive:
+		return []byte(s), nil
+	case CustomMethodStatusRetired:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *CustomMethodStatus) UnmarshalText(data []byte) error {
+	switch CustomMethodStatus(data) {
+	case CustomMethodStatusActive:
+		*s = CustomMethodStatusActive
+		return nil
+	case CustomMethodStatusRetired:
+		*s = CustomMethodStatusRetired
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+type CustomMethodTestResult map[string]jx.Raw
+
+func (s *CustomMethodTestResult) init() CustomMethodTestResult {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+// Ref: #/components/schemas/CustomMethodTestStarted
+type CustomMethodTestStarted struct {
+	JobID        OptUUID         `json:"job_id"`
+	CustomMethod OptCustomMethod `json:"custom_method"`
+}
+
+// GetJobID returns the value of JobID.
+func (s *CustomMethodTestStarted) GetJobID() OptUUID {
+	return s.JobID
+}
+
+// GetCustomMethod returns the value of CustomMethod.
+func (s *CustomMethodTestStarted) GetCustomMethod() OptCustomMethod {
+	return s.CustomMethod
+}
+
+// SetJobID sets the value of JobID.
+func (s *CustomMethodTestStarted) SetJobID(val OptUUID) {
+	s.JobID = val
+}
+
+// SetCustomMethod sets the value of CustomMethod.
+func (s *CustomMethodTestStarted) SetCustomMethod(val OptCustomMethod) {
+	s.CustomMethod = val
+}
+
+func (*CustomMethodTestStarted) testCustomMethodRes() {}
+
 // Ref: #/components/schemas/DashboardDef
 type DashboardDef struct {
 	ID   uuid.UUID `json:"id"`
@@ -11074,6 +13367,46 @@ func (s *DeleteAdminUserOK) SetStatus(val OptString) {
 
 func (*DeleteAdminUserOK) deleteAdminUserRes() {}
 
+// DeleteAdvisorConversationNoContent is response for DeleteAdvisorConversation operation.
+type DeleteAdvisorConversationNoContent struct{}
+
+func (*DeleteAdvisorConversationNoContent) deleteAdvisorConversationRes() {}
+
+// DeleteAdvisorConversationNotFound is response for DeleteAdvisorConversation operation.
+type DeleteAdvisorConversationNotFound struct{}
+
+func (*DeleteAdvisorConversationNotFound) deleteAdvisorConversationRes() {}
+
+// DeleteAdvisorFeedbackNoContent is response for DeleteAdvisorFeedback operation.
+type DeleteAdvisorFeedbackNoContent struct{}
+
+func (*DeleteAdvisorFeedbackNoContent) deleteAdvisorFeedbackRes() {}
+
+// DeleteAdvisorFeedbackNotFound is response for DeleteAdvisorFeedback operation.
+type DeleteAdvisorFeedbackNotFound struct{}
+
+func (*DeleteAdvisorFeedbackNotFound) deleteAdvisorFeedbackRes() {}
+
+// DeleteAdvisorMemoryNoContent is response for DeleteAdvisorMemory operation.
+type DeleteAdvisorMemoryNoContent struct{}
+
+func (*DeleteAdvisorMemoryNoContent) deleteAdvisorMemoryRes() {}
+
+// DeleteAdvisorMemoryNotFound is response for DeleteAdvisorMemory operation.
+type DeleteAdvisorMemoryNotFound struct{}
+
+func (*DeleteAdvisorMemoryNotFound) deleteAdvisorMemoryRes() {}
+
+// DeleteAdvisorNameNoContent is response for DeleteAdvisorName operation.
+type DeleteAdvisorNameNoContent struct{}
+
+func (*DeleteAdvisorNameNoContent) deleteAdvisorNameRes() {}
+
+// DeleteAdvisorNameNotFound is response for DeleteAdvisorName operation.
+type DeleteAdvisorNameNotFound struct{}
+
+func (*DeleteAdvisorNameNotFound) deleteAdvisorNameRes() {}
+
 type DeleteAiDocumentOK struct {
 	Status OptString `json:"status"`
 }
@@ -11286,6 +13619,9 @@ func (s *DeleteFolderOK) GetStatus() OptString {
 func (s *DeleteFolderOK) SetStatus(val OptString) {
 	s.Status = val
 }
+
+// DeleteForecastWidgetPresetOK is response for DeleteForecastWidgetPreset operation.
+type DeleteForecastWidgetPresetOK struct{}
 
 type DeleteFormForbidden Error
 
@@ -11808,6 +14144,84 @@ func (s *Department) SetPeriodEnd(val OptDate) {
 // SetTimeIndex sets the value of TimeIndex.
 func (s *Department) SetTimeIndex(val OptInt) {
 	s.TimeIndex = val
+}
+
+// Ref: #/components/schemas/DescriptionWithHistory
+type DescriptionWithHistory struct {
+	Description OptString                           `json:"description"`
+	MaxLength   OptInt                              `json:"max_length"`
+	History     []DescriptionWithHistoryHistoryItem `json:"history"`
+}
+
+// GetDescription returns the value of Description.
+func (s *DescriptionWithHistory) GetDescription() OptString {
+	return s.Description
+}
+
+// GetMaxLength returns the value of MaxLength.
+func (s *DescriptionWithHistory) GetMaxLength() OptInt {
+	return s.MaxLength
+}
+
+// GetHistory returns the value of History.
+func (s *DescriptionWithHistory) GetHistory() []DescriptionWithHistoryHistoryItem {
+	return s.History
+}
+
+// SetDescription sets the value of Description.
+func (s *DescriptionWithHistory) SetDescription(val OptString) {
+	s.Description = val
+}
+
+// SetMaxLength sets the value of MaxLength.
+func (s *DescriptionWithHistory) SetMaxLength(val OptInt) {
+	s.MaxLength = val
+}
+
+// SetHistory sets the value of History.
+func (s *DescriptionWithHistory) SetHistory(val []DescriptionWithHistoryHistoryItem) {
+	s.History = val
+}
+
+func (*DescriptionWithHistory) getModelDescriptionRes() {}
+func (*DescriptionWithHistory) getRoleDescriptionRes()  {}
+func (*DescriptionWithHistory) setModelDescriptionRes() {}
+func (*DescriptionWithHistory) setRoleDescriptionRes()  {}
+
+type DescriptionWithHistoryHistoryItem struct {
+	Description OptString   `json:"description"`
+	ChangedBy   OptString   `json:"changed_by"`
+	ChangedAt   OptDateTime `json:"changed_at"`
+}
+
+// GetDescription returns the value of Description.
+func (s *DescriptionWithHistoryHistoryItem) GetDescription() OptString {
+	return s.Description
+}
+
+// GetChangedBy returns the value of ChangedBy.
+func (s *DescriptionWithHistoryHistoryItem) GetChangedBy() OptString {
+	return s.ChangedBy
+}
+
+// GetChangedAt returns the value of ChangedAt.
+func (s *DescriptionWithHistoryHistoryItem) GetChangedAt() OptDateTime {
+	return s.ChangedAt
+}
+
+// SetDescription sets the value of Description.
+func (s *DescriptionWithHistoryHistoryItem) SetDescription(val OptString) {
+	s.Description = val
+}
+
+// SetChangedBy sets the value of ChangedBy.
+func (s *DescriptionWithHistoryHistoryItem) SetChangedBy(val OptString) {
+	s.ChangedBy = val
+}
+
+// SetChangedAt sets the value of ChangedAt.
+func (s *DescriptionWithHistoryHistoryItem) SetChangedAt(val OptDateTime) {
+	s.ChangedAt = val
 }
 
 // Ref: #/components/schemas/DevPersona
@@ -12579,6 +14993,121 @@ func (*DisconnectIntegrationOAuthOK) disconnectIntegrationOAuthRes() {}
 
 type DisconnectIntegrationOAuthOKMeta struct{}
 
+// DownloadAdvisorDocumentVersionForbidden is response for DownloadAdvisorDocumentVersion operation.
+type DownloadAdvisorDocumentVersionForbidden struct{}
+
+func (*DownloadAdvisorDocumentVersionForbidden) downloadAdvisorDocumentVersionRes() {}
+
+// DownloadAdvisorDocumentVersionNotFound is response for DownloadAdvisorDocumentVersion operation.
+type DownloadAdvisorDocumentVersionNotFound struct{}
+
+func (*DownloadAdvisorDocumentVersionNotFound) downloadAdvisorDocumentVersionRes() {}
+
+type DownloadAdvisorDocumentVersionOK struct {
+	Data io.Reader
+}
+
+// Read reads data from the Data reader.
+//
+// Kept to satisfy the io.Reader interface.
+func (s DownloadAdvisorDocumentVersionOK) Read(p []byte) (n int, err error) {
+	if s.Data == nil {
+		return 0, io.EOF
+	}
+	return s.Data.Read(p)
+}
+
+func (*DownloadAdvisorDocumentVersionOK) downloadAdvisorDocumentVersionRes() {}
+
+// DownloadAdvisorProposalCellsBadRequest is response for DownloadAdvisorProposalCells operation.
+type DownloadAdvisorProposalCellsBadRequest struct{}
+
+func (*DownloadAdvisorProposalCellsBadRequest) downloadAdvisorProposalCellsRes() {}
+
+// DownloadAdvisorProposalCellsConflict is response for DownloadAdvisorProposalCells operation.
+type DownloadAdvisorProposalCellsConflict struct{}
+
+func (*DownloadAdvisorProposalCellsConflict) downloadAdvisorProposalCellsRes() {}
+
+type DownloadAdvisorProposalCellsFormat string
+
+const (
+	DownloadAdvisorProposalCellsFormatCsv  DownloadAdvisorProposalCellsFormat = "csv"
+	DownloadAdvisorProposalCellsFormatXlsx DownloadAdvisorProposalCellsFormat = "xlsx"
+)
+
+// AllValues returns all DownloadAdvisorProposalCellsFormat values.
+func (DownloadAdvisorProposalCellsFormat) AllValues() []DownloadAdvisorProposalCellsFormat {
+	return []DownloadAdvisorProposalCellsFormat{
+		DownloadAdvisorProposalCellsFormatCsv,
+		DownloadAdvisorProposalCellsFormatXlsx,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s DownloadAdvisorProposalCellsFormat) MarshalText() ([]byte, error) {
+	switch s {
+	case DownloadAdvisorProposalCellsFormatCsv:
+		return []byte(s), nil
+	case DownloadAdvisorProposalCellsFormatXlsx:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *DownloadAdvisorProposalCellsFormat) UnmarshalText(data []byte) error {
+	switch DownloadAdvisorProposalCellsFormat(data) {
+	case DownloadAdvisorProposalCellsFormatCsv:
+		*s = DownloadAdvisorProposalCellsFormatCsv
+		return nil
+	case DownloadAdvisorProposalCellsFormatXlsx:
+		*s = DownloadAdvisorProposalCellsFormatXlsx
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// DownloadAdvisorProposalCellsNotFound is response for DownloadAdvisorProposalCells operation.
+type DownloadAdvisorProposalCellsNotFound struct{}
+
+func (*DownloadAdvisorProposalCellsNotFound) downloadAdvisorProposalCellsRes() {}
+
+type DownloadAdvisorProposalCellsOKApplicationVndOpenxmlformatsOfficedocumentSpreadsheetmlSheet struct {
+	Data io.Reader
+}
+
+// Read reads data from the Data reader.
+//
+// Kept to satisfy the io.Reader interface.
+func (s DownloadAdvisorProposalCellsOKApplicationVndOpenxmlformatsOfficedocumentSpreadsheetmlSheet) Read(p []byte) (n int, err error) {
+	if s.Data == nil {
+		return 0, io.EOF
+	}
+	return s.Data.Read(p)
+}
+
+func (*DownloadAdvisorProposalCellsOKApplicationVndOpenxmlformatsOfficedocumentSpreadsheetmlSheet) downloadAdvisorProposalCellsRes() {
+}
+
+type DownloadAdvisorProposalCellsOKTextCsv struct {
+	Data io.Reader
+}
+
+// Read reads data from the Data reader.
+//
+// Kept to satisfy the io.Reader interface.
+func (s DownloadAdvisorProposalCellsOKTextCsv) Read(p []byte) (n int, err error) {
+	if s.Data == nil {
+		return 0, io.EOF
+	}
+	return s.Data.Read(p)
+}
+
+func (*DownloadAdvisorProposalCellsOKTextCsv) downloadAdvisorProposalCellsRes() {}
+
 type DownloadAiConversionBadRequest Error
 
 func (*DownloadAiConversionBadRequest) downloadAiConversionRes() {}
@@ -12920,6 +15449,8 @@ func (*Error) previewImportReshapeRes()         {}
 func (*Error) proposeReconciliationMapRes()     {}
 func (*Error) putReconciliationMapRes()         {}
 func (*Error) putReconciliationWorkbookRes()    {}
+func (*Error) registerCustomMethodRes()         {}
+func (*Error) registerRemoteMethodRes()         {}
 func (*Error) removeAdminUserRoleRes()          {}
 func (*Error) removeGridDimensionRes()          {}
 func (*Error) removeLicenseRes()                {}
@@ -12929,7 +15460,12 @@ func (*Error) revokeAdminUserModelAccessRes()   {}
 func (*Error) runReconciliationRes()            {}
 func (*Error) setActiveRevisionRes()            {}
 func (*Error) setDefaultModelRes()              {}
+func (*Error) setForecastLibraryMethodRes()     {}
+func (*Error) startForecastJobRes()             {}
+func (*Error) startForecastRunRes()             {}
+func (*Error) startForecastWidgetRunRes()       {}
 func (*Error) startIntegrationOAuthRes()        {}
+func (*Error) startOptimisationWidgetRunRes()   {}
 func (*Error) testIntegrationConnectionRes()    {}
 func (*Error) unignoreModelCheckFindingRes()    {}
 func (*Error) updateAdminModelRes()             {}
@@ -12943,6 +15479,8 @@ func (*Error) updateIntegrationConfigRes()      {}
 func (*Error) updateIntegrationConnectionRes()  {}
 func (*Error) updateIntegrationRes()            {}
 func (*Error) updateNotificationSettingsRes()   {}
+func (*Error) updateRemoteMethodRes()           {}
+func (*Error) updateServiceJobLimitsRes()       {}
 func (*Error) updateTenantAISettingsRes()       {}
 func (*Error) updateTenantRes()                 {}
 func (*Error) updateWorkflowRes()               {}
@@ -14229,6 +16767,368 @@ func (s *FolderRequest) SetName(val string) {
 // SetParentID sets the value of ParentID.
 func (s *FolderRequest) SetParentID(val OptUUID) {
 	s.ParentID = val
+}
+
+// A forecast that runs by itself: the grid it reads, settings in the shape of a Forecast widget's
+// (forecast; one metric, its default filters, horizon and methods are what runs) and, optionally,
+// where it is saved. A rule (action forecast), a workflow's "Run forecast" step, a schedule, a
+// dashboard button bound to such a rule and POST /api/forecasting/runs all start the same job from
+// the same definition.
+// Ref: #/components/schemas/ForecastDefinition
+type ForecastDefinition struct {
+	GridID uuid.UUID `json:"grid_id"`
+	// As a Forecast widget's widget_props.forecast.
+	Forecast ForecastDefinitionForecast `json:"forecast"`
+	Save     OptForecastDefinitionSave  `json:"save"`
+}
+
+// GetGridID returns the value of GridID.
+func (s *ForecastDefinition) GetGridID() uuid.UUID {
+	return s.GridID
+}
+
+// GetForecast returns the value of Forecast.
+func (s *ForecastDefinition) GetForecast() ForecastDefinitionForecast {
+	return s.Forecast
+}
+
+// GetSave returns the value of Save.
+func (s *ForecastDefinition) GetSave() OptForecastDefinitionSave {
+	return s.Save
+}
+
+// SetGridID sets the value of GridID.
+func (s *ForecastDefinition) SetGridID(val uuid.UUID) {
+	s.GridID = val
+}
+
+// SetForecast sets the value of Forecast.
+func (s *ForecastDefinition) SetForecast(val ForecastDefinitionForecast) {
+	s.Forecast = val
+}
+
+// SetSave sets the value of Save.
+func (s *ForecastDefinition) SetSave(val OptForecastDefinitionSave) {
+	s.Save = val
+}
+
+// As a Forecast widget's widget_props.forecast.
+type ForecastDefinitionForecast map[string]jx.Raw
+
+func (s *ForecastDefinitionForecast) init() ForecastDefinitionForecast {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+type ForecastDefinitionSave struct {
+	// Index into forecast.destinations.
+	Destination OptInt                          `json:"destination"`
+	Values      OptForecastDefinitionSaveValues `json:"values"`
+}
+
+// GetDestination returns the value of Destination.
+func (s *ForecastDefinitionSave) GetDestination() OptInt {
+	return s.Destination
+}
+
+// GetValues returns the value of Values.
+func (s *ForecastDefinitionSave) GetValues() OptForecastDefinitionSaveValues {
+	return s.Values
+}
+
+// SetDestination sets the value of Destination.
+func (s *ForecastDefinitionSave) SetDestination(val OptInt) {
+	s.Destination = val
+}
+
+// SetValues sets the value of Values.
+func (s *ForecastDefinitionSave) SetValues(val OptForecastDefinitionSaveValues) {
+	s.Values = val
+}
+
+type ForecastDefinitionSaveValues string
+
+const (
+	ForecastDefinitionSaveValuesSelected   ForecastDefinitionSaveValues = "selected"
+	ForecastDefinitionSaveValuesReconciled ForecastDefinitionSaveValues = "reconciled"
+)
+
+// AllValues returns all ForecastDefinitionSaveValues values.
+func (ForecastDefinitionSaveValues) AllValues() []ForecastDefinitionSaveValues {
+	return []ForecastDefinitionSaveValues{
+		ForecastDefinitionSaveValuesSelected,
+		ForecastDefinitionSaveValuesReconciled,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ForecastDefinitionSaveValues) MarshalText() ([]byte, error) {
+	switch s {
+	case ForecastDefinitionSaveValuesSelected:
+		return []byte(s), nil
+	case ForecastDefinitionSaveValuesReconciled:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ForecastDefinitionSaveValues) UnmarshalText(data []byte) error {
+	switch ForecastDefinitionSaveValues(data) {
+	case ForecastDefinitionSaveValuesSelected:
+		*s = ForecastDefinitionSaveValuesSelected
+		return nil
+	case ForecastDefinitionSaveValuesReconciled:
+		*s = ForecastDefinitionSaveValuesReconciled
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// A person's choices in a Forecast widget, within what the widget offers.
+// Ref: #/components/schemas/ForecastWidgetRun
+type ForecastWidgetRun struct {
+	MetricID    uuid.UUID                     `json:"metric_id"`
+	Filters     OptForecastWidgetRunFilters   `json:"filters"`
+	HistoryFrom OptString                     `json:"history_from"`
+	Horizon     int                           `json:"horizon"`
+	Methods     []string                      `json:"methods"`
+	Selection   OptForecastWidgetRunSelection `json:"selection"`
+	Features    []uuid.UUID                   `json:"features"`
+	Reconcile   OptBool                       `json:"reconcile"`
+}
+
+// GetMetricID returns the value of MetricID.
+func (s *ForecastWidgetRun) GetMetricID() uuid.UUID {
+	return s.MetricID
+}
+
+// GetFilters returns the value of Filters.
+func (s *ForecastWidgetRun) GetFilters() OptForecastWidgetRunFilters {
+	return s.Filters
+}
+
+// GetHistoryFrom returns the value of HistoryFrom.
+func (s *ForecastWidgetRun) GetHistoryFrom() OptString {
+	return s.HistoryFrom
+}
+
+// GetHorizon returns the value of Horizon.
+func (s *ForecastWidgetRun) GetHorizon() int {
+	return s.Horizon
+}
+
+// GetMethods returns the value of Methods.
+func (s *ForecastWidgetRun) GetMethods() []string {
+	return s.Methods
+}
+
+// GetSelection returns the value of Selection.
+func (s *ForecastWidgetRun) GetSelection() OptForecastWidgetRunSelection {
+	return s.Selection
+}
+
+// GetFeatures returns the value of Features.
+func (s *ForecastWidgetRun) GetFeatures() []uuid.UUID {
+	return s.Features
+}
+
+// GetReconcile returns the value of Reconcile.
+func (s *ForecastWidgetRun) GetReconcile() OptBool {
+	return s.Reconcile
+}
+
+// SetMetricID sets the value of MetricID.
+func (s *ForecastWidgetRun) SetMetricID(val uuid.UUID) {
+	s.MetricID = val
+}
+
+// SetFilters sets the value of Filters.
+func (s *ForecastWidgetRun) SetFilters(val OptForecastWidgetRunFilters) {
+	s.Filters = val
+}
+
+// SetHistoryFrom sets the value of HistoryFrom.
+func (s *ForecastWidgetRun) SetHistoryFrom(val OptString) {
+	s.HistoryFrom = val
+}
+
+// SetHorizon sets the value of Horizon.
+func (s *ForecastWidgetRun) SetHorizon(val int) {
+	s.Horizon = val
+}
+
+// SetMethods sets the value of Methods.
+func (s *ForecastWidgetRun) SetMethods(val []string) {
+	s.Methods = val
+}
+
+// SetSelection sets the value of Selection.
+func (s *ForecastWidgetRun) SetSelection(val OptForecastWidgetRunSelection) {
+	s.Selection = val
+}
+
+// SetFeatures sets the value of Features.
+func (s *ForecastWidgetRun) SetFeatures(val []uuid.UUID) {
+	s.Features = val
+}
+
+// SetReconcile sets the value of Reconcile.
+func (s *ForecastWidgetRun) SetReconcile(val OptBool) {
+	s.Reconcile = val
+}
+
+type ForecastWidgetRunFilters map[string][]string
+
+func (s *ForecastWidgetRunFilters) init() ForecastWidgetRunFilters {
+	m := *s
+	if m == nil {
+		m = map[string][]string{}
+		*s = m
+	}
+	return m
+}
+
+type ForecastWidgetRunSelection string
+
+const (
+	ForecastWidgetRunSelectionAuto        ForecastWidgetRunSelection = "auto"
+	ForecastWidgetRunSelectionBestOverall ForecastWidgetRunSelection = "best_overall"
+	ForecastWidgetRunSelectionFixed       ForecastWidgetRunSelection = "fixed"
+)
+
+// AllValues returns all ForecastWidgetRunSelection values.
+func (ForecastWidgetRunSelection) AllValues() []ForecastWidgetRunSelection {
+	return []ForecastWidgetRunSelection{
+		ForecastWidgetRunSelectionAuto,
+		ForecastWidgetRunSelectionBestOverall,
+		ForecastWidgetRunSelectionFixed,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ForecastWidgetRunSelection) MarshalText() ([]byte, error) {
+	switch s {
+	case ForecastWidgetRunSelectionAuto:
+		return []byte(s), nil
+	case ForecastWidgetRunSelectionBestOverall:
+		return []byte(s), nil
+	case ForecastWidgetRunSelectionFixed:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ForecastWidgetRunSelection) UnmarshalText(data []byte) error {
+	switch ForecastWidgetRunSelection(data) {
+	case ForecastWidgetRunSelectionAuto:
+		*s = ForecastWidgetRunSelectionAuto
+		return nil
+	case ForecastWidgetRunSelectionBestOverall:
+		*s = ForecastWidgetRunSelectionBestOverall
+		return nil
+	case ForecastWidgetRunSelectionFixed:
+		*s = ForecastWidgetRunSelectionFixed
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// Ref: #/components/schemas/ForecastWidgetSave
+type ForecastWidgetSave struct {
+	// The index of one of the widget's destinations.
+	Destination int `json:"destination"`
+	// Selected (default: each series' selected method), reconciled, or a method id.
+	Method OptString `json:"method"`
+	// Values dragged on the chart, where the widget allows it (D22): each one of the save's own cells,
+	// by its series' key and period, saved in place of the forecast's value. The save records how many.
+	Adjustments []ForecastWidgetSaveAdjustmentsItem `json:"adjustments"`
+}
+
+// GetDestination returns the value of Destination.
+func (s *ForecastWidgetSave) GetDestination() int {
+	return s.Destination
+}
+
+// GetMethod returns the value of Method.
+func (s *ForecastWidgetSave) GetMethod() OptString {
+	return s.Method
+}
+
+// GetAdjustments returns the value of Adjustments.
+func (s *ForecastWidgetSave) GetAdjustments() []ForecastWidgetSaveAdjustmentsItem {
+	return s.Adjustments
+}
+
+// SetDestination sets the value of Destination.
+func (s *ForecastWidgetSave) SetDestination(val int) {
+	s.Destination = val
+}
+
+// SetMethod sets the value of Method.
+func (s *ForecastWidgetSave) SetMethod(val OptString) {
+	s.Method = val
+}
+
+// SetAdjustments sets the value of Adjustments.
+func (s *ForecastWidgetSave) SetAdjustments(val []ForecastWidgetSaveAdjustmentsItem) {
+	s.Adjustments = val
+}
+
+type ForecastWidgetSaveAdjustmentsItem struct {
+	Key    ForecastWidgetSaveAdjustmentsItemKey `json:"key"`
+	Period string                               `json:"period"`
+	Value  float64                              `json:"value"`
+}
+
+// GetKey returns the value of Key.
+func (s *ForecastWidgetSaveAdjustmentsItem) GetKey() ForecastWidgetSaveAdjustmentsItemKey {
+	return s.Key
+}
+
+// GetPeriod returns the value of Period.
+func (s *ForecastWidgetSaveAdjustmentsItem) GetPeriod() string {
+	return s.Period
+}
+
+// GetValue returns the value of Value.
+func (s *ForecastWidgetSaveAdjustmentsItem) GetValue() float64 {
+	return s.Value
+}
+
+// SetKey sets the value of Key.
+func (s *ForecastWidgetSaveAdjustmentsItem) SetKey(val ForecastWidgetSaveAdjustmentsItemKey) {
+	s.Key = val
+}
+
+// SetPeriod sets the value of Period.
+func (s *ForecastWidgetSaveAdjustmentsItem) SetPeriod(val string) {
+	s.Period = val
+}
+
+// SetValue sets the value of Value.
+func (s *ForecastWidgetSaveAdjustmentsItem) SetValue(val float64) {
+	s.Value = val
+}
+
+type ForecastWidgetSaveAdjustmentsItemKey map[string]string
+
+func (s *ForecastWidgetSaveAdjustmentsItemKey) init() ForecastWidgetSaveAdjustmentsItemKey {
+	m := *s
+	if m == nil {
+		m = map[string]string{}
+		*s = m
+	}
+	return m
 }
 
 // Ref: #/components/schemas/FormDef
@@ -15777,6 +18677,143 @@ func (s *GetAdminMeOK) SetRoles(val []string) {
 	s.Roles = val
 }
 
+// GetAdvisorActionPolicyForbidden is response for GetAdvisorActionPolicy operation.
+type GetAdvisorActionPolicyForbidden struct{}
+
+func (*GetAdvisorActionPolicyForbidden) getAdvisorActionPolicyRes() {}
+
+type GetAdvisorActionPolicyOK map[string]jx.Raw
+
+func (s *GetAdvisorActionPolicyOK) init() GetAdvisorActionPolicyOK {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+func (*GetAdvisorActionPolicyOK) getAdvisorActionPolicyRes() {}
+
+// GetAdvisorChatNotFound is response for GetAdvisorChat operation.
+type GetAdvisorChatNotFound struct{}
+
+func (*GetAdvisorChatNotFound) getAdvisorChatRes() {}
+
+type GetAdvisorChatOK map[string]jx.Raw
+
+func (s *GetAdvisorChatOK) init() GetAdvisorChatOK {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+func (*GetAdvisorChatOK) getAdvisorChatRes() {}
+
+// GetAdvisorConversationNotFound is response for GetAdvisorConversation operation.
+type GetAdvisorConversationNotFound struct{}
+
+func (*GetAdvisorConversationNotFound) getAdvisorConversationRes() {}
+
+type GetAdvisorConversationOK map[string]jx.Raw
+
+func (s *GetAdvisorConversationOK) init() GetAdvisorConversationOK {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+func (*GetAdvisorConversationOK) getAdvisorConversationRes() {}
+
+// GetAdvisorEvidenceNotFound is response for GetAdvisorEvidence operation.
+type GetAdvisorEvidenceNotFound struct{}
+
+func (*GetAdvisorEvidenceNotFound) getAdvisorEvidenceRes() {}
+
+type GetAdvisorEvidenceOK map[string]jx.Raw
+
+func (s *GetAdvisorEvidenceOK) init() GetAdvisorEvidenceOK {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+func (*GetAdvisorEvidenceOK) getAdvisorEvidenceRes() {}
+
+type GetAdvisorInsightLinkOK map[string]jx.Raw
+
+func (s *GetAdvisorInsightLinkOK) init() GetAdvisorInsightLinkOK {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+// GetAdvisorMemoryNotFound is response for GetAdvisorMemory operation.
+type GetAdvisorMemoryNotFound struct{}
+
+func (*GetAdvisorMemoryNotFound) getAdvisorMemoryRes() {}
+
+type GetAdvisorMemoryOK map[string]jx.Raw
+
+func (s *GetAdvisorMemoryOK) init() GetAdvisorMemoryOK {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+func (*GetAdvisorMemoryOK) getAdvisorMemoryRes() {}
+
+// GetAdvisorNotifyPrefNotFound is response for GetAdvisorNotifyPref operation.
+type GetAdvisorNotifyPrefNotFound struct{}
+
+func (*GetAdvisorNotifyPrefNotFound) getAdvisorNotifyPrefRes() {}
+
+type GetAdvisorNotifyPrefOK map[string]jx.Raw
+
+func (s *GetAdvisorNotifyPrefOK) init() GetAdvisorNotifyPrefOK {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+func (*GetAdvisorNotifyPrefOK) getAdvisorNotifyPrefRes() {}
+
+// GetAdvisorSettingsNotFound is response for GetAdvisorSettings operation.
+type GetAdvisorSettingsNotFound struct{}
+
+func (*GetAdvisorSettingsNotFound) getAdvisorSettingsRes() {}
+
+type GetAdvisorSettingsOK map[string]jx.Raw
+
+func (s *GetAdvisorSettingsOK) init() GetAdvisorSettingsOK {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+func (*GetAdvisorSettingsOK) getAdvisorSettingsRes() {}
+
 type GetAiSessionOK struct {
 	Session   OptAiSession    `json:"session"`
 	Messages  []AiChatMessage `json:"messages"`
@@ -16414,6 +19451,11 @@ func (s *GetAiWorkbookMapOKSheetsItemNotMappedLabels) init() GetAiWorkbookMapOKS
 	return m
 }
 
+// GetApplicationAdvisorKeyForbidden is response for GetApplicationAdvisorKey operation.
+type GetApplicationAdvisorKeyForbidden struct{}
+
+func (*GetApplicationAdvisorKeyForbidden) getApplicationAdvisorKeyRes() {}
+
 type GetApprovalChangesOK struct {
 	Runs []GetApprovalChangesOKRunsItem `json:"runs"`
 }
@@ -16866,6 +19908,69 @@ func (s *GetDeveloperModelOK) SetMetrics(val []MetricDef) {
 	s.Metrics = val
 }
 
+type GetForecastAccuracyOK map[string]jx.Raw
+
+func (s *GetForecastAccuracyOK) init() GetForecastAccuracyOK {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+type GetForecastLibraryOK map[string]jx.Raw
+
+func (s *GetForecastLibraryOK) init() GetForecastLibraryOK {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+// GetForecastWidgetRunPlanBadRequest is response for GetForecastWidgetRunPlan operation.
+type GetForecastWidgetRunPlanBadRequest struct{}
+
+func (*GetForecastWidgetRunPlanBadRequest) getForecastWidgetRunPlanRes() {}
+
+// GetForecastWidgetRunPlanNotFound is response for GetForecastWidgetRunPlan operation.
+type GetForecastWidgetRunPlanNotFound struct{}
+
+func (*GetForecastWidgetRunPlanNotFound) getForecastWidgetRunPlanRes() {}
+
+type GetForecastWidgetRunPlanOK map[string]jx.Raw
+
+func (s *GetForecastWidgetRunPlanOK) init() GetForecastWidgetRunPlanOK {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+func (*GetForecastWidgetRunPlanOK) getForecastWidgetRunPlanRes() {}
+
+// GetForecastWidgetSetupNotFound is response for GetForecastWidgetSetup operation.
+type GetForecastWidgetSetupNotFound struct{}
+
+func (*GetForecastWidgetSetupNotFound) getForecastWidgetSetupRes() {}
+
+type GetForecastWidgetSetupOK map[string]jx.Raw
+
+func (s *GetForecastWidgetSetupOK) init() GetForecastWidgetSetupOK {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+func (*GetForecastWidgetSetupOK) getForecastWidgetSetupRes() {}
+
 // GetGoogleConnectionConflict is response for GetGoogleConnection operation.
 type GetGoogleConnectionConflict struct{}
 
@@ -17230,6 +20335,24 @@ func (s *GetGridTotalsOnly) UnmarshalText(data []byte) error {
 		return errors.Errorf("invalid value: %q", data)
 	}
 }
+
+// GetInsightsResearchNotFound is response for GetInsightsResearch operation.
+type GetInsightsResearchNotFound struct{}
+
+func (*GetInsightsResearchNotFound) getInsightsResearchRes() {}
+
+type GetInsightsResearchOK map[string]jx.Raw
+
+func (s *GetInsightsResearchOK) init() GetInsightsResearchOK {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+func (*GetInsightsResearchOK) getInsightsResearchRes() {}
 
 type GetIntegrationOK struct{}
 
@@ -17637,6 +20760,34 @@ func (s *GetModelCheckOKFindingsItemSeverity) UnmarshalText(data []byte) error {
 	}
 }
 
+// GetModelDescriptionForbidden is response for GetModelDescription operation.
+type GetModelDescriptionForbidden struct{}
+
+func (*GetModelDescriptionForbidden) getModelDescriptionRes() {}
+
+// GetModelDescriptionNotFound is response for GetModelDescription operation.
+type GetModelDescriptionNotFound struct{}
+
+func (*GetModelDescriptionNotFound) getModelDescriptionRes() {}
+
+// GetModelDescriptionSuggestionNotFound is response for GetModelDescriptionSuggestion operation.
+type GetModelDescriptionSuggestionNotFound struct{}
+
+func (*GetModelDescriptionSuggestionNotFound) getModelDescriptionSuggestionRes() {}
+
+type GetModelDescriptionSuggestionOK map[string]jx.Raw
+
+func (s *GetModelDescriptionSuggestionOK) init() GetModelDescriptionSuggestionOK {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+func (*GetModelDescriptionSuggestionOK) getModelDescriptionSuggestionRes() {}
+
 // GetMyIntegrationRunNotFound is response for GetMyIntegrationRun operation.
 type GetMyIntegrationRunNotFound struct{}
 
@@ -17734,6 +20885,60 @@ func (*GetMyIntegrationRunUnauthorized) getMyIntegrationRunRes() {}
 type GetNotificationSettingsForbidden struct{}
 
 func (*GetNotificationSettingsForbidden) getNotificationSettingsRes() {}
+
+// GetOptimisationWidgetRunNotFound is response for GetOptimisationWidgetRun operation.
+type GetOptimisationWidgetRunNotFound struct{}
+
+func (*GetOptimisationWidgetRunNotFound) getOptimisationWidgetRunRes() {}
+
+type GetOptimisationWidgetRunOK map[string]jx.Raw
+
+func (s *GetOptimisationWidgetRunOK) init() GetOptimisationWidgetRunOK {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+func (*GetOptimisationWidgetRunOK) getOptimisationWidgetRunRes() {}
+
+// GetOptimisationWidgetRunPlanNotFound is response for GetOptimisationWidgetRunPlan operation.
+type GetOptimisationWidgetRunPlanNotFound struct{}
+
+func (*GetOptimisationWidgetRunPlanNotFound) getOptimisationWidgetRunPlanRes() {}
+
+type GetOptimisationWidgetRunPlanOK map[string]jx.Raw
+
+func (s *GetOptimisationWidgetRunPlanOK) init() GetOptimisationWidgetRunPlanOK {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+func (*GetOptimisationWidgetRunPlanOK) getOptimisationWidgetRunPlanRes() {}
+
+// GetOptimisationWidgetSetupNotFound is response for GetOptimisationWidgetSetup operation.
+type GetOptimisationWidgetSetupNotFound struct{}
+
+func (*GetOptimisationWidgetSetupNotFound) getOptimisationWidgetSetupRes() {}
+
+type GetOptimisationWidgetSetupOK map[string]jx.Raw
+
+func (s *GetOptimisationWidgetSetupOK) init() GetOptimisationWidgetSetupOK {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+func (*GetOptimisationWidgetSetupOK) getOptimisationWidgetSetupRes() {}
 
 // GetPrivacyPageFound is response for GetPrivacyPage operation.
 type GetPrivacyPageFound struct{}
@@ -18141,6 +21346,16 @@ func (s *GetRelatedRecordsOKRelatedItemTable) SetLabel(val OptString) {
 	s.Label = val
 }
 
+// GetRoleDescriptionForbidden is response for GetRoleDescription operation.
+type GetRoleDescriptionForbidden struct{}
+
+func (*GetRoleDescriptionForbidden) getRoleDescriptionRes() {}
+
+// GetRoleDescriptionNotFound is response for GetRoleDescription operation.
+type GetRoleDescriptionNotFound struct{}
+
+func (*GetRoleDescriptionNotFound) getRoleDescriptionRes() {}
+
 // GetSecurityAlertsForbidden is response for GetSecurityAlerts operation.
 type GetSecurityAlertsForbidden struct{}
 
@@ -18234,6 +21449,27 @@ func (s GetSecurityReportOKTextHTML) Read(p []byte) (n int, err error) {
 
 func (*GetSecurityReportOKTextHTML) getSecurityReportRes() {}
 
+// GetServiceJobLimitsConflict is response for GetServiceJobLimits operation.
+type GetServiceJobLimitsConflict struct{}
+
+func (*GetServiceJobLimitsConflict) getServiceJobLimitsRes() {}
+
+// GetServiceJobLimitsForbidden is response for GetServiceJobLimits operation.
+type GetServiceJobLimitsForbidden struct{}
+
+func (*GetServiceJobLimitsForbidden) getServiceJobLimitsRes() {}
+
+type GetServicesStatusOK map[string]ServiceStatus
+
+func (s *GetServicesStatusOK) init() GetServicesStatusOK {
+	m := *s
+	if m == nil {
+		m = map[string]ServiceStatus{}
+		*s = m
+	}
+	return m
+}
+
 // GetSignInPolicyForbidden is response for GetSignInPolicy operation.
 type GetSignInPolicyForbidden struct{}
 
@@ -18297,6 +21533,11 @@ func (*GetSsoSettingsForbidden) getSsoSettingsRes() {}
 type GetTenantAISettingsForbidden struct{}
 
 func (*GetTenantAISettingsForbidden) getTenantAISettingsRes() {}
+
+// GetTenantAdvisorKeyForbidden is response for GetTenantAdvisorKey operation.
+type GetTenantAdvisorKeyForbidden struct{}
+
+func (*GetTenantAdvisorKeyForbidden) getTenantAdvisorKeyRes() {}
 
 // GetTermsPageFound is response for GetTermsPage operation.
 type GetTermsPageFound struct{}
@@ -19166,6 +22407,128 @@ func (s *GetWorkflowStatusOKStepsItemState) UnmarshalText(data []byte) error {
 		return nil
 	case GetWorkflowStatusOKStepsItemStatePending:
 		*s = GetWorkflowStatusOKStepsItemStatePending
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// GiveAdvisorFeedbackBadRequest is response for GiveAdvisorFeedback operation.
+type GiveAdvisorFeedbackBadRequest struct{}
+
+func (*GiveAdvisorFeedbackBadRequest) giveAdvisorFeedbackRes() {}
+
+// GiveAdvisorFeedbackNotFound is response for GiveAdvisorFeedback operation.
+type GiveAdvisorFeedbackNotFound struct{}
+
+func (*GiveAdvisorFeedbackNotFound) giveAdvisorFeedbackRes() {}
+
+type GiveAdvisorFeedbackOK map[string]jx.Raw
+
+func (s *GiveAdvisorFeedbackOK) init() GiveAdvisorFeedbackOK {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+func (*GiveAdvisorFeedbackOK) giveAdvisorFeedbackRes() {}
+
+type GiveAdvisorFeedbackReq struct {
+	ModelID    uuid.UUID                     `json:"model_id"`
+	MessageID  uuid.UUID                     `json:"message_id"`
+	Verdict    GiveAdvisorFeedbackReqVerdict `json:"verdict"`
+	Reason     OptString                     `json:"reason"`
+	Correction OptString                     `json:"correction"`
+}
+
+// GetModelID returns the value of ModelID.
+func (s *GiveAdvisorFeedbackReq) GetModelID() uuid.UUID {
+	return s.ModelID
+}
+
+// GetMessageID returns the value of MessageID.
+func (s *GiveAdvisorFeedbackReq) GetMessageID() uuid.UUID {
+	return s.MessageID
+}
+
+// GetVerdict returns the value of Verdict.
+func (s *GiveAdvisorFeedbackReq) GetVerdict() GiveAdvisorFeedbackReqVerdict {
+	return s.Verdict
+}
+
+// GetReason returns the value of Reason.
+func (s *GiveAdvisorFeedbackReq) GetReason() OptString {
+	return s.Reason
+}
+
+// GetCorrection returns the value of Correction.
+func (s *GiveAdvisorFeedbackReq) GetCorrection() OptString {
+	return s.Correction
+}
+
+// SetModelID sets the value of ModelID.
+func (s *GiveAdvisorFeedbackReq) SetModelID(val uuid.UUID) {
+	s.ModelID = val
+}
+
+// SetMessageID sets the value of MessageID.
+func (s *GiveAdvisorFeedbackReq) SetMessageID(val uuid.UUID) {
+	s.MessageID = val
+}
+
+// SetVerdict sets the value of Verdict.
+func (s *GiveAdvisorFeedbackReq) SetVerdict(val GiveAdvisorFeedbackReqVerdict) {
+	s.Verdict = val
+}
+
+// SetReason sets the value of Reason.
+func (s *GiveAdvisorFeedbackReq) SetReason(val OptString) {
+	s.Reason = val
+}
+
+// SetCorrection sets the value of Correction.
+func (s *GiveAdvisorFeedbackReq) SetCorrection(val OptString) {
+	s.Correction = val
+}
+
+type GiveAdvisorFeedbackReqVerdict string
+
+const (
+	GiveAdvisorFeedbackReqVerdictHelpful    GiveAdvisorFeedbackReqVerdict = "helpful"
+	GiveAdvisorFeedbackReqVerdictNotHelpful GiveAdvisorFeedbackReqVerdict = "not_helpful"
+)
+
+// AllValues returns all GiveAdvisorFeedbackReqVerdict values.
+func (GiveAdvisorFeedbackReqVerdict) AllValues() []GiveAdvisorFeedbackReqVerdict {
+	return []GiveAdvisorFeedbackReqVerdict{
+		GiveAdvisorFeedbackReqVerdictHelpful,
+		GiveAdvisorFeedbackReqVerdictNotHelpful,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s GiveAdvisorFeedbackReqVerdict) MarshalText() ([]byte, error) {
+	switch s {
+	case GiveAdvisorFeedbackReqVerdictHelpful:
+		return []byte(s), nil
+	case GiveAdvisorFeedbackReqVerdictNotHelpful:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *GiveAdvisorFeedbackReqVerdict) UnmarshalText(data []byte) error {
+	switch GiveAdvisorFeedbackReqVerdict(data) {
+	case GiveAdvisorFeedbackReqVerdictHelpful:
+		*s = GiveAdvisorFeedbackReqVerdictHelpful
+		return nil
+	case GiveAdvisorFeedbackReqVerdictNotHelpful:
+		*s = GiveAdvisorFeedbackReqVerdictNotHelpful
 		return nil
 	default:
 		return errors.Errorf("invalid value: %q", data)
@@ -23675,6 +27038,99 @@ func (s *ListAdminUserAPITokensOKItemAccess) UnmarshalText(data []byte) error {
 	}
 }
 
+// ListAdvisorDocumentsForbidden is response for ListAdvisorDocuments operation.
+type ListAdvisorDocumentsForbidden struct{}
+
+func (*ListAdvisorDocumentsForbidden) listAdvisorDocumentsRes() {}
+
+type ListAdvisorInsightsClosed string
+
+const (
+	ListAdvisorInsightsClosed1 ListAdvisorInsightsClosed = "1"
+)
+
+// AllValues returns all ListAdvisorInsightsClosed values.
+func (ListAdvisorInsightsClosed) AllValues() []ListAdvisorInsightsClosed {
+	return []ListAdvisorInsightsClosed{
+		ListAdvisorInsightsClosed1,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ListAdvisorInsightsClosed) MarshalText() ([]byte, error) {
+	switch s {
+	case ListAdvisorInsightsClosed1:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ListAdvisorInsightsClosed) UnmarshalText(data []byte) error {
+	switch ListAdvisorInsightsClosed(data) {
+	case ListAdvisorInsightsClosed1:
+		*s = ListAdvisorInsightsClosed1
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// ListAdvisorInsightsNotFound is response for ListAdvisorInsights operation.
+type ListAdvisorInsightsNotFound struct{}
+
+func (*ListAdvisorInsightsNotFound) listAdvisorInsightsRes() {}
+
+type ListAdvisorInsightsOK map[string]jx.Raw
+
+func (s *ListAdvisorInsightsOK) init() ListAdvisorInsightsOK {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+func (*ListAdvisorInsightsOK) listAdvisorInsightsRes() {}
+
+// ListAdvisorProposalsNotFound is response for ListAdvisorProposals operation.
+type ListAdvisorProposalsNotFound struct{}
+
+func (*ListAdvisorProposalsNotFound) listAdvisorProposalsRes() {}
+
+type ListAdvisorProposalsOK map[string]jx.Raw
+
+func (s *ListAdvisorProposalsOK) init() ListAdvisorProposalsOK {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+func (*ListAdvisorProposalsOK) listAdvisorProposalsRes() {}
+
+// ListAdvisorSearchesForbidden is response for ListAdvisorSearches operation.
+type ListAdvisorSearchesForbidden struct{}
+
+func (*ListAdvisorSearchesForbidden) listAdvisorSearchesRes() {}
+
+type ListAdvisorSearchesOK map[string]jx.Raw
+
+func (s *ListAdvisorSearchesOK) init() ListAdvisorSearchesOK {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+func (*ListAdvisorSearchesOK) listAdvisorSearchesRes() {}
+
 type ListAiConversionsOKApplicationJSON []AiConversion
 
 func (*ListAiConversionsOKApplicationJSON) listAiConversionsRes() {}
@@ -23978,9 +27434,70 @@ type ListConnectorConnectionsUnauthorized struct{}
 
 func (*ListConnectorConnectionsUnauthorized) listConnectorConnectionsRes() {}
 
+// ListCustomMethodsForbidden is response for ListCustomMethods operation.
+type ListCustomMethodsForbidden struct{}
+
+func (*ListCustomMethodsForbidden) listCustomMethodsRes() {}
+
+type ListCustomMethodsOK struct {
+	Allowed       OptBool        `json:"allowed"`
+	Reason        OptString      `json:"reason"`
+	CustomMethods []CustomMethod `json:"custom_methods"`
+}
+
+// GetAllowed returns the value of Allowed.
+func (s *ListCustomMethodsOK) GetAllowed() OptBool {
+	return s.Allowed
+}
+
+// GetReason returns the value of Reason.
+func (s *ListCustomMethodsOK) GetReason() OptString {
+	return s.Reason
+}
+
+// GetCustomMethods returns the value of CustomMethods.
+func (s *ListCustomMethodsOK) GetCustomMethods() []CustomMethod {
+	return s.CustomMethods
+}
+
+// SetAllowed sets the value of Allowed.
+func (s *ListCustomMethodsOK) SetAllowed(val OptBool) {
+	s.Allowed = val
+}
+
+// SetReason sets the value of Reason.
+func (s *ListCustomMethodsOK) SetReason(val OptString) {
+	s.Reason = val
+}
+
+// SetCustomMethods sets the value of CustomMethods.
+func (s *ListCustomMethodsOK) SetCustomMethods(val []CustomMethod) {
+	s.CustomMethods = val
+}
+
+func (*ListCustomMethodsOK) listCustomMethodsRes() {}
+
 type ListDevPersonasOKApplicationJSON []DevPersona
 
 func (*ListDevPersonasOKApplicationJSON) listDevPersonasRes() {}
+
+// ListDeveloperAdvisorInsightsNotFound is response for ListDeveloperAdvisorInsights operation.
+type ListDeveloperAdvisorInsightsNotFound struct{}
+
+func (*ListDeveloperAdvisorInsightsNotFound) listDeveloperAdvisorInsightsRes() {}
+
+type ListDeveloperAdvisorInsightsOK map[string]jx.Raw
+
+func (s *ListDeveloperAdvisorInsightsOK) init() ListDeveloperAdvisorInsightsOK {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+func (*ListDeveloperAdvisorInsightsOK) listDeveloperAdvisorInsightsRes() {}
 
 type ListDeveloperFoldersOKApplicationJSON []DashboardFolder
 
@@ -24059,6 +27576,120 @@ func (s *ListDormancyOKItem) SetDeleteOn(val OptDateTime) {
 type ListDormancyUnauthorized struct{}
 
 func (*ListDormancyUnauthorized) listDormancyRes() {}
+
+type ListForecastJobsOK struct {
+	Jobs []ServiceJob `json:"jobs"`
+}
+
+// GetJobs returns the value of Jobs.
+func (s *ListForecastJobsOK) GetJobs() []ServiceJob {
+	return s.Jobs
+}
+
+// SetJobs sets the value of Jobs.
+func (s *ListForecastJobsOK) SetJobs(val []ServiceJob) {
+	s.Jobs = val
+}
+
+type ListForecastMethodsOK struct {
+	ServiceStatus OptServiceStatus                      `json:"service_status"`
+	Catalogues    []ListForecastMethodsOKCataloguesItem `json:"catalogues"`
+}
+
+// GetServiceStatus returns the value of ServiceStatus.
+func (s *ListForecastMethodsOK) GetServiceStatus() OptServiceStatus {
+	return s.ServiceStatus
+}
+
+// GetCatalogues returns the value of Catalogues.
+func (s *ListForecastMethodsOK) GetCatalogues() []ListForecastMethodsOKCataloguesItem {
+	return s.Catalogues
+}
+
+// SetServiceStatus sets the value of ServiceStatus.
+func (s *ListForecastMethodsOK) SetServiceStatus(val OptServiceStatus) {
+	s.ServiceStatus = val
+}
+
+// SetCatalogues sets the value of Catalogues.
+func (s *ListForecastMethodsOK) SetCatalogues(val []ListForecastMethodsOKCataloguesItem) {
+	s.Catalogues = val
+}
+
+type ListForecastMethodsOKCataloguesItem struct {
+	Digest    OptString                                       `json:"digest"`
+	Version   OptString                                       `json:"version"`
+	Workers   OptInt                                          `json:"workers"`
+	Catalogue OptListForecastMethodsOKCataloguesItemCatalogue `json:"catalogue"`
+}
+
+// GetDigest returns the value of Digest.
+func (s *ListForecastMethodsOKCataloguesItem) GetDigest() OptString {
+	return s.Digest
+}
+
+// GetVersion returns the value of Version.
+func (s *ListForecastMethodsOKCataloguesItem) GetVersion() OptString {
+	return s.Version
+}
+
+// GetWorkers returns the value of Workers.
+func (s *ListForecastMethodsOKCataloguesItem) GetWorkers() OptInt {
+	return s.Workers
+}
+
+// GetCatalogue returns the value of Catalogue.
+func (s *ListForecastMethodsOKCataloguesItem) GetCatalogue() OptListForecastMethodsOKCataloguesItemCatalogue {
+	return s.Catalogue
+}
+
+// SetDigest sets the value of Digest.
+func (s *ListForecastMethodsOKCataloguesItem) SetDigest(val OptString) {
+	s.Digest = val
+}
+
+// SetVersion sets the value of Version.
+func (s *ListForecastMethodsOKCataloguesItem) SetVersion(val OptString) {
+	s.Version = val
+}
+
+// SetWorkers sets the value of Workers.
+func (s *ListForecastMethodsOKCataloguesItem) SetWorkers(val OptInt) {
+	s.Workers = val
+}
+
+// SetCatalogue sets the value of Catalogue.
+func (s *ListForecastMethodsOKCataloguesItem) SetCatalogue(val OptListForecastMethodsOKCataloguesItemCatalogue) {
+	s.Catalogue = val
+}
+
+type ListForecastMethodsOKCataloguesItemCatalogue map[string]jx.Raw
+
+func (s *ListForecastMethodsOKCataloguesItemCatalogue) init() ListForecastMethodsOKCataloguesItemCatalogue {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+// ListForecastWidgetPresetsOK is response for ListForecastWidgetPresets operation.
+type ListForecastWidgetPresetsOK struct{}
+
+type ListForecastWidgetRunsOK struct {
+	Runs []ServiceJob `json:"runs"`
+}
+
+// GetRuns returns the value of Runs.
+func (s *ListForecastWidgetRunsOK) GetRuns() []ServiceJob {
+	return s.Runs
+}
+
+// SetRuns sets the value of Runs.
+func (s *ListForecastWidgetRunsOK) SetRuns(val []ServiceJob) {
+	s.Runs = val
+}
 
 type ListFormMappingsOKApplicationJSON []FormMetricMapping
 
@@ -24533,6 +28164,20 @@ func (s *ListModelLinkSourcesOKItemGridsItemMetricsItem) SetLabel(val OptString)
 	s.Label = val
 }
 
+type ListOptimisationWidgetRunsOK struct {
+	Runs []ServiceJob `json:"runs"`
+}
+
+// GetRuns returns the value of Runs.
+func (s *ListOptimisationWidgetRunsOK) GetRuns() []ServiceJob {
+	return s.Runs
+}
+
+// SetRuns sets the value of Runs.
+func (s *ListOptimisationWidgetRunsOK) SetRuns(val []ServiceJob) {
+	s.Runs = val
+}
+
 type ListPlansOKApplicationJSON []Plan
 
 func (*ListPlansOKApplicationJSON) listPlansRes() {}
@@ -24565,6 +28210,48 @@ func (*ListReadableGridsNotFound) listReadableGridsRes() {}
 type ListReadableGridsOKApplicationJSON []GridCatalogItem
 
 func (*ListReadableGridsOKApplicationJSON) listReadableGridsRes() {}
+
+// ListRemoteMethodCallsForbidden is response for ListRemoteMethodCalls operation.
+type ListRemoteMethodCallsForbidden struct{}
+
+func (*ListRemoteMethodCallsForbidden) listRemoteMethodCallsRes() {}
+
+// ListRemoteMethodCallsNotFound is response for ListRemoteMethodCalls operation.
+type ListRemoteMethodCallsNotFound struct{}
+
+func (*ListRemoteMethodCallsNotFound) listRemoteMethodCallsRes() {}
+
+// ListRemoteMethodsForbidden is response for ListRemoteMethods operation.
+type ListRemoteMethodsForbidden struct{}
+
+func (*ListRemoteMethodsForbidden) listRemoteMethodsRes() {}
+
+type ListRemoteMethodsOK struct {
+	RemoteMethods []RemoteMethod `json:"remote_methods"`
+	Protocol      OptString      `json:"protocol"`
+}
+
+// GetRemoteMethods returns the value of RemoteMethods.
+func (s *ListRemoteMethodsOK) GetRemoteMethods() []RemoteMethod {
+	return s.RemoteMethods
+}
+
+// GetProtocol returns the value of Protocol.
+func (s *ListRemoteMethodsOK) GetProtocol() OptString {
+	return s.Protocol
+}
+
+// SetRemoteMethods sets the value of RemoteMethods.
+func (s *ListRemoteMethodsOK) SetRemoteMethods(val []RemoteMethod) {
+	s.RemoteMethods = val
+}
+
+// SetProtocol sets the value of Protocol.
+func (s *ListRemoteMethodsOK) SetProtocol(val OptString) {
+	s.Protocol = val
+}
+
+func (*ListRemoteMethodsOK) listRemoteMethodsRes() {}
 
 type ListRoleAccessRulesForbidden Error
 
@@ -25295,6 +28982,10 @@ type MetricDef struct {
 	Format         string       `json:"format"`
 	FormatDecimals int          `json:"format_decimals"`
 	FormatCurrency string       `json:"format_currency"`
+	// An input recorded only where something happened (a promotion flag) reads as 0 where its cell is
+	// empty, for charts, the AI Advisor and forecasting; the cell stays empty. Ignored for a calculated
+	// metric (migration 227).
+	BlankAsZero OptBool `json:"blank_as_zero"`
 	// How the metric aggregates ACROSS its time dimension (agg_rule stays the rule for every other
 	// dimension): sum for flows, last for a closing balance, first for an opening balance, none when a
 	// time total is meaningless.
@@ -25372,6 +29063,11 @@ func (s *MetricDef) GetFormatDecimals() int {
 // GetFormatCurrency returns the value of FormatCurrency.
 func (s *MetricDef) GetFormatCurrency() string {
 	return s.FormatCurrency
+}
+
+// GetBlankAsZero returns the value of BlankAsZero.
+func (s *MetricDef) GetBlankAsZero() OptBool {
+	return s.BlankAsZero
 }
 
 // GetTimeSummary returns the value of TimeSummary.
@@ -25477,6 +29173,11 @@ func (s *MetricDef) SetFormatDecimals(val int) {
 // SetFormatCurrency sets the value of FormatCurrency.
 func (s *MetricDef) SetFormatCurrency(val string) {
 	s.FormatCurrency = val
+}
+
+// SetBlankAsZero sets the value of BlankAsZero.
+func (s *MetricDef) SetBlankAsZero(val OptBool) {
+	s.BlankAsZero = val
 }
 
 // SetTimeSummary sets the value of TimeSummary.
@@ -26951,6 +30652,190 @@ func (o OptAPITokenAccess) Or(d APITokenAccess) APITokenAccess {
 	return d
 }
 
+// NewOptActOnAdvisorInsightReq returns new OptActOnAdvisorInsightReq with value set to v.
+func NewOptActOnAdvisorInsightReq(v ActOnAdvisorInsightReq) OptActOnAdvisorInsightReq {
+	return OptActOnAdvisorInsightReq{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptActOnAdvisorInsightReq is optional ActOnAdvisorInsightReq.
+type OptActOnAdvisorInsightReq struct {
+	Value ActOnAdvisorInsightReq
+	Set   bool
+}
+
+// IsSet returns true if OptActOnAdvisorInsightReq was set.
+func (o OptActOnAdvisorInsightReq) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptActOnAdvisorInsightReq) Reset() {
+	var v ActOnAdvisorInsightReq
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptActOnAdvisorInsightReq) SetTo(v ActOnAdvisorInsightReq) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptActOnAdvisorInsightReq) Get() (v ActOnAdvisorInsightReq, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptActOnAdvisorInsightReq) Or(d ActOnAdvisorInsightReq) ActOnAdvisorInsightReq {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptActOnAdvisorProposalReq returns new OptActOnAdvisorProposalReq with value set to v.
+func NewOptActOnAdvisorProposalReq(v ActOnAdvisorProposalReq) OptActOnAdvisorProposalReq {
+	return OptActOnAdvisorProposalReq{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptActOnAdvisorProposalReq is optional ActOnAdvisorProposalReq.
+type OptActOnAdvisorProposalReq struct {
+	Value ActOnAdvisorProposalReq
+	Set   bool
+}
+
+// IsSet returns true if OptActOnAdvisorProposalReq was set.
+func (o OptActOnAdvisorProposalReq) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptActOnAdvisorProposalReq) Reset() {
+	var v ActOnAdvisorProposalReq
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptActOnAdvisorProposalReq) SetTo(v ActOnAdvisorProposalReq) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptActOnAdvisorProposalReq) Get() (v ActOnAdvisorProposalReq, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptActOnAdvisorProposalReq) Or(d ActOnAdvisorProposalReq) ActOnAdvisorProposalReq {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptActOnDeveloperAdvisorInsightReq returns new OptActOnDeveloperAdvisorInsightReq with value set to v.
+func NewOptActOnDeveloperAdvisorInsightReq(v ActOnDeveloperAdvisorInsightReq) OptActOnDeveloperAdvisorInsightReq {
+	return OptActOnDeveloperAdvisorInsightReq{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptActOnDeveloperAdvisorInsightReq is optional ActOnDeveloperAdvisorInsightReq.
+type OptActOnDeveloperAdvisorInsightReq struct {
+	Value ActOnDeveloperAdvisorInsightReq
+	Set   bool
+}
+
+// IsSet returns true if OptActOnDeveloperAdvisorInsightReq was set.
+func (o OptActOnDeveloperAdvisorInsightReq) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptActOnDeveloperAdvisorInsightReq) Reset() {
+	var v ActOnDeveloperAdvisorInsightReq
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptActOnDeveloperAdvisorInsightReq) SetTo(v ActOnDeveloperAdvisorInsightReq) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptActOnDeveloperAdvisorInsightReq) Get() (v ActOnDeveloperAdvisorInsightReq, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptActOnDeveloperAdvisorInsightReq) Or(d ActOnDeveloperAdvisorInsightReq) ActOnDeveloperAdvisorInsightReq {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptAddDeveloperAdvisorInsightReqMembers returns new OptAddDeveloperAdvisorInsightReqMembers with value set to v.
+func NewOptAddDeveloperAdvisorInsightReqMembers(v AddDeveloperAdvisorInsightReqMembers) OptAddDeveloperAdvisorInsightReqMembers {
+	return OptAddDeveloperAdvisorInsightReqMembers{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptAddDeveloperAdvisorInsightReqMembers is optional AddDeveloperAdvisorInsightReqMembers.
+type OptAddDeveloperAdvisorInsightReqMembers struct {
+	Value AddDeveloperAdvisorInsightReqMembers
+	Set   bool
+}
+
+// IsSet returns true if OptAddDeveloperAdvisorInsightReqMembers was set.
+func (o OptAddDeveloperAdvisorInsightReqMembers) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptAddDeveloperAdvisorInsightReqMembers) Reset() {
+	var v AddDeveloperAdvisorInsightReqMembers
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptAddDeveloperAdvisorInsightReqMembers) SetTo(v AddDeveloperAdvisorInsightReqMembers) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptAddDeveloperAdvisorInsightReqMembers) Get() (v AddDeveloperAdvisorInsightReqMembers, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptAddDeveloperAdvisorInsightReqMembers) Or(d AddDeveloperAdvisorInsightReqMembers) AddDeveloperAdvisorInsightReqMembers {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptAddGridDimensionReq returns new OptAddGridDimensionReq with value set to v.
 func NewOptAddGridDimensionReq(v AddGridDimensionReq) OptAddGridDimensionReq {
 	return OptAddGridDimensionReq{
@@ -27129,6 +31014,52 @@ func (o OptAdminModelPercentMode) Get() (v AdminModelPercentMode, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o OptAdminModelPercentMode) Or(d AdminModelPercentMode) AdminModelPercentMode {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptAdvisorKeySettingsInUse returns new OptAdvisorKeySettingsInUse with value set to v.
+func NewOptAdvisorKeySettingsInUse(v AdvisorKeySettingsInUse) OptAdvisorKeySettingsInUse {
+	return OptAdvisorKeySettingsInUse{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptAdvisorKeySettingsInUse is optional AdvisorKeySettingsInUse.
+type OptAdvisorKeySettingsInUse struct {
+	Value AdvisorKeySettingsInUse
+	Set   bool
+}
+
+// IsSet returns true if OptAdvisorKeySettingsInUse was set.
+func (o OptAdvisorKeySettingsInUse) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptAdvisorKeySettingsInUse) Reset() {
+	var v AdvisorKeySettingsInUse
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptAdvisorKeySettingsInUse) SetTo(v AdvisorKeySettingsInUse) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptAdvisorKeySettingsInUse) Get() (v AdvisorKeySettingsInUse, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptAdvisorKeySettingsInUse) Or(d AdvisorKeySettingsInUse) AdvisorKeySettingsInUse {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -27917,6 +31848,52 @@ func (o OptAuditEventMetadata) Or(d AuditEventMetadata) AuditEventMetadata {
 	return d
 }
 
+// NewOptAutomationRuleAction returns new OptAutomationRuleAction with value set to v.
+func NewOptAutomationRuleAction(v AutomationRuleAction) OptAutomationRuleAction {
+	return OptAutomationRuleAction{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptAutomationRuleAction is optional AutomationRuleAction.
+type OptAutomationRuleAction struct {
+	Value AutomationRuleAction
+	Set   bool
+}
+
+// IsSet returns true if OptAutomationRuleAction was set.
+func (o OptAutomationRuleAction) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptAutomationRuleAction) Reset() {
+	var v AutomationRuleAction
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptAutomationRuleAction) SetTo(v AutomationRuleAction) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptAutomationRuleAction) Get() (v AutomationRuleAction, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptAutomationRuleAction) Or(d AutomationRuleAction) AutomationRuleAction {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptAutomationRuleMisfirePolicy returns new OptAutomationRuleMisfirePolicy with value set to v.
 func NewOptAutomationRuleMisfirePolicy(v AutomationRuleMisfirePolicy) OptAutomationRuleMisfirePolicy {
 	return OptAutomationRuleMisfirePolicy{
@@ -27963,6 +31940,98 @@ func (o OptAutomationRuleMisfirePolicy) Or(d AutomationRuleMisfirePolicy) Automa
 	return d
 }
 
+// NewOptAutomationRuleRequestAction returns new OptAutomationRuleRequestAction with value set to v.
+func NewOptAutomationRuleRequestAction(v AutomationRuleRequestAction) OptAutomationRuleRequestAction {
+	return OptAutomationRuleRequestAction{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptAutomationRuleRequestAction is optional AutomationRuleRequestAction.
+type OptAutomationRuleRequestAction struct {
+	Value AutomationRuleRequestAction
+	Set   bool
+}
+
+// IsSet returns true if OptAutomationRuleRequestAction was set.
+func (o OptAutomationRuleRequestAction) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptAutomationRuleRequestAction) Reset() {
+	var v AutomationRuleRequestAction
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptAutomationRuleRequestAction) SetTo(v AutomationRuleRequestAction) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptAutomationRuleRequestAction) Get() (v AutomationRuleRequestAction, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptAutomationRuleRequestAction) Or(d AutomationRuleRequestAction) AutomationRuleRequestAction {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptAutomationRuleRequestAdvisor returns new OptAutomationRuleRequestAdvisor with value set to v.
+func NewOptAutomationRuleRequestAdvisor(v AutomationRuleRequestAdvisor) OptAutomationRuleRequestAdvisor {
+	return OptAutomationRuleRequestAdvisor{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptAutomationRuleRequestAdvisor is optional AutomationRuleRequestAdvisor.
+type OptAutomationRuleRequestAdvisor struct {
+	Value AutomationRuleRequestAdvisor
+	Set   bool
+}
+
+// IsSet returns true if OptAutomationRuleRequestAdvisor was set.
+func (o OptAutomationRuleRequestAdvisor) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptAutomationRuleRequestAdvisor) Reset() {
+	var v AutomationRuleRequestAdvisor
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptAutomationRuleRequestAdvisor) SetTo(v AutomationRuleRequestAdvisor) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptAutomationRuleRequestAdvisor) Get() (v AutomationRuleRequestAdvisor, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptAutomationRuleRequestAdvisor) Or(d AutomationRuleRequestAdvisor) AutomationRuleRequestAdvisor {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptAutomationRuleRequestMisfirePolicy returns new OptAutomationRuleRequestMisfirePolicy with value set to v.
 func NewOptAutomationRuleRequestMisfirePolicy(v AutomationRuleRequestMisfirePolicy) OptAutomationRuleRequestMisfirePolicy {
 	return OptAutomationRuleRequestMisfirePolicy{
@@ -28003,6 +32072,52 @@ func (o OptAutomationRuleRequestMisfirePolicy) Get() (v AutomationRuleRequestMis
 
 // Or returns value if set, or given parameter if does not.
 func (o OptAutomationRuleRequestMisfirePolicy) Or(d AutomationRuleRequestMisfirePolicy) AutomationRuleRequestMisfirePolicy {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptAutomationRuleRequestTriggerConfig returns new OptAutomationRuleRequestTriggerConfig with value set to v.
+func NewOptAutomationRuleRequestTriggerConfig(v AutomationRuleRequestTriggerConfig) OptAutomationRuleRequestTriggerConfig {
+	return OptAutomationRuleRequestTriggerConfig{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptAutomationRuleRequestTriggerConfig is optional AutomationRuleRequestTriggerConfig.
+type OptAutomationRuleRequestTriggerConfig struct {
+	Value AutomationRuleRequestTriggerConfig
+	Set   bool
+}
+
+// IsSet returns true if OptAutomationRuleRequestTriggerConfig was set.
+func (o OptAutomationRuleRequestTriggerConfig) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptAutomationRuleRequestTriggerConfig) Reset() {
+	var v AutomationRuleRequestTriggerConfig
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptAutomationRuleRequestTriggerConfig) SetTo(v AutomationRuleRequestTriggerConfig) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptAutomationRuleRequestTriggerConfig) Get() (v AutomationRuleRequestTriggerConfig, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptAutomationRuleRequestTriggerConfig) Or(d AutomationRuleRequestTriggerConfig) AutomationRuleRequestTriggerConfig {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -28837,6 +32952,98 @@ func (o OptCopyBAValuesReqOnly) Or(d CopyBAValuesReqOnly) CopyBAValuesReqOnly {
 	return d
 }
 
+// NewOptCorrectDeveloperAdvisorInsightReqKind returns new OptCorrectDeveloperAdvisorInsightReqKind with value set to v.
+func NewOptCorrectDeveloperAdvisorInsightReqKind(v CorrectDeveloperAdvisorInsightReqKind) OptCorrectDeveloperAdvisorInsightReqKind {
+	return OptCorrectDeveloperAdvisorInsightReqKind{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptCorrectDeveloperAdvisorInsightReqKind is optional CorrectDeveloperAdvisorInsightReqKind.
+type OptCorrectDeveloperAdvisorInsightReqKind struct {
+	Value CorrectDeveloperAdvisorInsightReqKind
+	Set   bool
+}
+
+// IsSet returns true if OptCorrectDeveloperAdvisorInsightReqKind was set.
+func (o OptCorrectDeveloperAdvisorInsightReqKind) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptCorrectDeveloperAdvisorInsightReqKind) Reset() {
+	var v CorrectDeveloperAdvisorInsightReqKind
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptCorrectDeveloperAdvisorInsightReqKind) SetTo(v CorrectDeveloperAdvisorInsightReqKind) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptCorrectDeveloperAdvisorInsightReqKind) Get() (v CorrectDeveloperAdvisorInsightReqKind, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptCorrectDeveloperAdvisorInsightReqKind) Or(d CorrectDeveloperAdvisorInsightReqKind) CorrectDeveloperAdvisorInsightReqKind {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptCorrectDeveloperAdvisorInsightReqMembers returns new OptCorrectDeveloperAdvisorInsightReqMembers with value set to v.
+func NewOptCorrectDeveloperAdvisorInsightReqMembers(v CorrectDeveloperAdvisorInsightReqMembers) OptCorrectDeveloperAdvisorInsightReqMembers {
+	return OptCorrectDeveloperAdvisorInsightReqMembers{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptCorrectDeveloperAdvisorInsightReqMembers is optional CorrectDeveloperAdvisorInsightReqMembers.
+type OptCorrectDeveloperAdvisorInsightReqMembers struct {
+	Value CorrectDeveloperAdvisorInsightReqMembers
+	Set   bool
+}
+
+// IsSet returns true if OptCorrectDeveloperAdvisorInsightReqMembers was set.
+func (o OptCorrectDeveloperAdvisorInsightReqMembers) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptCorrectDeveloperAdvisorInsightReqMembers) Reset() {
+	var v CorrectDeveloperAdvisorInsightReqMembers
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptCorrectDeveloperAdvisorInsightReqMembers) SetTo(v CorrectDeveloperAdvisorInsightReqMembers) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptCorrectDeveloperAdvisorInsightReqMembers) Get() (v CorrectDeveloperAdvisorInsightReqMembers, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptCorrectDeveloperAdvisorInsightReqMembers) Or(d CorrectDeveloperAdvisorInsightReqMembers) CorrectDeveloperAdvisorInsightReqMembers {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptCreateAdminModelOKPercentMode returns new OptCreateAdminModelOKPercentMode with value set to v.
 func NewOptCreateAdminModelOKPercentMode(v CreateAdminModelOKPercentMode) OptCreateAdminModelOKPercentMode {
 	return OptCreateAdminModelOKPercentMode{
@@ -29481,6 +33688,144 @@ func (o OptCreateWidgetRequestWidgetProps) Or(d CreateWidgetRequestWidgetProps) 
 	return d
 }
 
+// NewOptCustomMethod returns new OptCustomMethod with value set to v.
+func NewOptCustomMethod(v CustomMethod) OptCustomMethod {
+	return OptCustomMethod{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptCustomMethod is optional CustomMethod.
+type OptCustomMethod struct {
+	Value CustomMethod
+	Set   bool
+}
+
+// IsSet returns true if OptCustomMethod was set.
+func (o OptCustomMethod) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptCustomMethod) Reset() {
+	var v CustomMethod
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptCustomMethod) SetTo(v CustomMethod) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptCustomMethod) Get() (v CustomMethod, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptCustomMethod) Or(d CustomMethod) CustomMethod {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptCustomMethodStatus returns new OptCustomMethodStatus with value set to v.
+func NewOptCustomMethodStatus(v CustomMethodStatus) OptCustomMethodStatus {
+	return OptCustomMethodStatus{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptCustomMethodStatus is optional CustomMethodStatus.
+type OptCustomMethodStatus struct {
+	Value CustomMethodStatus
+	Set   bool
+}
+
+// IsSet returns true if OptCustomMethodStatus was set.
+func (o OptCustomMethodStatus) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptCustomMethodStatus) Reset() {
+	var v CustomMethodStatus
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptCustomMethodStatus) SetTo(v CustomMethodStatus) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptCustomMethodStatus) Get() (v CustomMethodStatus, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptCustomMethodStatus) Or(d CustomMethodStatus) CustomMethodStatus {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptCustomMethodTestResult returns new OptCustomMethodTestResult with value set to v.
+func NewOptCustomMethodTestResult(v CustomMethodTestResult) OptCustomMethodTestResult {
+	return OptCustomMethodTestResult{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptCustomMethodTestResult is optional CustomMethodTestResult.
+type OptCustomMethodTestResult struct {
+	Value CustomMethodTestResult
+	Set   bool
+}
+
+// IsSet returns true if OptCustomMethodTestResult was set.
+func (o OptCustomMethodTestResult) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptCustomMethodTestResult) Reset() {
+	var v CustomMethodTestResult
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptCustomMethodTestResult) SetTo(v CustomMethodTestResult) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptCustomMethodTestResult) Get() (v CustomMethodTestResult, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptCustomMethodTestResult) Or(d CustomMethodTestResult) CustomMethodTestResult {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptDate returns new OptDate with value set to v.
 func NewOptDate(v time.Time) OptDate {
 	return OptDate{
@@ -29613,6 +33958,52 @@ func (o OptDimensionTimeGranularity) Get() (v DimensionTimeGranularity, ok bool)
 
 // Or returns value if set, or given parameter if does not.
 func (o OptDimensionTimeGranularity) Or(d DimensionTimeGranularity) DimensionTimeGranularity {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptDownloadAdvisorProposalCellsFormat returns new OptDownloadAdvisorProposalCellsFormat with value set to v.
+func NewOptDownloadAdvisorProposalCellsFormat(v DownloadAdvisorProposalCellsFormat) OptDownloadAdvisorProposalCellsFormat {
+	return OptDownloadAdvisorProposalCellsFormat{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptDownloadAdvisorProposalCellsFormat is optional DownloadAdvisorProposalCellsFormat.
+type OptDownloadAdvisorProposalCellsFormat struct {
+	Value DownloadAdvisorProposalCellsFormat
+	Set   bool
+}
+
+// IsSet returns true if OptDownloadAdvisorProposalCellsFormat was set.
+func (o OptDownloadAdvisorProposalCellsFormat) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptDownloadAdvisorProposalCellsFormat) Reset() {
+	var v DownloadAdvisorProposalCellsFormat
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptDownloadAdvisorProposalCellsFormat) SetTo(v DownloadAdvisorProposalCellsFormat) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptDownloadAdvisorProposalCellsFormat) Get() (v DownloadAdvisorProposalCellsFormat, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptDownloadAdvisorProposalCellsFormat) Or(d DownloadAdvisorProposalCellsFormat) DownloadAdvisorProposalCellsFormat {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -30533,6 +34924,236 @@ func (o OptFloat64) Get() (v float64, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o OptFloat64) Or(d float64) float64 {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptForecastDefinition returns new OptForecastDefinition with value set to v.
+func NewOptForecastDefinition(v ForecastDefinition) OptForecastDefinition {
+	return OptForecastDefinition{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptForecastDefinition is optional ForecastDefinition.
+type OptForecastDefinition struct {
+	Value ForecastDefinition
+	Set   bool
+}
+
+// IsSet returns true if OptForecastDefinition was set.
+func (o OptForecastDefinition) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptForecastDefinition) Reset() {
+	var v ForecastDefinition
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptForecastDefinition) SetTo(v ForecastDefinition) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptForecastDefinition) Get() (v ForecastDefinition, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptForecastDefinition) Or(d ForecastDefinition) ForecastDefinition {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptForecastDefinitionSave returns new OptForecastDefinitionSave with value set to v.
+func NewOptForecastDefinitionSave(v ForecastDefinitionSave) OptForecastDefinitionSave {
+	return OptForecastDefinitionSave{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptForecastDefinitionSave is optional ForecastDefinitionSave.
+type OptForecastDefinitionSave struct {
+	Value ForecastDefinitionSave
+	Set   bool
+}
+
+// IsSet returns true if OptForecastDefinitionSave was set.
+func (o OptForecastDefinitionSave) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptForecastDefinitionSave) Reset() {
+	var v ForecastDefinitionSave
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptForecastDefinitionSave) SetTo(v ForecastDefinitionSave) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptForecastDefinitionSave) Get() (v ForecastDefinitionSave, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptForecastDefinitionSave) Or(d ForecastDefinitionSave) ForecastDefinitionSave {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptForecastDefinitionSaveValues returns new OptForecastDefinitionSaveValues with value set to v.
+func NewOptForecastDefinitionSaveValues(v ForecastDefinitionSaveValues) OptForecastDefinitionSaveValues {
+	return OptForecastDefinitionSaveValues{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptForecastDefinitionSaveValues is optional ForecastDefinitionSaveValues.
+type OptForecastDefinitionSaveValues struct {
+	Value ForecastDefinitionSaveValues
+	Set   bool
+}
+
+// IsSet returns true if OptForecastDefinitionSaveValues was set.
+func (o OptForecastDefinitionSaveValues) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptForecastDefinitionSaveValues) Reset() {
+	var v ForecastDefinitionSaveValues
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptForecastDefinitionSaveValues) SetTo(v ForecastDefinitionSaveValues) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptForecastDefinitionSaveValues) Get() (v ForecastDefinitionSaveValues, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptForecastDefinitionSaveValues) Or(d ForecastDefinitionSaveValues) ForecastDefinitionSaveValues {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptForecastWidgetRunFilters returns new OptForecastWidgetRunFilters with value set to v.
+func NewOptForecastWidgetRunFilters(v ForecastWidgetRunFilters) OptForecastWidgetRunFilters {
+	return OptForecastWidgetRunFilters{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptForecastWidgetRunFilters is optional ForecastWidgetRunFilters.
+type OptForecastWidgetRunFilters struct {
+	Value ForecastWidgetRunFilters
+	Set   bool
+}
+
+// IsSet returns true if OptForecastWidgetRunFilters was set.
+func (o OptForecastWidgetRunFilters) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptForecastWidgetRunFilters) Reset() {
+	var v ForecastWidgetRunFilters
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptForecastWidgetRunFilters) SetTo(v ForecastWidgetRunFilters) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptForecastWidgetRunFilters) Get() (v ForecastWidgetRunFilters, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptForecastWidgetRunFilters) Or(d ForecastWidgetRunFilters) ForecastWidgetRunFilters {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptForecastWidgetRunSelection returns new OptForecastWidgetRunSelection with value set to v.
+func NewOptForecastWidgetRunSelection(v ForecastWidgetRunSelection) OptForecastWidgetRunSelection {
+	return OptForecastWidgetRunSelection{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptForecastWidgetRunSelection is optional ForecastWidgetRunSelection.
+type OptForecastWidgetRunSelection struct {
+	Value ForecastWidgetRunSelection
+	Set   bool
+}
+
+// IsSet returns true if OptForecastWidgetRunSelection was set.
+func (o OptForecastWidgetRunSelection) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptForecastWidgetRunSelection) Reset() {
+	var v ForecastWidgetRunSelection
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptForecastWidgetRunSelection) SetTo(v ForecastWidgetRunSelection) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptForecastWidgetRunSelection) Get() (v ForecastWidgetRunSelection, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptForecastWidgetRunSelection) Or(d ForecastWidgetRunSelection) ForecastWidgetRunSelection {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -32517,6 +37138,52 @@ func (o OptListAdminUserAPITokensOKItemAccess) Or(d ListAdminUserAPITokensOKItem
 	return d
 }
 
+// NewOptListAdvisorInsightsClosed returns new OptListAdvisorInsightsClosed with value set to v.
+func NewOptListAdvisorInsightsClosed(v ListAdvisorInsightsClosed) OptListAdvisorInsightsClosed {
+	return OptListAdvisorInsightsClosed{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptListAdvisorInsightsClosed is optional ListAdvisorInsightsClosed.
+type OptListAdvisorInsightsClosed struct {
+	Value ListAdvisorInsightsClosed
+	Set   bool
+}
+
+// IsSet returns true if OptListAdvisorInsightsClosed was set.
+func (o OptListAdvisorInsightsClosed) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptListAdvisorInsightsClosed) Reset() {
+	var v ListAdvisorInsightsClosed
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptListAdvisorInsightsClosed) SetTo(v ListAdvisorInsightsClosed) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptListAdvisorInsightsClosed) Get() (v ListAdvisorInsightsClosed, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptListAdvisorInsightsClosed) Or(d ListAdvisorInsightsClosed) ListAdvisorInsightsClosed {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptListAiModelsReq returns new OptListAiModelsReq with value set to v.
 func NewOptListAiModelsReq(v ListAiModelsReq) OptListAiModelsReq {
 	return OptListAiModelsReq{
@@ -32557,6 +37224,52 @@ func (o OptListAiModelsReq) Get() (v ListAiModelsReq, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o OptListAiModelsReq) Or(d ListAiModelsReq) ListAiModelsReq {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptListForecastMethodsOKCataloguesItemCatalogue returns new OptListForecastMethodsOKCataloguesItemCatalogue with value set to v.
+func NewOptListForecastMethodsOKCataloguesItemCatalogue(v ListForecastMethodsOKCataloguesItemCatalogue) OptListForecastMethodsOKCataloguesItemCatalogue {
+	return OptListForecastMethodsOKCataloguesItemCatalogue{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptListForecastMethodsOKCataloguesItemCatalogue is optional ListForecastMethodsOKCataloguesItemCatalogue.
+type OptListForecastMethodsOKCataloguesItemCatalogue struct {
+	Value ListForecastMethodsOKCataloguesItemCatalogue
+	Set   bool
+}
+
+// IsSet returns true if OptListForecastMethodsOKCataloguesItemCatalogue was set.
+func (o OptListForecastMethodsOKCataloguesItemCatalogue) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptListForecastMethodsOKCataloguesItemCatalogue) Reset() {
+	var v ListForecastMethodsOKCataloguesItemCatalogue
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptListForecastMethodsOKCataloguesItemCatalogue) SetTo(v ListForecastMethodsOKCataloguesItemCatalogue) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptListForecastMethodsOKCataloguesItemCatalogue) Get() (v ListForecastMethodsOKCataloguesItemCatalogue, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptListForecastMethodsOKCataloguesItemCatalogue) Or(d ListForecastMethodsOKCataloguesItemCatalogue) ListForecastMethodsOKCataloguesItemCatalogue {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -33779,6 +38492,374 @@ func (o OptNotificationTemplateVars) Or(d NotificationTemplateVars) Notification
 	return d
 }
 
+// NewOptOptimisationAutomationDefinition returns new OptOptimisationAutomationDefinition with value set to v.
+func NewOptOptimisationAutomationDefinition(v OptimisationAutomationDefinition) OptOptimisationAutomationDefinition {
+	return OptOptimisationAutomationDefinition{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptOptimisationAutomationDefinition is optional OptimisationAutomationDefinition.
+type OptOptimisationAutomationDefinition struct {
+	Value OptimisationAutomationDefinition
+	Set   bool
+}
+
+// IsSet returns true if OptOptimisationAutomationDefinition was set.
+func (o OptOptimisationAutomationDefinition) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptOptimisationAutomationDefinition) Reset() {
+	var v OptimisationAutomationDefinition
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptOptimisationAutomationDefinition) SetTo(v OptimisationAutomationDefinition) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptOptimisationAutomationDefinition) Get() (v OptimisationAutomationDefinition, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptOptimisationAutomationDefinition) Or(d OptimisationAutomationDefinition) OptimisationAutomationDefinition {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptOptimisationDefinitionBlank returns new OptOptimisationDefinitionBlank with value set to v.
+func NewOptOptimisationDefinitionBlank(v OptimisationDefinitionBlank) OptOptimisationDefinitionBlank {
+	return OptOptimisationDefinitionBlank{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptOptimisationDefinitionBlank is optional OptimisationDefinitionBlank.
+type OptOptimisationDefinitionBlank struct {
+	Value OptimisationDefinitionBlank
+	Set   bool
+}
+
+// IsSet returns true if OptOptimisationDefinitionBlank was set.
+func (o OptOptimisationDefinitionBlank) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptOptimisationDefinitionBlank) Reset() {
+	var v OptimisationDefinitionBlank
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptOptimisationDefinitionBlank) SetTo(v OptimisationDefinitionBlank) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptOptimisationDefinitionBlank) Get() (v OptimisationDefinitionBlank, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptOptimisationDefinitionBlank) Or(d OptimisationDefinitionBlank) OptimisationDefinitionBlank {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptOptimisationDefinitionFilters returns new OptOptimisationDefinitionFilters with value set to v.
+func NewOptOptimisationDefinitionFilters(v OptimisationDefinitionFilters) OptOptimisationDefinitionFilters {
+	return OptOptimisationDefinitionFilters{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptOptimisationDefinitionFilters is optional OptimisationDefinitionFilters.
+type OptOptimisationDefinitionFilters struct {
+	Value OptimisationDefinitionFilters
+	Set   bool
+}
+
+// IsSet returns true if OptOptimisationDefinitionFilters was set.
+func (o OptOptimisationDefinitionFilters) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptOptimisationDefinitionFilters) Reset() {
+	var v OptimisationDefinitionFilters
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptOptimisationDefinitionFilters) SetTo(v OptimisationDefinitionFilters) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptOptimisationDefinitionFilters) Get() (v OptimisationDefinitionFilters, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptOptimisationDefinitionFilters) Or(d OptimisationDefinitionFilters) OptimisationDefinitionFilters {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptOptimisationDefinitionObjectiveSense returns new OptOptimisationDefinitionObjectiveSense with value set to v.
+func NewOptOptimisationDefinitionObjectiveSense(v OptimisationDefinitionObjectiveSense) OptOptimisationDefinitionObjectiveSense {
+	return OptOptimisationDefinitionObjectiveSense{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptOptimisationDefinitionObjectiveSense is optional OptimisationDefinitionObjectiveSense.
+type OptOptimisationDefinitionObjectiveSense struct {
+	Value OptimisationDefinitionObjectiveSense
+	Set   bool
+}
+
+// IsSet returns true if OptOptimisationDefinitionObjectiveSense was set.
+func (o OptOptimisationDefinitionObjectiveSense) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptOptimisationDefinitionObjectiveSense) Reset() {
+	var v OptimisationDefinitionObjectiveSense
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptOptimisationDefinitionObjectiveSense) SetTo(v OptimisationDefinitionObjectiveSense) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptOptimisationDefinitionObjectiveSense) Get() (v OptimisationDefinitionObjectiveSense, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptOptimisationDefinitionObjectiveSense) Or(d OptimisationDefinitionObjectiveSense) OptimisationDefinitionObjectiveSense {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptOptimisationDefinitionSolver returns new OptOptimisationDefinitionSolver with value set to v.
+func NewOptOptimisationDefinitionSolver(v OptimisationDefinitionSolver) OptOptimisationDefinitionSolver {
+	return OptOptimisationDefinitionSolver{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptOptimisationDefinitionSolver is optional OptimisationDefinitionSolver.
+type OptOptimisationDefinitionSolver struct {
+	Value OptimisationDefinitionSolver
+	Set   bool
+}
+
+// IsSet returns true if OptOptimisationDefinitionSolver was set.
+func (o OptOptimisationDefinitionSolver) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptOptimisationDefinitionSolver) Reset() {
+	var v OptimisationDefinitionSolver
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptOptimisationDefinitionSolver) SetTo(v OptimisationDefinitionSolver) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptOptimisationDefinitionSolver) Get() (v OptimisationDefinitionSolver, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptOptimisationDefinitionSolver) Or(d OptimisationDefinitionSolver) OptimisationDefinitionSolver {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptOptimisationValue returns new OptOptimisationValue with value set to v.
+func NewOptOptimisationValue(v OptimisationValue) OptOptimisationValue {
+	return OptOptimisationValue{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptOptimisationValue is optional OptimisationValue.
+type OptOptimisationValue struct {
+	Value OptimisationValue
+	Set   bool
+}
+
+// IsSet returns true if OptOptimisationValue was set.
+func (o OptOptimisationValue) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptOptimisationValue) Reset() {
+	var v OptimisationValue
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptOptimisationValue) SetTo(v OptimisationValue) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptOptimisationValue) Get() (v OptimisationValue, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptOptimisationValue) Or(d OptimisationValue) OptimisationValue {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptOptimisationWidgetRunFilters returns new OptOptimisationWidgetRunFilters with value set to v.
+func NewOptOptimisationWidgetRunFilters(v OptimisationWidgetRunFilters) OptOptimisationWidgetRunFilters {
+	return OptOptimisationWidgetRunFilters{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptOptimisationWidgetRunFilters is optional OptimisationWidgetRunFilters.
+type OptOptimisationWidgetRunFilters struct {
+	Value OptimisationWidgetRunFilters
+	Set   bool
+}
+
+// IsSet returns true if OptOptimisationWidgetRunFilters was set.
+func (o OptOptimisationWidgetRunFilters) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptOptimisationWidgetRunFilters) Reset() {
+	var v OptimisationWidgetRunFilters
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptOptimisationWidgetRunFilters) SetTo(v OptimisationWidgetRunFilters) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptOptimisationWidgetRunFilters) Get() (v OptimisationWidgetRunFilters, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptOptimisationWidgetRunFilters) Or(d OptimisationWidgetRunFilters) OptimisationWidgetRunFilters {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptOptimisationWidgetRunLimitValues returns new OptOptimisationWidgetRunLimitValues with value set to v.
+func NewOptOptimisationWidgetRunLimitValues(v OptimisationWidgetRunLimitValues) OptOptimisationWidgetRunLimitValues {
+	return OptOptimisationWidgetRunLimitValues{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptOptimisationWidgetRunLimitValues is optional OptimisationWidgetRunLimitValues.
+type OptOptimisationWidgetRunLimitValues struct {
+	Value OptimisationWidgetRunLimitValues
+	Set   bool
+}
+
+// IsSet returns true if OptOptimisationWidgetRunLimitValues was set.
+func (o OptOptimisationWidgetRunLimitValues) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptOptimisationWidgetRunLimitValues) Reset() {
+	var v OptimisationWidgetRunLimitValues
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptOptimisationWidgetRunLimitValues) SetTo(v OptimisationWidgetRunLimitValues) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptOptimisationWidgetRunLimitValues) Get() (v OptimisationWidgetRunLimitValues, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptOptimisationWidgetRunLimitValues) Or(d OptimisationWidgetRunLimitValues) OptimisationWidgetRunLimitValues {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptPlanLimits returns new OptPlanLimits with value set to v.
 func NewOptPlanLimits(v PlanLimits) OptPlanLimits {
 	return OptPlanLimits{
@@ -33911,6 +38992,52 @@ func (o OptPlanStateCode) Get() (v PlanStateCode, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o OptPlanStateCode) Or(d PlanStateCode) PlanStateCode {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptPostAdvisorMessageReqContext returns new OptPostAdvisorMessageReqContext with value set to v.
+func NewOptPostAdvisorMessageReqContext(v PostAdvisorMessageReqContext) OptPostAdvisorMessageReqContext {
+	return OptPostAdvisorMessageReqContext{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptPostAdvisorMessageReqContext is optional PostAdvisorMessageReqContext.
+type OptPostAdvisorMessageReqContext struct {
+	Value PostAdvisorMessageReqContext
+	Set   bool
+}
+
+// IsSet returns true if OptPostAdvisorMessageReqContext was set.
+func (o OptPostAdvisorMessageReqContext) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptPostAdvisorMessageReqContext) Reset() {
+	var v PostAdvisorMessageReqContext
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptPostAdvisorMessageReqContext) SetTo(v PostAdvisorMessageReqContext) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptPostAdvisorMessageReqContext) Get() (v PostAdvisorMessageReqContext, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptPostAdvisorMessageReqContext) Or(d PostAdvisorMessageReqContext) PostAdvisorMessageReqContext {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -34469,6 +39596,190 @@ func (o OptRecordsQueryResultColumnsItemKind) Or(d RecordsQueryResultColumnsItem
 	return d
 }
 
+// NewOptRemoteMethod returns new OptRemoteMethod with value set to v.
+func NewOptRemoteMethod(v RemoteMethod) OptRemoteMethod {
+	return OptRemoteMethod{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptRemoteMethod is optional RemoteMethod.
+type OptRemoteMethod struct {
+	Value RemoteMethod
+	Set   bool
+}
+
+// IsSet returns true if OptRemoteMethod was set.
+func (o OptRemoteMethod) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptRemoteMethod) Reset() {
+	var v RemoteMethod
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptRemoteMethod) SetTo(v RemoteMethod) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptRemoteMethod) Get() (v RemoteMethod, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptRemoteMethod) Or(d RemoteMethod) RemoteMethod {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptRemoteMethodStatus returns new OptRemoteMethodStatus with value set to v.
+func NewOptRemoteMethodStatus(v RemoteMethodStatus) OptRemoteMethodStatus {
+	return OptRemoteMethodStatus{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptRemoteMethodStatus is optional RemoteMethodStatus.
+type OptRemoteMethodStatus struct {
+	Value RemoteMethodStatus
+	Set   bool
+}
+
+// IsSet returns true if OptRemoteMethodStatus was set.
+func (o OptRemoteMethodStatus) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptRemoteMethodStatus) Reset() {
+	var v RemoteMethodStatus
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptRemoteMethodStatus) SetTo(v RemoteMethodStatus) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptRemoteMethodStatus) Get() (v RemoteMethodStatus, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptRemoteMethodStatus) Or(d RemoteMethodStatus) RemoteMethodStatus {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptRemoteMethodTestAnswerResult returns new OptRemoteMethodTestAnswerResult with value set to v.
+func NewOptRemoteMethodTestAnswerResult(v RemoteMethodTestAnswerResult) OptRemoteMethodTestAnswerResult {
+	return OptRemoteMethodTestAnswerResult{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptRemoteMethodTestAnswerResult is optional RemoteMethodTestAnswerResult.
+type OptRemoteMethodTestAnswerResult struct {
+	Value RemoteMethodTestAnswerResult
+	Set   bool
+}
+
+// IsSet returns true if OptRemoteMethodTestAnswerResult was set.
+func (o OptRemoteMethodTestAnswerResult) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptRemoteMethodTestAnswerResult) Reset() {
+	var v RemoteMethodTestAnswerResult
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptRemoteMethodTestAnswerResult) SetTo(v RemoteMethodTestAnswerResult) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptRemoteMethodTestAnswerResult) Get() (v RemoteMethodTestAnswerResult, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptRemoteMethodTestAnswerResult) Or(d RemoteMethodTestAnswerResult) RemoteMethodTestAnswerResult {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptRemoteMethodTestResult returns new OptRemoteMethodTestResult with value set to v.
+func NewOptRemoteMethodTestResult(v RemoteMethodTestResult) OptRemoteMethodTestResult {
+	return OptRemoteMethodTestResult{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptRemoteMethodTestResult is optional RemoteMethodTestResult.
+type OptRemoteMethodTestResult struct {
+	Value RemoteMethodTestResult
+	Set   bool
+}
+
+// IsSet returns true if OptRemoteMethodTestResult was set.
+func (o OptRemoteMethodTestResult) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptRemoteMethodTestResult) Reset() {
+	var v RemoteMethodTestResult
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptRemoteMethodTestResult) SetTo(v RemoteMethodTestResult) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptRemoteMethodTestResult) Get() (v RemoteMethodTestResult, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptRemoteMethodTestResult) Or(d RemoteMethodTestResult) RemoteMethodTestResult {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptRemoveAdminUserFromTenantOKStatus returns new OptRemoveAdminUserFromTenantOKStatus with value set to v.
 func NewOptRemoveAdminUserFromTenantOKStatus(v RemoveAdminUserFromTenantOKStatus) OptRemoveAdminUserFromTenantOKStatus {
 	return OptRemoveAdminUserFromTenantOKStatus{
@@ -34791,6 +40102,696 @@ func (o OptSecurityCheckRowConfirmation) Or(d SecurityCheckRowConfirmation) Secu
 	return d
 }
 
+// NewOptServiceJobFollowUp returns new OptServiceJobFollowUp with value set to v.
+func NewOptServiceJobFollowUp(v ServiceJobFollowUp) OptServiceJobFollowUp {
+	return OptServiceJobFollowUp{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptServiceJobFollowUp is optional ServiceJobFollowUp.
+type OptServiceJobFollowUp struct {
+	Value ServiceJobFollowUp
+	Set   bool
+}
+
+// IsSet returns true if OptServiceJobFollowUp was set.
+func (o OptServiceJobFollowUp) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptServiceJobFollowUp) Reset() {
+	var v ServiceJobFollowUp
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptServiceJobFollowUp) SetTo(v ServiceJobFollowUp) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptServiceJobFollowUp) Get() (v ServiceJobFollowUp, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptServiceJobFollowUp) Or(d ServiceJobFollowUp) ServiceJobFollowUp {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptServiceJobFollowUpState returns new OptServiceJobFollowUpState with value set to v.
+func NewOptServiceJobFollowUpState(v ServiceJobFollowUpState) OptServiceJobFollowUpState {
+	return OptServiceJobFollowUpState{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptServiceJobFollowUpState is optional ServiceJobFollowUpState.
+type OptServiceJobFollowUpState struct {
+	Value ServiceJobFollowUpState
+	Set   bool
+}
+
+// IsSet returns true if OptServiceJobFollowUpState was set.
+func (o OptServiceJobFollowUpState) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptServiceJobFollowUpState) Reset() {
+	var v ServiceJobFollowUpState
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptServiceJobFollowUpState) SetTo(v ServiceJobFollowUpState) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptServiceJobFollowUpState) Get() (v ServiceJobFollowUpState, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptServiceJobFollowUpState) Or(d ServiceJobFollowUpState) ServiceJobFollowUpState {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptServiceJobInput returns new OptServiceJobInput with value set to v.
+func NewOptServiceJobInput(v ServiceJobInput) OptServiceJobInput {
+	return OptServiceJobInput{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptServiceJobInput is optional ServiceJobInput.
+type OptServiceJobInput struct {
+	Value ServiceJobInput
+	Set   bool
+}
+
+// IsSet returns true if OptServiceJobInput was set.
+func (o OptServiceJobInput) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptServiceJobInput) Reset() {
+	var v ServiceJobInput
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptServiceJobInput) SetTo(v ServiceJobInput) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptServiceJobInput) Get() (v ServiceJobInput, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptServiceJobInput) Or(d ServiceJobInput) ServiceJobInput {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptServiceJobLimitsServicesItemOwn returns new OptServiceJobLimitsServicesItemOwn with value set to v.
+func NewOptServiceJobLimitsServicesItemOwn(v ServiceJobLimitsServicesItemOwn) OptServiceJobLimitsServicesItemOwn {
+	return OptServiceJobLimitsServicesItemOwn{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptServiceJobLimitsServicesItemOwn is optional ServiceJobLimitsServicesItemOwn.
+type OptServiceJobLimitsServicesItemOwn struct {
+	Value ServiceJobLimitsServicesItemOwn
+	Set   bool
+}
+
+// IsSet returns true if OptServiceJobLimitsServicesItemOwn was set.
+func (o OptServiceJobLimitsServicesItemOwn) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptServiceJobLimitsServicesItemOwn) Reset() {
+	var v ServiceJobLimitsServicesItemOwn
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptServiceJobLimitsServicesItemOwn) SetTo(v ServiceJobLimitsServicesItemOwn) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptServiceJobLimitsServicesItemOwn) Get() (v ServiceJobLimitsServicesItemOwn, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptServiceJobLimitsServicesItemOwn) Or(d ServiceJobLimitsServicesItemOwn) ServiceJobLimitsServicesItemOwn {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptServiceJobProgress returns new OptServiceJobProgress with value set to v.
+func NewOptServiceJobProgress(v ServiceJobProgress) OptServiceJobProgress {
+	return OptServiceJobProgress{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptServiceJobProgress is optional ServiceJobProgress.
+type OptServiceJobProgress struct {
+	Value ServiceJobProgress
+	Set   bool
+}
+
+// IsSet returns true if OptServiceJobProgress was set.
+func (o OptServiceJobProgress) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptServiceJobProgress) Reset() {
+	var v ServiceJobProgress
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptServiceJobProgress) SetTo(v ServiceJobProgress) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptServiceJobProgress) Get() (v ServiceJobProgress, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptServiceJobProgress) Or(d ServiceJobProgress) ServiceJobProgress {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptServiceJobResult returns new OptServiceJobResult with value set to v.
+func NewOptServiceJobResult(v ServiceJobResult) OptServiceJobResult {
+	return OptServiceJobResult{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptServiceJobResult is optional ServiceJobResult.
+type OptServiceJobResult struct {
+	Value ServiceJobResult
+	Set   bool
+}
+
+// IsSet returns true if OptServiceJobResult was set.
+func (o OptServiceJobResult) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptServiceJobResult) Reset() {
+	var v ServiceJobResult
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptServiceJobResult) SetTo(v ServiceJobResult) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptServiceJobResult) Get() (v ServiceJobResult, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptServiceJobResult) Or(d ServiceJobResult) ServiceJobResult {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptServiceJobService returns new OptServiceJobService with value set to v.
+func NewOptServiceJobService(v ServiceJobService) OptServiceJobService {
+	return OptServiceJobService{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptServiceJobService is optional ServiceJobService.
+type OptServiceJobService struct {
+	Value ServiceJobService
+	Set   bool
+}
+
+// IsSet returns true if OptServiceJobService was set.
+func (o OptServiceJobService) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptServiceJobService) Reset() {
+	var v ServiceJobService
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptServiceJobService) SetTo(v ServiceJobService) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptServiceJobService) Get() (v ServiceJobService, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptServiceJobService) Or(d ServiceJobService) ServiceJobService {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptServiceJobStatus returns new OptServiceJobStatus with value set to v.
+func NewOptServiceJobStatus(v ServiceJobStatus) OptServiceJobStatus {
+	return OptServiceJobStatus{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptServiceJobStatus is optional ServiceJobStatus.
+type OptServiceJobStatus struct {
+	Value ServiceJobStatus
+	Set   bool
+}
+
+// IsSet returns true if OptServiceJobStatus was set.
+func (o OptServiceJobStatus) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptServiceJobStatus) Reset() {
+	var v ServiceJobStatus
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptServiceJobStatus) SetTo(v ServiceJobStatus) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptServiceJobStatus) Get() (v ServiceJobStatus, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptServiceJobStatus) Or(d ServiceJobStatus) ServiceJobStatus {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptServiceStatus returns new OptServiceStatus with value set to v.
+func NewOptServiceStatus(v ServiceStatus) OptServiceStatus {
+	return OptServiceStatus{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptServiceStatus is optional ServiceStatus.
+type OptServiceStatus struct {
+	Value ServiceStatus
+	Set   bool
+}
+
+// IsSet returns true if OptServiceStatus was set.
+func (o OptServiceStatus) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptServiceStatus) Reset() {
+	var v ServiceStatus
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptServiceStatus) SetTo(v ServiceStatus) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptServiceStatus) Get() (v ServiceStatus, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptServiceStatus) Or(d ServiceStatus) ServiceStatus {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptServiceStatusService returns new OptServiceStatusService with value set to v.
+func NewOptServiceStatusService(v ServiceStatusService) OptServiceStatusService {
+	return OptServiceStatusService{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptServiceStatusService is optional ServiceStatusService.
+type OptServiceStatusService struct {
+	Value ServiceStatusService
+	Set   bool
+}
+
+// IsSet returns true if OptServiceStatusService was set.
+func (o OptServiceStatusService) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptServiceStatusService) Reset() {
+	var v ServiceStatusService
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptServiceStatusService) SetTo(v ServiceStatusService) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptServiceStatusService) Get() (v ServiceStatusService, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptServiceStatusService) Or(d ServiceStatusService) ServiceStatusService {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptServiceStatusState returns new OptServiceStatusState with value set to v.
+func NewOptServiceStatusState(v ServiceStatusState) OptServiceStatusState {
+	return OptServiceStatusState{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptServiceStatusState is optional ServiceStatusState.
+type OptServiceStatusState struct {
+	Value ServiceStatusState
+	Set   bool
+}
+
+// IsSet returns true if OptServiceStatusState was set.
+func (o OptServiceStatusState) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptServiceStatusState) Reset() {
+	var v ServiceStatusState
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptServiceStatusState) SetTo(v ServiceStatusState) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptServiceStatusState) Get() (v ServiceStatusState, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptServiceStatusState) Or(d ServiceStatusState) ServiceStatusState {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptSetAdvisorActionPolicyReqLimits returns new OptSetAdvisorActionPolicyReqLimits with value set to v.
+func NewOptSetAdvisorActionPolicyReqLimits(v SetAdvisorActionPolicyReqLimits) OptSetAdvisorActionPolicyReqLimits {
+	return OptSetAdvisorActionPolicyReqLimits{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptSetAdvisorActionPolicyReqLimits is optional SetAdvisorActionPolicyReqLimits.
+type OptSetAdvisorActionPolicyReqLimits struct {
+	Value SetAdvisorActionPolicyReqLimits
+	Set   bool
+}
+
+// IsSet returns true if OptSetAdvisorActionPolicyReqLimits was set.
+func (o OptSetAdvisorActionPolicyReqLimits) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptSetAdvisorActionPolicyReqLimits) Reset() {
+	var v SetAdvisorActionPolicyReqLimits
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptSetAdvisorActionPolicyReqLimits) SetTo(v SetAdvisorActionPolicyReqLimits) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptSetAdvisorActionPolicyReqLimits) Get() (v SetAdvisorActionPolicyReqLimits, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptSetAdvisorActionPolicyReqLimits) Or(d SetAdvisorActionPolicyReqLimits) SetAdvisorActionPolicyReqLimits {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptSetAdvisorSettingsReqDestinationsItemMembers returns new OptSetAdvisorSettingsReqDestinationsItemMembers with value set to v.
+func NewOptSetAdvisorSettingsReqDestinationsItemMembers(v SetAdvisorSettingsReqDestinationsItemMembers) OptSetAdvisorSettingsReqDestinationsItemMembers {
+	return OptSetAdvisorSettingsReqDestinationsItemMembers{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptSetAdvisorSettingsReqDestinationsItemMembers is optional SetAdvisorSettingsReqDestinationsItemMembers.
+type OptSetAdvisorSettingsReqDestinationsItemMembers struct {
+	Value SetAdvisorSettingsReqDestinationsItemMembers
+	Set   bool
+}
+
+// IsSet returns true if OptSetAdvisorSettingsReqDestinationsItemMembers was set.
+func (o OptSetAdvisorSettingsReqDestinationsItemMembers) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptSetAdvisorSettingsReqDestinationsItemMembers) Reset() {
+	var v SetAdvisorSettingsReqDestinationsItemMembers
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptSetAdvisorSettingsReqDestinationsItemMembers) SetTo(v SetAdvisorSettingsReqDestinationsItemMembers) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptSetAdvisorSettingsReqDestinationsItemMembers) Get() (v SetAdvisorSettingsReqDestinationsItemMembers, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptSetAdvisorSettingsReqDestinationsItemMembers) Or(d SetAdvisorSettingsReqDestinationsItemMembers) SetAdvisorSettingsReqDestinationsItemMembers {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptSetApplicationAdvisorKeyReqProvider returns new OptSetApplicationAdvisorKeyReqProvider with value set to v.
+func NewOptSetApplicationAdvisorKeyReqProvider(v SetApplicationAdvisorKeyReqProvider) OptSetApplicationAdvisorKeyReqProvider {
+	return OptSetApplicationAdvisorKeyReqProvider{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptSetApplicationAdvisorKeyReqProvider is optional SetApplicationAdvisorKeyReqProvider.
+type OptSetApplicationAdvisorKeyReqProvider struct {
+	Value SetApplicationAdvisorKeyReqProvider
+	Set   bool
+}
+
+// IsSet returns true if OptSetApplicationAdvisorKeyReqProvider was set.
+func (o OptSetApplicationAdvisorKeyReqProvider) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptSetApplicationAdvisorKeyReqProvider) Reset() {
+	var v SetApplicationAdvisorKeyReqProvider
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptSetApplicationAdvisorKeyReqProvider) SetTo(v SetApplicationAdvisorKeyReqProvider) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptSetApplicationAdvisorKeyReqProvider) Get() (v SetApplicationAdvisorKeyReqProvider, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptSetApplicationAdvisorKeyReqProvider) Or(d SetApplicationAdvisorKeyReqProvider) SetApplicationAdvisorKeyReqProvider {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptSetTenantAdvisorKeyReqProvider returns new OptSetTenantAdvisorKeyReqProvider with value set to v.
+func NewOptSetTenantAdvisorKeyReqProvider(v SetTenantAdvisorKeyReqProvider) OptSetTenantAdvisorKeyReqProvider {
+	return OptSetTenantAdvisorKeyReqProvider{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptSetTenantAdvisorKeyReqProvider is optional SetTenantAdvisorKeyReqProvider.
+type OptSetTenantAdvisorKeyReqProvider struct {
+	Value SetTenantAdvisorKeyReqProvider
+	Set   bool
+}
+
+// IsSet returns true if OptSetTenantAdvisorKeyReqProvider was set.
+func (o OptSetTenantAdvisorKeyReqProvider) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptSetTenantAdvisorKeyReqProvider) Reset() {
+	var v SetTenantAdvisorKeyReqProvider
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptSetTenantAdvisorKeyReqProvider) SetTo(v SetTenantAdvisorKeyReqProvider) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptSetTenantAdvisorKeyReqProvider) Get() (v SetTenantAdvisorKeyReqProvider, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptSetTenantAdvisorKeyReqProvider) Or(d SetTenantAdvisorKeyReqProvider) SetTenantAdvisorKeyReqProvider {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptSettingsScope returns new OptSettingsScope with value set to v.
 func NewOptSettingsScope(v SettingsScope) OptSettingsScope {
 	return OptSettingsScope{
@@ -34969,6 +40970,98 @@ func (o OptSignupOptionsPlan) Get() (v SignupOptionsPlan, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o OptSignupOptionsPlan) Or(d SignupOptionsPlan) SignupOptionsPlan {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptStartForecastJobReqInput returns new OptStartForecastJobReqInput with value set to v.
+func NewOptStartForecastJobReqInput(v StartForecastJobReqInput) OptStartForecastJobReqInput {
+	return OptStartForecastJobReqInput{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptStartForecastJobReqInput is optional StartForecastJobReqInput.
+type OptStartForecastJobReqInput struct {
+	Value StartForecastJobReqInput
+	Set   bool
+}
+
+// IsSet returns true if OptStartForecastJobReqInput was set.
+func (o OptStartForecastJobReqInput) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptStartForecastJobReqInput) Reset() {
+	var v StartForecastJobReqInput
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptStartForecastJobReqInput) SetTo(v StartForecastJobReqInput) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptStartForecastJobReqInput) Get() (v StartForecastJobReqInput, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptStartForecastJobReqInput) Or(d StartForecastJobReqInput) StartForecastJobReqInput {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptStartInsightsResearchReqFilters returns new OptStartInsightsResearchReqFilters with value set to v.
+func NewOptStartInsightsResearchReqFilters(v StartInsightsResearchReqFilters) OptStartInsightsResearchReqFilters {
+	return OptStartInsightsResearchReqFilters{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptStartInsightsResearchReqFilters is optional StartInsightsResearchReqFilters.
+type OptStartInsightsResearchReqFilters struct {
+	Value StartInsightsResearchReqFilters
+	Set   bool
+}
+
+// IsSet returns true if OptStartInsightsResearchReqFilters was set.
+func (o OptStartInsightsResearchReqFilters) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptStartInsightsResearchReqFilters) Reset() {
+	var v StartInsightsResearchReqFilters
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptStartInsightsResearchReqFilters) SetTo(v StartInsightsResearchReqFilters) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptStartInsightsResearchReqFilters) Get() (v StartInsightsResearchReqFilters, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptStartInsightsResearchReqFilters) Or(d StartInsightsResearchReqFilters) StartInsightsResearchReqFilters {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -35521,6 +41614,52 @@ func (o OptUUID) Get() (v uuid.UUID, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o OptUUID) Or(d uuid.UUID) uuid.UUID {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptUpdateAdvisorMemoryReqState returns new OptUpdateAdvisorMemoryReqState with value set to v.
+func NewOptUpdateAdvisorMemoryReqState(v UpdateAdvisorMemoryReqState) OptUpdateAdvisorMemoryReqState {
+	return OptUpdateAdvisorMemoryReqState{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptUpdateAdvisorMemoryReqState is optional UpdateAdvisorMemoryReqState.
+type OptUpdateAdvisorMemoryReqState struct {
+	Value UpdateAdvisorMemoryReqState
+	Set   bool
+}
+
+// IsSet returns true if OptUpdateAdvisorMemoryReqState was set.
+func (o OptUpdateAdvisorMemoryReqState) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptUpdateAdvisorMemoryReqState) Reset() {
+	var v UpdateAdvisorMemoryReqState
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptUpdateAdvisorMemoryReqState) SetTo(v UpdateAdvisorMemoryReqState) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptUpdateAdvisorMemoryReqState) Get() (v UpdateAdvisorMemoryReqState, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptUpdateAdvisorMemoryReqState) Or(d UpdateAdvisorMemoryReqState) UpdateAdvisorMemoryReqState {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -36447,6 +42586,553 @@ func (o OptWritebackRequestRecalc) Or(d WritebackRequestRecalc) WritebackRequest
 	return d
 }
 
+// An optimisation that a rule or a workflow's "Run optimisation" step runs: the grid it plans on,
+// its definition (as an Optimisation widget holds it) and whether its plan is saved into the
+// decisions' cells when it ends with one, as the person it runs as. A run with no plan takes the
+// step's failed route.
+// Ref: #/components/schemas/OptimisationAutomationDefinition
+type OptimisationAutomationDefinition struct {
+	GridID     uuid.UUID              `json:"grid_id"`
+	Definition OptimisationDefinition `json:"definition"`
+	Save       OptBool                `json:"save"`
+}
+
+// GetGridID returns the value of GridID.
+func (s *OptimisationAutomationDefinition) GetGridID() uuid.UUID {
+	return s.GridID
+}
+
+// GetDefinition returns the value of Definition.
+func (s *OptimisationAutomationDefinition) GetDefinition() OptimisationDefinition {
+	return s.Definition
+}
+
+// GetSave returns the value of Save.
+func (s *OptimisationAutomationDefinition) GetSave() OptBool {
+	return s.Save
+}
+
+// SetGridID sets the value of GridID.
+func (s *OptimisationAutomationDefinition) SetGridID(val uuid.UUID) {
+	s.GridID = val
+}
+
+// SetDefinition sets the value of Definition.
+func (s *OptimisationAutomationDefinition) SetDefinition(val OptimisationDefinition) {
+	s.Definition = val
+}
+
+// SetSave sets the value of Save.
+func (s *OptimisationAutomationDefinition) SetSave(val OptBool) {
+	s.Save = val
+}
+
+// An optimisation (PLN-01), as an Optimisation widget holds it (D23): the decisions (the cells of
+// one input metric over a slice of the widget's grid, with their bounds), the objective (each
+// decision times its coefficient, summed, maximised or minimised), the limits (per group of
+// decisions, their sum against a bound), the solver and its time limit. The grid is the widget's
+// ref_id; grid_id, if given, must name it.
+// Ref: #/components/schemas/OptimisationDefinition
+type OptimisationDefinition struct {
+	GridID          OptUUID `json:"grid_id"`
+	TimeDimensionID OptUUID `json:"time_dimension_id"`
+	// Dimension id → member codes (a parent stands for its leaves); the time dimension's narrow the
+	// periods.
+	Filters          OptOptimisationDefinitionFilters   `json:"filters"`
+	Decision         OptimisationDefinitionDecision     `json:"decision"`
+	Objective        OptimisationDefinitionObjective    `json:"objective"`
+	Limits           []OptimisationDefinitionLimitsItem `json:"limits"`
+	Solver           OptOptimisationDefinitionSolver    `json:"solver"`
+	TimeLimitSeconds OptFloat64                         `json:"time_limit_seconds"`
+	// A blank coefficient or bound: refused (named), or counted as 0.
+	Blank OptOptimisationDefinitionBlank `json:"blank"`
+}
+
+// GetGridID returns the value of GridID.
+func (s *OptimisationDefinition) GetGridID() OptUUID {
+	return s.GridID
+}
+
+// GetTimeDimensionID returns the value of TimeDimensionID.
+func (s *OptimisationDefinition) GetTimeDimensionID() OptUUID {
+	return s.TimeDimensionID
+}
+
+// GetFilters returns the value of Filters.
+func (s *OptimisationDefinition) GetFilters() OptOptimisationDefinitionFilters {
+	return s.Filters
+}
+
+// GetDecision returns the value of Decision.
+func (s *OptimisationDefinition) GetDecision() OptimisationDefinitionDecision {
+	return s.Decision
+}
+
+// GetObjective returns the value of Objective.
+func (s *OptimisationDefinition) GetObjective() OptimisationDefinitionObjective {
+	return s.Objective
+}
+
+// GetLimits returns the value of Limits.
+func (s *OptimisationDefinition) GetLimits() []OptimisationDefinitionLimitsItem {
+	return s.Limits
+}
+
+// GetSolver returns the value of Solver.
+func (s *OptimisationDefinition) GetSolver() OptOptimisationDefinitionSolver {
+	return s.Solver
+}
+
+// GetTimeLimitSeconds returns the value of TimeLimitSeconds.
+func (s *OptimisationDefinition) GetTimeLimitSeconds() OptFloat64 {
+	return s.TimeLimitSeconds
+}
+
+// GetBlank returns the value of Blank.
+func (s *OptimisationDefinition) GetBlank() OptOptimisationDefinitionBlank {
+	return s.Blank
+}
+
+// SetGridID sets the value of GridID.
+func (s *OptimisationDefinition) SetGridID(val OptUUID) {
+	s.GridID = val
+}
+
+// SetTimeDimensionID sets the value of TimeDimensionID.
+func (s *OptimisationDefinition) SetTimeDimensionID(val OptUUID) {
+	s.TimeDimensionID = val
+}
+
+// SetFilters sets the value of Filters.
+func (s *OptimisationDefinition) SetFilters(val OptOptimisationDefinitionFilters) {
+	s.Filters = val
+}
+
+// SetDecision sets the value of Decision.
+func (s *OptimisationDefinition) SetDecision(val OptimisationDefinitionDecision) {
+	s.Decision = val
+}
+
+// SetObjective sets the value of Objective.
+func (s *OptimisationDefinition) SetObjective(val OptimisationDefinitionObjective) {
+	s.Objective = val
+}
+
+// SetLimits sets the value of Limits.
+func (s *OptimisationDefinition) SetLimits(val []OptimisationDefinitionLimitsItem) {
+	s.Limits = val
+}
+
+// SetSolver sets the value of Solver.
+func (s *OptimisationDefinition) SetSolver(val OptOptimisationDefinitionSolver) {
+	s.Solver = val
+}
+
+// SetTimeLimitSeconds sets the value of TimeLimitSeconds.
+func (s *OptimisationDefinition) SetTimeLimitSeconds(val OptFloat64) {
+	s.TimeLimitSeconds = val
+}
+
+// SetBlank sets the value of Blank.
+func (s *OptimisationDefinition) SetBlank(val OptOptimisationDefinitionBlank) {
+	s.Blank = val
+}
+
+// A blank coefficient or bound: refused (named), or counted as 0.
+type OptimisationDefinitionBlank string
+
+const (
+	OptimisationDefinitionBlankRefuse OptimisationDefinitionBlank = "refuse"
+	OptimisationDefinitionBlankZero   OptimisationDefinitionBlank = "zero"
+)
+
+// AllValues returns all OptimisationDefinitionBlank values.
+func (OptimisationDefinitionBlank) AllValues() []OptimisationDefinitionBlank {
+	return []OptimisationDefinitionBlank{
+		OptimisationDefinitionBlankRefuse,
+		OptimisationDefinitionBlankZero,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s OptimisationDefinitionBlank) MarshalText() ([]byte, error) {
+	switch s {
+	case OptimisationDefinitionBlankRefuse:
+		return []byte(s), nil
+	case OptimisationDefinitionBlankZero:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *OptimisationDefinitionBlank) UnmarshalText(data []byte) error {
+	switch OptimisationDefinitionBlank(data) {
+	case OptimisationDefinitionBlankRefuse:
+		*s = OptimisationDefinitionBlankRefuse
+		return nil
+	case OptimisationDefinitionBlankZero:
+		*s = OptimisationDefinitionBlankZero
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+type OptimisationDefinitionDecision struct {
+	MetricID uuid.UUID            `json:"metric_id"`
+	Integer  OptBool              `json:"integer"`
+	Lower    OptimisationValue    `json:"lower"`
+	Upper    OptOptimisationValue `json:"upper"`
+}
+
+// GetMetricID returns the value of MetricID.
+func (s *OptimisationDefinitionDecision) GetMetricID() uuid.UUID {
+	return s.MetricID
+}
+
+// GetInteger returns the value of Integer.
+func (s *OptimisationDefinitionDecision) GetInteger() OptBool {
+	return s.Integer
+}
+
+// GetLower returns the value of Lower.
+func (s *OptimisationDefinitionDecision) GetLower() OptimisationValue {
+	return s.Lower
+}
+
+// GetUpper returns the value of Upper.
+func (s *OptimisationDefinitionDecision) GetUpper() OptOptimisationValue {
+	return s.Upper
+}
+
+// SetMetricID sets the value of MetricID.
+func (s *OptimisationDefinitionDecision) SetMetricID(val uuid.UUID) {
+	s.MetricID = val
+}
+
+// SetInteger sets the value of Integer.
+func (s *OptimisationDefinitionDecision) SetInteger(val OptBool) {
+	s.Integer = val
+}
+
+// SetLower sets the value of Lower.
+func (s *OptimisationDefinitionDecision) SetLower(val OptimisationValue) {
+	s.Lower = val
+}
+
+// SetUpper sets the value of Upper.
+func (s *OptimisationDefinitionDecision) SetUpper(val OptOptimisationValue) {
+	s.Upper = val
+}
+
+// Dimension id → member codes (a parent stands for its leaves); the time dimension's narrow the
+// periods.
+type OptimisationDefinitionFilters map[string][]string
+
+func (s *OptimisationDefinitionFilters) init() OptimisationDefinitionFilters {
+	m := *s
+	if m == nil {
+		m = map[string][]string{}
+		*s = m
+	}
+	return m
+}
+
+type OptimisationDefinitionLimitsItem struct {
+	Label OptString `json:"label"`
+	// Dimensions of the decisions; empty: all of them together.
+	GroupBy     []uuid.UUID                        `json:"group_by"`
+	Coefficient OptOptimisationValue               `json:"coefficient"`
+	Op          OptimisationDefinitionLimitsItemOp `json:"op"`
+	Bound       OptimisationValue                  `json:"bound"`
+}
+
+// GetLabel returns the value of Label.
+func (s *OptimisationDefinitionLimitsItem) GetLabel() OptString {
+	return s.Label
+}
+
+// GetGroupBy returns the value of GroupBy.
+func (s *OptimisationDefinitionLimitsItem) GetGroupBy() []uuid.UUID {
+	return s.GroupBy
+}
+
+// GetCoefficient returns the value of Coefficient.
+func (s *OptimisationDefinitionLimitsItem) GetCoefficient() OptOptimisationValue {
+	return s.Coefficient
+}
+
+// GetOp returns the value of Op.
+func (s *OptimisationDefinitionLimitsItem) GetOp() OptimisationDefinitionLimitsItemOp {
+	return s.Op
+}
+
+// GetBound returns the value of Bound.
+func (s *OptimisationDefinitionLimitsItem) GetBound() OptimisationValue {
+	return s.Bound
+}
+
+// SetLabel sets the value of Label.
+func (s *OptimisationDefinitionLimitsItem) SetLabel(val OptString) {
+	s.Label = val
+}
+
+// SetGroupBy sets the value of GroupBy.
+func (s *OptimisationDefinitionLimitsItem) SetGroupBy(val []uuid.UUID) {
+	s.GroupBy = val
+}
+
+// SetCoefficient sets the value of Coefficient.
+func (s *OptimisationDefinitionLimitsItem) SetCoefficient(val OptOptimisationValue) {
+	s.Coefficient = val
+}
+
+// SetOp sets the value of Op.
+func (s *OptimisationDefinitionLimitsItem) SetOp(val OptimisationDefinitionLimitsItemOp) {
+	s.Op = val
+}
+
+// SetBound sets the value of Bound.
+func (s *OptimisationDefinitionLimitsItem) SetBound(val OptimisationValue) {
+	s.Bound = val
+}
+
+type OptimisationDefinitionLimitsItemOp string
+
+const (
+	OptimisationDefinitionLimitsItemOpLessEq    OptimisationDefinitionLimitsItemOp = "<="
+	OptimisationDefinitionLimitsItemOpGreaterEq OptimisationDefinitionLimitsItemOp = ">="
+	OptimisationDefinitionLimitsItemOpEq        OptimisationDefinitionLimitsItemOp = "="
+)
+
+// AllValues returns all OptimisationDefinitionLimitsItemOp values.
+func (OptimisationDefinitionLimitsItemOp) AllValues() []OptimisationDefinitionLimitsItemOp {
+	return []OptimisationDefinitionLimitsItemOp{
+		OptimisationDefinitionLimitsItemOpLessEq,
+		OptimisationDefinitionLimitsItemOpGreaterEq,
+		OptimisationDefinitionLimitsItemOpEq,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s OptimisationDefinitionLimitsItemOp) MarshalText() ([]byte, error) {
+	switch s {
+	case OptimisationDefinitionLimitsItemOpLessEq:
+		return []byte(s), nil
+	case OptimisationDefinitionLimitsItemOpGreaterEq:
+		return []byte(s), nil
+	case OptimisationDefinitionLimitsItemOpEq:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *OptimisationDefinitionLimitsItemOp) UnmarshalText(data []byte) error {
+	switch OptimisationDefinitionLimitsItemOp(data) {
+	case OptimisationDefinitionLimitsItemOpLessEq:
+		*s = OptimisationDefinitionLimitsItemOpLessEq
+		return nil
+	case OptimisationDefinitionLimitsItemOpGreaterEq:
+		*s = OptimisationDefinitionLimitsItemOpGreaterEq
+		return nil
+	case OptimisationDefinitionLimitsItemOpEq:
+		*s = OptimisationDefinitionLimitsItemOpEq
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+type OptimisationDefinitionObjective struct {
+	Sense       OptOptimisationDefinitionObjectiveSense `json:"sense"`
+	Coefficient OptOptimisationValue                    `json:"coefficient"`
+}
+
+// GetSense returns the value of Sense.
+func (s *OptimisationDefinitionObjective) GetSense() OptOptimisationDefinitionObjectiveSense {
+	return s.Sense
+}
+
+// GetCoefficient returns the value of Coefficient.
+func (s *OptimisationDefinitionObjective) GetCoefficient() OptOptimisationValue {
+	return s.Coefficient
+}
+
+// SetSense sets the value of Sense.
+func (s *OptimisationDefinitionObjective) SetSense(val OptOptimisationDefinitionObjectiveSense) {
+	s.Sense = val
+}
+
+// SetCoefficient sets the value of Coefficient.
+func (s *OptimisationDefinitionObjective) SetCoefficient(val OptOptimisationValue) {
+	s.Coefficient = val
+}
+
+type OptimisationDefinitionObjectiveSense string
+
+const (
+	OptimisationDefinitionObjectiveSenseMaximise OptimisationDefinitionObjectiveSense = "maximise"
+	OptimisationDefinitionObjectiveSenseMinimise OptimisationDefinitionObjectiveSense = "minimise"
+)
+
+// AllValues returns all OptimisationDefinitionObjectiveSense values.
+func (OptimisationDefinitionObjectiveSense) AllValues() []OptimisationDefinitionObjectiveSense {
+	return []OptimisationDefinitionObjectiveSense{
+		OptimisationDefinitionObjectiveSenseMaximise,
+		OptimisationDefinitionObjectiveSenseMinimise,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s OptimisationDefinitionObjectiveSense) MarshalText() ([]byte, error) {
+	switch s {
+	case OptimisationDefinitionObjectiveSenseMaximise:
+		return []byte(s), nil
+	case OptimisationDefinitionObjectiveSenseMinimise:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *OptimisationDefinitionObjectiveSense) UnmarshalText(data []byte) error {
+	switch OptimisationDefinitionObjectiveSense(data) {
+	case OptimisationDefinitionObjectiveSenseMaximise:
+		*s = OptimisationDefinitionObjectiveSenseMaximise
+		return nil
+	case OptimisationDefinitionObjectiveSenseMinimise:
+		*s = OptimisationDefinitionObjectiveSenseMinimise
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+type OptimisationDefinitionSolver string
+
+const (
+	OptimisationDefinitionSolverHighs OptimisationDefinitionSolver = "highs"
+	OptimisationDefinitionSolverCpSat OptimisationDefinitionSolver = "cp_sat"
+)
+
+// AllValues returns all OptimisationDefinitionSolver values.
+func (OptimisationDefinitionSolver) AllValues() []OptimisationDefinitionSolver {
+	return []OptimisationDefinitionSolver{
+		OptimisationDefinitionSolverHighs,
+		OptimisationDefinitionSolverCpSat,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s OptimisationDefinitionSolver) MarshalText() ([]byte, error) {
+	switch s {
+	case OptimisationDefinitionSolverHighs:
+		return []byte(s), nil
+	case OptimisationDefinitionSolverCpSat:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *OptimisationDefinitionSolver) UnmarshalText(data []byte) error {
+	switch OptimisationDefinitionSolver(data) {
+	case OptimisationDefinitionSolverHighs:
+		*s = OptimisationDefinitionSolverHighs
+		return nil
+	case OptimisationDefinitionSolverCpSat:
+		*s = OptimisationDefinitionSolverCpSat
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// A number, or a metric (its value at the decision's cell; a limit's bound, its total over the group).
+// Ref: #/components/schemas/OptimisationValue
+type OptimisationValue struct {
+	Value    OptFloat64 `json:"value"`
+	MetricID OptUUID    `json:"metric_id"`
+}
+
+// GetValue returns the value of Value.
+func (s *OptimisationValue) GetValue() OptFloat64 {
+	return s.Value
+}
+
+// GetMetricID returns the value of MetricID.
+func (s *OptimisationValue) GetMetricID() OptUUID {
+	return s.MetricID
+}
+
+// SetValue sets the value of Value.
+func (s *OptimisationValue) SetValue(val OptFloat64) {
+	s.Value = val
+}
+
+// SetMetricID sets the value of MetricID.
+func (s *OptimisationValue) SetMetricID(val OptUUID) {
+	s.MetricID = val
+}
+
+// Ref: #/components/schemas/OptimisationWidgetRun
+type OptimisationWidgetRun struct {
+	// The widget's filter dimensions only: dimension id → member codes (empty: the definition's).
+	Filters OptOptimisationWidgetRunFilters `json:"filters"`
+	// A limit's index → its bound for this run; only limits bounded by a number, when the widget allows.
+	LimitValues OptOptimisationWidgetRunLimitValues `json:"limit_values"`
+}
+
+// GetFilters returns the value of Filters.
+func (s *OptimisationWidgetRun) GetFilters() OptOptimisationWidgetRunFilters {
+	return s.Filters
+}
+
+// GetLimitValues returns the value of LimitValues.
+func (s *OptimisationWidgetRun) GetLimitValues() OptOptimisationWidgetRunLimitValues {
+	return s.LimitValues
+}
+
+// SetFilters sets the value of Filters.
+func (s *OptimisationWidgetRun) SetFilters(val OptOptimisationWidgetRunFilters) {
+	s.Filters = val
+}
+
+// SetLimitValues sets the value of LimitValues.
+func (s *OptimisationWidgetRun) SetLimitValues(val OptOptimisationWidgetRunLimitValues) {
+	s.LimitValues = val
+}
+
+// The widget's filter dimensions only: dimension id → member codes (empty: the definition's).
+type OptimisationWidgetRunFilters map[string][]string
+
+func (s *OptimisationWidgetRunFilters) init() OptimisationWidgetRunFilters {
+	m := *s
+	if m == nil {
+		m = map[string][]string{}
+		*s = m
+	}
+	return m
+}
+
+// A limit's index → its bound for this run; only limits bounded by a number, when the widget allows.
+type OptimisationWidgetRunLimitValues map[string]float64
+
+func (s *OptimisationWidgetRunLimitValues) init() OptimisationWidgetRunLimitValues {
+	m := *s
+	if m == nil {
+		m = map[string]float64{}
+		*s = m
+	}
+	return m
+}
+
 // Ref: #/components/schemas/Plan
 type Plan struct {
 	Key               string     `json:"key"`
@@ -36948,6 +43634,62 @@ func (s *PlanStateLimitState) UnmarshalText(data []byte) error {
 	}
 }
 
+type PostAdvisorMessageAccepted map[string]jx.Raw
+
+func (s *PostAdvisorMessageAccepted) init() PostAdvisorMessageAccepted {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+func (*PostAdvisorMessageAccepted) postAdvisorMessageRes() {}
+
+// PostAdvisorMessageNotFound is response for PostAdvisorMessage operation.
+type PostAdvisorMessageNotFound struct{}
+
+func (*PostAdvisorMessageNotFound) postAdvisorMessageRes() {}
+
+type PostAdvisorMessageReq struct {
+	Text string `json:"text"`
+	// What the chat was opened with (a dashboard.
+	Context OptPostAdvisorMessageReqContext `json:"context"`
+}
+
+// GetText returns the value of Text.
+func (s *PostAdvisorMessageReq) GetText() string {
+	return s.Text
+}
+
+// GetContext returns the value of Context.
+func (s *PostAdvisorMessageReq) GetContext() OptPostAdvisorMessageReqContext {
+	return s.Context
+}
+
+// SetText sets the value of Text.
+func (s *PostAdvisorMessageReq) SetText(val string) {
+	s.Text = val
+}
+
+// SetContext sets the value of Context.
+func (s *PostAdvisorMessageReq) SetContext(val OptPostAdvisorMessageReqContext) {
+	s.Context = val
+}
+
+// What the chat was opened with (a dashboard.
+type PostAdvisorMessageReqContext map[string]jx.Raw
+
+func (s *PostAdvisorMessageReqContext) init() PostAdvisorMessageReqContext {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
 // What re-posting a table's records did. status is "ok", or "partial" when postings were kept out by
 // a workflow lock (an approved or pending period), a closed period or a record creator's access;
 // their records keep the postings they had.
@@ -37381,6 +44123,24 @@ func (s *PreviewExportIntegrationReq) SetConfig(val ExportSpec) {
 	s.Config = val
 }
 
+// PreviewForecastWidgetSaveConflict is response for PreviewForecastWidgetSave operation.
+type PreviewForecastWidgetSaveConflict struct{}
+
+func (*PreviewForecastWidgetSaveConflict) previewForecastWidgetSaveRes() {}
+
+type PreviewForecastWidgetSaveOK map[string]jx.Raw
+
+func (s *PreviewForecastWidgetSaveOK) init() PreviewForecastWidgetSaveOK {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+func (*PreviewForecastWidgetSaveOK) previewForecastWidgetSaveRes() {}
+
 type PreviewFormMappingOKItem map[string]jx.Raw
 
 func (s *PreviewFormMappingOKItem) init() PreviewFormMappingOKItem {
@@ -37563,6 +44323,24 @@ func (s *PreviewImportReshapeUnprocessableEntity) SetSheets(val []string) {
 }
 
 func (*PreviewImportReshapeUnprocessableEntity) previewImportReshapeRes() {}
+
+// PreviewOptimisationWidgetRunConflict is response for PreviewOptimisationWidgetRun operation.
+type PreviewOptimisationWidgetRunConflict struct{}
+
+func (*PreviewOptimisationWidgetRunConflict) previewOptimisationWidgetRunRes() {}
+
+type PreviewOptimisationWidgetRunOK map[string]jx.Raw
+
+func (s *PreviewOptimisationWidgetRunOK) init() PreviewOptimisationWidgetRunOK {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+func (*PreviewOptimisationWidgetRunOK) previewOptimisationWidgetRunRes() {}
 
 type PromoteAiDraftBadRequest Error
 
@@ -39210,6 +45988,318 @@ func (s *RecordsQuerySortItem) SetDesc(val OptBool) {
 	s.Desc = val
 }
 
+// RegisterCustomMethodForbidden is response for RegisterCustomMethod operation.
+type RegisterCustomMethodForbidden struct{}
+
+func (*RegisterCustomMethodForbidden) registerCustomMethodRes() {}
+
+// Merged schema.
+type RegisterCustomMethodReq struct {
+	Name        string    `json:"name"`
+	Description OptString `json:"description"`
+	// Python defining forecast(series, horizon, season_length, levels).
+	Code           string    `json:"code"`
+	TimeoutSeconds OptInt    `json:"timeout_seconds"`
+	MemoryMB       OptInt    `json:"memory_mb"`
+	MaxHorizon     OptInt    `json:"max_horizon"`
+	MinHistory     OptInt    `json:"min_history"`
+	Levels         []int     `json:"levels"`
+	Backtest       OptBool   `json:"backtest"`
+	ModelID        uuid.UUID `json:"model_id"`
+}
+
+// GetName returns the value of Name.
+func (s *RegisterCustomMethodReq) GetName() string {
+	return s.Name
+}
+
+// GetDescription returns the value of Description.
+func (s *RegisterCustomMethodReq) GetDescription() OptString {
+	return s.Description
+}
+
+// GetCode returns the value of Code.
+func (s *RegisterCustomMethodReq) GetCode() string {
+	return s.Code
+}
+
+// GetTimeoutSeconds returns the value of TimeoutSeconds.
+func (s *RegisterCustomMethodReq) GetTimeoutSeconds() OptInt {
+	return s.TimeoutSeconds
+}
+
+// GetMemoryMB returns the value of MemoryMB.
+func (s *RegisterCustomMethodReq) GetMemoryMB() OptInt {
+	return s.MemoryMB
+}
+
+// GetMaxHorizon returns the value of MaxHorizon.
+func (s *RegisterCustomMethodReq) GetMaxHorizon() OptInt {
+	return s.MaxHorizon
+}
+
+// GetMinHistory returns the value of MinHistory.
+func (s *RegisterCustomMethodReq) GetMinHistory() OptInt {
+	return s.MinHistory
+}
+
+// GetLevels returns the value of Levels.
+func (s *RegisterCustomMethodReq) GetLevels() []int {
+	return s.Levels
+}
+
+// GetBacktest returns the value of Backtest.
+func (s *RegisterCustomMethodReq) GetBacktest() OptBool {
+	return s.Backtest
+}
+
+// GetModelID returns the value of ModelID.
+func (s *RegisterCustomMethodReq) GetModelID() uuid.UUID {
+	return s.ModelID
+}
+
+// SetName sets the value of Name.
+func (s *RegisterCustomMethodReq) SetName(val string) {
+	s.Name = val
+}
+
+// SetDescription sets the value of Description.
+func (s *RegisterCustomMethodReq) SetDescription(val OptString) {
+	s.Description = val
+}
+
+// SetCode sets the value of Code.
+func (s *RegisterCustomMethodReq) SetCode(val string) {
+	s.Code = val
+}
+
+// SetTimeoutSeconds sets the value of TimeoutSeconds.
+func (s *RegisterCustomMethodReq) SetTimeoutSeconds(val OptInt) {
+	s.TimeoutSeconds = val
+}
+
+// SetMemoryMB sets the value of MemoryMB.
+func (s *RegisterCustomMethodReq) SetMemoryMB(val OptInt) {
+	s.MemoryMB = val
+}
+
+// SetMaxHorizon sets the value of MaxHorizon.
+func (s *RegisterCustomMethodReq) SetMaxHorizon(val OptInt) {
+	s.MaxHorizon = val
+}
+
+// SetMinHistory sets the value of MinHistory.
+func (s *RegisterCustomMethodReq) SetMinHistory(val OptInt) {
+	s.MinHistory = val
+}
+
+// SetLevels sets the value of Levels.
+func (s *RegisterCustomMethodReq) SetLevels(val []int) {
+	s.Levels = val
+}
+
+// SetBacktest sets the value of Backtest.
+func (s *RegisterCustomMethodReq) SetBacktest(val OptBool) {
+	s.Backtest = val
+}
+
+// SetModelID sets the value of ModelID.
+func (s *RegisterCustomMethodReq) SetModelID(val uuid.UUID) {
+	s.ModelID = val
+}
+
+// RegisterRemoteMethodForbidden is response for RegisterRemoteMethod operation.
+type RegisterRemoteMethodForbidden struct{}
+
+func (*RegisterRemoteMethodForbidden) registerRemoteMethodRes() {}
+
+// Merged schema.
+type RegisterRemoteMethodReq struct {
+	Name        string    `json:"name"`
+	Description OptString `json:"description"`
+	// Who processes the data.
+	Provider string `json:"provider"`
+	// What the provider keeps.
+	Retention OptString `json:"retention"`
+	Licence   OptString `json:"licence"`
+	// HTTPS address that answers mvx-forecast/1.
+	Endpoint string `json:"endpoint"`
+	// The header the secret is sent in.
+	AuthHeader OptString `json:"auth_header"`
+	// The credential; empty on a change keeps the one kept.
+	Secret           OptString `json:"secret"`
+	ClearSecret      OptBool   `json:"clear_secret"`
+	TimeoutSeconds   OptInt    `json:"timeout_seconds"`
+	MaxSeriesPerCall OptInt    `json:"max_series_per_call"`
+	MaxHorizon       OptInt    `json:"max_horizon"`
+	MinHistory       OptInt    `json:"min_history"`
+	// The interval levels it gives.
+	Levels []int `json:"levels"`
+	// Whether its forecasts are backtested too (more calls).
+	Backtest OptBool   `json:"backtest"`
+	ModelID  uuid.UUID `json:"model_id"`
+}
+
+// GetName returns the value of Name.
+func (s *RegisterRemoteMethodReq) GetName() string {
+	return s.Name
+}
+
+// GetDescription returns the value of Description.
+func (s *RegisterRemoteMethodReq) GetDescription() OptString {
+	return s.Description
+}
+
+// GetProvider returns the value of Provider.
+func (s *RegisterRemoteMethodReq) GetProvider() string {
+	return s.Provider
+}
+
+// GetRetention returns the value of Retention.
+func (s *RegisterRemoteMethodReq) GetRetention() OptString {
+	return s.Retention
+}
+
+// GetLicence returns the value of Licence.
+func (s *RegisterRemoteMethodReq) GetLicence() OptString {
+	return s.Licence
+}
+
+// GetEndpoint returns the value of Endpoint.
+func (s *RegisterRemoteMethodReq) GetEndpoint() string {
+	return s.Endpoint
+}
+
+// GetAuthHeader returns the value of AuthHeader.
+func (s *RegisterRemoteMethodReq) GetAuthHeader() OptString {
+	return s.AuthHeader
+}
+
+// GetSecret returns the value of Secret.
+func (s *RegisterRemoteMethodReq) GetSecret() OptString {
+	return s.Secret
+}
+
+// GetClearSecret returns the value of ClearSecret.
+func (s *RegisterRemoteMethodReq) GetClearSecret() OptBool {
+	return s.ClearSecret
+}
+
+// GetTimeoutSeconds returns the value of TimeoutSeconds.
+func (s *RegisterRemoteMethodReq) GetTimeoutSeconds() OptInt {
+	return s.TimeoutSeconds
+}
+
+// GetMaxSeriesPerCall returns the value of MaxSeriesPerCall.
+func (s *RegisterRemoteMethodReq) GetMaxSeriesPerCall() OptInt {
+	return s.MaxSeriesPerCall
+}
+
+// GetMaxHorizon returns the value of MaxHorizon.
+func (s *RegisterRemoteMethodReq) GetMaxHorizon() OptInt {
+	return s.MaxHorizon
+}
+
+// GetMinHistory returns the value of MinHistory.
+func (s *RegisterRemoteMethodReq) GetMinHistory() OptInt {
+	return s.MinHistory
+}
+
+// GetLevels returns the value of Levels.
+func (s *RegisterRemoteMethodReq) GetLevels() []int {
+	return s.Levels
+}
+
+// GetBacktest returns the value of Backtest.
+func (s *RegisterRemoteMethodReq) GetBacktest() OptBool {
+	return s.Backtest
+}
+
+// GetModelID returns the value of ModelID.
+func (s *RegisterRemoteMethodReq) GetModelID() uuid.UUID {
+	return s.ModelID
+}
+
+// SetName sets the value of Name.
+func (s *RegisterRemoteMethodReq) SetName(val string) {
+	s.Name = val
+}
+
+// SetDescription sets the value of Description.
+func (s *RegisterRemoteMethodReq) SetDescription(val OptString) {
+	s.Description = val
+}
+
+// SetProvider sets the value of Provider.
+func (s *RegisterRemoteMethodReq) SetProvider(val string) {
+	s.Provider = val
+}
+
+// SetRetention sets the value of Retention.
+func (s *RegisterRemoteMethodReq) SetRetention(val OptString) {
+	s.Retention = val
+}
+
+// SetLicence sets the value of Licence.
+func (s *RegisterRemoteMethodReq) SetLicence(val OptString) {
+	s.Licence = val
+}
+
+// SetEndpoint sets the value of Endpoint.
+func (s *RegisterRemoteMethodReq) SetEndpoint(val string) {
+	s.Endpoint = val
+}
+
+// SetAuthHeader sets the value of AuthHeader.
+func (s *RegisterRemoteMethodReq) SetAuthHeader(val OptString) {
+	s.AuthHeader = val
+}
+
+// SetSecret sets the value of Secret.
+func (s *RegisterRemoteMethodReq) SetSecret(val OptString) {
+	s.Secret = val
+}
+
+// SetClearSecret sets the value of ClearSecret.
+func (s *RegisterRemoteMethodReq) SetClearSecret(val OptBool) {
+	s.ClearSecret = val
+}
+
+// SetTimeoutSeconds sets the value of TimeoutSeconds.
+func (s *RegisterRemoteMethodReq) SetTimeoutSeconds(val OptInt) {
+	s.TimeoutSeconds = val
+}
+
+// SetMaxSeriesPerCall sets the value of MaxSeriesPerCall.
+func (s *RegisterRemoteMethodReq) SetMaxSeriesPerCall(val OptInt) {
+	s.MaxSeriesPerCall = val
+}
+
+// SetMaxHorizon sets the value of MaxHorizon.
+func (s *RegisterRemoteMethodReq) SetMaxHorizon(val OptInt) {
+	s.MaxHorizon = val
+}
+
+// SetMinHistory sets the value of MinHistory.
+func (s *RegisterRemoteMethodReq) SetMinHistory(val OptInt) {
+	s.MinHistory = val
+}
+
+// SetLevels sets the value of Levels.
+func (s *RegisterRemoteMethodReq) SetLevels(val []int) {
+	s.Levels = val
+}
+
+// SetBacktest sets the value of Backtest.
+func (s *RegisterRemoteMethodReq) SetBacktest(val OptBool) {
+	s.Backtest = val
+}
+
+// SetModelID sets the value of ModelID.
+func (s *RegisterRemoteMethodReq) SetModelID(val uuid.UUID) {
+	s.ModelID = val
+}
+
 type RejectAiProposalConflict Error
 
 func (*RejectAiProposalConflict) rejectAiProposalRes() {}
@@ -39244,6 +46334,654 @@ func (s *RejectAiProposalOK) SetMessages(val []AiChatMessage) {
 }
 
 func (*RejectAiProposalOK) rejectAiProposalRes() {}
+
+// Ref: #/components/schemas/RemoteMethod
+type RemoteMethod struct {
+	ID               OptUUID                   `json:"id"`
+	MethodID         OptString                 `json:"method_id"`
+	Name             OptString                 `json:"name"`
+	Description      OptString                 `json:"description"`
+	Provider         OptString                 `json:"provider"`
+	Retention        OptString                 `json:"retention"`
+	Licence          OptString                 `json:"licence"`
+	Endpoint         OptString                 `json:"endpoint"`
+	AuthHeader       OptString                 `json:"auth_header"`
+	CredentialSet    OptBool                   `json:"credential_set"`
+	TimeoutSeconds   OptInt                    `json:"timeout_seconds"`
+	MaxSeriesPerCall OptInt                    `json:"max_series_per_call"`
+	MaxHorizon       OptInt                    `json:"max_horizon"`
+	MinHistory       OptInt                    `json:"min_history"`
+	Levels           []int                     `json:"levels"`
+	Backtest         OptBool                   `json:"backtest"`
+	Version          OptInt                    `json:"version"`
+	TestedVersion    OptInt                    `json:"tested_version"`
+	TestedAt         OptDateTime               `json:"tested_at"`
+	TestResult       OptRemoteMethodTestResult `json:"test_result"`
+	Status           OptRemoteMethodStatus     `json:"status"`
+	UpdatedAt        OptDateTime               `json:"updated_at"`
+}
+
+// GetID returns the value of ID.
+func (s *RemoteMethod) GetID() OptUUID {
+	return s.ID
+}
+
+// GetMethodID returns the value of MethodID.
+func (s *RemoteMethod) GetMethodID() OptString {
+	return s.MethodID
+}
+
+// GetName returns the value of Name.
+func (s *RemoteMethod) GetName() OptString {
+	return s.Name
+}
+
+// GetDescription returns the value of Description.
+func (s *RemoteMethod) GetDescription() OptString {
+	return s.Description
+}
+
+// GetProvider returns the value of Provider.
+func (s *RemoteMethod) GetProvider() OptString {
+	return s.Provider
+}
+
+// GetRetention returns the value of Retention.
+func (s *RemoteMethod) GetRetention() OptString {
+	return s.Retention
+}
+
+// GetLicence returns the value of Licence.
+func (s *RemoteMethod) GetLicence() OptString {
+	return s.Licence
+}
+
+// GetEndpoint returns the value of Endpoint.
+func (s *RemoteMethod) GetEndpoint() OptString {
+	return s.Endpoint
+}
+
+// GetAuthHeader returns the value of AuthHeader.
+func (s *RemoteMethod) GetAuthHeader() OptString {
+	return s.AuthHeader
+}
+
+// GetCredentialSet returns the value of CredentialSet.
+func (s *RemoteMethod) GetCredentialSet() OptBool {
+	return s.CredentialSet
+}
+
+// GetTimeoutSeconds returns the value of TimeoutSeconds.
+func (s *RemoteMethod) GetTimeoutSeconds() OptInt {
+	return s.TimeoutSeconds
+}
+
+// GetMaxSeriesPerCall returns the value of MaxSeriesPerCall.
+func (s *RemoteMethod) GetMaxSeriesPerCall() OptInt {
+	return s.MaxSeriesPerCall
+}
+
+// GetMaxHorizon returns the value of MaxHorizon.
+func (s *RemoteMethod) GetMaxHorizon() OptInt {
+	return s.MaxHorizon
+}
+
+// GetMinHistory returns the value of MinHistory.
+func (s *RemoteMethod) GetMinHistory() OptInt {
+	return s.MinHistory
+}
+
+// GetLevels returns the value of Levels.
+func (s *RemoteMethod) GetLevels() []int {
+	return s.Levels
+}
+
+// GetBacktest returns the value of Backtest.
+func (s *RemoteMethod) GetBacktest() OptBool {
+	return s.Backtest
+}
+
+// GetVersion returns the value of Version.
+func (s *RemoteMethod) GetVersion() OptInt {
+	return s.Version
+}
+
+// GetTestedVersion returns the value of TestedVersion.
+func (s *RemoteMethod) GetTestedVersion() OptInt {
+	return s.TestedVersion
+}
+
+// GetTestedAt returns the value of TestedAt.
+func (s *RemoteMethod) GetTestedAt() OptDateTime {
+	return s.TestedAt
+}
+
+// GetTestResult returns the value of TestResult.
+func (s *RemoteMethod) GetTestResult() OptRemoteMethodTestResult {
+	return s.TestResult
+}
+
+// GetStatus returns the value of Status.
+func (s *RemoteMethod) GetStatus() OptRemoteMethodStatus {
+	return s.Status
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *RemoteMethod) GetUpdatedAt() OptDateTime {
+	return s.UpdatedAt
+}
+
+// SetID sets the value of ID.
+func (s *RemoteMethod) SetID(val OptUUID) {
+	s.ID = val
+}
+
+// SetMethodID sets the value of MethodID.
+func (s *RemoteMethod) SetMethodID(val OptString) {
+	s.MethodID = val
+}
+
+// SetName sets the value of Name.
+func (s *RemoteMethod) SetName(val OptString) {
+	s.Name = val
+}
+
+// SetDescription sets the value of Description.
+func (s *RemoteMethod) SetDescription(val OptString) {
+	s.Description = val
+}
+
+// SetProvider sets the value of Provider.
+func (s *RemoteMethod) SetProvider(val OptString) {
+	s.Provider = val
+}
+
+// SetRetention sets the value of Retention.
+func (s *RemoteMethod) SetRetention(val OptString) {
+	s.Retention = val
+}
+
+// SetLicence sets the value of Licence.
+func (s *RemoteMethod) SetLicence(val OptString) {
+	s.Licence = val
+}
+
+// SetEndpoint sets the value of Endpoint.
+func (s *RemoteMethod) SetEndpoint(val OptString) {
+	s.Endpoint = val
+}
+
+// SetAuthHeader sets the value of AuthHeader.
+func (s *RemoteMethod) SetAuthHeader(val OptString) {
+	s.AuthHeader = val
+}
+
+// SetCredentialSet sets the value of CredentialSet.
+func (s *RemoteMethod) SetCredentialSet(val OptBool) {
+	s.CredentialSet = val
+}
+
+// SetTimeoutSeconds sets the value of TimeoutSeconds.
+func (s *RemoteMethod) SetTimeoutSeconds(val OptInt) {
+	s.TimeoutSeconds = val
+}
+
+// SetMaxSeriesPerCall sets the value of MaxSeriesPerCall.
+func (s *RemoteMethod) SetMaxSeriesPerCall(val OptInt) {
+	s.MaxSeriesPerCall = val
+}
+
+// SetMaxHorizon sets the value of MaxHorizon.
+func (s *RemoteMethod) SetMaxHorizon(val OptInt) {
+	s.MaxHorizon = val
+}
+
+// SetMinHistory sets the value of MinHistory.
+func (s *RemoteMethod) SetMinHistory(val OptInt) {
+	s.MinHistory = val
+}
+
+// SetLevels sets the value of Levels.
+func (s *RemoteMethod) SetLevels(val []int) {
+	s.Levels = val
+}
+
+// SetBacktest sets the value of Backtest.
+func (s *RemoteMethod) SetBacktest(val OptBool) {
+	s.Backtest = val
+}
+
+// SetVersion sets the value of Version.
+func (s *RemoteMethod) SetVersion(val OptInt) {
+	s.Version = val
+}
+
+// SetTestedVersion sets the value of TestedVersion.
+func (s *RemoteMethod) SetTestedVersion(val OptInt) {
+	s.TestedVersion = val
+}
+
+// SetTestedAt sets the value of TestedAt.
+func (s *RemoteMethod) SetTestedAt(val OptDateTime) {
+	s.TestedAt = val
+}
+
+// SetTestResult sets the value of TestResult.
+func (s *RemoteMethod) SetTestResult(val OptRemoteMethodTestResult) {
+	s.TestResult = val
+}
+
+// SetStatus sets the value of Status.
+func (s *RemoteMethod) SetStatus(val OptRemoteMethodStatus) {
+	s.Status = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *RemoteMethod) SetUpdatedAt(val OptDateTime) {
+	s.UpdatedAt = val
+}
+
+func (*RemoteMethod) registerRemoteMethodRes() {}
+func (*RemoteMethod) restoreRemoteMethodRes()  {}
+func (*RemoteMethod) retireRemoteMethodRes()   {}
+func (*RemoteMethod) updateRemoteMethodRes()   {}
+
+// Ref: #/components/schemas/RemoteMethodCalls
+type RemoteMethodCalls struct {
+	Calls []RemoteMethodCallsCallsItem `json:"calls"`
+}
+
+// GetCalls returns the value of Calls.
+func (s *RemoteMethodCalls) GetCalls() []RemoteMethodCallsCallsItem {
+	return s.Calls
+}
+
+// SetCalls sets the value of Calls.
+func (s *RemoteMethodCalls) SetCalls(val []RemoteMethodCallsCallsItem) {
+	s.Calls = val
+}
+
+func (*RemoteMethodCalls) listRemoteMethodCallsRes() {}
+
+type RemoteMethodCallsCallsItem struct {
+	JobID    OptString   `json:"job_id"`
+	Version  OptInt      `json:"version"`
+	At       OptDateTime `json:"at"`
+	Status   OptInt      `json:"status"`
+	Ms       OptInt      `json:"ms"`
+	BytesOut OptInt      `json:"bytes_out"`
+	BytesIn  OptInt      `json:"bytes_in"`
+	Series   OptInt      `json:"series"`
+	Error    OptString   `json:"error"`
+}
+
+// GetJobID returns the value of JobID.
+func (s *RemoteMethodCallsCallsItem) GetJobID() OptString {
+	return s.JobID
+}
+
+// GetVersion returns the value of Version.
+func (s *RemoteMethodCallsCallsItem) GetVersion() OptInt {
+	return s.Version
+}
+
+// GetAt returns the value of At.
+func (s *RemoteMethodCallsCallsItem) GetAt() OptDateTime {
+	return s.At
+}
+
+// GetStatus returns the value of Status.
+func (s *RemoteMethodCallsCallsItem) GetStatus() OptInt {
+	return s.Status
+}
+
+// GetMs returns the value of Ms.
+func (s *RemoteMethodCallsCallsItem) GetMs() OptInt {
+	return s.Ms
+}
+
+// GetBytesOut returns the value of BytesOut.
+func (s *RemoteMethodCallsCallsItem) GetBytesOut() OptInt {
+	return s.BytesOut
+}
+
+// GetBytesIn returns the value of BytesIn.
+func (s *RemoteMethodCallsCallsItem) GetBytesIn() OptInt {
+	return s.BytesIn
+}
+
+// GetSeries returns the value of Series.
+func (s *RemoteMethodCallsCallsItem) GetSeries() OptInt {
+	return s.Series
+}
+
+// GetError returns the value of Error.
+func (s *RemoteMethodCallsCallsItem) GetError() OptString {
+	return s.Error
+}
+
+// SetJobID sets the value of JobID.
+func (s *RemoteMethodCallsCallsItem) SetJobID(val OptString) {
+	s.JobID = val
+}
+
+// SetVersion sets the value of Version.
+func (s *RemoteMethodCallsCallsItem) SetVersion(val OptInt) {
+	s.Version = val
+}
+
+// SetAt sets the value of At.
+func (s *RemoteMethodCallsCallsItem) SetAt(val OptDateTime) {
+	s.At = val
+}
+
+// SetStatus sets the value of Status.
+func (s *RemoteMethodCallsCallsItem) SetStatus(val OptInt) {
+	s.Status = val
+}
+
+// SetMs sets the value of Ms.
+func (s *RemoteMethodCallsCallsItem) SetMs(val OptInt) {
+	s.Ms = val
+}
+
+// SetBytesOut sets the value of BytesOut.
+func (s *RemoteMethodCallsCallsItem) SetBytesOut(val OptInt) {
+	s.BytesOut = val
+}
+
+// SetBytesIn sets the value of BytesIn.
+func (s *RemoteMethodCallsCallsItem) SetBytesIn(val OptInt) {
+	s.BytesIn = val
+}
+
+// SetSeries sets the value of Series.
+func (s *RemoteMethodCallsCallsItem) SetSeries(val OptInt) {
+	s.Series = val
+}
+
+// SetError sets the value of Error.
+func (s *RemoteMethodCallsCallsItem) SetError(val OptString) {
+	s.Error = val
+}
+
+// Ref: #/components/schemas/RemoteMethodFields
+type RemoteMethodFields struct {
+	Name        string    `json:"name"`
+	Description OptString `json:"description"`
+	// Who processes the data.
+	Provider string `json:"provider"`
+	// What the provider keeps.
+	Retention OptString `json:"retention"`
+	Licence   OptString `json:"licence"`
+	// HTTPS address that answers mvx-forecast/1.
+	Endpoint string `json:"endpoint"`
+	// The header the secret is sent in.
+	AuthHeader OptString `json:"auth_header"`
+	// The credential; empty on a change keeps the one kept.
+	Secret           OptString `json:"secret"`
+	ClearSecret      OptBool   `json:"clear_secret"`
+	TimeoutSeconds   OptInt    `json:"timeout_seconds"`
+	MaxSeriesPerCall OptInt    `json:"max_series_per_call"`
+	MaxHorizon       OptInt    `json:"max_horizon"`
+	MinHistory       OptInt    `json:"min_history"`
+	// The interval levels it gives.
+	Levels []int `json:"levels"`
+	// Whether its forecasts are backtested too (more calls).
+	Backtest OptBool `json:"backtest"`
+}
+
+// GetName returns the value of Name.
+func (s *RemoteMethodFields) GetName() string {
+	return s.Name
+}
+
+// GetDescription returns the value of Description.
+func (s *RemoteMethodFields) GetDescription() OptString {
+	return s.Description
+}
+
+// GetProvider returns the value of Provider.
+func (s *RemoteMethodFields) GetProvider() string {
+	return s.Provider
+}
+
+// GetRetention returns the value of Retention.
+func (s *RemoteMethodFields) GetRetention() OptString {
+	return s.Retention
+}
+
+// GetLicence returns the value of Licence.
+func (s *RemoteMethodFields) GetLicence() OptString {
+	return s.Licence
+}
+
+// GetEndpoint returns the value of Endpoint.
+func (s *RemoteMethodFields) GetEndpoint() string {
+	return s.Endpoint
+}
+
+// GetAuthHeader returns the value of AuthHeader.
+func (s *RemoteMethodFields) GetAuthHeader() OptString {
+	return s.AuthHeader
+}
+
+// GetSecret returns the value of Secret.
+func (s *RemoteMethodFields) GetSecret() OptString {
+	return s.Secret
+}
+
+// GetClearSecret returns the value of ClearSecret.
+func (s *RemoteMethodFields) GetClearSecret() OptBool {
+	return s.ClearSecret
+}
+
+// GetTimeoutSeconds returns the value of TimeoutSeconds.
+func (s *RemoteMethodFields) GetTimeoutSeconds() OptInt {
+	return s.TimeoutSeconds
+}
+
+// GetMaxSeriesPerCall returns the value of MaxSeriesPerCall.
+func (s *RemoteMethodFields) GetMaxSeriesPerCall() OptInt {
+	return s.MaxSeriesPerCall
+}
+
+// GetMaxHorizon returns the value of MaxHorizon.
+func (s *RemoteMethodFields) GetMaxHorizon() OptInt {
+	return s.MaxHorizon
+}
+
+// GetMinHistory returns the value of MinHistory.
+func (s *RemoteMethodFields) GetMinHistory() OptInt {
+	return s.MinHistory
+}
+
+// GetLevels returns the value of Levels.
+func (s *RemoteMethodFields) GetLevels() []int {
+	return s.Levels
+}
+
+// GetBacktest returns the value of Backtest.
+func (s *RemoteMethodFields) GetBacktest() OptBool {
+	return s.Backtest
+}
+
+// SetName sets the value of Name.
+func (s *RemoteMethodFields) SetName(val string) {
+	s.Name = val
+}
+
+// SetDescription sets the value of Description.
+func (s *RemoteMethodFields) SetDescription(val OptString) {
+	s.Description = val
+}
+
+// SetProvider sets the value of Provider.
+func (s *RemoteMethodFields) SetProvider(val string) {
+	s.Provider = val
+}
+
+// SetRetention sets the value of Retention.
+func (s *RemoteMethodFields) SetRetention(val OptString) {
+	s.Retention = val
+}
+
+// SetLicence sets the value of Licence.
+func (s *RemoteMethodFields) SetLicence(val OptString) {
+	s.Licence = val
+}
+
+// SetEndpoint sets the value of Endpoint.
+func (s *RemoteMethodFields) SetEndpoint(val string) {
+	s.Endpoint = val
+}
+
+// SetAuthHeader sets the value of AuthHeader.
+func (s *RemoteMethodFields) SetAuthHeader(val OptString) {
+	s.AuthHeader = val
+}
+
+// SetSecret sets the value of Secret.
+func (s *RemoteMethodFields) SetSecret(val OptString) {
+	s.Secret = val
+}
+
+// SetClearSecret sets the value of ClearSecret.
+func (s *RemoteMethodFields) SetClearSecret(val OptBool) {
+	s.ClearSecret = val
+}
+
+// SetTimeoutSeconds sets the value of TimeoutSeconds.
+func (s *RemoteMethodFields) SetTimeoutSeconds(val OptInt) {
+	s.TimeoutSeconds = val
+}
+
+// SetMaxSeriesPerCall sets the value of MaxSeriesPerCall.
+func (s *RemoteMethodFields) SetMaxSeriesPerCall(val OptInt) {
+	s.MaxSeriesPerCall = val
+}
+
+// SetMaxHorizon sets the value of MaxHorizon.
+func (s *RemoteMethodFields) SetMaxHorizon(val OptInt) {
+	s.MaxHorizon = val
+}
+
+// SetMinHistory sets the value of MinHistory.
+func (s *RemoteMethodFields) SetMinHistory(val OptInt) {
+	s.MinHistory = val
+}
+
+// SetLevels sets the value of Levels.
+func (s *RemoteMethodFields) SetLevels(val []int) {
+	s.Levels = val
+}
+
+// SetBacktest sets the value of Backtest.
+func (s *RemoteMethodFields) SetBacktest(val OptBool) {
+	s.Backtest = val
+}
+
+type RemoteMethodStatus string
+
+const (
+	RemoteMethodStatusActive  RemoteMethodStatus = "active"
+	RemoteMethodStatusRetired RemoteMethodStatus = "retired"
+)
+
+// AllValues returns all RemoteMethodStatus values.
+func (RemoteMethodStatus) AllValues() []RemoteMethodStatus {
+	return []RemoteMethodStatus{
+		RemoteMethodStatusActive,
+		RemoteMethodStatusRetired,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s RemoteMethodStatus) MarshalText() ([]byte, error) {
+	switch s {
+	case RemoteMethodStatusActive:
+		return []byte(s), nil
+	case RemoteMethodStatusRetired:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *RemoteMethodStatus) UnmarshalText(data []byte) error {
+	switch RemoteMethodStatus(data) {
+	case RemoteMethodStatusActive:
+		*s = RemoteMethodStatusActive
+		return nil
+	case RemoteMethodStatusRetired:
+		*s = RemoteMethodStatusRetired
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// Ref: #/components/schemas/RemoteMethodTestAnswer
+type RemoteMethodTestAnswer struct {
+	Passed       OptBool                         `json:"passed"`
+	Result       OptRemoteMethodTestAnswerResult `json:"result"`
+	RemoteMethod OptRemoteMethod                 `json:"remote_method"`
+}
+
+// GetPassed returns the value of Passed.
+func (s *RemoteMethodTestAnswer) GetPassed() OptBool {
+	return s.Passed
+}
+
+// GetResult returns the value of Result.
+func (s *RemoteMethodTestAnswer) GetResult() OptRemoteMethodTestAnswerResult {
+	return s.Result
+}
+
+// GetRemoteMethod returns the value of RemoteMethod.
+func (s *RemoteMethodTestAnswer) GetRemoteMethod() OptRemoteMethod {
+	return s.RemoteMethod
+}
+
+// SetPassed sets the value of Passed.
+func (s *RemoteMethodTestAnswer) SetPassed(val OptBool) {
+	s.Passed = val
+}
+
+// SetResult sets the value of Result.
+func (s *RemoteMethodTestAnswer) SetResult(val OptRemoteMethodTestAnswerResult) {
+	s.Result = val
+}
+
+// SetRemoteMethod sets the value of RemoteMethod.
+func (s *RemoteMethodTestAnswer) SetRemoteMethod(val OptRemoteMethod) {
+	s.RemoteMethod = val
+}
+
+func (*RemoteMethodTestAnswer) testRemoteMethodRes() {}
+
+type RemoteMethodTestAnswerResult map[string]jx.Raw
+
+func (s *RemoteMethodTestAnswerResult) init() RemoteMethodTestAnswerResult {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+type RemoteMethodTestResult map[string]jx.Raw
+
+func (s *RemoteMethodTestResult) init() RemoteMethodTestResult {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
 
 type RemoveAdminUserFromTenantBadRequest Error
 
@@ -39334,6 +47072,21 @@ func (s *RemoveAdminUserRoleOK) SetStatus(val OptString) {
 
 func (*RemoveAdminUserRoleOK) removeAdminUserRoleRes() {}
 
+// RemoveAdvisorDocumentForbidden is response for RemoveAdvisorDocument operation.
+type RemoveAdvisorDocumentForbidden struct{}
+
+func (*RemoveAdvisorDocumentForbidden) removeAdvisorDocumentRes() {}
+
+// RemoveAdvisorDocumentNotFound is response for RemoveAdvisorDocument operation.
+type RemoveAdvisorDocumentNotFound struct{}
+
+func (*RemoveAdvisorDocumentNotFound) removeAdvisorDocumentRes() {}
+
+// RemoveApplicationAdvisorKeyForbidden is response for RemoveApplicationAdvisorKey operation.
+type RemoveApplicationAdvisorKeyForbidden struct{}
+
+func (*RemoveApplicationAdvisorKeyForbidden) removeApplicationAdvisorKeyRes() {}
+
 type RemoveBARoleMemberForbidden Error
 
 func (*RemoveBARoleMemberForbidden) removeBARoleMemberRes() {}
@@ -39402,6 +47155,43 @@ func (*RemoveLicenseConflict) removeLicenseRes() {}
 type RemoveSsoForbidden struct{}
 
 func (*RemoveSsoForbidden) removeSsoRes() {}
+
+// RemoveTenantAdvisorKeyForbidden is response for RemoveTenantAdvisorKey operation.
+type RemoveTenantAdvisorKeyForbidden struct{}
+
+func (*RemoveTenantAdvisorKeyForbidden) removeTenantAdvisorKeyRes() {}
+
+// RenameAdvisorConversationNotFound is response for RenameAdvisorConversation operation.
+type RenameAdvisorConversationNotFound struct{}
+
+func (*RenameAdvisorConversationNotFound) renameAdvisorConversationRes() {}
+
+type RenameAdvisorConversationOK map[string]jx.Raw
+
+func (s *RenameAdvisorConversationOK) init() RenameAdvisorConversationOK {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+func (*RenameAdvisorConversationOK) renameAdvisorConversationRes() {}
+
+type RenameAdvisorConversationReq struct {
+	Title OptString `json:"title"`
+}
+
+// GetTitle returns the value of Title.
+func (s *RenameAdvisorConversationReq) GetTitle() OptString {
+	return s.Title
+}
+
+// SetTitle sets the value of Title.
+func (s *RenameAdvisorConversationReq) SetTitle(val OptString) {
+	s.Title = val
+}
 
 type RenameAiSessionBadRequest Error
 
@@ -39877,6 +47667,46 @@ func (*ResetAdminUserTwoStepOK) resetAdminUserTwoStepRes() {}
 type RestoreAiSessionNotFound struct{}
 
 func (*RestoreAiSessionNotFound) restoreAiSessionRes() {}
+
+// RestoreCustomMethodForbidden is response for RestoreCustomMethod operation.
+type RestoreCustomMethodForbidden struct{}
+
+func (*RestoreCustomMethodForbidden) restoreCustomMethodRes() {}
+
+// RestoreCustomMethodNotFound is response for RestoreCustomMethod operation.
+type RestoreCustomMethodNotFound struct{}
+
+func (*RestoreCustomMethodNotFound) restoreCustomMethodRes() {}
+
+// RestoreRemoteMethodForbidden is response for RestoreRemoteMethod operation.
+type RestoreRemoteMethodForbidden struct{}
+
+func (*RestoreRemoteMethodForbidden) restoreRemoteMethodRes() {}
+
+// RestoreRemoteMethodNotFound is response for RestoreRemoteMethod operation.
+type RestoreRemoteMethodNotFound struct{}
+
+func (*RestoreRemoteMethodNotFound) restoreRemoteMethodRes() {}
+
+// RetireCustomMethodForbidden is response for RetireCustomMethod operation.
+type RetireCustomMethodForbidden struct{}
+
+func (*RetireCustomMethodForbidden) retireCustomMethodRes() {}
+
+// RetireCustomMethodNotFound is response for RetireCustomMethod operation.
+type RetireCustomMethodNotFound struct{}
+
+func (*RetireCustomMethodNotFound) retireCustomMethodRes() {}
+
+// RetireRemoteMethodForbidden is response for RetireRemoteMethod operation.
+type RetireRemoteMethodForbidden struct{}
+
+func (*RetireRemoteMethodForbidden) retireRemoteMethodRes() {}
+
+// RetireRemoteMethodNotFound is response for RetireRemoteMethod operation.
+type RetireRemoteMethodNotFound struct{}
+
+func (*RetireRemoteMethodNotFound) retireRemoteMethodRes() {}
 
 // RevokeAPITokenForbidden is response for RevokeAPIToken operation.
 type RevokeAPITokenForbidden struct{}
@@ -40484,6 +48314,54 @@ func (s *SaveAiSettingsOK) SetStatus(val OptString) {
 	s.Status = val
 }
 
+// SaveForecastWidgetPresetOK is response for SaveForecastWidgetPreset operation.
+type SaveForecastWidgetPresetOK struct{}
+
+type SaveForecastWidgetPresetReq struct {
+	Name     string            `json:"name"`
+	Settings ForecastWidgetRun `json:"settings"`
+}
+
+// GetName returns the value of Name.
+func (s *SaveForecastWidgetPresetReq) GetName() string {
+	return s.Name
+}
+
+// GetSettings returns the value of Settings.
+func (s *SaveForecastWidgetPresetReq) GetSettings() ForecastWidgetRun {
+	return s.Settings
+}
+
+// SetName sets the value of Name.
+func (s *SaveForecastWidgetPresetReq) SetName(val string) {
+	s.Name = val
+}
+
+// SetSettings sets the value of Settings.
+func (s *SaveForecastWidgetPresetReq) SetSettings(val ForecastWidgetRun) {
+	s.Settings = val
+}
+
+// SaveForecastWidgetRunConflict is response for SaveForecastWidgetRun operation.
+type SaveForecastWidgetRunConflict struct{}
+
+func (*SaveForecastWidgetRunConflict) saveForecastWidgetRunRes() {}
+
+// SaveForecastWidgetRunOK is response for SaveForecastWidgetRun operation.
+type SaveForecastWidgetRunOK struct{}
+
+func (*SaveForecastWidgetRunOK) saveForecastWidgetRunRes() {}
+
+// SaveForecastWidgetRunRequestEntityTooLarge is response for SaveForecastWidgetRun operation.
+type SaveForecastWidgetRunRequestEntityTooLarge struct{}
+
+func (*SaveForecastWidgetRunRequestEntityTooLarge) saveForecastWidgetRunRes() {}
+
+// SaveForecastWidgetRunUnprocessableEntity is response for SaveForecastWidgetRun operation.
+type SaveForecastWidgetRunUnprocessableEntity struct{}
+
+func (*SaveForecastWidgetRunUnprocessableEntity) saveForecastWidgetRunRes() {}
+
 type SaveIntegrationTemplateBadRequest Error
 
 func (*SaveIntegrationTemplateBadRequest) saveIntegrationTemplateRes() {}
@@ -40540,6 +48418,34 @@ func (s *SaveIntegrationTemplateReq) SetIntegrationID(val uuid.UUID) {
 func (s *SaveIntegrationTemplateReq) SetName(val OptString) {
 	s.Name = val
 }
+
+// SaveOptimisationWidgetRunConflict is response for SaveOptimisationWidgetRun operation.
+type SaveOptimisationWidgetRunConflict struct{}
+
+func (*SaveOptimisationWidgetRunConflict) saveOptimisationWidgetRunRes() {}
+
+type SaveOptimisationWidgetRunOK map[string]jx.Raw
+
+func (s *SaveOptimisationWidgetRunOK) init() SaveOptimisationWidgetRunOK {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+func (*SaveOptimisationWidgetRunOK) saveOptimisationWidgetRunRes() {}
+
+// SaveOptimisationWidgetRunRequestEntityTooLarge is response for SaveOptimisationWidgetRun operation.
+type SaveOptimisationWidgetRunRequestEntityTooLarge struct{}
+
+func (*SaveOptimisationWidgetRunRequestEntityTooLarge) saveOptimisationWidgetRunRes() {}
+
+// SaveOptimisationWidgetRunUnprocessableEntity is response for SaveOptimisationWidgetRun operation.
+type SaveOptimisationWidgetRunUnprocessableEntity struct{}
+
+func (*SaveOptimisationWidgetRunUnprocessableEntity) saveOptimisationWidgetRunRes() {}
 
 // Returned when the widget's chart_type is scatter.
 // Ref: #/components/schemas/ScatterChartData
@@ -41741,6 +49647,934 @@ func (s *SendNotificationTestMailOK) SetSentTo(val string) {
 
 func (*SendNotificationTestMailOK) sendNotificationTestMailRes() {}
 
+// Ref: #/components/schemas/ServiceJob
+type ServiceJob struct {
+	ID            OptUUID              `json:"id"`
+	Service       OptServiceJobService `json:"service"`
+	Kind          OptString            `json:"kind"`
+	ApplicationID OptUUID              `json:"application_id"`
+	ModelID       OptUUID              `json:"model_id"`
+	RevisionID    OptUUID              `json:"revision_id"`
+	// The revision it read from, and saves into.
+	RevisionName    OptString             `json:"revision_name"`
+	RequestedBy     OptUUID               `json:"requested_by"`
+	Actions         []string              `json:"actions"`
+	TriggerType     OptString             `json:"trigger_type"`
+	Input           OptServiceJobInput    `json:"input"`
+	Status          OptServiceJobStatus   `json:"status"`
+	CancelRequested OptBool               `json:"cancel_requested"`
+	AttemptCount    OptInt                `json:"attempt_count"`
+	MaxAttempts     OptInt                `json:"max_attempts"`
+	Progress        OptServiceJobProgress `json:"progress"`
+	Result          OptServiceJobResult   `json:"result"`
+	ErrorCode       OptString             `json:"error_code"`
+	Error           OptString             `json:"error"`
+	CreatedAt       OptDateTime           `json:"created_at"`
+	StartedAt       OptDateTime           `json:"started_at"`
+	FinishedAt      OptDateTime           `json:"finished_at"`
+	// When its worker last read the model's values: its result learnt from the data as of then.
+	DataReadAt     OptDateTime `json:"data_read_at"`
+	IdempotencyKey OptString   `json:"idempotency_key"`
+	// The Forecast widget it was started from.
+	SourceWidgetID OptUUID `json:"source_widget_id"`
+	// The methods, reconciliation and solver it needs: only a worker whose library holds them all claims
+	// it.
+	Requires []string `json:"requires"`
+	// Where its result was saved, oldest first, each with when the run was queued, started, read its
+	// data and finished, and its revision.
+	Applications []ServiceJobApplicationsItem `json:"applications"`
+	// For a job automation started: what the gateway does once it ends (save, move a workflow on, end a
+	// rule's run).
+	FollowUp      OptServiceJobFollowUp      `json:"follow_up"`
+	FollowUpState OptServiceJobFollowUpState `json:"follow_up_state"`
+	// What came of the follow-up.
+	FollowUpNote  OptString        `json:"follow_up_note"`
+	ServiceStatus OptServiceStatus `json:"service_status"`
+}
+
+// GetID returns the value of ID.
+func (s *ServiceJob) GetID() OptUUID {
+	return s.ID
+}
+
+// GetService returns the value of Service.
+func (s *ServiceJob) GetService() OptServiceJobService {
+	return s.Service
+}
+
+// GetKind returns the value of Kind.
+func (s *ServiceJob) GetKind() OptString {
+	return s.Kind
+}
+
+// GetApplicationID returns the value of ApplicationID.
+func (s *ServiceJob) GetApplicationID() OptUUID {
+	return s.ApplicationID
+}
+
+// GetModelID returns the value of ModelID.
+func (s *ServiceJob) GetModelID() OptUUID {
+	return s.ModelID
+}
+
+// GetRevisionID returns the value of RevisionID.
+func (s *ServiceJob) GetRevisionID() OptUUID {
+	return s.RevisionID
+}
+
+// GetRevisionName returns the value of RevisionName.
+func (s *ServiceJob) GetRevisionName() OptString {
+	return s.RevisionName
+}
+
+// GetRequestedBy returns the value of RequestedBy.
+func (s *ServiceJob) GetRequestedBy() OptUUID {
+	return s.RequestedBy
+}
+
+// GetActions returns the value of Actions.
+func (s *ServiceJob) GetActions() []string {
+	return s.Actions
+}
+
+// GetTriggerType returns the value of TriggerType.
+func (s *ServiceJob) GetTriggerType() OptString {
+	return s.TriggerType
+}
+
+// GetInput returns the value of Input.
+func (s *ServiceJob) GetInput() OptServiceJobInput {
+	return s.Input
+}
+
+// GetStatus returns the value of Status.
+func (s *ServiceJob) GetStatus() OptServiceJobStatus {
+	return s.Status
+}
+
+// GetCancelRequested returns the value of CancelRequested.
+func (s *ServiceJob) GetCancelRequested() OptBool {
+	return s.CancelRequested
+}
+
+// GetAttemptCount returns the value of AttemptCount.
+func (s *ServiceJob) GetAttemptCount() OptInt {
+	return s.AttemptCount
+}
+
+// GetMaxAttempts returns the value of MaxAttempts.
+func (s *ServiceJob) GetMaxAttempts() OptInt {
+	return s.MaxAttempts
+}
+
+// GetProgress returns the value of Progress.
+func (s *ServiceJob) GetProgress() OptServiceJobProgress {
+	return s.Progress
+}
+
+// GetResult returns the value of Result.
+func (s *ServiceJob) GetResult() OptServiceJobResult {
+	return s.Result
+}
+
+// GetErrorCode returns the value of ErrorCode.
+func (s *ServiceJob) GetErrorCode() OptString {
+	return s.ErrorCode
+}
+
+// GetError returns the value of Error.
+func (s *ServiceJob) GetError() OptString {
+	return s.Error
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *ServiceJob) GetCreatedAt() OptDateTime {
+	return s.CreatedAt
+}
+
+// GetStartedAt returns the value of StartedAt.
+func (s *ServiceJob) GetStartedAt() OptDateTime {
+	return s.StartedAt
+}
+
+// GetFinishedAt returns the value of FinishedAt.
+func (s *ServiceJob) GetFinishedAt() OptDateTime {
+	return s.FinishedAt
+}
+
+// GetDataReadAt returns the value of DataReadAt.
+func (s *ServiceJob) GetDataReadAt() OptDateTime {
+	return s.DataReadAt
+}
+
+// GetIdempotencyKey returns the value of IdempotencyKey.
+func (s *ServiceJob) GetIdempotencyKey() OptString {
+	return s.IdempotencyKey
+}
+
+// GetSourceWidgetID returns the value of SourceWidgetID.
+func (s *ServiceJob) GetSourceWidgetID() OptUUID {
+	return s.SourceWidgetID
+}
+
+// GetRequires returns the value of Requires.
+func (s *ServiceJob) GetRequires() []string {
+	return s.Requires
+}
+
+// GetApplications returns the value of Applications.
+func (s *ServiceJob) GetApplications() []ServiceJobApplicationsItem {
+	return s.Applications
+}
+
+// GetFollowUp returns the value of FollowUp.
+func (s *ServiceJob) GetFollowUp() OptServiceJobFollowUp {
+	return s.FollowUp
+}
+
+// GetFollowUpState returns the value of FollowUpState.
+func (s *ServiceJob) GetFollowUpState() OptServiceJobFollowUpState {
+	return s.FollowUpState
+}
+
+// GetFollowUpNote returns the value of FollowUpNote.
+func (s *ServiceJob) GetFollowUpNote() OptString {
+	return s.FollowUpNote
+}
+
+// GetServiceStatus returns the value of ServiceStatus.
+func (s *ServiceJob) GetServiceStatus() OptServiceStatus {
+	return s.ServiceStatus
+}
+
+// SetID sets the value of ID.
+func (s *ServiceJob) SetID(val OptUUID) {
+	s.ID = val
+}
+
+// SetService sets the value of Service.
+func (s *ServiceJob) SetService(val OptServiceJobService) {
+	s.Service = val
+}
+
+// SetKind sets the value of Kind.
+func (s *ServiceJob) SetKind(val OptString) {
+	s.Kind = val
+}
+
+// SetApplicationID sets the value of ApplicationID.
+func (s *ServiceJob) SetApplicationID(val OptUUID) {
+	s.ApplicationID = val
+}
+
+// SetModelID sets the value of ModelID.
+func (s *ServiceJob) SetModelID(val OptUUID) {
+	s.ModelID = val
+}
+
+// SetRevisionID sets the value of RevisionID.
+func (s *ServiceJob) SetRevisionID(val OptUUID) {
+	s.RevisionID = val
+}
+
+// SetRevisionName sets the value of RevisionName.
+func (s *ServiceJob) SetRevisionName(val OptString) {
+	s.RevisionName = val
+}
+
+// SetRequestedBy sets the value of RequestedBy.
+func (s *ServiceJob) SetRequestedBy(val OptUUID) {
+	s.RequestedBy = val
+}
+
+// SetActions sets the value of Actions.
+func (s *ServiceJob) SetActions(val []string) {
+	s.Actions = val
+}
+
+// SetTriggerType sets the value of TriggerType.
+func (s *ServiceJob) SetTriggerType(val OptString) {
+	s.TriggerType = val
+}
+
+// SetInput sets the value of Input.
+func (s *ServiceJob) SetInput(val OptServiceJobInput) {
+	s.Input = val
+}
+
+// SetStatus sets the value of Status.
+func (s *ServiceJob) SetStatus(val OptServiceJobStatus) {
+	s.Status = val
+}
+
+// SetCancelRequested sets the value of CancelRequested.
+func (s *ServiceJob) SetCancelRequested(val OptBool) {
+	s.CancelRequested = val
+}
+
+// SetAttemptCount sets the value of AttemptCount.
+func (s *ServiceJob) SetAttemptCount(val OptInt) {
+	s.AttemptCount = val
+}
+
+// SetMaxAttempts sets the value of MaxAttempts.
+func (s *ServiceJob) SetMaxAttempts(val OptInt) {
+	s.MaxAttempts = val
+}
+
+// SetProgress sets the value of Progress.
+func (s *ServiceJob) SetProgress(val OptServiceJobProgress) {
+	s.Progress = val
+}
+
+// SetResult sets the value of Result.
+func (s *ServiceJob) SetResult(val OptServiceJobResult) {
+	s.Result = val
+}
+
+// SetErrorCode sets the value of ErrorCode.
+func (s *ServiceJob) SetErrorCode(val OptString) {
+	s.ErrorCode = val
+}
+
+// SetError sets the value of Error.
+func (s *ServiceJob) SetError(val OptString) {
+	s.Error = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *ServiceJob) SetCreatedAt(val OptDateTime) {
+	s.CreatedAt = val
+}
+
+// SetStartedAt sets the value of StartedAt.
+func (s *ServiceJob) SetStartedAt(val OptDateTime) {
+	s.StartedAt = val
+}
+
+// SetFinishedAt sets the value of FinishedAt.
+func (s *ServiceJob) SetFinishedAt(val OptDateTime) {
+	s.FinishedAt = val
+}
+
+// SetDataReadAt sets the value of DataReadAt.
+func (s *ServiceJob) SetDataReadAt(val OptDateTime) {
+	s.DataReadAt = val
+}
+
+// SetIdempotencyKey sets the value of IdempotencyKey.
+func (s *ServiceJob) SetIdempotencyKey(val OptString) {
+	s.IdempotencyKey = val
+}
+
+// SetSourceWidgetID sets the value of SourceWidgetID.
+func (s *ServiceJob) SetSourceWidgetID(val OptUUID) {
+	s.SourceWidgetID = val
+}
+
+// SetRequires sets the value of Requires.
+func (s *ServiceJob) SetRequires(val []string) {
+	s.Requires = val
+}
+
+// SetApplications sets the value of Applications.
+func (s *ServiceJob) SetApplications(val []ServiceJobApplicationsItem) {
+	s.Applications = val
+}
+
+// SetFollowUp sets the value of FollowUp.
+func (s *ServiceJob) SetFollowUp(val OptServiceJobFollowUp) {
+	s.FollowUp = val
+}
+
+// SetFollowUpState sets the value of FollowUpState.
+func (s *ServiceJob) SetFollowUpState(val OptServiceJobFollowUpState) {
+	s.FollowUpState = val
+}
+
+// SetFollowUpNote sets the value of FollowUpNote.
+func (s *ServiceJob) SetFollowUpNote(val OptString) {
+	s.FollowUpNote = val
+}
+
+// SetServiceStatus sets the value of ServiceStatus.
+func (s *ServiceJob) SetServiceStatus(val OptServiceStatus) {
+	s.ServiceStatus = val
+}
+
+func (*ServiceJob) startForecastWidgetRunRes() {}
+
+type ServiceJobApplicationsItem map[string]jx.Raw
+
+func (s *ServiceJobApplicationsItem) init() ServiceJobApplicationsItem {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+// For a job automation started: what the gateway does once it ends (save, move a workflow on, end a
+// rule's run).
+type ServiceJobFollowUp map[string]jx.Raw
+
+func (s *ServiceJobFollowUp) init() ServiceJobFollowUp {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+type ServiceJobFollowUpState string
+
+const (
+	ServiceJobFollowUpStateEmpty   ServiceJobFollowUpState = ""
+	ServiceJobFollowUpStatePending ServiceJobFollowUpState = "pending"
+	ServiceJobFollowUpStateRunning ServiceJobFollowUpState = "running"
+	ServiceJobFollowUpStateDone    ServiceJobFollowUpState = "done"
+	ServiceJobFollowUpStateFailed  ServiceJobFollowUpState = "failed"
+)
+
+// AllValues returns all ServiceJobFollowUpState values.
+func (ServiceJobFollowUpState) AllValues() []ServiceJobFollowUpState {
+	return []ServiceJobFollowUpState{
+		ServiceJobFollowUpStateEmpty,
+		ServiceJobFollowUpStatePending,
+		ServiceJobFollowUpStateRunning,
+		ServiceJobFollowUpStateDone,
+		ServiceJobFollowUpStateFailed,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ServiceJobFollowUpState) MarshalText() ([]byte, error) {
+	switch s {
+	case ServiceJobFollowUpStateEmpty:
+		return []byte(s), nil
+	case ServiceJobFollowUpStatePending:
+		return []byte(s), nil
+	case ServiceJobFollowUpStateRunning:
+		return []byte(s), nil
+	case ServiceJobFollowUpStateDone:
+		return []byte(s), nil
+	case ServiceJobFollowUpStateFailed:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ServiceJobFollowUpState) UnmarshalText(data []byte) error {
+	switch ServiceJobFollowUpState(data) {
+	case ServiceJobFollowUpStateEmpty:
+		*s = ServiceJobFollowUpStateEmpty
+		return nil
+	case ServiceJobFollowUpStatePending:
+		*s = ServiceJobFollowUpStatePending
+		return nil
+	case ServiceJobFollowUpStateRunning:
+		*s = ServiceJobFollowUpStateRunning
+		return nil
+	case ServiceJobFollowUpStateDone:
+		*s = ServiceJobFollowUpStateDone
+		return nil
+	case ServiceJobFollowUpStateFailed:
+		*s = ServiceJobFollowUpStateFailed
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+type ServiceJobInput map[string]jx.Raw
+
+func (s *ServiceJobInput) init() ServiceJobInput {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+// Ref: #/components/schemas/ServiceJobLimits
+type ServiceJobLimits struct {
+	// The installation's limits (SERVICE_MAX_OPEN_JOBS_PER_USER, SERVICE_MAX_OPEN_JOBS_PER_TENANT).
+	Installation ServiceJobLimitsInstallation   `json:"installation"`
+	Services     []ServiceJobLimitsServicesItem `json:"services"`
+	Scope        ServiceJobLimitsScope          `json:"scope"`
+}
+
+// GetInstallation returns the value of Installation.
+func (s *ServiceJobLimits) GetInstallation() ServiceJobLimitsInstallation {
+	return s.Installation
+}
+
+// GetServices returns the value of Services.
+func (s *ServiceJobLimits) GetServices() []ServiceJobLimitsServicesItem {
+	return s.Services
+}
+
+// GetScope returns the value of Scope.
+func (s *ServiceJobLimits) GetScope() ServiceJobLimitsScope {
+	return s.Scope
+}
+
+// SetInstallation sets the value of Installation.
+func (s *ServiceJobLimits) SetInstallation(val ServiceJobLimitsInstallation) {
+	s.Installation = val
+}
+
+// SetServices sets the value of Services.
+func (s *ServiceJobLimits) SetServices(val []ServiceJobLimitsServicesItem) {
+	s.Services = val
+}
+
+// SetScope sets the value of Scope.
+func (s *ServiceJobLimits) SetScope(val ServiceJobLimitsScope) {
+	s.Scope = val
+}
+
+func (*ServiceJobLimits) getServiceJobLimitsRes()    {}
+func (*ServiceJobLimits) updateServiceJobLimitsRes() {}
+
+// The installation's limits (SERVICE_MAX_OPEN_JOBS_PER_USER, SERVICE_MAX_OPEN_JOBS_PER_TENANT).
+type ServiceJobLimitsInstallation struct {
+	MaxOpenPerUser   OptInt `json:"max_open_per_user"`
+	MaxOpenPerTenant OptInt `json:"max_open_per_tenant"`
+}
+
+// GetMaxOpenPerUser returns the value of MaxOpenPerUser.
+func (s *ServiceJobLimitsInstallation) GetMaxOpenPerUser() OptInt {
+	return s.MaxOpenPerUser
+}
+
+// GetMaxOpenPerTenant returns the value of MaxOpenPerTenant.
+func (s *ServiceJobLimitsInstallation) GetMaxOpenPerTenant() OptInt {
+	return s.MaxOpenPerTenant
+}
+
+// SetMaxOpenPerUser sets the value of MaxOpenPerUser.
+func (s *ServiceJobLimitsInstallation) SetMaxOpenPerUser(val OptInt) {
+	s.MaxOpenPerUser = val
+}
+
+// SetMaxOpenPerTenant sets the value of MaxOpenPerTenant.
+func (s *ServiceJobLimitsInstallation) SetMaxOpenPerTenant(val OptInt) {
+	s.MaxOpenPerTenant = val
+}
+
+type ServiceJobLimitsScope map[string]jx.Raw
+
+func (s *ServiceJobLimitsScope) init() ServiceJobLimitsScope {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+type ServiceJobLimitsServicesItem struct {
+	Service   OptString `json:"service"`
+	Name      OptString `json:"name"`
+	Installed OptBool   `json:"installed"`
+	// The tenant's own limits; null is the installation's.
+	Own OptServiceJobLimitsServicesItemOwn `json:"own"`
+	// What counts now for one person.
+	MaxOpenPerUser OptInt `json:"max_open_per_user"`
+	// What counts now for the whole tenant.
+	MaxOpenPerTenant OptInt `json:"max_open_per_tenant"`
+	// The tenant's jobs of this service waiting or running now.
+	OpenNow OptInt `json:"open_now"`
+}
+
+// GetService returns the value of Service.
+func (s *ServiceJobLimitsServicesItem) GetService() OptString {
+	return s.Service
+}
+
+// GetName returns the value of Name.
+func (s *ServiceJobLimitsServicesItem) GetName() OptString {
+	return s.Name
+}
+
+// GetInstalled returns the value of Installed.
+func (s *ServiceJobLimitsServicesItem) GetInstalled() OptBool {
+	return s.Installed
+}
+
+// GetOwn returns the value of Own.
+func (s *ServiceJobLimitsServicesItem) GetOwn() OptServiceJobLimitsServicesItemOwn {
+	return s.Own
+}
+
+// GetMaxOpenPerUser returns the value of MaxOpenPerUser.
+func (s *ServiceJobLimitsServicesItem) GetMaxOpenPerUser() OptInt {
+	return s.MaxOpenPerUser
+}
+
+// GetMaxOpenPerTenant returns the value of MaxOpenPerTenant.
+func (s *ServiceJobLimitsServicesItem) GetMaxOpenPerTenant() OptInt {
+	return s.MaxOpenPerTenant
+}
+
+// GetOpenNow returns the value of OpenNow.
+func (s *ServiceJobLimitsServicesItem) GetOpenNow() OptInt {
+	return s.OpenNow
+}
+
+// SetService sets the value of Service.
+func (s *ServiceJobLimitsServicesItem) SetService(val OptString) {
+	s.Service = val
+}
+
+// SetName sets the value of Name.
+func (s *ServiceJobLimitsServicesItem) SetName(val OptString) {
+	s.Name = val
+}
+
+// SetInstalled sets the value of Installed.
+func (s *ServiceJobLimitsServicesItem) SetInstalled(val OptBool) {
+	s.Installed = val
+}
+
+// SetOwn sets the value of Own.
+func (s *ServiceJobLimitsServicesItem) SetOwn(val OptServiceJobLimitsServicesItemOwn) {
+	s.Own = val
+}
+
+// SetMaxOpenPerUser sets the value of MaxOpenPerUser.
+func (s *ServiceJobLimitsServicesItem) SetMaxOpenPerUser(val OptInt) {
+	s.MaxOpenPerUser = val
+}
+
+// SetMaxOpenPerTenant sets the value of MaxOpenPerTenant.
+func (s *ServiceJobLimitsServicesItem) SetMaxOpenPerTenant(val OptInt) {
+	s.MaxOpenPerTenant = val
+}
+
+// SetOpenNow sets the value of OpenNow.
+func (s *ServiceJobLimitsServicesItem) SetOpenNow(val OptInt) {
+	s.OpenNow = val
+}
+
+// The tenant's own limits; null is the installation's.
+type ServiceJobLimitsServicesItemOwn struct {
+	MaxOpenPerUser   OptNilInt `json:"max_open_per_user"`
+	MaxOpenPerTenant OptNilInt `json:"max_open_per_tenant"`
+}
+
+// GetMaxOpenPerUser returns the value of MaxOpenPerUser.
+func (s *ServiceJobLimitsServicesItemOwn) GetMaxOpenPerUser() OptNilInt {
+	return s.MaxOpenPerUser
+}
+
+// GetMaxOpenPerTenant returns the value of MaxOpenPerTenant.
+func (s *ServiceJobLimitsServicesItemOwn) GetMaxOpenPerTenant() OptNilInt {
+	return s.MaxOpenPerTenant
+}
+
+// SetMaxOpenPerUser sets the value of MaxOpenPerUser.
+func (s *ServiceJobLimitsServicesItemOwn) SetMaxOpenPerUser(val OptNilInt) {
+	s.MaxOpenPerUser = val
+}
+
+// SetMaxOpenPerTenant sets the value of MaxOpenPerTenant.
+func (s *ServiceJobLimitsServicesItemOwn) SetMaxOpenPerTenant(val OptNilInt) {
+	s.MaxOpenPerTenant = val
+}
+
+type ServiceJobProgress map[string]jx.Raw
+
+func (s *ServiceJobProgress) init() ServiceJobProgress {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+type ServiceJobResult map[string]jx.Raw
+
+func (s *ServiceJobResult) init() ServiceJobResult {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+type ServiceJobService string
+
+const (
+	ServiceJobServiceForecasting ServiceJobService = "forecasting"
+	ServiceJobServiceAdvisor     ServiceJobService = "advisor"
+)
+
+// AllValues returns all ServiceJobService values.
+func (ServiceJobService) AllValues() []ServiceJobService {
+	return []ServiceJobService{
+		ServiceJobServiceForecasting,
+		ServiceJobServiceAdvisor,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ServiceJobService) MarshalText() ([]byte, error) {
+	switch s {
+	case ServiceJobServiceForecasting:
+		return []byte(s), nil
+	case ServiceJobServiceAdvisor:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ServiceJobService) UnmarshalText(data []byte) error {
+	switch ServiceJobService(data) {
+	case ServiceJobServiceForecasting:
+		*s = ServiceJobServiceForecasting
+		return nil
+	case ServiceJobServiceAdvisor:
+		*s = ServiceJobServiceAdvisor
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+type ServiceJobStatus string
+
+const (
+	ServiceJobStatusQueued    ServiceJobStatus = "queued"
+	ServiceJobStatusRunning   ServiceJobStatus = "running"
+	ServiceJobStatusSucceeded ServiceJobStatus = "succeeded"
+	ServiceJobStatusFailed    ServiceJobStatus = "failed"
+	ServiceJobStatusCancelled ServiceJobStatus = "cancelled"
+)
+
+// AllValues returns all ServiceJobStatus values.
+func (ServiceJobStatus) AllValues() []ServiceJobStatus {
+	return []ServiceJobStatus{
+		ServiceJobStatusQueued,
+		ServiceJobStatusRunning,
+		ServiceJobStatusSucceeded,
+		ServiceJobStatusFailed,
+		ServiceJobStatusCancelled,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ServiceJobStatus) MarshalText() ([]byte, error) {
+	switch s {
+	case ServiceJobStatusQueued:
+		return []byte(s), nil
+	case ServiceJobStatusRunning:
+		return []byte(s), nil
+	case ServiceJobStatusSucceeded:
+		return []byte(s), nil
+	case ServiceJobStatusFailed:
+		return []byte(s), nil
+	case ServiceJobStatusCancelled:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ServiceJobStatus) UnmarshalText(data []byte) error {
+	switch ServiceJobStatus(data) {
+	case ServiceJobStatusQueued:
+		*s = ServiceJobStatusQueued
+		return nil
+	case ServiceJobStatusRunning:
+		*s = ServiceJobStatusRunning
+		return nil
+	case ServiceJobStatusSucceeded:
+		*s = ServiceJobStatusSucceeded
+		return nil
+	case ServiceJobStatusFailed:
+		*s = ServiceJobStatusFailed
+		return nil
+	case ServiceJobStatusCancelled:
+		*s = ServiceJobStatusCancelled
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// Ref: #/components/schemas/ServiceStatus
+type ServiceStatus struct {
+	Service   OptServiceStatusService `json:"service"`
+	Installed OptBool                 `json:"installed"`
+	State     OptServiceStatusState   `json:"state"`
+	// Workers seen within the last minute.
+	Workers OptInt `json:"workers"`
+	// -1: not seen within the hour.
+	LastSeenSecondsAgo OptInt    `json:"last_seen_seconds_ago"`
+	Message            OptString `json:"message"`
+}
+
+// GetService returns the value of Service.
+func (s *ServiceStatus) GetService() OptServiceStatusService {
+	return s.Service
+}
+
+// GetInstalled returns the value of Installed.
+func (s *ServiceStatus) GetInstalled() OptBool {
+	return s.Installed
+}
+
+// GetState returns the value of State.
+func (s *ServiceStatus) GetState() OptServiceStatusState {
+	return s.State
+}
+
+// GetWorkers returns the value of Workers.
+func (s *ServiceStatus) GetWorkers() OptInt {
+	return s.Workers
+}
+
+// GetLastSeenSecondsAgo returns the value of LastSeenSecondsAgo.
+func (s *ServiceStatus) GetLastSeenSecondsAgo() OptInt {
+	return s.LastSeenSecondsAgo
+}
+
+// GetMessage returns the value of Message.
+func (s *ServiceStatus) GetMessage() OptString {
+	return s.Message
+}
+
+// SetService sets the value of Service.
+func (s *ServiceStatus) SetService(val OptServiceStatusService) {
+	s.Service = val
+}
+
+// SetInstalled sets the value of Installed.
+func (s *ServiceStatus) SetInstalled(val OptBool) {
+	s.Installed = val
+}
+
+// SetState sets the value of State.
+func (s *ServiceStatus) SetState(val OptServiceStatusState) {
+	s.State = val
+}
+
+// SetWorkers sets the value of Workers.
+func (s *ServiceStatus) SetWorkers(val OptInt) {
+	s.Workers = val
+}
+
+// SetLastSeenSecondsAgo sets the value of LastSeenSecondsAgo.
+func (s *ServiceStatus) SetLastSeenSecondsAgo(val OptInt) {
+	s.LastSeenSecondsAgo = val
+}
+
+// SetMessage sets the value of Message.
+func (s *ServiceStatus) SetMessage(val OptString) {
+	s.Message = val
+}
+
+type ServiceStatusService string
+
+const (
+	ServiceStatusServiceForecasting ServiceStatusService = "forecasting"
+	ServiceStatusServiceAdvisor     ServiceStatusService = "advisor"
+)
+
+// AllValues returns all ServiceStatusService values.
+func (ServiceStatusService) AllValues() []ServiceStatusService {
+	return []ServiceStatusService{
+		ServiceStatusServiceForecasting,
+		ServiceStatusServiceAdvisor,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ServiceStatusService) MarshalText() ([]byte, error) {
+	switch s {
+	case ServiceStatusServiceForecasting:
+		return []byte(s), nil
+	case ServiceStatusServiceAdvisor:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ServiceStatusService) UnmarshalText(data []byte) error {
+	switch ServiceStatusService(data) {
+	case ServiceStatusServiceForecasting:
+		*s = ServiceStatusServiceForecasting
+		return nil
+	case ServiceStatusServiceAdvisor:
+		*s = ServiceStatusServiceAdvisor
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+type ServiceStatusState string
+
+const (
+	ServiceStatusStateNotInstalled ServiceStatusState = "not_installed"
+	ServiceStatusStateRunning      ServiceStatusState = "running"
+	ServiceStatusStateStopped      ServiceStatusState = "stopped"
+)
+
+// AllValues returns all ServiceStatusState values.
+func (ServiceStatusState) AllValues() []ServiceStatusState {
+	return []ServiceStatusState{
+		ServiceStatusStateNotInstalled,
+		ServiceStatusStateRunning,
+		ServiceStatusStateStopped,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ServiceStatusState) MarshalText() ([]byte, error) {
+	switch s {
+	case ServiceStatusStateNotInstalled:
+		return []byte(s), nil
+	case ServiceStatusStateRunning:
+		return []byte(s), nil
+	case ServiceStatusStateStopped:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ServiceStatusState) UnmarshalText(data []byte) error {
+	switch ServiceStatusState(data) {
+	case ServiceStatusStateNotInstalled:
+		*s = ServiceStatusStateNotInstalled
+		return nil
+	case ServiceStatusStateRunning:
+		*s = ServiceStatusStateRunning
+		return nil
+	case ServiceStatusStateStopped:
+		*s = ServiceStatusStateStopped
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
 // SetAIPolicyBadRequest is response for SetAIPolicy operation.
 type SetAIPolicyBadRequest struct{}
 
@@ -41840,6 +50674,523 @@ func (s *SetActiveRevisionOK) SetStatus(val OptString) {
 
 func (*SetActiveRevisionOK) setActiveRevisionRes() {}
 
+// SetAdvisorActionPolicyBadRequest is response for SetAdvisorActionPolicy operation.
+type SetAdvisorActionPolicyBadRequest struct{}
+
+func (*SetAdvisorActionPolicyBadRequest) setAdvisorActionPolicyRes() {}
+
+// SetAdvisorActionPolicyForbidden is response for SetAdvisorActionPolicy operation.
+type SetAdvisorActionPolicyForbidden struct{}
+
+func (*SetAdvisorActionPolicyForbidden) setAdvisorActionPolicyRes() {}
+
+type SetAdvisorActionPolicyOK map[string]jx.Raw
+
+func (s *SetAdvisorActionPolicyOK) init() SetAdvisorActionPolicyOK {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+func (*SetAdvisorActionPolicyOK) setAdvisorActionPolicyRes() {}
+
+type SetAdvisorActionPolicyReq struct {
+	// Left out - every role of the model.
+	RoleID OptUUID `json:"role_id"`
+	Action string  `json:"action"`
+	// "" removes the setting.
+	Mode   SetAdvisorActionPolicyReqMode      `json:"mode"`
+	Limits OptSetAdvisorActionPolicyReqLimits `json:"limits"`
+}
+
+// GetRoleID returns the value of RoleID.
+func (s *SetAdvisorActionPolicyReq) GetRoleID() OptUUID {
+	return s.RoleID
+}
+
+// GetAction returns the value of Action.
+func (s *SetAdvisorActionPolicyReq) GetAction() string {
+	return s.Action
+}
+
+// GetMode returns the value of Mode.
+func (s *SetAdvisorActionPolicyReq) GetMode() SetAdvisorActionPolicyReqMode {
+	return s.Mode
+}
+
+// GetLimits returns the value of Limits.
+func (s *SetAdvisorActionPolicyReq) GetLimits() OptSetAdvisorActionPolicyReqLimits {
+	return s.Limits
+}
+
+// SetRoleID sets the value of RoleID.
+func (s *SetAdvisorActionPolicyReq) SetRoleID(val OptUUID) {
+	s.RoleID = val
+}
+
+// SetAction sets the value of Action.
+func (s *SetAdvisorActionPolicyReq) SetAction(val string) {
+	s.Action = val
+}
+
+// SetMode sets the value of Mode.
+func (s *SetAdvisorActionPolicyReq) SetMode(val SetAdvisorActionPolicyReqMode) {
+	s.Mode = val
+}
+
+// SetLimits sets the value of Limits.
+func (s *SetAdvisorActionPolicyReq) SetLimits(val OptSetAdvisorActionPolicyReqLimits) {
+	s.Limits = val
+}
+
+type SetAdvisorActionPolicyReqLimits struct {
+	MaxValues        OptInt     `json:"max_values"`
+	MaxChangePercent OptFloat64 `json:"max_change_percent"`
+}
+
+// GetMaxValues returns the value of MaxValues.
+func (s *SetAdvisorActionPolicyReqLimits) GetMaxValues() OptInt {
+	return s.MaxValues
+}
+
+// GetMaxChangePercent returns the value of MaxChangePercent.
+func (s *SetAdvisorActionPolicyReqLimits) GetMaxChangePercent() OptFloat64 {
+	return s.MaxChangePercent
+}
+
+// SetMaxValues sets the value of MaxValues.
+func (s *SetAdvisorActionPolicyReqLimits) SetMaxValues(val OptInt) {
+	s.MaxValues = val
+}
+
+// SetMaxChangePercent sets the value of MaxChangePercent.
+func (s *SetAdvisorActionPolicyReqLimits) SetMaxChangePercent(val OptFloat64) {
+	s.MaxChangePercent = val
+}
+
+// "" removes the setting.
+type SetAdvisorActionPolicyReqMode string
+
+const (
+	SetAdvisorActionPolicyReqModeAutomatic SetAdvisorActionPolicyReqMode = "automatic"
+	SetAdvisorActionPolicyReqModeLimited   SetAdvisorActionPolicyReqMode = "limited"
+	SetAdvisorActionPolicyReqModeApproval  SetAdvisorActionPolicyReqMode = "approval"
+	SetAdvisorActionPolicyReqModeOff       SetAdvisorActionPolicyReqMode = "off"
+	SetAdvisorActionPolicyReqModeEmpty     SetAdvisorActionPolicyReqMode = ""
+)
+
+// AllValues returns all SetAdvisorActionPolicyReqMode values.
+func (SetAdvisorActionPolicyReqMode) AllValues() []SetAdvisorActionPolicyReqMode {
+	return []SetAdvisorActionPolicyReqMode{
+		SetAdvisorActionPolicyReqModeAutomatic,
+		SetAdvisorActionPolicyReqModeLimited,
+		SetAdvisorActionPolicyReqModeApproval,
+		SetAdvisorActionPolicyReqModeOff,
+		SetAdvisorActionPolicyReqModeEmpty,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s SetAdvisorActionPolicyReqMode) MarshalText() ([]byte, error) {
+	switch s {
+	case SetAdvisorActionPolicyReqModeAutomatic:
+		return []byte(s), nil
+	case SetAdvisorActionPolicyReqModeLimited:
+		return []byte(s), nil
+	case SetAdvisorActionPolicyReqModeApproval:
+		return []byte(s), nil
+	case SetAdvisorActionPolicyReqModeOff:
+		return []byte(s), nil
+	case SetAdvisorActionPolicyReqModeEmpty:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *SetAdvisorActionPolicyReqMode) UnmarshalText(data []byte) error {
+	switch SetAdvisorActionPolicyReqMode(data) {
+	case SetAdvisorActionPolicyReqModeAutomatic:
+		*s = SetAdvisorActionPolicyReqModeAutomatic
+		return nil
+	case SetAdvisorActionPolicyReqModeLimited:
+		*s = SetAdvisorActionPolicyReqModeLimited
+		return nil
+	case SetAdvisorActionPolicyReqModeApproval:
+		*s = SetAdvisorActionPolicyReqModeApproval
+		return nil
+	case SetAdvisorActionPolicyReqModeOff:
+		*s = SetAdvisorActionPolicyReqModeOff
+		return nil
+	case SetAdvisorActionPolicyReqModeEmpty:
+		*s = SetAdvisorActionPolicyReqModeEmpty
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// SetAdvisorNotifyPrefBadRequest is response for SetAdvisorNotifyPref operation.
+type SetAdvisorNotifyPrefBadRequest struct{}
+
+func (*SetAdvisorNotifyPrefBadRequest) setAdvisorNotifyPrefRes() {}
+
+// SetAdvisorNotifyPrefNotFound is response for SetAdvisorNotifyPref operation.
+type SetAdvisorNotifyPrefNotFound struct{}
+
+func (*SetAdvisorNotifyPrefNotFound) setAdvisorNotifyPrefRes() {}
+
+type SetAdvisorNotifyPrefOK map[string]jx.Raw
+
+func (s *SetAdvisorNotifyPrefOK) init() SetAdvisorNotifyPrefOK {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+func (*SetAdvisorNotifyPrefOK) setAdvisorNotifyPrefRes() {}
+
+type SetAdvisorNotifyPrefReq struct {
+	Delivery   SetAdvisorNotifyPrefReqDelivery `json:"delivery"`
+	DigestHour OptInt                          `json:"digest_hour"`
+	TimeZone   OptString                       `json:"time_zone"`
+}
+
+// GetDelivery returns the value of Delivery.
+func (s *SetAdvisorNotifyPrefReq) GetDelivery() SetAdvisorNotifyPrefReqDelivery {
+	return s.Delivery
+}
+
+// GetDigestHour returns the value of DigestHour.
+func (s *SetAdvisorNotifyPrefReq) GetDigestHour() OptInt {
+	return s.DigestHour
+}
+
+// GetTimeZone returns the value of TimeZone.
+func (s *SetAdvisorNotifyPrefReq) GetTimeZone() OptString {
+	return s.TimeZone
+}
+
+// SetDelivery sets the value of Delivery.
+func (s *SetAdvisorNotifyPrefReq) SetDelivery(val SetAdvisorNotifyPrefReqDelivery) {
+	s.Delivery = val
+}
+
+// SetDigestHour sets the value of DigestHour.
+func (s *SetAdvisorNotifyPrefReq) SetDigestHour(val OptInt) {
+	s.DigestHour = val
+}
+
+// SetTimeZone sets the value of TimeZone.
+func (s *SetAdvisorNotifyPrefReq) SetTimeZone(val OptString) {
+	s.TimeZone = val
+}
+
+type SetAdvisorNotifyPrefReqDelivery string
+
+const (
+	SetAdvisorNotifyPrefReqDeliveryNow    SetAdvisorNotifyPrefReqDelivery = "now"
+	SetAdvisorNotifyPrefReqDeliveryDigest SetAdvisorNotifyPrefReqDelivery = "digest"
+	SetAdvisorNotifyPrefReqDeliveryOff    SetAdvisorNotifyPrefReqDelivery = "off"
+)
+
+// AllValues returns all SetAdvisorNotifyPrefReqDelivery values.
+func (SetAdvisorNotifyPrefReqDelivery) AllValues() []SetAdvisorNotifyPrefReqDelivery {
+	return []SetAdvisorNotifyPrefReqDelivery{
+		SetAdvisorNotifyPrefReqDeliveryNow,
+		SetAdvisorNotifyPrefReqDeliveryDigest,
+		SetAdvisorNotifyPrefReqDeliveryOff,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s SetAdvisorNotifyPrefReqDelivery) MarshalText() ([]byte, error) {
+	switch s {
+	case SetAdvisorNotifyPrefReqDeliveryNow:
+		return []byte(s), nil
+	case SetAdvisorNotifyPrefReqDeliveryDigest:
+		return []byte(s), nil
+	case SetAdvisorNotifyPrefReqDeliveryOff:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *SetAdvisorNotifyPrefReqDelivery) UnmarshalText(data []byte) error {
+	switch SetAdvisorNotifyPrefReqDelivery(data) {
+	case SetAdvisorNotifyPrefReqDeliveryNow:
+		*s = SetAdvisorNotifyPrefReqDeliveryNow
+		return nil
+	case SetAdvisorNotifyPrefReqDeliveryDigest:
+		*s = SetAdvisorNotifyPrefReqDeliveryDigest
+		return nil
+	case SetAdvisorNotifyPrefReqDeliveryOff:
+		*s = SetAdvisorNotifyPrefReqDeliveryOff
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// SetAdvisorSettingsNotFound is response for SetAdvisorSettings operation.
+type SetAdvisorSettingsNotFound struct{}
+
+func (*SetAdvisorSettingsNotFound) setAdvisorSettingsRes() {}
+
+type SetAdvisorSettingsOK map[string]jx.Raw
+
+func (s *SetAdvisorSettingsOK) init() SetAdvisorSettingsOK {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+func (*SetAdvisorSettingsOK) setAdvisorSettingsRes() {}
+
+type SetAdvisorSettingsReq struct {
+	ChatEnabled OptBool `json:"chat_enabled"`
+	// Whether investigations may notify people (UX-03), apart from the chat.
+	NotifyEnabled OptBool `json:"notify_enabled"`
+	// Where proposed values may be saved; any other input cell is official planning data.
+	Destinations []SetAdvisorSettingsReqDestinationsItem `json:"destinations"`
+}
+
+// GetChatEnabled returns the value of ChatEnabled.
+func (s *SetAdvisorSettingsReq) GetChatEnabled() OptBool {
+	return s.ChatEnabled
+}
+
+// GetNotifyEnabled returns the value of NotifyEnabled.
+func (s *SetAdvisorSettingsReq) GetNotifyEnabled() OptBool {
+	return s.NotifyEnabled
+}
+
+// GetDestinations returns the value of Destinations.
+func (s *SetAdvisorSettingsReq) GetDestinations() []SetAdvisorSettingsReqDestinationsItem {
+	return s.Destinations
+}
+
+// SetChatEnabled sets the value of ChatEnabled.
+func (s *SetAdvisorSettingsReq) SetChatEnabled(val OptBool) {
+	s.ChatEnabled = val
+}
+
+// SetNotifyEnabled sets the value of NotifyEnabled.
+func (s *SetAdvisorSettingsReq) SetNotifyEnabled(val OptBool) {
+	s.NotifyEnabled = val
+}
+
+// SetDestinations sets the value of Destinations.
+func (s *SetAdvisorSettingsReq) SetDestinations(val []SetAdvisorSettingsReqDestinationsItem) {
+	s.Destinations = val
+}
+
+type SetAdvisorSettingsReqDestinationsItem struct {
+	MetricID uuid.UUID                                       `json:"metric_id"`
+	Members  OptSetAdvisorSettingsReqDestinationsItemMembers `json:"members"`
+}
+
+// GetMetricID returns the value of MetricID.
+func (s *SetAdvisorSettingsReqDestinationsItem) GetMetricID() uuid.UUID {
+	return s.MetricID
+}
+
+// GetMembers returns the value of Members.
+func (s *SetAdvisorSettingsReqDestinationsItem) GetMembers() OptSetAdvisorSettingsReqDestinationsItemMembers {
+	return s.Members
+}
+
+// SetMetricID sets the value of MetricID.
+func (s *SetAdvisorSettingsReqDestinationsItem) SetMetricID(val uuid.UUID) {
+	s.MetricID = val
+}
+
+// SetMembers sets the value of Members.
+func (s *SetAdvisorSettingsReqDestinationsItem) SetMembers(val OptSetAdvisorSettingsReqDestinationsItemMembers) {
+	s.Members = val
+}
+
+type SetAdvisorSettingsReqDestinationsItemMembers map[string][]string
+
+func (s *SetAdvisorSettingsReqDestinationsItemMembers) init() SetAdvisorSettingsReqDestinationsItemMembers {
+	m := *s
+	if m == nil {
+		m = map[string][]string{}
+		*s = m
+	}
+	return m
+}
+
+// SetApplicationAdvisorKeyBadRequest is response for SetApplicationAdvisorKey operation.
+type SetApplicationAdvisorKeyBadRequest struct{}
+
+func (*SetApplicationAdvisorKeyBadRequest) setApplicationAdvisorKeyRes() {}
+
+// SetApplicationAdvisorKeyConflict is response for SetApplicationAdvisorKey operation.
+type SetApplicationAdvisorKeyConflict struct{}
+
+func (*SetApplicationAdvisorKeyConflict) setApplicationAdvisorKeyRes() {}
+
+// SetApplicationAdvisorKeyForbidden is response for SetApplicationAdvisorKey operation.
+type SetApplicationAdvisorKeyForbidden struct{}
+
+func (*SetApplicationAdvisorKeyForbidden) setApplicationAdvisorKeyRes() {}
+
+type SetApplicationAdvisorKeyReq struct {
+	Provider OptSetApplicationAdvisorKeyReqProvider `json:"provider"`
+	Model    OptString                              `json:"model"`
+	// Empty keeps the stored key.
+	APIKey            OptString `json:"api_key"`
+	DailyLimit        OptInt    `json:"daily_limit"`
+	MonthlyLimit      OptInt    `json:"monthly_limit"`
+	ClearDailyLimit   OptBool   `json:"clear_daily_limit"`
+	ClearMonthlyLimit OptBool   `json:"clear_monthly_limit"`
+}
+
+// GetProvider returns the value of Provider.
+func (s *SetApplicationAdvisorKeyReq) GetProvider() OptSetApplicationAdvisorKeyReqProvider {
+	return s.Provider
+}
+
+// GetModel returns the value of Model.
+func (s *SetApplicationAdvisorKeyReq) GetModel() OptString {
+	return s.Model
+}
+
+// GetAPIKey returns the value of APIKey.
+func (s *SetApplicationAdvisorKeyReq) GetAPIKey() OptString {
+	return s.APIKey
+}
+
+// GetDailyLimit returns the value of DailyLimit.
+func (s *SetApplicationAdvisorKeyReq) GetDailyLimit() OptInt {
+	return s.DailyLimit
+}
+
+// GetMonthlyLimit returns the value of MonthlyLimit.
+func (s *SetApplicationAdvisorKeyReq) GetMonthlyLimit() OptInt {
+	return s.MonthlyLimit
+}
+
+// GetClearDailyLimit returns the value of ClearDailyLimit.
+func (s *SetApplicationAdvisorKeyReq) GetClearDailyLimit() OptBool {
+	return s.ClearDailyLimit
+}
+
+// GetClearMonthlyLimit returns the value of ClearMonthlyLimit.
+func (s *SetApplicationAdvisorKeyReq) GetClearMonthlyLimit() OptBool {
+	return s.ClearMonthlyLimit
+}
+
+// SetProvider sets the value of Provider.
+func (s *SetApplicationAdvisorKeyReq) SetProvider(val OptSetApplicationAdvisorKeyReqProvider) {
+	s.Provider = val
+}
+
+// SetModel sets the value of Model.
+func (s *SetApplicationAdvisorKeyReq) SetModel(val OptString) {
+	s.Model = val
+}
+
+// SetAPIKey sets the value of APIKey.
+func (s *SetApplicationAdvisorKeyReq) SetAPIKey(val OptString) {
+	s.APIKey = val
+}
+
+// SetDailyLimit sets the value of DailyLimit.
+func (s *SetApplicationAdvisorKeyReq) SetDailyLimit(val OptInt) {
+	s.DailyLimit = val
+}
+
+// SetMonthlyLimit sets the value of MonthlyLimit.
+func (s *SetApplicationAdvisorKeyReq) SetMonthlyLimit(val OptInt) {
+	s.MonthlyLimit = val
+}
+
+// SetClearDailyLimit sets the value of ClearDailyLimit.
+func (s *SetApplicationAdvisorKeyReq) SetClearDailyLimit(val OptBool) {
+	s.ClearDailyLimit = val
+}
+
+// SetClearMonthlyLimit sets the value of ClearMonthlyLimit.
+func (s *SetApplicationAdvisorKeyReq) SetClearMonthlyLimit(val OptBool) {
+	s.ClearMonthlyLimit = val
+}
+
+type SetApplicationAdvisorKeyReqProvider string
+
+const (
+	SetApplicationAdvisorKeyReqProviderOpenai    SetApplicationAdvisorKeyReqProvider = "openai"
+	SetApplicationAdvisorKeyReqProviderAnthropic SetApplicationAdvisorKeyReqProvider = "anthropic"
+	SetApplicationAdvisorKeyReqProviderGoogle    SetApplicationAdvisorKeyReqProvider = "google"
+	SetApplicationAdvisorKeyReqProviderMistral   SetApplicationAdvisorKeyReqProvider = "mistral"
+	SetApplicationAdvisorKeyReqProviderDeepseek  SetApplicationAdvisorKeyReqProvider = "deepseek"
+)
+
+// AllValues returns all SetApplicationAdvisorKeyReqProvider values.
+func (SetApplicationAdvisorKeyReqProvider) AllValues() []SetApplicationAdvisorKeyReqProvider {
+	return []SetApplicationAdvisorKeyReqProvider{
+		SetApplicationAdvisorKeyReqProviderOpenai,
+		SetApplicationAdvisorKeyReqProviderAnthropic,
+		SetApplicationAdvisorKeyReqProviderGoogle,
+		SetApplicationAdvisorKeyReqProviderMistral,
+		SetApplicationAdvisorKeyReqProviderDeepseek,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s SetApplicationAdvisorKeyReqProvider) MarshalText() ([]byte, error) {
+	switch s {
+	case SetApplicationAdvisorKeyReqProviderOpenai:
+		return []byte(s), nil
+	case SetApplicationAdvisorKeyReqProviderAnthropic:
+		return []byte(s), nil
+	case SetApplicationAdvisorKeyReqProviderGoogle:
+		return []byte(s), nil
+	case SetApplicationAdvisorKeyReqProviderMistral:
+		return []byte(s), nil
+	case SetApplicationAdvisorKeyReqProviderDeepseek:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *SetApplicationAdvisorKeyReqProvider) UnmarshalText(data []byte) error {
+	switch SetApplicationAdvisorKeyReqProvider(data) {
+	case SetApplicationAdvisorKeyReqProviderOpenai:
+		*s = SetApplicationAdvisorKeyReqProviderOpenai
+		return nil
+	case SetApplicationAdvisorKeyReqProviderAnthropic:
+		*s = SetApplicationAdvisorKeyReqProviderAnthropic
+		return nil
+	case SetApplicationAdvisorKeyReqProviderGoogle:
+		*s = SetApplicationAdvisorKeyReqProviderGoogle
+		return nil
+	case SetApplicationAdvisorKeyReqProviderMistral:
+		*s = SetApplicationAdvisorKeyReqProviderMistral
+		return nil
+	case SetApplicationAdvisorKeyReqProviderDeepseek:
+		*s = SetApplicationAdvisorKeyReqProviderDeepseek
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
 type SetBARoleDashboardsBadRequest Error
 
 func (*SetBARoleDashboardsBadRequest) setBARoleDashboardsRes() {}
@@ -41883,6 +51234,45 @@ func (s *SetDefaultModelOK) SetStatus(val OptString) {
 }
 
 func (*SetDefaultModelOK) setDefaultModelRes() {}
+
+type SetForecastLibraryMethodOK map[string]jx.Raw
+
+func (s *SetForecastLibraryMethodOK) init() SetForecastLibraryMethodOK {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+func (*SetForecastLibraryMethodOK) setForecastLibraryMethodRes() {}
+
+type SetForecastLibraryMethodReq struct {
+	Enabled bool `json:"enabled"`
+	// A version from the catalogue; empty: not pinned.
+	PinnedVersion OptString `json:"pinned_version"`
+}
+
+// GetEnabled returns the value of Enabled.
+func (s *SetForecastLibraryMethodReq) GetEnabled() bool {
+	return s.Enabled
+}
+
+// GetPinnedVersion returns the value of PinnedVersion.
+func (s *SetForecastLibraryMethodReq) GetPinnedVersion() OptString {
+	return s.PinnedVersion
+}
+
+// SetEnabled sets the value of Enabled.
+func (s *SetForecastLibraryMethodReq) SetEnabled(val bool) {
+	s.Enabled = val
+}
+
+// SetPinnedVersion sets the value of PinnedVersion.
+func (s *SetForecastLibraryMethodReq) SetPinnedVersion(val OptString) {
+	s.PinnedVersion = val
+}
 
 type SetModelDateFormatBadRequest Error
 
@@ -41933,6 +51323,30 @@ func (s *SetModelDateFormatReq) SetDateFormat(val string) {
 	s.DateFormat = val
 }
 
+// SetModelDescriptionBadRequest is response for SetModelDescription operation.
+type SetModelDescriptionBadRequest struct{}
+
+func (*SetModelDescriptionBadRequest) setModelDescriptionRes() {}
+
+// SetModelDescriptionForbidden is response for SetModelDescription operation.
+type SetModelDescriptionForbidden struct{}
+
+func (*SetModelDescriptionForbidden) setModelDescriptionRes() {}
+
+type SetModelDescriptionReq struct {
+	Description string `json:"description"`
+}
+
+// GetDescription returns the value of Description.
+func (s *SetModelDescriptionReq) GetDescription() string {
+	return s.Description
+}
+
+// SetDescription sets the value of Description.
+func (s *SetModelDescriptionReq) SetDescription(val string) {
+	s.Description = val
+}
+
 type SetRoleAccessRulesBadRequest Error
 
 func (*SetRoleAccessRulesBadRequest) setRoleAccessRulesRes() {}
@@ -41974,6 +51388,200 @@ func (s *SetRoleDashboardsRequest) GetDashboardIds() []uuid.UUID {
 // SetDashboardIds sets the value of DashboardIds.
 func (s *SetRoleDashboardsRequest) SetDashboardIds(val []uuid.UUID) {
 	s.DashboardIds = val
+}
+
+// SetRoleDescriptionBadRequest is response for SetRoleDescription operation.
+type SetRoleDescriptionBadRequest struct{}
+
+func (*SetRoleDescriptionBadRequest) setRoleDescriptionRes() {}
+
+// SetRoleDescriptionForbidden is response for SetRoleDescription operation.
+type SetRoleDescriptionForbidden struct{}
+
+func (*SetRoleDescriptionForbidden) setRoleDescriptionRes() {}
+
+type SetRoleDescriptionReq struct {
+	Description string `json:"description"`
+}
+
+// GetDescription returns the value of Description.
+func (s *SetRoleDescriptionReq) GetDescription() string {
+	return s.Description
+}
+
+// SetDescription sets the value of Description.
+func (s *SetRoleDescriptionReq) SetDescription(val string) {
+	s.Description = val
+}
+
+// SetTenantAdvisorKeyBadRequest is response for SetTenantAdvisorKey operation.
+type SetTenantAdvisorKeyBadRequest struct{}
+
+func (*SetTenantAdvisorKeyBadRequest) setTenantAdvisorKeyRes() {}
+
+// SetTenantAdvisorKeyConflict is response for SetTenantAdvisorKey operation.
+type SetTenantAdvisorKeyConflict struct{}
+
+func (*SetTenantAdvisorKeyConflict) setTenantAdvisorKeyRes() {}
+
+// SetTenantAdvisorKeyForbidden is response for SetTenantAdvisorKey operation.
+type SetTenantAdvisorKeyForbidden struct{}
+
+func (*SetTenantAdvisorKeyForbidden) setTenantAdvisorKeyRes() {}
+
+type SetTenantAdvisorKeyReq struct {
+	Provider OptSetTenantAdvisorKeyReqProvider `json:"provider"`
+	Model    OptString                         `json:"model"`
+	// Empty keeps the stored key.
+	APIKey            OptString `json:"api_key"`
+	DailyLimit        OptInt    `json:"daily_limit"`
+	MonthlyLimit      OptInt    `json:"monthly_limit"`
+	ClearDailyLimit   OptBool   `json:"clear_daily_limit"`
+	ClearMonthlyLimit OptBool   `json:"clear_monthly_limit"`
+	// Use the tenant's key for every application's Advisor.
+	Enforced OptBool `json:"enforced"`
+}
+
+// GetProvider returns the value of Provider.
+func (s *SetTenantAdvisorKeyReq) GetProvider() OptSetTenantAdvisorKeyReqProvider {
+	return s.Provider
+}
+
+// GetModel returns the value of Model.
+func (s *SetTenantAdvisorKeyReq) GetModel() OptString {
+	return s.Model
+}
+
+// GetAPIKey returns the value of APIKey.
+func (s *SetTenantAdvisorKeyReq) GetAPIKey() OptString {
+	return s.APIKey
+}
+
+// GetDailyLimit returns the value of DailyLimit.
+func (s *SetTenantAdvisorKeyReq) GetDailyLimit() OptInt {
+	return s.DailyLimit
+}
+
+// GetMonthlyLimit returns the value of MonthlyLimit.
+func (s *SetTenantAdvisorKeyReq) GetMonthlyLimit() OptInt {
+	return s.MonthlyLimit
+}
+
+// GetClearDailyLimit returns the value of ClearDailyLimit.
+func (s *SetTenantAdvisorKeyReq) GetClearDailyLimit() OptBool {
+	return s.ClearDailyLimit
+}
+
+// GetClearMonthlyLimit returns the value of ClearMonthlyLimit.
+func (s *SetTenantAdvisorKeyReq) GetClearMonthlyLimit() OptBool {
+	return s.ClearMonthlyLimit
+}
+
+// GetEnforced returns the value of Enforced.
+func (s *SetTenantAdvisorKeyReq) GetEnforced() OptBool {
+	return s.Enforced
+}
+
+// SetProvider sets the value of Provider.
+func (s *SetTenantAdvisorKeyReq) SetProvider(val OptSetTenantAdvisorKeyReqProvider) {
+	s.Provider = val
+}
+
+// SetModel sets the value of Model.
+func (s *SetTenantAdvisorKeyReq) SetModel(val OptString) {
+	s.Model = val
+}
+
+// SetAPIKey sets the value of APIKey.
+func (s *SetTenantAdvisorKeyReq) SetAPIKey(val OptString) {
+	s.APIKey = val
+}
+
+// SetDailyLimit sets the value of DailyLimit.
+func (s *SetTenantAdvisorKeyReq) SetDailyLimit(val OptInt) {
+	s.DailyLimit = val
+}
+
+// SetMonthlyLimit sets the value of MonthlyLimit.
+func (s *SetTenantAdvisorKeyReq) SetMonthlyLimit(val OptInt) {
+	s.MonthlyLimit = val
+}
+
+// SetClearDailyLimit sets the value of ClearDailyLimit.
+func (s *SetTenantAdvisorKeyReq) SetClearDailyLimit(val OptBool) {
+	s.ClearDailyLimit = val
+}
+
+// SetClearMonthlyLimit sets the value of ClearMonthlyLimit.
+func (s *SetTenantAdvisorKeyReq) SetClearMonthlyLimit(val OptBool) {
+	s.ClearMonthlyLimit = val
+}
+
+// SetEnforced sets the value of Enforced.
+func (s *SetTenantAdvisorKeyReq) SetEnforced(val OptBool) {
+	s.Enforced = val
+}
+
+type SetTenantAdvisorKeyReqProvider string
+
+const (
+	SetTenantAdvisorKeyReqProviderOpenai    SetTenantAdvisorKeyReqProvider = "openai"
+	SetTenantAdvisorKeyReqProviderAnthropic SetTenantAdvisorKeyReqProvider = "anthropic"
+	SetTenantAdvisorKeyReqProviderGoogle    SetTenantAdvisorKeyReqProvider = "google"
+	SetTenantAdvisorKeyReqProviderMistral   SetTenantAdvisorKeyReqProvider = "mistral"
+	SetTenantAdvisorKeyReqProviderDeepseek  SetTenantAdvisorKeyReqProvider = "deepseek"
+)
+
+// AllValues returns all SetTenantAdvisorKeyReqProvider values.
+func (SetTenantAdvisorKeyReqProvider) AllValues() []SetTenantAdvisorKeyReqProvider {
+	return []SetTenantAdvisorKeyReqProvider{
+		SetTenantAdvisorKeyReqProviderOpenai,
+		SetTenantAdvisorKeyReqProviderAnthropic,
+		SetTenantAdvisorKeyReqProviderGoogle,
+		SetTenantAdvisorKeyReqProviderMistral,
+		SetTenantAdvisorKeyReqProviderDeepseek,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s SetTenantAdvisorKeyReqProvider) MarshalText() ([]byte, error) {
+	switch s {
+	case SetTenantAdvisorKeyReqProviderOpenai:
+		return []byte(s), nil
+	case SetTenantAdvisorKeyReqProviderAnthropic:
+		return []byte(s), nil
+	case SetTenantAdvisorKeyReqProviderGoogle:
+		return []byte(s), nil
+	case SetTenantAdvisorKeyReqProviderMistral:
+		return []byte(s), nil
+	case SetTenantAdvisorKeyReqProviderDeepseek:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *SetTenantAdvisorKeyReqProvider) UnmarshalText(data []byte) error {
+	switch SetTenantAdvisorKeyReqProvider(data) {
+	case SetTenantAdvisorKeyReqProviderOpenai:
+		*s = SetTenantAdvisorKeyReqProviderOpenai
+		return nil
+	case SetTenantAdvisorKeyReqProviderAnthropic:
+		*s = SetTenantAdvisorKeyReqProviderAnthropic
+		return nil
+	case SetTenantAdvisorKeyReqProviderGoogle:
+		*s = SetTenantAdvisorKeyReqProviderGoogle
+		return nil
+	case SetTenantAdvisorKeyReqProviderMistral:
+		*s = SetTenantAdvisorKeyReqProviderMistral
+		return nil
+	case SetTenantAdvisorKeyReqProviderDeepseek:
+		*s = SetTenantAdvisorKeyReqProviderDeepseek
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
 }
 
 type SetUserAccessRulesBadRequest Error
@@ -43216,6 +52824,229 @@ func (s *SsoSettingsProtocol) UnmarshalText(data []byte) error {
 	}
 }
 
+// StartForecastJobConflict is response for StartForecastJob operation.
+type StartForecastJobConflict struct{}
+
+func (*StartForecastJobConflict) startForecastJobRes() {}
+
+type StartForecastJobCreated ServiceJob
+
+func (*StartForecastJobCreated) startForecastJobRes() {}
+
+type StartForecastJobOK ServiceJob
+
+func (*StartForecastJobOK) startForecastJobRes() {}
+
+type StartForecastJobReq struct {
+	ModelID uuid.UUID `json:"model_id"`
+	// Empty: the model's active revision at each read.
+	RevisionID OptUUID                 `json:"revision_id"`
+	Kind       StartForecastJobReqKind `json:"kind"`
+	// Forecast: a ForecastInput (components/schemas/ForecastInput); probe: { spec, watch_seconds }.
+	Input OptStartForecastJobReqInput `json:"input"`
+}
+
+// GetModelID returns the value of ModelID.
+func (s *StartForecastJobReq) GetModelID() uuid.UUID {
+	return s.ModelID
+}
+
+// GetRevisionID returns the value of RevisionID.
+func (s *StartForecastJobReq) GetRevisionID() OptUUID {
+	return s.RevisionID
+}
+
+// GetKind returns the value of Kind.
+func (s *StartForecastJobReq) GetKind() StartForecastJobReqKind {
+	return s.Kind
+}
+
+// GetInput returns the value of Input.
+func (s *StartForecastJobReq) GetInput() OptStartForecastJobReqInput {
+	return s.Input
+}
+
+// SetModelID sets the value of ModelID.
+func (s *StartForecastJobReq) SetModelID(val uuid.UUID) {
+	s.ModelID = val
+}
+
+// SetRevisionID sets the value of RevisionID.
+func (s *StartForecastJobReq) SetRevisionID(val OptUUID) {
+	s.RevisionID = val
+}
+
+// SetKind sets the value of Kind.
+func (s *StartForecastJobReq) SetKind(val StartForecastJobReqKind) {
+	s.Kind = val
+}
+
+// SetInput sets the value of Input.
+func (s *StartForecastJobReq) SetInput(val OptStartForecastJobReqInput) {
+	s.Input = val
+}
+
+// Forecast: a ForecastInput (components/schemas/ForecastInput); probe: { spec, watch_seconds }.
+type StartForecastJobReqInput map[string]jx.Raw
+
+func (s *StartForecastJobReqInput) init() StartForecastJobReqInput {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+type StartForecastJobReqKind string
+
+const (
+	StartForecastJobReqKindForecast StartForecastJobReqKind = "forecast"
+	StartForecastJobReqKindProbe    StartForecastJobReqKind = "probe"
+)
+
+// AllValues returns all StartForecastJobReqKind values.
+func (StartForecastJobReqKind) AllValues() []StartForecastJobReqKind {
+	return []StartForecastJobReqKind{
+		StartForecastJobReqKindForecast,
+		StartForecastJobReqKindProbe,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s StartForecastJobReqKind) MarshalText() ([]byte, error) {
+	switch s {
+	case StartForecastJobReqKindForecast:
+		return []byte(s), nil
+	case StartForecastJobReqKindProbe:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *StartForecastJobReqKind) UnmarshalText(data []byte) error {
+	switch StartForecastJobReqKind(data) {
+	case StartForecastJobReqKindForecast:
+		*s = StartForecastJobReqKindForecast
+		return nil
+	case StartForecastJobReqKindProbe:
+		*s = StartForecastJobReqKindProbe
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// StartForecastJobServiceUnavailable is response for StartForecastJob operation.
+type StartForecastJobServiceUnavailable struct{}
+
+func (*StartForecastJobServiceUnavailable) startForecastJobRes() {}
+
+// StartForecastJobTooManyRequests is response for StartForecastJob operation.
+type StartForecastJobTooManyRequests struct{}
+
+func (*StartForecastJobTooManyRequests) startForecastJobRes() {}
+
+type StartForecastRunCreated ServiceJob
+
+func (*StartForecastRunCreated) startForecastRunRes() {}
+
+// StartForecastRunNotFound is response for StartForecastRun operation.
+type StartForecastRunNotFound struct{}
+
+func (*StartForecastRunNotFound) startForecastRunRes() {}
+
+type StartForecastRunOK ServiceJob
+
+func (*StartForecastRunOK) startForecastRunRes() {}
+
+// StartForecastRunServiceUnavailable is response for StartForecastRun operation.
+type StartForecastRunServiceUnavailable struct{}
+
+func (*StartForecastRunServiceUnavailable) startForecastRunRes() {}
+
+// StartForecastWidgetRunConflict is response for StartForecastWidgetRun operation.
+type StartForecastWidgetRunConflict struct{}
+
+func (*StartForecastWidgetRunConflict) startForecastWidgetRunRes() {}
+
+// StartForecastWidgetRunOK is response for StartForecastWidgetRun operation.
+type StartForecastWidgetRunOK struct{}
+
+func (*StartForecastWidgetRunOK) startForecastWidgetRunRes() {}
+
+// StartForecastWidgetRunServiceUnavailable is response for StartForecastWidgetRun operation.
+type StartForecastWidgetRunServiceUnavailable struct{}
+
+func (*StartForecastWidgetRunServiceUnavailable) startForecastWidgetRunRes() {}
+
+// StartForecastWidgetRunTooManyRequests is response for StartForecastWidgetRun operation.
+type StartForecastWidgetRunTooManyRequests struct{}
+
+func (*StartForecastWidgetRunTooManyRequests) startForecastWidgetRunRes() {}
+
+// StartInsightsResearchConflict is response for StartInsightsResearch operation.
+type StartInsightsResearchConflict struct{}
+
+func (*StartInsightsResearchConflict) startInsightsResearchRes() {}
+
+// StartInsightsResearchForbidden is response for StartInsightsResearch operation.
+type StartInsightsResearchForbidden struct{}
+
+func (*StartInsightsResearchForbidden) startInsightsResearchRes() {}
+
+// StartInsightsResearchNotFound is response for StartInsightsResearch operation.
+type StartInsightsResearchNotFound struct{}
+
+func (*StartInsightsResearchNotFound) startInsightsResearchRes() {}
+
+type StartInsightsResearchOK map[string]jx.Raw
+
+func (s *StartInsightsResearchOK) init() StartInsightsResearchOK {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+func (*StartInsightsResearchOK) startInsightsResearchRes() {}
+
+type StartInsightsResearchReq struct {
+	// The dashboard's selector bar: dimension id to member code.
+	Filters OptStartInsightsResearchReqFilters `json:"filters"`
+}
+
+// GetFilters returns the value of Filters.
+func (s *StartInsightsResearchReq) GetFilters() OptStartInsightsResearchReqFilters {
+	return s.Filters
+}
+
+// SetFilters sets the value of Filters.
+func (s *StartInsightsResearchReq) SetFilters(val OptStartInsightsResearchReqFilters) {
+	s.Filters = val
+}
+
+// The dashboard's selector bar: dimension id to member code.
+type StartInsightsResearchReqFilters map[string]string
+
+func (s *StartInsightsResearchReqFilters) init() StartInsightsResearchReqFilters {
+	m := *s
+	if m == nil {
+		m = map[string]string{}
+		*s = m
+	}
+	return m
+}
+
+// StartInsightsResearchServiceUnavailable is response for StartInsightsResearch operation.
+type StartInsightsResearchServiceUnavailable struct{}
+
+func (*StartInsightsResearchServiceUnavailable) startInsightsResearchRes() {}
+
 // StartIntegrationOAuthBadRequest is response for StartIntegrationOAuth operation.
 type StartIntegrationOAuthBadRequest struct{}
 
@@ -43263,6 +53094,31 @@ func (s *StartIntegrationOAuthReq) GetReturnTo() OptString {
 func (s *StartIntegrationOAuthReq) SetReturnTo(val OptString) {
 	s.ReturnTo = val
 }
+
+// StartOptimisationWidgetRunConflict is response for StartOptimisationWidgetRun operation.
+type StartOptimisationWidgetRunConflict struct{}
+
+func (*StartOptimisationWidgetRunConflict) startOptimisationWidgetRunRes() {}
+
+// StartOptimisationWidgetRunCreated is response for StartOptimisationWidgetRun operation.
+type StartOptimisationWidgetRunCreated struct{}
+
+func (*StartOptimisationWidgetRunCreated) startOptimisationWidgetRunRes() {}
+
+// StartOptimisationWidgetRunOK is response for StartOptimisationWidgetRun operation.
+type StartOptimisationWidgetRunOK struct{}
+
+func (*StartOptimisationWidgetRunOK) startOptimisationWidgetRunRes() {}
+
+// StartOptimisationWidgetRunServiceUnavailable is response for StartOptimisationWidgetRun operation.
+type StartOptimisationWidgetRunServiceUnavailable struct{}
+
+func (*StartOptimisationWidgetRunServiceUnavailable) startOptimisationWidgetRunRes() {}
+
+// StartOptimisationWidgetRunTooManyRequests is response for StartOptimisationWidgetRun operation.
+type StartOptimisationWidgetRunTooManyRequests struct{}
+
+func (*StartOptimisationWidgetRunTooManyRequests) startOptimisationWidgetRunRes() {}
 
 type StartWorkflowInstanceBadRequest Error
 
@@ -43387,6 +53243,24 @@ func (s *SubmitBudgetRequest) SetModelID(val OptUUID) {
 func (s *SubmitBudgetRequest) SetRevisionID(val OptUUID) {
 	s.RevisionID = val
 }
+
+type SuggestModelDescriptionAccepted map[string]jx.Raw
+
+func (s *SuggestModelDescriptionAccepted) init() SuggestModelDescriptionAccepted {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+func (*SuggestModelDescriptionAccepted) suggestModelDescriptionRes() {}
+
+// SuggestModelDescriptionServiceUnavailable is response for SuggestModelDescription operation.
+type SuggestModelDescriptionServiceUnavailable struct{}
+
+func (*SuggestModelDescriptionServiceUnavailable) suggestModelDescriptionRes() {}
 
 type SwitchModelLinkSourceBadRequest Error
 
@@ -44179,6 +54053,16 @@ func (s *TestAiSettingsOK) SetError(val OptString) {
 	s.Error = val
 }
 
+// TestCustomMethodForbidden is response for TestCustomMethod operation.
+type TestCustomMethodForbidden struct{}
+
+func (*TestCustomMethodForbidden) testCustomMethodRes() {}
+
+// TestCustomMethodNotFound is response for TestCustomMethod operation.
+type TestCustomMethodNotFound struct{}
+
+func (*TestCustomMethodNotFound) testCustomMethodRes() {}
+
 // TestGoogleConnectionBadGateway is response for TestGoogleConnection operation.
 type TestGoogleConnectionBadGateway struct{}
 
@@ -44350,6 +54234,16 @@ func (s *TestIntegrationDryRun) UnmarshalText(data []byte) error {
 type TestIntegrationNotFound Error
 
 func (*TestIntegrationNotFound) testIntegrationRes() {}
+
+// TestRemoteMethodForbidden is response for TestRemoteMethod operation.
+type TestRemoteMethodForbidden struct{}
+
+func (*TestRemoteMethodForbidden) testRemoteMethodRes() {}
+
+// TestRemoteMethodNotFound is response for TestRemoteMethod operation.
+type TestRemoteMethodNotFound struct{}
+
+func (*TestRemoteMethodNotFound) testRemoteMethodRes() {}
 
 type TestRunWorkflowOK struct {
 	InstanceID OptUUID `json:"instance_id"`
@@ -44818,6 +54712,152 @@ func (s *UpdateAdminUserRequest) SetDisplayName(val OptString) {
 	s.DisplayName = val
 }
 
+// UpdateAdvisorDocumentBadRequest is response for UpdateAdvisorDocument operation.
+type UpdateAdvisorDocumentBadRequest struct{}
+
+func (*UpdateAdvisorDocumentBadRequest) updateAdvisorDocumentRes() {}
+
+// UpdateAdvisorDocumentForbidden is response for UpdateAdvisorDocument operation.
+type UpdateAdvisorDocumentForbidden struct{}
+
+func (*UpdateAdvisorDocumentForbidden) updateAdvisorDocumentRes() {}
+
+// UpdateAdvisorDocumentNotFound is response for UpdateAdvisorDocument operation.
+type UpdateAdvisorDocumentNotFound struct{}
+
+func (*UpdateAdvisorDocumentNotFound) updateAdvisorDocumentRes() {}
+
+type UpdateAdvisorDocumentReq struct {
+	Title    OptString   `json:"title"`
+	ModelIds []uuid.UUID `json:"model_ids"`
+	RoleIds  []uuid.UUID `json:"role_ids"`
+	UserIds  []uuid.UUID `json:"user_ids"`
+}
+
+// GetTitle returns the value of Title.
+func (s *UpdateAdvisorDocumentReq) GetTitle() OptString {
+	return s.Title
+}
+
+// GetModelIds returns the value of ModelIds.
+func (s *UpdateAdvisorDocumentReq) GetModelIds() []uuid.UUID {
+	return s.ModelIds
+}
+
+// GetRoleIds returns the value of RoleIds.
+func (s *UpdateAdvisorDocumentReq) GetRoleIds() []uuid.UUID {
+	return s.RoleIds
+}
+
+// GetUserIds returns the value of UserIds.
+func (s *UpdateAdvisorDocumentReq) GetUserIds() []uuid.UUID {
+	return s.UserIds
+}
+
+// SetTitle sets the value of Title.
+func (s *UpdateAdvisorDocumentReq) SetTitle(val OptString) {
+	s.Title = val
+}
+
+// SetModelIds sets the value of ModelIds.
+func (s *UpdateAdvisorDocumentReq) SetModelIds(val []uuid.UUID) {
+	s.ModelIds = val
+}
+
+// SetRoleIds sets the value of RoleIds.
+func (s *UpdateAdvisorDocumentReq) SetRoleIds(val []uuid.UUID) {
+	s.RoleIds = val
+}
+
+// SetUserIds sets the value of UserIds.
+func (s *UpdateAdvisorDocumentReq) SetUserIds(val []uuid.UUID) {
+	s.UserIds = val
+}
+
+// UpdateAdvisorMemoryNotFound is response for UpdateAdvisorMemory operation.
+type UpdateAdvisorMemoryNotFound struct{}
+
+func (*UpdateAdvisorMemoryNotFound) updateAdvisorMemoryRes() {}
+
+type UpdateAdvisorMemoryOK map[string]jx.Raw
+
+func (s *UpdateAdvisorMemoryOK) init() UpdateAdvisorMemoryOK {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+func (*UpdateAdvisorMemoryOK) updateAdvisorMemoryRes() {}
+
+type UpdateAdvisorMemoryReq struct {
+	Text  OptString                      `json:"text"`
+	State OptUpdateAdvisorMemoryReqState `json:"state"`
+}
+
+// GetText returns the value of Text.
+func (s *UpdateAdvisorMemoryReq) GetText() OptString {
+	return s.Text
+}
+
+// GetState returns the value of State.
+func (s *UpdateAdvisorMemoryReq) GetState() OptUpdateAdvisorMemoryReqState {
+	return s.State
+}
+
+// SetText sets the value of Text.
+func (s *UpdateAdvisorMemoryReq) SetText(val OptString) {
+	s.Text = val
+}
+
+// SetState sets the value of State.
+func (s *UpdateAdvisorMemoryReq) SetState(val OptUpdateAdvisorMemoryReqState) {
+	s.State = val
+}
+
+type UpdateAdvisorMemoryReqState string
+
+const (
+	UpdateAdvisorMemoryReqStateActive  UpdateAdvisorMemoryReqState = "active"
+	UpdateAdvisorMemoryReqStateStopped UpdateAdvisorMemoryReqState = "stopped"
+)
+
+// AllValues returns all UpdateAdvisorMemoryReqState values.
+func (UpdateAdvisorMemoryReqState) AllValues() []UpdateAdvisorMemoryReqState {
+	return []UpdateAdvisorMemoryReqState{
+		UpdateAdvisorMemoryReqStateActive,
+		UpdateAdvisorMemoryReqStateStopped,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s UpdateAdvisorMemoryReqState) MarshalText() ([]byte, error) {
+	switch s {
+	case UpdateAdvisorMemoryReqStateActive:
+		return []byte(s), nil
+	case UpdateAdvisorMemoryReqStateStopped:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *UpdateAdvisorMemoryReqState) UnmarshalText(data []byte) error {
+	switch UpdateAdvisorMemoryReqState(data) {
+	case UpdateAdvisorMemoryReqStateActive:
+		*s = UpdateAdvisorMemoryReqStateActive
+		return nil
+	case UpdateAdvisorMemoryReqStateStopped:
+		*s = UpdateAdvisorMemoryReqStateStopped
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
 // A field left out stays as it is; at least one is required.
 // Ref: #/components/schemas/UpdateApplicationRequest
 type UpdateApplicationRequest struct {
@@ -44998,6 +55038,16 @@ func (s *UpdateConnectorSettingsReq) GetChatWrites() bool {
 func (s *UpdateConnectorSettingsReq) SetChatWrites(val bool) {
 	s.ChatWrites = val
 }
+
+// UpdateCustomMethodForbidden is response for UpdateCustomMethod operation.
+type UpdateCustomMethodForbidden struct{}
+
+func (*UpdateCustomMethodForbidden) updateCustomMethodRes() {}
+
+// UpdateCustomMethodNotFound is response for UpdateCustomMethod operation.
+type UpdateCustomMethodNotFound struct{}
+
+func (*UpdateCustomMethodNotFound) updateCustomMethodRes() {}
 
 type UpdateDashboardOK struct {
 	Status OptString `json:"status"`
@@ -45982,6 +56032,10 @@ type UpdateMetricRequest struct {
 	Format         OptString `json:"format"`
 	FormatDecimals OptInt    `json:"format_decimals"`
 	FormatCurrency OptString `json:"format_currency"`
+	// An input recorded only where something happened (a promotion flag) reads as 0 where its cell is
+	// empty, for charts, the AI Advisor and forecasting; the cell stays empty. Ignored for a calculated
+	// metric (migration 227).
+	BlankAsZero OptBool `json:"blank_as_zero"`
 	// Format picklist: the dimension (id or name) its cells hold members of; omitted keeps it while the
 	// format stays picklist.
 	PicklistDimensionID OptString `json:"picklist_dimension_id"`
@@ -46055,6 +56109,11 @@ func (s *UpdateMetricRequest) GetFormatDecimals() OptInt {
 // GetFormatCurrency returns the value of FormatCurrency.
 func (s *UpdateMetricRequest) GetFormatCurrency() OptString {
 	return s.FormatCurrency
+}
+
+// GetBlankAsZero returns the value of BlankAsZero.
+func (s *UpdateMetricRequest) GetBlankAsZero() OptBool {
+	return s.BlankAsZero
 }
 
 // GetPicklistDimensionID returns the value of PicklistDimensionID.
@@ -46150,6 +56209,11 @@ func (s *UpdateMetricRequest) SetFormatDecimals(val OptInt) {
 // SetFormatCurrency sets the value of FormatCurrency.
 func (s *UpdateMetricRequest) SetFormatCurrency(val OptString) {
 	s.FormatCurrency = val
+}
+
+// SetBlankAsZero sets the value of BlankAsZero.
+func (s *UpdateMetricRequest) SetBlankAsZero(val OptBool) {
+	s.BlankAsZero = val
 }
 
 // SetPicklistDimensionID sets the value of PicklistDimensionID.
@@ -46568,6 +56632,16 @@ func (s *UpdateRecordRequestStatus) UnmarshalText(data []byte) error {
 	}
 }
 
+// UpdateRemoteMethodForbidden is response for UpdateRemoteMethod operation.
+type UpdateRemoteMethodForbidden struct{}
+
+func (*UpdateRemoteMethodForbidden) updateRemoteMethodRes() {}
+
+// UpdateRemoteMethodNotFound is response for UpdateRemoteMethod operation.
+type UpdateRemoteMethodNotFound struct{}
+
+func (*UpdateRemoteMethodNotFound) updateRemoteMethodRes() {}
+
 // UpdateSecurityAlertsBadRequest is response for UpdateSecurityAlerts operation.
 type UpdateSecurityAlertsBadRequest struct{}
 
@@ -46590,6 +56664,93 @@ func (s *UpdateSecurityAlertsReq) GetFailedChecksByEmail() bool {
 // SetFailedChecksByEmail sets the value of FailedChecksByEmail.
 func (s *UpdateSecurityAlertsReq) SetFailedChecksByEmail(val bool) {
 	s.FailedChecksByEmail = val
+}
+
+// UpdateServiceJobLimitsConflict is response for UpdateServiceJobLimits operation.
+type UpdateServiceJobLimitsConflict struct{}
+
+func (*UpdateServiceJobLimitsConflict) updateServiceJobLimitsRes() {}
+
+// UpdateServiceJobLimitsForbidden is response for UpdateServiceJobLimits operation.
+type UpdateServiceJobLimitsForbidden struct{}
+
+func (*UpdateServiceJobLimitsForbidden) updateServiceJobLimitsRes() {}
+
+type UpdateServiceJobLimitsReq struct {
+	Service          UpdateServiceJobLimitsReqService `json:"service"`
+	MaxOpenPerUser   OptNilInt                        `json:"max_open_per_user"`
+	MaxOpenPerTenant OptNilInt                        `json:"max_open_per_tenant"`
+}
+
+// GetService returns the value of Service.
+func (s *UpdateServiceJobLimitsReq) GetService() UpdateServiceJobLimitsReqService {
+	return s.Service
+}
+
+// GetMaxOpenPerUser returns the value of MaxOpenPerUser.
+func (s *UpdateServiceJobLimitsReq) GetMaxOpenPerUser() OptNilInt {
+	return s.MaxOpenPerUser
+}
+
+// GetMaxOpenPerTenant returns the value of MaxOpenPerTenant.
+func (s *UpdateServiceJobLimitsReq) GetMaxOpenPerTenant() OptNilInt {
+	return s.MaxOpenPerTenant
+}
+
+// SetService sets the value of Service.
+func (s *UpdateServiceJobLimitsReq) SetService(val UpdateServiceJobLimitsReqService) {
+	s.Service = val
+}
+
+// SetMaxOpenPerUser sets the value of MaxOpenPerUser.
+func (s *UpdateServiceJobLimitsReq) SetMaxOpenPerUser(val OptNilInt) {
+	s.MaxOpenPerUser = val
+}
+
+// SetMaxOpenPerTenant sets the value of MaxOpenPerTenant.
+func (s *UpdateServiceJobLimitsReq) SetMaxOpenPerTenant(val OptNilInt) {
+	s.MaxOpenPerTenant = val
+}
+
+type UpdateServiceJobLimitsReqService string
+
+const (
+	UpdateServiceJobLimitsReqServiceForecasting UpdateServiceJobLimitsReqService = "forecasting"
+	UpdateServiceJobLimitsReqServiceAdvisor     UpdateServiceJobLimitsReqService = "advisor"
+)
+
+// AllValues returns all UpdateServiceJobLimitsReqService values.
+func (UpdateServiceJobLimitsReqService) AllValues() []UpdateServiceJobLimitsReqService {
+	return []UpdateServiceJobLimitsReqService{
+		UpdateServiceJobLimitsReqServiceForecasting,
+		UpdateServiceJobLimitsReqServiceAdvisor,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s UpdateServiceJobLimitsReqService) MarshalText() ([]byte, error) {
+	switch s {
+	case UpdateServiceJobLimitsReqServiceForecasting:
+		return []byte(s), nil
+	case UpdateServiceJobLimitsReqServiceAdvisor:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *UpdateServiceJobLimitsReqService) UnmarshalText(data []byte) error {
+	switch UpdateServiceJobLimitsReqService(data) {
+	case UpdateServiceJobLimitsReqServiceForecasting:
+		*s = UpdateServiceJobLimitsReqServiceForecasting
+		return nil
+	case UpdateServiceJobLimitsReqServiceAdvisor:
+		*s = UpdateServiceJobLimitsReqServiceAdvisor
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
 }
 
 // UpdateSignInPolicyBadRequest is response for UpdateSignInPolicy operation.

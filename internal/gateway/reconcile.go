@@ -86,7 +86,7 @@ func (h *handler) reconciliationWorkbook(w http.ResponseWriter, r *http.Request)
 		DataBase64 string `json:"data_base64"`
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, reconcile.MaxWorkbookBytes*4/3+1<<16)
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+	if err := h.decodeKnownFields(r, &body); err != nil {
 		jsonErr(w, fmt.Errorf("invalid body (a workbook is at most %d MB): %w", reconcile.MaxWorkbookBytes>>20, err), http.StatusBadRequest)
 		return
 	}
@@ -141,7 +141,7 @@ func (h *handler) reconciliationMap(w http.ResponseWriter, r *http.Request) {
 		Map        reconcile.Map    `json:"map"`
 		Cases      []reconcile.Case `json:"cases"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+	if err := h.decodeKnownFields(r, &body); err != nil {
 		jsonErr(w, fmt.Errorf("invalid body: %w", err), http.StatusBadRequest)
 		return
 	}
@@ -171,7 +171,10 @@ func (h *handler) reconciliationPropose(w http.ResponseWriter, r *http.Request) 
 	var body struct {
 		RevisionID string `json:"revision_id"`
 	}
-	_ = json.NewDecoder(r.Body).Decode(&body)
+	if err := h.decodeKnownFields(r, &body); isUnknownField(err) {
+		jsonErr(w, err, http.StatusBadRequest)
+		return
+	}
 	modelID, revID, ok := h.reconcileRevision(w, r, body.RevisionID)
 	if !ok {
 		return
@@ -218,7 +221,10 @@ func (h *handler) reconciliationRun(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		RevisionID string `json:"revision_id"`
 	}
-	_ = json.NewDecoder(r.Body).Decode(&body)
+	if err := h.decodeKnownFields(r, &body); isUnknownField(err) {
+		jsonErr(w, err, http.StatusBadRequest)
+		return
+	}
 	modelID, revID, ok := h.reconcileRevision(w, r, body.RevisionID)
 	if !ok {
 		return

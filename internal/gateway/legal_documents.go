@@ -233,19 +233,41 @@ func termsDocument(l LegalConfig, product string, p *legalPlanFacts) legalDocume
 
 // privacyDocument: chatConnector says whether the chat connector runs here
 // (the notice describes it only where it does).
-func privacyDocument(l LegalConfig, product string, chatConnector bool) legalDocument {
+// privacyFacts are the parts of this deployment that the privacy notice
+// describes only where they run.
+type privacyFacts struct {
+	ChatConnector bool // the chat connector (docs/CHAT_CONNECTOR.md)
+	Advisor       bool // the AI Advisor service (docs/AI_ADVISOR.md)
+	ProviderCode  bool // PROVIDER_CODE=on: custom forecasting code in the AI provider's sandbox
+}
+
+func privacyDocument(l LegalConfig, product string, f privacyFacts) legalDocument {
 	var recipients []string
 	if l.Hosting != "" {
 		recipients = append(recipients, l.Hosting+", which hosts the servers and storage the service runs on")
 	}
 	recipients = append(recipients, "the e-mail relay that delivers invitations, notifications and password links")
 
-	ai := paras("The service includes an assistant that can propose changes to a model. It works only once a provider key is configured — by your organisation, by the developer using it, or by the operator of the deployment — and when it is used, the text of the request and the structure of the model it concerns are sent to that key's provider to answer it. Nothing it proposes takes effect until a person applies it, and no decision about any individual is made automatically.")
+	ai := paras("The service includes an assistant for developers, the AI Developer, that can propose changes to a model. It works only once a provider key is configured — by your organisation, by the developer using it, or by the operator of the deployment — and when it is used, the text of the request and the structure of the model it concerns are sent to that key's provider to answer it. Nothing it proposes takes effect until a person applies it, and no decision about any individual is made automatically.")
 	// The chat connector (docs/CHAT_CONNECTOR.md): reads as the person,
 	// writes input cells only with the write scope, the tenant's switch
 	// (connector_settings.go) and the cell history and audit log.
-	if chatConnector {
+	if f.ChatConnector {
 		ai = append(ai, para("You can also connect ChatGPT or Claude to your account. When you ask either of them about your models, the service returns to that assistant, at your request, the names of the models, grids, metrics and dimension members you may see, the values you may read, and the text of the dashboards and workflows you may open — never anything your access does not allow, and never your password. The assistant's provider then processes that data under its own terms and privacy policy, and it stays in your conversation history there; disconnecting stops further reads but cannot remove what was already returned. When you allow it, the assistant can also enter values into the grid cells you may edit, at your request: each value is saved as entered by you, kept in the cell history and the audit log, and your workspace's administrator can turn this off."))
+	}
+
+	// The AI Advisor (docs/AI_ADVISOR.md): its keys (advisor_keys.go); what it
+	// reads, as the person, through the services listener (services.go); the
+	// developer's action policy (advisor_policy.go); its writes saved as the
+	// person's, through it (Via("AI Advisor"), advisor_proposals.go), with
+	// undo; web research only for a rule that allows it (advisor_research.go).
+	if f.Advisor {
+		ai = append(ai, para("Where it is installed, the AI Advisor answers questions about planning data, and tells people what the investigations its rules start have found. It too works only once a provider key is configured — by your organisation, by the developer of the application, or by the operator of the deployment. When it is used, these are sent to that key's provider to answer it: your question; the names and values of the data it reads for you, which are only what your access lets you see; the business context your organisation wrote for the model (its description, the documents you may read and the descriptions of roles); and what it keeps for you (your objectives, preferences and feedback, which you can see and delete). It can propose changes, such as new values or a task for someone: the developer of each application decides, for each role and kind of change, whether it waits for your approval, is made at once (or at once within limits), or is not allowed. Each value it changes is saved as entered by you, through the AI Advisor, in the cell history and the audit log, and can be undone. Where an investigation's rule allows it, the AI Advisor also searches the public web with OpenAI's search service, and keeps the sources it found."))
+	}
+	// PROVIDER_CODE=on (provider_code.go): a developer may run a custom
+	// forecasting algorithm in the AI provider's sandbox.
+	if f.ProviderCode {
+		ai = append(ai, para("The operator of this deployment also allows custom forecasting code to run in OpenAI's code interpreter: where a developer chooses that for an algorithm, the series of values it forecasts are sent to OpenAI."))
 	}
 
 	var where []legalBlock

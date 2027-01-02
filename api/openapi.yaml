@@ -21,6 +21,8 @@ security:
   - bearerAuth: []
 
 tags:
+  - name: Optional Services
+    description: Forecasting and the AI Advisor, each installed or not (docs/FORECASTING.md, docs/AI_ADVISOR.md).
   - name: Developer Console
     description: Model-authoring endpoints (developer role) — metrics, dimensions, revisions, grids, dashboards, migrations, integrations, workflows.
   - name: Admin
@@ -107,6 +109,462 @@ components:
           schema: { $ref: "#/components/schemas/Error" }
 
   schemas:
+    ServiceStatus:
+      type: object
+      properties:
+        service: { type: string, enum: [forecasting, advisor] }
+        installed: { type: boolean }
+        state: { type: string, enum: [not_installed, running, stopped] }
+        workers: { type: integer, description: "Workers seen within the last minute" }
+        last_seen_seconds_ago: { type: integer, description: "-1: not seen within the hour" }
+        message: { type: string }
+    CustomMethodFields:
+      type: object
+      required: [name, code]
+      properties:
+        name: { type: string }
+        description: { type: string }
+        code: { type: string, description: "Python defining forecast(series, horizon, season_length, levels)" }
+        timeout_seconds: { type: integer, minimum: 1, maximum: 300 }
+        memory_mb: { type: integer, minimum: 128, maximum: 4096 }
+        max_horizon: { type: integer, minimum: 1, maximum: 120 }
+        min_history: { type: integer, minimum: 1, maximum: 1000 }
+        levels: { type: array, items: { type: integer } }
+        backtest: { type: boolean }
+    CustomMethod:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        method_id: { type: string }
+        name: { type: string }
+        description: { type: string }
+        code: { type: string }
+        timeout_seconds: { type: integer }
+        memory_mb: { type: integer }
+        max_horizon: { type: integer }
+        min_history: { type: integer }
+        levels: { type: array, items: { type: integer } }
+        backtest: { type: boolean }
+        version: { type: integer }
+        tested_version: { type: integer }
+        tested_at: { type: string, format: date-time }
+        test_result: { type: object, additionalProperties: true }
+        test_job_id: { type: string }
+        status: { type: string, enum: [active, retired] }
+        updated_at: { type: string, format: date-time }
+    CustomMethodTestStarted:
+      type: object
+      properties:
+        job_id: { type: string, format: uuid }
+        custom_method: { $ref: "#/components/schemas/CustomMethod" }
+    RemoteMethodFields:
+      type: object
+      required: [name, provider, endpoint]
+      properties:
+        name: { type: string }
+        description: { type: string }
+        provider: { type: string, description: Who processes the data }
+        retention: { type: string, description: What the provider keeps, and for how long }
+        licence: { type: string }
+        endpoint: { type: string, description: "HTTPS address that answers mvx-forecast/1" }
+        auth_header: { type: string, description: The header the secret is sent in }
+        secret: { type: string, writeOnly: true, description: "The credential; empty on a change keeps the one kept" }
+        clear_secret: { type: boolean }
+        timeout_seconds: { type: integer, minimum: 1, maximum: 120 }
+        max_series_per_call: { type: integer, minimum: 1, maximum: 10000 }
+        max_horizon: { type: integer, minimum: 1, maximum: 120 }
+        min_history: { type: integer, minimum: 1, maximum: 1000 }
+        levels: { type: array, items: { type: integer }, description: The interval levels it gives }
+        backtest: { type: boolean, description: Whether its forecasts are backtested too (more calls) }
+    RemoteMethod:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        method_id: { type: string }
+        name: { type: string }
+        description: { type: string }
+        provider: { type: string }
+        retention: { type: string }
+        licence: { type: string }
+        endpoint: { type: string }
+        auth_header: { type: string }
+        credential_set: { type: boolean }
+        timeout_seconds: { type: integer }
+        max_series_per_call: { type: integer }
+        max_horizon: { type: integer }
+        min_history: { type: integer }
+        levels: { type: array, items: { type: integer } }
+        backtest: { type: boolean }
+        version: { type: integer }
+        tested_version: { type: integer }
+        tested_at: { type: string, format: date-time }
+        test_result: { type: object, additionalProperties: true }
+        status: { type: string, enum: [active, retired] }
+        updated_at: { type: string, format: date-time }
+    RemoteMethodTestAnswer:
+      type: object
+      properties:
+        passed: { type: boolean }
+        result: { type: object, additionalProperties: true }
+        remote_method: { $ref: "#/components/schemas/RemoteMethod" }
+    RemoteMethodCalls:
+      type: object
+      properties:
+        calls:
+          type: array
+          items:
+            type: object
+            properties:
+              job_id: { type: string }
+              version: { type: integer }
+              at: { type: string, format: date-time }
+              status: { type: integer }
+              ms: { type: integer }
+              bytes_out: { type: integer }
+              bytes_in: { type: integer }
+              series: { type: integer }
+              error: { type: string }
+    OptimisationValue:
+      type: object
+      description: A number, or a metric (its value at the decision's cell; a limit's bound, its total over the group)
+      additionalProperties: false
+      properties:
+        value: { type: number }
+        metric_id: { type: string, format: uuid }
+    OptimisationDefinition:
+      type: object
+      description: >-
+        An optimisation (PLN-01), as an Optimisation widget holds it (D23): the
+        decisions (the cells of one input metric over a slice of the widget's
+        grid, with their bounds), the objective (each decision times its
+        coefficient, summed, maximised or minimised), the limits (per group of
+        decisions, their sum against a bound), the solver and its time limit.
+        The grid is the widget's ref_id; grid_id, if given, must name it.
+      required: [decision, objective]
+      additionalProperties: false
+      properties:
+        grid_id: { type: string, format: uuid }
+        time_dimension_id: { type: string, format: uuid }
+        filters: { type: object, additionalProperties: { type: array, items: { type: string } }, description: "Dimension id → member codes (a parent stands for its leaves); the time dimension's narrow the periods" }
+        decision:
+          type: object
+          required: [metric_id, lower]
+          additionalProperties: false
+          properties:
+            metric_id: { type: string, format: uuid }
+            integer: { type: boolean }
+            lower: { $ref: "#/components/schemas/OptimisationValue" }
+            upper: { $ref: "#/components/schemas/OptimisationValue" }
+        objective:
+          type: object
+          additionalProperties: false
+          properties:
+            sense: { type: string, enum: [maximise, minimise] }
+            coefficient: { $ref: "#/components/schemas/OptimisationValue" }
+        limits:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            required: [op, bound]
+            additionalProperties: false
+            properties:
+              label: { type: string }
+              group_by: { type: array, items: { type: string, format: uuid }, description: "Dimensions of the decisions; empty: all of them together" }
+              coefficient: { $ref: "#/components/schemas/OptimisationValue" }
+              op: { type: string, enum: ["<=", ">=", "="] }
+              bound: { $ref: "#/components/schemas/OptimisationValue" }
+        solver: { type: string, enum: [highs, cp_sat] }
+        time_limit_seconds: { type: number, minimum: 1, maximum: 600 }
+        blank: { type: string, enum: [refuse, zero], description: "A blank coefficient or bound: refused (named), or counted as 0" }
+    DescriptionWithHistory:
+      type: object
+      properties:
+        description: { type: string }
+        max_length: { type: integer }
+        history:
+          type: array
+          items:
+            type: object
+            properties:
+              description: { type: string }
+              changed_by: { type: string }
+              changed_at: { type: string, format: date-time }
+    AdvisorDocuments:
+      type: object
+      properties:
+        others:
+          type: array
+          description: The workspace's documents not linked to the model asked for
+          items:
+            type: object
+            properties:
+              id: { type: string, format: uuid }
+              title: { type: string }
+        max_bytes: { type: integer }
+        formats: { type: array, items: { type: string } }
+        documents:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string, format: uuid }
+              title: { type: string }
+              owner: { type: string }
+              role_ids: { type: array, items: { type: string, format: uuid } }
+              user_ids: { type: array, items: { type: string, format: uuid } }
+              model_ids: { type: array, items: { type: string, format: uuid } }
+              in_effect: { type: integer, description: The version in effect today; 0 when none is yet }
+              updated_at: { type: string, format: date-time }
+              versions:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    version: { type: integer }
+                    filename: { type: string }
+                    mime_type: { type: string }
+                    effective_from: { type: string, format: date }
+                    size_bytes: { type: integer }
+                    truncated: { type: boolean }
+                    created_by: { type: string }
+                    created_at: { type: string, format: date-time }
+    AdvisorKeySettings:
+      type: object
+      additionalProperties: true
+      properties:
+        has_key: { type: boolean }
+        provider: { type: string }
+        model: { type: string }
+        enforced: { type: boolean }
+        daily_limit: { type: integer, nullable: true }
+        monthly_limit: { type: integer, nullable: true }
+        updated_by: { type: string }
+        providers: { type: array, items: { type: string } }
+        in_use: { type: object, additionalProperties: true }
+    ServiceJobLimits:
+      type: object
+      required: [installation, services, scope]
+      properties:
+        installation:
+          type: object
+          description: The installation's limits (SERVICE_MAX_OPEN_JOBS_PER_USER, SERVICE_MAX_OPEN_JOBS_PER_TENANT)
+          properties:
+            max_open_per_user: { type: integer }
+            max_open_per_tenant: { type: integer }
+        services:
+          type: array
+          items:
+            type: object
+            properties:
+              service: { type: string }
+              name: { type: string }
+              installed: { type: boolean }
+              own:
+                type: object
+                description: The tenant's own limits; null is the installation's
+                properties:
+                  max_open_per_user: { type: integer, nullable: true }
+                  max_open_per_tenant: { type: integer, nullable: true }
+              max_open_per_user: { type: integer, description: What counts now for one person }
+              max_open_per_tenant: { type: integer, description: What counts now for the whole tenant }
+              open_now: { type: integer, description: The tenant's jobs of this service waiting or running now }
+        scope: { type: object, additionalProperties: true }
+    ServiceJob:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        service: { type: string, enum: [forecasting, advisor] }
+        kind: { type: string }
+        application_id: { type: string, format: uuid }
+        model_id: { type: string, format: uuid }
+        revision_id: { type: string, format: uuid }
+        revision_name: { type: string, description: "The revision it read from, and saves into" }
+        requested_by: { type: string, format: uuid }
+        actions: { type: array, items: { type: string } }
+        trigger_type: { type: string }
+        input: { type: object, additionalProperties: true }
+        status: { type: string, enum: [queued, running, succeeded, failed, cancelled] }
+        cancel_requested: { type: boolean }
+        attempt_count: { type: integer }
+        max_attempts: { type: integer }
+        progress: { type: object, additionalProperties: true }
+        result: { type: object, additionalProperties: true }
+        error_code: { type: string }
+        error: { type: string }
+        created_at: { type: string, format: date-time }
+        started_at: { type: string, format: date-time }
+        finished_at: { type: string, format: date-time }
+        data_read_at: { type: string, format: date-time, description: "When its worker last read the model's values: its result learnt from the data as of then" }
+        idempotency_key: { type: string }
+        source_widget_id: { type: string, format: uuid, description: "The Forecast widget it was started from" }
+        requires: { type: array, items: { type: string }, description: "The methods, reconciliation and solver it needs: only a worker whose library holds them all claims it" }
+        applications: { type: array, items: { type: object, additionalProperties: true }, description: "Where its result was saved, oldest first, each with when the run was queued, started, read its data and finished, and its revision" }
+        follow_up: { type: object, additionalProperties: true, description: "For a job automation started: what the gateway does once it ends (save, move a workflow on, end a rule's run)" }
+        follow_up_state: { type: string, enum: ["", pending, running, done, failed] }
+        follow_up_note: { type: string, description: "What came of the follow-up" }
+        service_status: { $ref: "#/components/schemas/ServiceStatus" }
+    ForecastDefinition:
+      type: object
+      description: >-
+        A forecast that runs by itself: the grid it reads, settings in the shape
+        of a Forecast widget's (forecast; one metric, its default filters,
+        horizon and methods are what runs) and, optionally, where it is saved.
+        A rule (action forecast), a workflow's "Run forecast" step, a schedule,
+        a dashboard button bound to such a rule and POST /api/forecasting/runs
+        all start the same job from the same definition.
+      required: [grid_id, forecast]
+      properties:
+        grid_id: { type: string, format: uuid }
+        forecast: { type: object, additionalProperties: true, description: "As a Forecast widget's widget_props.forecast" }
+        save:
+          type: object
+          properties:
+            destination: { type: integer, description: "Index into forecast.destinations" }
+            values: { type: string, enum: [selected, reconciled], default: selected }
+    OptimisationWidgetSettings:
+      type: object
+      description: >-
+        widget_props.optimisation of an Optimisation widget (D23): the
+        optimisation, the dimensions a person may narrow its slice by (not
+        time), and whether a person may change, for one run, the number of a
+        limit bounded by a number.
+      required: [definition]
+      additionalProperties: false
+      properties:
+        definition: { $ref: "#/components/schemas/OptimisationDefinition" }
+        filter_dimension_ids: { type: array, items: { type: string, format: uuid } }
+        allow_limit_values: { type: boolean }
+    OptimisationAutomationDefinition:
+      type: object
+      description: >-
+        An optimisation that a rule or a workflow's "Run optimisation" step
+        runs: the grid it plans on, its definition (as an Optimisation
+        widget holds it) and whether its plan is saved into the decisions'
+        cells when it ends with one, as the person it runs as. A run with no
+        plan takes the step's failed route.
+      required: [grid_id, definition]
+      additionalProperties: false
+      properties:
+        grid_id: { type: string, format: uuid }
+        definition: { $ref: "#/components/schemas/OptimisationDefinition" }
+        save: { type: boolean }
+    OptimisationWidgetRun:
+      type: object
+      additionalProperties: false
+      properties:
+        filters: { type: object, additionalProperties: { type: array, items: { type: string } }, description: "The widget's filter dimensions only: dimension id → member codes (empty: the definition's)" }
+        limit_values: { type: object, additionalProperties: { type: number }, description: "A limit's index → its bound for this run; only limits bounded by a number, when the widget allows" }
+    ForecastWidgetRun:
+      type: object
+      additionalProperties: false
+      required: [metric_id, horizon]
+      description: A person's choices in a Forecast widget, within what the widget offers.
+      properties:
+        metric_id: { type: string, format: uuid }
+        filters:
+          type: object
+          additionalProperties: { type: array, items: { type: string } }
+        history_from: { type: string }
+        horizon: { type: integer, minimum: 1 }
+        methods: { type: array, items: { type: string } }
+        selection: { type: string, enum: [auto, best_overall, fixed], default: auto }
+        features: { type: array, items: { type: string, format: uuid } }
+        reconcile: { type: boolean }
+    ForecastWidgetSave:
+      type: object
+      additionalProperties: false
+      required: [destination]
+      properties:
+        destination: { type: integer, minimum: 0, description: "The index of one of the widget's destinations" }
+        method: { type: string, description: "selected (default: each series' selected method), reconciled, or a method id" }
+        adjustments:
+          type: array
+          description: >-
+            Values dragged on the chart, where the widget allows it (D22): each one
+            of the save's own cells, by its series' key and period, saved in place
+            of the forecast's value. The save records how many.
+          items:
+            type: object
+            required: [key, period, value]
+            properties:
+              key: { type: object, additionalProperties: { type: string } }
+              period: { type: string }
+              value: { type: number }
+    ForecastInput:
+      type: object
+      additionalProperties: false
+      required: [target, horizon]
+      description: >-
+        A forecast (FCT-02). The engine reads the target and the features in one
+        read as the person who started the job, checks the data (history, gaps,
+        outliers, units, aggregation, leakage, the features' future values),
+        backtests the candidate methods chronologically against the baseline,
+        selects, forecasts with intervals where the method gives them, and
+        reconciles when asked. What it cannot do it reports, never fills in.
+      properties:
+        target:
+          type: object
+          additionalProperties: false
+          required: [grid_id, metric_id]
+          properties:
+            grid_id: { type: string, format: uuid }
+            metric_id: { type: string, format: uuid }
+            time_dimension_id: { type: string, format: uuid, description: "Empty: the grid's one time dimension" }
+            filters:
+              type: object
+              description: "Dimension id → member codes; a parent stands for its leaves"
+              additionalProperties: { type: array, items: { type: string } }
+        history:
+          type: object
+          additionalProperties: false
+          properties:
+            from: { type: string, description: "First period code learned from (empty: the first)" }
+            to: { type: string, description: "The data cutoff, a period code (empty: the last period holding a value of the target)" }
+        horizon: { type: integer, minimum: 1, maximum: 400, description: "Periods after the cutoff to forecast; they must exist in the time dimension" }
+        season_length: { type: integer, minimum: 1, maximum: 400, description: "Empty: from the time grain (12 for months, 4 for quarters, 52 for weeks, 7 for days)" }
+        methods:
+          type: array
+          maxItems: 12
+          items: { type: string }
+          description: Candidate method ids from GET /api/forecasting/methods (empty — the engine's default candidates). The baseline is always added.
+        selection: { type: string, enum: [per_series, best_overall, fixed], default: per_series }
+        selection_metric: { type: string, enum: [wape, mae, rmse], default: wape }
+        validation:
+          type: object
+          additionalProperties: false
+          properties:
+            windows: { type: integer, minimum: 0, maximum: 12, default: 3 }
+            step: { type: integer, minimum: 1, default: 1 }
+        levels:
+          type: array
+          maxItems: 4
+          items: { type: integer, minimum: 1, maximum: 99 }
+        features:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            additionalProperties: false
+            required: [metric_id]
+            properties:
+              metric_id: { type: string, format: uuid }
+              blank: { type: string, enum: [refuse, zero], default: refuse }
+        data:
+          type: object
+          additionalProperties: false
+          properties:
+            gaps: { type: string, enum: [refuse, zero], default: refuse }
+            outliers: { type: string, enum: [report, cap], default: report }
+            min_history: { type: integer, minimum: 1, description: "Default: two seasons" }
+        reconcile:
+          type: object
+          additionalProperties: false
+          required: [method]
+          properties:
+            method: { type: string, description: "A reconciliation id from GET /api/forecasting/methods" }
+            dimension_ids: { type: array, items: { type: string, format: uuid } }
+        validate_only: { type: boolean, description: "Run the data checks only" }
     SecurityAlertSettings:
       type: object
       description: Whether a check that starts to fail is e-mailed to the administrators too
@@ -1170,6 +1628,7 @@ components:
         format:          { type: string }
         format_decimals: { type: integer }
         format_currency: { type: string }
+        blank_as_zero:   { type: boolean, description: "An input recorded only where something happened (a promotion flag) reads as 0 where its cell is empty, for charts, the AI Advisor and forecasting; the cell stays empty. Ignored for a calculated metric (migration 227)." }
         time_summary:
           type: string
           enum: [sum, average, min, max, first, last, none]
@@ -1318,6 +1777,7 @@ components:
         format:          { type: string, default: number }
         format_decimals: { type: integer }
         format_currency: { type: string, default: "$" }
+        blank_as_zero:   { type: boolean, description: "An input recorded only where something happened (a promotion flag) reads as 0 where its cell is empty, for charts, the AI Advisor and forecasting; the cell stays empty. Ignored for a calculated metric (migration 227)." }
         tags:            { type: array, items: { type: string } }
         picklist_dimension_id:
           type: string
@@ -1366,6 +1826,7 @@ components:
         format:          { type: string }
         format_decimals: { type: integer }
         format_currency: { type: string }
+        blank_as_zero:   { type: boolean, description: "An input recorded only where something happened (a promotion flag) reads as 0 where its cell is empty, for charts, the AI Advisor and forecasting; the cell stays empty. Ignored for a calculated metric (migration 227)." }
         picklist_dimension_id: { type: string, description: "format picklist: the dimension (id or name) its cells hold members of; omitted keeps it while the format stays picklist" }
         picklist_allow_parents: { type: boolean, description: "format picklist: a cell may hold a parent member; omitted keeps it" }
         is_input:
@@ -3102,7 +3563,7 @@ components:
         revision_id:            { type: string, format: uuid, description: "Empty means revision-global" }
         name:                   { type: string }
         description:            { type: string }
-        trigger_type:           { type: string, enum: [manual, form_submit, api, form_approval, record_updated, grid_change, schedule, integration_completed, integration_failed] }
+        trigger_type:           { type: string, enum: [manual, form_submit, api, form_approval, record_updated, grid_change, schedule, integration_completed, integration_failed, forecast_finished, optimisation_finished, kpi_threshold, workflow_event] }
         workflow_name:          { type: string }
         workflow_def_id:        { type: string, format: uuid }
         source_form_id:         { type: string, format: uuid }
@@ -3119,13 +3580,17 @@ components:
         last_fire_at:           { type: string, format: date-time, nullable: true }
         fires_on_import:        { type: boolean, description: "A form_submit, form_approval or record_updated rule also fires for the records a file import creates" }
         watch_fields:           { type: array, items: { type: string }, description: "A record_updated rule fires only for a change of one of these fields of the record (or status); empty, for any change. Its run gets changed_fields and old_<field> / new_<field>." }
+        action:                 { type: string, enum: [workflow, forecast, optimise], description: "What the rule does when it fires: start its workflow, run its forecast or run its optimisation" }
+        forecast:               { $ref: "#/components/schemas/ForecastDefinition" }
+        optimisation:           { $ref: "#/components/schemas/OptimisationAutomationDefinition" }
+        saved_by:               { type: string, format: uuid, description: "The developer who saved it last; a forecast no person started runs as them" }
 
     AutomationRuleRequest:
       type: object
       properties:
         name:                  { type: string }
         description:           { type: string }
-        trigger_type:          { type: string, enum: [manual, form_submit, api, form_approval, record_updated, grid_change, schedule, integration_completed, integration_failed], default: manual }
+        trigger_type:          { type: string, enum: [manual, form_submit, api, form_approval, record_updated, grid_change, schedule, integration_completed, integration_failed, forecast_finished, optimisation_finished, kpi_threshold, workflow_event], default: manual }
         workflow_name:         { type: string }
         workflow_def_id:       { type: string, format: uuid }
         source_form_id:        { type: string, format: uuid }
@@ -3139,6 +3604,26 @@ components:
         retry_backoff_seconds: { type: integer, default: 60 }
         fires_on_import:       { type: boolean, default: true, description: "false: a form_submit or form_approval rule leaves out the records a file import creates" }
         watch_fields:          { type: array, items: { type: string }, description: "record_updated only: the record's fields whose change fires the rule (status included); a name that is no field of the rule's table is refused (400). Omitted keeps them; [] fires for any change." }
+        action:                { type: string, enum: [workflow, forecast, optimise, advisor], default: workflow, description: "forecast or optimise: the rule runs its forecast or optimisation instead of a workflow, as the person who fired it (its button, the event's person) or, for a schedule, as the developer who saved it. A forecast_finished or optimisation_finished rule cannot run either (400). advisor: the AI Advisor investigates for each person of the roles named (advisor)." }
+        forecast:              { $ref: "#/components/schemas/ForecastDefinition" }
+        optimisation:          { $ref: "#/components/schemas/OptimisationAutomationDefinition" }
+        advisor:
+          type: object
+          description: An advisor rule's investigation (stage 8)
+          properties:
+            role_ids:  { type: array, items: { type: string, format: uuid } }
+            brief:     { type: string, maxLength: 2000 }
+            research:  { type: boolean, description: "May search the web (research), once per investigation" }
+            notify:    { type: boolean, description: "May notify its person, when notifications are on in the model" }
+            follow_up: { type: boolean, description: "Only for people with open findings, decisions or follow-ups, and about them" }
+        trigger_config:
+          type: object
+          additionalProperties: true
+          description: >-
+            kpi_threshold: {metric_id, slice: [{dimension_id, code}], comparison (>, >=, <, <=), threshold,
+            cooldown_minutes}; fires when the comparison becomes true, not again within the cooldown.
+            workflow_event: {workflow_def_id (empty: any), events (empty: any) of submitted, step_approved,
+            step_rejected, overdue, completed, rejected, failed, cancelled}. Others take none (400).
 
     TriggerAutomationRequest:
       type: object
@@ -3160,6 +3645,7 @@ components:
         scheduled_for:   { type: string, format: date-time, nullable: true, description: "Set only for scheduler-originated executions — the cron tick this execution claims" }
         claimed_by:      { type: string, description: "Worker-instance identifier that claimed this scheduled tick, for execution-ownership observability" }
         completed_at:    { type: string, format: date-time, nullable: true }
+        service_job_id:  { type: string, format: uuid, description: "A forecast rule's run: its forecast job; the run ends when the forecast does" }
 
     BusinessDashboardSummary:
       type: object
@@ -3608,6 +4094,997 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ConnectorSettings" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { description: Forbidden }
+        "409": { description: Name a tenant in the X-Tenant-Id header }
+
+  /api/business-admin/roles/{id}/description:
+    get:
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      operationId: getRoleDescription
+      summary: A business role's description for the AI Advisor, with its history (business admins and developers)
+      responses:
+        "200":
+          description: The description and every saved text before it
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DescriptionWithHistory" }
+        "403": { description: Forbidden }
+        "404": { description: No such business role }
+    put:
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      operationId: setRoleDescription
+      summary: Write a business role's free-text description (ROL-01); it guides the Advisor and grants nothing
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [description]
+              additionalProperties: false
+              properties:
+                description: { type: string, maxLength: 20000 }
+      responses:
+        "200":
+          description: The description after the change, with its history
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DescriptionWithHistory" }
+        "400": { description: Too long }
+        "403": { description: Forbidden }
+  /api/business-admin/models/{id}/description:
+    get:
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      operationId: getModelDescription
+      summary: A model's description, with its history (the model's business admins and developers)
+      responses:
+        "200":
+          description: The description and every saved text before it
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DescriptionWithHistory" }
+        "403": { description: Forbidden }
+        "404": { description: Not a model of the open application }
+    put:
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      operationId: setModelDescription
+      summary: Write a model's description (G10), as its tenant's administrators can on PATCH /api/admin/models/{id}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [description]
+              additionalProperties: false
+              properties:
+                description: { type: string, maxLength: 20000 }
+      responses:
+        "200":
+          description: The description after the change, with its history
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DescriptionWithHistory" }
+        "400": { description: Too long }
+        "403": { description: Forbidden }
+  /api/business-admin/documents:
+    get:
+      operationId: listAdvisorDocuments
+      summary: A model's internal documents for the AI Advisor, with their versions, and the workspace's others to link (business admins and developers)
+      parameters:
+        - { name: model_id, in: query, required: false, schema: { type: string, format: uuid }, description: Left out - every document of the workspace }
+      responses:
+        "200":
+          description: The documents
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdvisorDocuments" }
+        "403": { description: Forbidden }
+    post:
+      operationId: addAdvisorDocument
+      summary: Upload a new internal document, its first version (business admins)
+      description: >-
+        A pdf, docx, xlsx, csv, txt or md file of at most 10 MB; its text is
+        extracted for the Advisor. Linked to models of the workspace (several,
+        one copy); read by everyone who can open one, unless narrowed to some
+        business roles (D26).
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+                title: { type: string, maxLength: 200 }
+                effective_from: { type: string, format: date }
+                model_ids: { type: string, description: Model ids, comma-separated }
+                role_ids: { type: string, description: Business role ids, comma-separated }
+                user_ids: { type: string, description: "People's ids, comma-separated; with no roles and no people, everyone who can open a linked model reads it" }
+                model_id: { type: string, format: uuid, description: The model whose documents the answer lists }
+      responses:
+        "200":
+          description: The documents after it
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdvisorDocuments" }
+        "400": { description: Not a readable document, or a model or role of another workspace }
+        "403": { description: Forbidden }
+  /api/business-admin/documents/{id}:
+    patch:
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      operationId: updateAdvisorDocument
+      summary: Rename an internal document, or change the models it is linked to or the roles it is narrowed to (business admins)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                title: { type: string, maxLength: 200 }
+                model_ids: { type: array, items: { type: string, format: uuid } }
+                role_ids: { type: array, items: { type: string, format: uuid } }
+                user_ids: { type: array, items: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: The documents after it
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdvisorDocuments" }
+        "400": { description: A model or role of another workspace }
+        "403": { description: Forbidden }
+        "404": { description: No such document in this workspace }
+    delete:
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      operationId: removeAdvisorDocument
+      summary: Remove an internal document with all its versions (business admins)
+      responses:
+        "200":
+          description: The documents after it
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdvisorDocuments" }
+        "403": { description: Forbidden }
+        "404": { description: No such document in this workspace }
+  /api/business-admin/documents/{id}/versions:
+    post:
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      operationId: addAdvisorDocumentVersion
+      summary: Upload a new version of an internal document, in effect from its date (business admins)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+                effective_from: { type: string, format: date }
+      responses:
+        "200":
+          description: The documents after it
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdvisorDocuments" }
+        "400": { description: Not a readable document }
+        "403": { description: Forbidden }
+        "404": { description: No such document in this workspace }
+  /api/business-admin/documents/{id}/versions/{version}/file:
+    get:
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: version, in: path, required: true, schema: { type: integer } }
+      operationId: downloadAdvisorDocumentVersion
+      summary: Download one version of an internal document as uploaded (business admins and developers)
+      responses:
+        "200":
+          description: The file
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "403": { description: Forbidden }
+        "404": { description: No such document or version }
+  /api/admin/advisor-key:
+    get:
+      operationId: getTenantAdvisorKey
+      summary: The AI Advisor's key and call limits - the tenant's, by its tenant admin, in every edition
+      description: >-
+        Never the key itself (has_key says whether one is stored). Which key
+        a call uses, highest first - the tenant's when enforced, the
+        application's, the tenant's, the server's environment key (D2).
+      responses:
+        "200":
+          description: The key's settings
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdvisorKeySettings" }
+        "403": { description: Forbidden }
+    put:
+      operationId: setTenantAdvisorKey
+      summary: Set the AI Advisor's key, provider, model or call limits - the tenant's, by its tenant admin, in every edition
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                provider: { type: string, enum: [openai, anthropic, google, mistral, deepseek] }
+                model: { type: string }
+                api_key: { type: string, description: Empty keeps the stored key }
+                daily_limit: { type: integer, minimum: 1 }
+                monthly_limit: { type: integer, minimum: 1 }
+                clear_daily_limit: { type: boolean }
+                clear_monthly_limit: { type: boolean }
+                enforced: { type: boolean, description: "Use the tenant's key for every application's Advisor" }
+      responses:
+        "200":
+          description: The key's settings after the change
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdvisorKeySettings" }
+        "400": { description: An unknown provider, a limit below 1, or enforcing with no key }
+        "403": { description: Forbidden }
+        "409": { description: This server cannot keep a key (no SECRETS_ENCRYPTION_KEY) }
+    delete:
+      operationId: removeTenantAdvisorKey
+      summary: Remove the AI Advisor's key and limits - the tenant's, by its tenant admin, in every edition
+      responses:
+        "200":
+          description: The settings after it
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdvisorKeySettings" }
+        "403": { description: Forbidden }
+  /api/developer/advisor-key:
+    get:
+      parameters:
+        - { name: model_id, in: query, required: true, schema: { type: string, format: uuid } }
+      operationId: getApplicationAdvisorKey
+      summary: The AI Advisor's key and call limits - an application's, by its developer
+      description: >-
+        Never the key itself (has_key says whether one is stored). Which key
+        a call uses, highest first - the tenant's when enforced, the
+        application's, the tenant's, the server's environment key (D2).
+      responses:
+        "200":
+          description: The key's settings
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdvisorKeySettings" }
+        "403": { description: Forbidden }
+    put:
+      parameters:
+        - { name: model_id, in: query, required: true, schema: { type: string, format: uuid } }
+      operationId: setApplicationAdvisorKey
+      summary: Set the AI Advisor's key, provider, model or call limits - an application's, by its developer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                provider: { type: string, enum: [openai, anthropic, google, mistral, deepseek] }
+                model: { type: string }
+                api_key: { type: string, description: Empty keeps the stored key }
+                daily_limit: { type: integer, minimum: 1 }
+                monthly_limit: { type: integer, minimum: 1 }
+                clear_daily_limit: { type: boolean }
+                clear_monthly_limit: { type: boolean }
+      responses:
+        "200":
+          description: The key's settings after the change
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdvisorKeySettings" }
+        "400": { description: An unknown provider, a limit below 1, or enforcing with no key }
+        "403": { description: Forbidden }
+        "409": { description: This server cannot keep a key (no SECRETS_ENCRYPTION_KEY) }
+    delete:
+      parameters:
+        - { name: model_id, in: query, required: true, schema: { type: string, format: uuid } }
+      operationId: removeApplicationAdvisorKey
+      summary: Remove the AI Advisor's key and limits - an application's, by its developer
+      responses:
+        "200":
+          description: The settings after it
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdvisorKeySettings" }
+        "403": { description: Forbidden }
+  /api/developer/advisor-searches:
+    get:
+      parameters:
+        - { name: model_id, in: query, required: true, schema: { type: string, format: uuid } }
+      operationId: listAdvisorSearches
+      summary: Every web search the model's investigations sent (D5), newest first
+      responses:
+        "200":
+          description: The searches, with who, which rule, how many tries and what they found
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "403": { description: Not a developer of the model }
+  /api/developer/advisor-insights:
+    get:
+      parameters:
+        - { name: model_id, in: query, required: true, schema: { type: string, format: uuid } }
+      operationId: listDeveloperAdvisorInsights
+      summary: The AI Advisor's insights from the model's rules and developers (D31), newest first; a person's own chat findings are not listed
+      responses:
+        "200":
+          description: The insights with who each is for and whether they were told; the roles and people a new one may be for
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "404": { description: Not a developer of the model }
+    post:
+      parameters:
+        - { name: model_id, in: query, required: true, schema: { type: string, format: uuid } }
+      operationId: addDeveloperAdvisorInsight
+      summary: Add an insight by hand, one copy for each person it is for who may see it (D31)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [kind, title]
+              properties:
+                kind: { type: string, enum: [fact, forecast, hypothesis, recommendation, risk] }
+                title: { type: string, maxLength: 300 }
+                body: { type: string, maxLength: 8000 }
+                metric_ids: { type: array, items: { type: string, format: uuid } }
+                members: { type: object, additionalProperties: { type: array, items: { type: string } }, description: "Dimension id to member codes" }
+                role_ids: { type: array, items: { type: string, format: uuid } }
+                user_ids: { type: array, items: { type: string, format: uuid }, description: "With role_ids empty too: everyone with a business role of the model's workspace" }
+                notify: { type: boolean, description: "Tell them now, as each chose to hear" }
+                summary: { type: string, maxLength: 1000 }
+                action: { type: string, maxLength: 500 }
+      responses:
+        "200":
+          description: How many people it is for, who was skipped and why, and how many were told
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "400": { description: Not valid, or nobody it is for may see it }
+        "404": { description: Not a developer of the model }
+  /api/developer/advisor-insights/{id}:
+    patch:
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: model_id, in: query, required: true, schema: { type: string, format: uuid } }
+      operationId: correctDeveloperAdvisorInsight
+      summary: Correct an insight, every copy of it, and what its notifications say (D31)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                kind: { type: string, enum: [fact, forecast, hypothesis, recommendation, risk] }
+                title: { type: string, maxLength: 300 }
+                body: { type: string, maxLength: 8000 }
+                metric_ids: { type: array, items: { type: string, format: uuid } }
+                members: { type: object, additionalProperties: { type: array, items: { type: string } } }
+                summary: { type: string, maxLength: 1000 }
+                action: { type: string, maxLength: 500 }
+                tell_again: { type: boolean, description: "Tell the people told of it before that it was corrected" }
+      responses:
+        "200":
+          description: How many people have it, who no longer may see it, and how many were told again
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "400": { description: Not valid }
+        "404": { description: Not found }
+  /api/developer/advisor-insights/{id}/{act}:
+    post:
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: act, in: path, required: true, schema: { type: string, enum: [withdraw, restore, notify] } }
+        - { name: model_id, in: query, required: true, schema: { type: string, format: uuid } }
+      operationId: actOnDeveloperAdvisorInsight
+      summary: Withdraw an insight from everyone it is for, restore it, or tell them of it now (D31)
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                summary: { type: string, maxLength: 1000 }
+                action: { type: string, maxLength: 500 }
+      responses:
+        "200":
+          description: What was done
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "400": { description: Not valid, or notifications are off }
+        "404": { description: Not found }
+  /api/developer/advisor-settings:
+    get:
+      parameters:
+        - { name: model_id, in: query, required: true, schema: { type: string, format: uuid } }
+      operationId: getAdvisorSettings
+      summary: Whether the AI Advisor chat is on in the model (the model's developers)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "404": { description: Not found }
+    put:
+      parameters:
+        - { name: model_id, in: query, required: true, schema: { type: string, format: uuid } }
+      operationId: setAdvisorSettings
+      summary: Turn the AI Advisor chat on or off in the model (the model's developers)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                chat_enabled: { type: boolean }
+                notify_enabled: { type: boolean, description: "Whether investigations may notify people (UX-03), apart from the chat" }
+                destinations:
+                  type: array
+                  maxItems: 50
+                  description: Where proposed values may be saved; any other input cell is official planning data
+                  items:
+                    type: object
+                    required: [metric_id]
+                    properties:
+                      metric_id: { type: string, format: uuid }
+                      members: { type: object, additionalProperties: { type: array, items: { type: string } } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "404": { description: Not found }
+  /api/business-admin/models/{id}/description/suggest:
+    post:
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      operationId: suggestModelDescription
+      summary: The AI Advisor drafts the model's description from the model as the caller may read it (a suggestion; nothing is saved)
+      responses:
+        "202":
+          description: The draft's job
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "503": { description: The AI Advisor is not installed or running, or has no AI key }
+  /api/business-admin/models/{id}/description/suggest/{job}:
+    get:
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: job, in: path, required: true, schema: { type: string, format: uuid } }
+      operationId: getModelDescriptionSuggestion
+      summary: Where the caller's draft stands, and the draft once it is written
+      responses:
+        "200":
+          description: Its status, and the draft or why there is none
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "404": { description: Not found }
+  /api/advisor:
+    get:
+      parameters:
+        - { name: model_id, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: q, in: query, required: false, schema: { type: string, maxLength: 200 }, description: "Only conversations whose title or a message holds this text, each with an excerpt of the first such message" }
+      operationId: getAdvisorChat
+      summary: Whether the AI Advisor can answer the caller in the model, and their conversations
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "404": { description: Not found }
+  /api/advisor/conversations:
+    post:
+      operationId: createAdvisorConversation
+      summary: A new conversation of the caller with the AI Advisor in a model
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [model_id]
+              additionalProperties: false
+              properties:
+                model_id: { type: string, format: uuid }
+                title: { type: string, maxLength: 200 }
+      responses:
+        "201":
+          description: The conversation
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "404": { description: Not found }
+  /api/advisor/conversations/{id}:
+    get:
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      operationId: getAdvisorConversation
+      summary: One of the caller's conversations with its messages
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "404": { description: Not found }
+    patch:
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      operationId: renameAdvisorConversation
+      summary: Rename one of the caller's conversations
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                title: { type: string, maxLength: 200 }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "404": { description: Not found }
+    delete:
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      operationId: deleteAdvisorConversation
+      summary: Delete one of the caller's conversations, its messages and the evidence kept with them
+      responses:
+        "204":
+          description: Deleted
+        "404": { description: Not found }
+  /api/advisor/conversations/{id}/messages:
+    post:
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      operationId: postAdvisorMessage
+      summary: The caller's message; a turn of the AI Advisor is queued to answer it as them
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              additionalProperties: false
+              properties:
+                text: { type: string, maxLength: 8000 }
+                context: { type: object, additionalProperties: true, description: What the chat was opened with (a dashboard, a widget, its filters) }
+      responses:
+        "202":
+          description: The conversation's messages, the answer pending
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "404": { description: Not found }
+  /api/advisor/messages/{id}/evidence:
+    get:
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      operationId: getAdvisorEvidence
+      summary: The tool results one of the caller's answers rests on, in order
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "404": { description: Not found }
+  /api/advisor/proposals:
+    get:
+      parameters:
+        - { name: model_id, in: query, required: true, schema: { type: string, format: uuid } }
+      operationId: listAdvisorProposals
+      summary: The AI Advisor's proposals to the caller in a model, newest first
+      responses:
+        "200":
+          description: The proposals, each with its cells before and after, status and policy
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "404": { description: Not found }
+  /api/advisor/proposals/{id}/{act}:
+    post:
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: act, in: path, required: true, schema: { type: string, enum: [approve, reject, done, reverse] } }
+      operationId: actOnAdvisorProposal
+      summary: Approve (checked again, then written once, as the caller), reject, mark done or propose back one of the caller's proposals
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                reason: { type: string, maxLength: 1000, description: "Why, when the person says (MEM-02): kept for their later advice" }
+      responses:
+        "200":
+          description: What happened, and the proposal now
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "404": { description: Not found }
+        "409": { description: Not something this proposal can do now }
+  /api/advisor/proposals/{id}/cells:
+    get:
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: format, in: query, required: false, schema: { type: string, enum: [csv, xlsx], default: csv } }
+      operationId: downloadAdvisorProposalCells
+      summary: One of the caller's value proposals as a file, every cell with its metric, a column per dimension (member name and code), the value now, the proposed one and the change
+      responses:
+        "200":
+          description: The file
+          content:
+            text/csv: { schema: { type: string } }
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet: { schema: { type: string, format: binary } }
+        "400": { description: An unknown format }
+        "404": { description: Not found }
+        "409": { description: Not a proposal of values }
+  /api/advisor/insights:
+    get:
+      parameters:
+        - { name: model_id, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: metric_ids, in: query, required: false, schema: { type: string }, description: Comma-separated metric ids the widget shows insights about; none for all }
+        - { name: filters, in: query, required: false, schema: { type: string }, description: JSON object of dimension id to the member code chosen on the dashboard }
+        - { name: closed, in: query, required: false, schema: { type: string, enum: ["1"] } }
+      operationId: listAdvisorInsights
+      summary: The caller's insights for an Insights widget, only those about what they may still see
+      responses:
+        "200":
+          description: The insights, newest first
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "404": { description: Not found }
+  /api/advisor/insights/{id}/{act}:
+    post:
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: act, in: path, required: true, schema: { type: string, enum: [read, acknowledge, dismiss, resolve, reopen] } }
+      operationId: actOnAdvisorInsight
+      summary: Read, acknowledge, dismiss, resolve or reopen one of the caller's insights
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                reason: { type: string, maxLength: 1000, description: "Why, when the person says (MEM-02): kept for their later advice" }
+      responses:
+        "200":
+          description: Its status now
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "404": { description: Not found }
+  /api/advisor/insights/{id}/link:
+    get:
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      operationId: getAdvisorInsightLink
+      summary: Where a notification about one of the caller's findings opens (UX-04)
+      description: >-
+        Checks again that the caller may open the model and see what the
+        finding is about, and names the first dashboard open to them that shows
+        it, with its members as filters; "stale" says why it cannot be opened.
+      responses:
+        "200":
+          description: The model, dashboard and filters, or why the link is stale
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+  /api/advisor/insights/{id}/mapping:
+    post:
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      operationId: answerAdvisorInsightMapping
+      summary: Say whether the outside name a finding is unsure of means its members (EXT-02)
+      description: >-
+        Yes keeps the link for the caller's next investigations; no keeps that it
+        does not, and closes the finding. Each person's own.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [answer]
+              additionalProperties: false
+              properties:
+                answer: { type: string, enum: ["yes", "no"] }
+      responses:
+        "200":
+          description: Confirmed or rejected
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "400": { description: Answer is not yes or no }
+        "404": { description: Not found }
+        "409": { description: The finding asks nothing to check }
+  /api/advisor/names/{id}:
+    delete:
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      operationId: deleteAdvisorName
+      summary: Remove what the caller told the AI Advisor an outside name means (EXT-02, MEM-01)
+      description: The memory route lists them (names); their next investigation is not told it.
+      responses:
+        "204": { description: Removed }
+        "404": { description: Not found, or not the caller's }
+  /api/advisor/notify-pref:
+    get:
+      parameters:
+        - { name: model_id, in: query, required: true, schema: { type: string, format: uuid } }
+      operationId: getAdvisorNotifyPref
+      summary: How the caller hears of the AI Advisor's findings in a model (UX-03)
+      responses:
+        "200":
+          description: Whether notifications are on in the model, and the caller's delivery
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "404": { description: Not found }
+    put:
+      parameters:
+        - { name: model_id, in: query, required: true, schema: { type: string, format: uuid } }
+      operationId: setAdvisorNotifyPref
+      summary: Choose how the caller hears of the AI Advisor's findings in a model
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [delivery]
+              properties:
+                delivery: { type: string, enum: [now, digest, "off"] }
+                digest_hour: { type: integer, minimum: 0, maximum: 23 }
+                time_zone: { type: string }
+      responses:
+        "200":
+          description: The caller's delivery now
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "400": { description: Invalid delivery, hour or time zone }
+        "404": { description: Not found }
+  /api/advisor/feedback:
+    post:
+      operationId: giveAdvisorFeedback
+      summary: The caller's verdict on one of the AI Advisor's answers to them, with why and what it should have said (MEM-02)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [model_id, message_id, verdict]
+              properties:
+                model_id: { type: string, format: uuid }
+                message_id: { type: string, format: uuid }
+                verdict: { type: string, enum: [helpful, not_helpful] }
+                reason: { type: string, maxLength: 1000 }
+                correction: { type: string, maxLength: 2000 }
+      responses:
+        "200":
+          description: The feedback as kept (a new verdict on the same answer replaces the last)
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "400": { description: Not valid }
+        "404": { description: No such answer of the caller's }
+  /api/advisor/feedback/{id}:
+    delete:
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      operationId: deleteAdvisorFeedback
+      summary: The caller removes a piece of their feedback; the AI Advisor no longer reads it
+      responses:
+        "204": { description: Removed }
+        "404": { description: Not found }
+  /api/advisor/memory:
+    get:
+      parameters:
+        - { name: model_id, in: query, required: true, schema: { type: string, format: uuid } }
+      operationId: getAdvisorMemory
+      summary: What the AI Advisor keeps about the caller in a model (MEM-01)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "404": { description: Not found }
+    post:
+      operationId: addAdvisorMemory
+      summary: Add an item the AI Advisor keeps about the caller
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [model_id, kind, text]
+              additionalProperties: false
+              properties:
+                model_id: { type: string, format: uuid }
+                kind: { type: string, enum: [objective, preference, responsibility, decision, feedback, finding, follow_up] }
+                text: { type: string, maxLength: 2000 }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "404": { description: Not found }
+  /api/advisor/memory/{id}:
+    patch:
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      operationId: updateAdvisorMemory
+      summary: Correct, stop or restart an item the AI Advisor keeps about the caller
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                text: { type: string, maxLength: 2000 }
+                state: { type: string, enum: [active, stopped] }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "404": { description: Not found }
+    delete:
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      operationId: deleteAdvisorMemory
+      summary: Remove an item the AI Advisor keeps about the caller
+      responses:
+        "204":
+          description: Removed
+        "404": { description: Not found }
+  /api/developer/action-policy:
+    get:
+      parameters:
+        - { name: model_id, in: query, required: true, schema: { type: string, format: uuid } }
+      operationId: getAdvisorActionPolicy
+      summary: What the AI Advisor may do in the model - per action and business role (the model's developers)
+      description: >-
+        The SOW's actions with their defaults; "configurable" ones are off
+        until set; two are prohibited and stay so. A person holding several
+        business roles gets the most cautious (D25). Nothing grants beyond
+        the model's access rules.
+      responses:
+        "200":
+          description: The policy, the model's business roles and the changes made
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "403": { description: Forbidden }
+    put:
+      parameters:
+        - { name: model_id, in: query, required: true, schema: { type: string, format: uuid } }
+      operationId: setAdvisorActionPolicy
+      summary: Set one action's mode for one business role, or for every role (the model's developers)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action, mode]
+              additionalProperties: false
+              properties:
+                role_id: { type: string, format: uuid, description: Left out - every role of the model }
+                action: { type: string }
+                mode: { type: string, enum: [automatic, limited, approval, "off", ""], description: '"" removes the setting' }
+                limits:
+                  type: object
+                  additionalProperties: false
+                  properties:
+                    max_values: { type: integer, minimum: 1 }
+                    max_change_percent: { type: number }
+      responses:
+        "200":
+          description: The policy after the change
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "400": { description: Unknown action or mode, a prohibited action, a role of another workspace, or limits missing }
+        "403": { description: Forbidden }
+  /api/admin/service-limits:
+    get:
+      operationId: getServiceJobLimits
+      summary: How many open jobs of each optional service one person and the whole tenant may have (tenant or platform administrators)
+      description: >-
+        The tenant's own limits (null: the installation's), the limits that
+        count now, the jobs open now, and the installation's limits: the
+        default, and the most a tenant may allow.
+      responses:
+        "200":
+          description: The limits
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServiceJobLimits" }
+        "403": { description: Forbidden }
+        "409": { description: Name a tenant in the X-Tenant-Id header }
+    put:
+      operationId: updateServiceJobLimits
+      summary: Set the tenant's own limits on one service's open jobs (tenant or platform administrators)
+      description: >-
+        The tenant's limit is from 1 to the installation's; one person's from 1
+        to the tenant's. null goes back to the installation's. The change is
+        audited with the limits before and after.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [service]
+              additionalProperties: false
+              properties:
+                service: { type: string, enum: [forecasting, advisor] }
+                max_open_per_user: { type: integer, minimum: 1, nullable: true }
+                max_open_per_tenant: { type: integer, minimum: 1, nullable: true }
+      responses:
+        "200":
+          description: The limits after the change
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServiceJobLimits" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "403": { description: Forbidden }
         "409": { description: Name a tenant in the X-Tenant-Id header }
@@ -6916,6 +8393,975 @@ paths:
         "202": {description: Queued, content: {application/json: {schema: {type: object, properties: {run_id: {type: string}, status: {type: string}}}}}}
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/services/status:
+    get:
+      operationId: getServicesStatus
+      tags: [Optional Services]
+      summary: Whether forecasting and the AI Advisor are installed and running
+      description: >-
+        For anyone signed in. Each optional service is not_installed (its
+        token is not set on the gateway), running (a worker asked for work
+        within the last minute) or stopped. A widget says so when its service
+        is stopped, instead of waiting in silence.
+      responses:
+        "200":
+          description: The state of each service
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: { $ref: "#/components/schemas/ServiceStatus" }
+
+  /api/dashboard-widgets/{id}/insights/research:
+    post:
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      operationId: startInsightsResearch
+      summary: Outside news for the dashboard of an AI Advisor insights widget whose research is on; an investigation for the caller, with web research about the figures the widget shows and the members chosen
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                filters: { type: object, additionalProperties: { type: string }, description: "The dashboard's selector bar: dimension id to member code" }
+      responses:
+        "200":
+          description: The investigation started (or the same one, asked again within ten minutes)
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "403": { description: The AI Advisor may not analyse for the caller }
+        "404": { description: Not found }
+        "409": { description: Research is off in the widget, or the AI Advisor's key is not OpenAI's }
+        "503": { description: The AI Advisor is not installed, not running, or has no key }
+    get:
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: job, in: query, required: true, schema: { type: string, format: uuid } }
+      operationId: getInsightsResearch
+      summary: Where the caller's look outside stands, and how many findings and searches it made
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "404": { description: Not found }
+  /api/dashboard-widgets/{id}/forecast:
+    get:
+      operationId: getForecastWidgetSetup
+      tags: [Optional Services]
+      summary: What a Forecast widget offers the caller
+      description: >-
+        For anyone who may open the widget's dashboard (D10: with the runs,
+        presets, preview and save routes below, the only forecasting routes a
+        business user reaches). The metrics, filters and members offered are
+        those the caller may see; the methods, those the widget offers, the
+        running engine has and the model has on; the destinations, where a
+        result may be saved. configured is false until the developer sets the
+        widget up.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: The widget's setup for the caller
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "404": { description: No such Forecast widget, or its dashboard is not the caller's }
+
+  /api/dashboard-widgets/{id}/forecast/runs:
+    get:
+      operationId: listForecastWidgetRuns
+      tags: [Optional Services]
+      summary: The caller's own forecast runs in the widget's model
+      description: Newest first, at most 20, without results; started from any Forecast widget of the model.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: The runs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  runs: { type: array, items: { $ref: "#/components/schemas/ServiceJob" } }
+    post:
+      operationId: startForecastWidgetRun
+      tags: [Optional Services]
+      summary: Run a forecast as the caller, from what the widget offers
+      description: >-
+        The choices are checked against the widget and against what the caller
+        may see, then sent to the forecasting service as a forecast job (the same
+        request as POST /api/forecasting/jobs), which reads as the caller.
+        Refused with 503 when the engine is not installed or not running.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - name: Idempotency-Key
+          in: header
+          required: false
+          schema: { type: string, pattern: "^[A-Za-z0-9._:-]{1,200}$" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ForecastWidgetRun" }
+      responses:
+        "200": { description: The run started before with the same Idempotency-Key }
+        "201":
+          description: The run, queued
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServiceJob" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "409": { description: The widget is not set up yet, or the Idempotency-Key was used for another request }
+        "429": { description: Too many forecasts of the caller or the workspace waiting or running }
+        "503": { description: Forecasting is not installed or not running; nothing was started }
+
+  /api/dashboard-widgets/{id}/forecast/runs/{jobId}:
+    get:
+      operationId: getForecastWidgetRun
+      tags: [Optional Services]
+      summary: One of the caller's forecast runs, with its result
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: jobId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: The run
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServiceJob" }
+
+  /api/dashboard-widgets/{id}/forecast/runs/{jobId}/cancel:
+    post:
+      operationId: cancelForecastWidgetRun
+      tags: [Optional Services]
+      summary: Stop one of the caller's forecast runs
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: jobId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: The run, cancelled or to be cancelled }
+        "409": { description: It has finished already }
+
+  /api/dashboard-widgets/{id}/forecast/runs/{jobId}/preview:
+    post:
+      operationId: previewForecastWidgetSave
+      tags: [Optional Services]
+      summary: The cells saving a forecast would write, and whether it may
+      description: >-
+        The destination's metric and fixed members, each cell with its new value
+        and the value it holds now (the first 1,000 shown), the cells the
+        caller's rights or a lock would refuse (a dry run of the save), the
+        run's record (run): when it was queued, started, read its data and
+        finished, and its revision; and whether the data the forecast learnt
+        from changed since the engine read it (data_changed, checked again by
+        values, with data_changed_warning to show). A change is a warning, not
+        a refusal.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: jobId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ForecastWidgetSave" }
+      responses:
+        "200":
+          description: The preview
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "409": { description: The run has not finished, or was made in another revision }
+
+  /api/dashboard-widgets/{id}/forecast/runs/{jobId}/save:
+    post:
+      operationId: saveForecastWidgetRun
+      tags: [Optional Services]
+      summary: Save a forecast into one of the widget's destinations, as the caller
+      description: >-
+        All or nothing, through the same checks as a value the caller types
+        (access rules, workflow locks, closed and posted cells). Whether the data
+        the forecast learnt from changed since the engine read it is checked
+        again first; a change is answered as a warning (data_changed,
+        data_changed_warning) and the result is saved as it is, never refused
+        or run again for it. The audit event names the run, its data cutoff, its
+        methods, when it was queued, started, read its data and finished, its
+        revision and that check (data_changed_since_read: yes, no or unknown);
+        the run records the save with the same.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: jobId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ForecastWidgetSave" }
+      responses:
+        "200": { description: Saved }
+        "409": { description: The run has not finished, or was made in another revision }
+        "413": { description: More than 20,000 values }
+        "422": { description: Some cells refused; nothing was saved }
+
+  /api/dashboard-widgets/{id}/forecast/runs/{jobId}/plan:
+    get:
+      operationId: getForecastWidgetRunPlan
+      tags: [Optional Services]
+      summary: What a destination holds now in the cells the run's forecast would fill, as the caller sees them
+      description: >-
+        For each series and forecast period, the destination's value now (null
+        when blank), so the widget shows the plan beside the forecast and
+        follows every change to it: a save, or a value typed elsewhere.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: jobId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: destination, in: query, required: true, schema: { type: integer, minimum: 0 } }
+      responses:
+        "200":
+          description: The values
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "400": { description: No such destination }
+        "404": { description: Not the caller's run }
+
+  /api/dashboard-widgets/{id}/forecast/presets:
+    get:
+      operationId: listForecastWidgetPresets
+      tags: [Optional Services]
+      summary: The caller's saved settings in the widget's model
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: The saved settings, by name }
+    post:
+      operationId: saveForecastWidgetPreset
+      tags: [Optional Services]
+      summary: Save the caller's settings under a name (the same name replaces them)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, settings]
+              properties:
+                name: { type: string, maxLength: 120 }
+                settings: { $ref: "#/components/schemas/ForecastWidgetRun" }
+      responses:
+        "200": { description: Saved }
+
+  /api/dashboard-widgets/{id}/forecast/presets/{presetId}:
+    delete:
+      operationId: deleteForecastWidgetPreset
+      tags: [Optional Services]
+      summary: Delete one of the caller's saved settings
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: presetId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: "Deleted: {deleted: true}" }
+
+  /api/dashboard-widgets/{id}/optimisation:
+    get:
+      operationId: getOptimisationWidgetSetup
+      tags: [Optional Services]
+      summary: An Optimisation widget as the caller may run it
+      description: >-
+        For anyone who may open the widget's dashboard (D23): what it decides,
+        its objective and limits named (and which limits' numbers may be
+        changed), the slice they may narrow with the members they can see, the
+        fixed slice, the solver and whether the engine is running.
+        configured is false until the developer sets the widget up.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: The setup
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "404": { description: No Optimisation widget the caller may open }
+
+  /api/dashboard-widgets/{id}/optimisation/runs:
+    get:
+      operationId: listOptimisationWidgetRuns
+      tags: [Optional Services]
+      summary: The caller's own optimisation runs in the widget's model, newest first
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: The runs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  runs: { type: array, items: { $ref: "#/components/schemas/ServiceJob" } }
+    post:
+      operationId: startOptimisationWidgetRun
+      tags: [Optional Services]
+      summary: Run the widget's optimisation as the caller
+      description: >-
+        A job of kind optimise. The definition is checked again against the
+        grid as the caller sees it; the engine reads every value it needs in
+        one read as the caller, and answers the solver's status (optimal,
+        feasible at the time limit with its gap, infeasible, unbounded, or no
+        plan found in time), the objective, each limit's groups and each
+        decision before and after. The engine must be running (503 when it is
+        not).
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: Idempotency-Key, in: header, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OptimisationWidgetRun" }
+      responses:
+        "200": { description: The same request again; its first job }
+        "201": { description: Started }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "409": { description: The widget is not set up yet }
+        "429": { description: The person's or the tenant's open jobs are at their limit }
+        "503": { description: The engine is not running }
+
+  /api/dashboard-widgets/{id}/optimisation/runs/{jobId}:
+    get:
+      operationId: getOptimisationWidgetRun
+      tags: [Optional Services]
+      summary: One of the caller's optimisation runs, with its result once finished
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: jobId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: The run and the engine's state
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "404": { description: Not the caller's run }
+
+  /api/dashboard-widgets/{id}/optimisation/runs/{jobId}/cancel:
+    post:
+      operationId: cancelOptimisationWidgetRun
+      tags: [Optional Services]
+      summary: Cancel one of the caller's optimisation runs that has not finished
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: jobId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Cancelled }
+        "409": { description: Finished already }
+
+  /api/dashboard-widgets/{id}/optimisation/runs/{jobId}/preview:
+    post:
+      operationId: previewOptimisationWidgetRun
+      tags: [Optional Services]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: jobId, in: path, required: true, schema: { type: string, format: uuid } }
+      summary: The cells saving the run's plan would write, and what would be refused (a dry run)
+      description: >-
+        With the run's record and whether the data it was made from changed
+        since the engine read it (data_changed, data_changed_warning: a
+        warning, not a refusal).
+      responses:
+        "200":
+          description: The preview
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "409": { description: Not finished, or no plan to save (infeasible, unbounded, nothing in time) }
+
+  /api/dashboard-widgets/{id}/optimisation/runs/{jobId}/save:
+    post:
+      operationId: saveOptimisationWidgetRun
+      tags: [Optional Services]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: jobId, in: path, required: true, schema: { type: string, format: uuid } }
+      summary: Write the run's plan into the decisions' cells, as the caller
+      description: >-
+        All or nothing, through the same checks as a value the caller types.
+        The data is checked again first; a change is told, never a refusal.
+        Audited with the widget, the run, its status, objective, solver, times
+        and revision; the run records the save.
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "409": { description: Not finished, or no plan to save }
+        "413": { description: More than 20,000 values }
+        "422": { description: Some cells refused; nothing was saved }
+
+  /api/dashboard-widgets/{id}/optimisation/runs/{jobId}/plan:
+    get:
+      operationId: getOptimisationWidgetRunPlan
+      tags: [Optional Services]
+      summary: What the run's decision cells hold now, as the caller sees them
+      description: >-
+        For each cell the run decided, its value now (null when blank), so the
+        widget shows the plan in the model beside the run's and follows every
+        change to it.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: jobId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: The values
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "404": { description: Not this widget's run, or not the caller's }
+
+  /api/forecasting/methods:
+    get:
+      operationId: listForecastMethods
+      tags: [Optional Services]
+      summary: The forecasting method library
+      description: >-
+        What the running engine offers (LIB-01, LIB-02): each method's name,
+        category, version, source package and its version, licence, parameters,
+        capabilities (intervals, covariates, the history it needs), resources,
+        runtime, owner and scopes, and the reconciliation methods. Workers of
+        different versions, during an upgrade, each give their own catalogue.
+        Empty when the engine is not running.
+      responses:
+        "200":
+          description: The service's state and its running catalogues
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  service_status: { $ref: "#/components/schemas/ServiceStatus" }
+                  catalogues:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        digest: { type: string }
+                        version: { type: string }
+                        workers: { type: integer }
+                        catalogue: { type: object, additionalProperties: true }
+
+  /api/forecasting/library:
+    get:
+      operationId: getForecastLibrary
+      tags: [Optional Services]
+      summary: The forecasting methods with a model's settings of them
+      description: >-
+        For the model's developers (LIB-02). Each method and reconciliation of the
+        running engine's catalogue with the model's setting (on or off, pinned
+        version) and whether it can run now. A method without a setting is on.
+        The settings are kept with the model, whichever revision is live;
+        changes lists the latest changes from the audit log, each with the
+        setting before and after, who changed it and the revision live then.
+      parameters:
+        - { name: model_id, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: The library and the settings
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+
+  /api/forecasting/library/{methodId}:
+    put:
+      operationId: setForecastLibraryMethod
+      tags: [Optional Services]
+      summary: Turn a method on or off for a model, or pin it to a version
+      description: >-
+        A method turned off is offered to nobody and refused in any request; a
+        pinned one runs only while the engine offers that version, and is
+        refused otherwise, with that said.
+      parameters:
+        - { name: methodId, in: path, required: true, schema: { type: string } }
+        - { name: model_id, in: query, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [enabled]
+              properties:
+                enabled: { type: boolean }
+                pinned_version: { type: string, description: "A version from the catalogue; empty: not pinned" }
+      responses:
+        "200":
+          description: The setting
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "400": { $ref: "#/components/responses/BadRequest" }
+
+  /api/forecasting/jobs:
+    get:
+      operationId: listForecastJobs
+      tags: [Optional Services]
+      summary: A model's latest forecasting jobs
+      description: For the model's developers. 404 to anyone else.
+      parameters:
+        - name: model_id
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Up to 50 jobs, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  jobs:
+                    type: array
+                    items: { $ref: "#/components/schemas/ServiceJob" }
+    post:
+      operationId: startForecastJob
+      tags: [Optional Services]
+      summary: Start a forecasting job as the caller
+      description: >-
+        For the model's developers. The job runs as the caller: every read
+        it makes is made as them, under their access rules at that moment.
+        Refused with 503 (code service_not_installed or service_stopped) when
+        forecasting is not installed or not running: nothing is
+        queued in silence. A `forecast` job's input is a ForecastInput, checked
+        here (unknown fields refused; the grid, target and features belong to
+        the model; the methods are in the running engine's library) and again
+        by the engine against the data. A list of jobs leaves out their results;
+        GET one job for its result.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: >-
+            The caller's key for this request. The same person sending the same
+            request with the same key gets the first job back (200), never a
+            second; the key with another request is refused (409).
+          schema: { type: string, pattern: "^[A-Za-z0-9._:-]{1,200}$" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [model_id, kind]
+              properties:
+                model_id: { type: string, format: uuid }
+                revision_id: { type: string, format: uuid, description: "Empty: the model's active revision at each read" }
+                kind: { type: string, enum: [forecast, probe] }
+                input:
+                  type: object
+                  additionalProperties: true
+                  description: "forecast: a ForecastInput (components/schemas/ForecastInput); probe: { spec, watch_seconds }"
+      responses:
+        "200":
+          description: The job this person started before with the same Idempotency-Key
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServiceJob" }
+        "201":
+          description: The job, queued
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServiceJob" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "409":
+          description: The Idempotency-Key was used for another request
+        "429":
+          description: >-
+            Too many forecasting jobs waiting or running: the
+            caller's (SERVICE_MAX_OPEN_JOBS_PER_USER, default 5) or the
+            workspace's (SERVICE_MAX_OPEN_JOBS_PER_TENANT, default 50)
+        "503":
+          description: Forecasting is not installed or not running; nothing was started
+
+  /api/forecasting/runs:
+    post:
+      operationId: startForecastRun
+      tags: [Optional Services]
+      summary: Run a forecast definition now, as automation would
+      description: >-
+        For the model's developers (AUT-01). The same definition a rule, a
+        schedule, a workflow step or a dashboard button runs, started now as the
+        caller: the same job. When it says where, the result is saved as the
+        caller once it ends, all or nothing. Whether the data it learnt from
+        changed meanwhile is checked first: a change is told in the save's note
+        and record, never a reason to run it again. The save is in the job's
+        applications and the audit log. 503 when forecasting is not installed or
+        not running.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          schema: { type: string, pattern: "^[A-Za-z0-9._:-]{1,200}$" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ForecastDefinition" }
+      responses:
+        "200":
+          description: The job this person started before with the same Idempotency-Key
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServiceJob" }
+        "201":
+          description: The job, queued
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServiceJob" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404":
+          description: No such grid, or not a model the caller develops
+        "503":
+          description: Forecasting is not installed or not running; nothing was started
+
+  /api/forecasting/custom-methods:
+    get:
+      operationId: listCustomMethods
+      tags: [Optional Services]
+      summary: "The tenant's custom methods, and whether custom code may run on this server (a developer of one of its models)"
+      description: >-
+        Custom code runs only on a self-hosted server whose operator set
+        CUSTOM_CODE=on with the sandbox container; never on the Playground or
+        with public sign-up (D3). allowed says whether it may here, reason why
+        not.
+      parameters:
+        - { name: model_id, in: query, required: true, schema: { type: string, format: uuid }, description: "A model of the tenant the caller develops" }
+      responses:
+        "200":
+          description: The registrations
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  allowed: { type: boolean }
+                  reason: { type: string }
+                  custom_methods: { type: array, items: { $ref: "#/components/schemas/CustomMethod" } }
+        "403": { description: Not a developer of the model }
+    post:
+      operationId: registerCustomMethod
+      tags: [Optional Services]
+      summary: "Register a custom method for the tenant (developer)"
+      description: >-
+        The code defines forecast(series, horizon, season_length, levels) and
+        may import only numpy, pandas, scipy, statsmodels and the standard
+        library's math and data modules. It runs once its version passed a test
+        in the sandbox and a developer of a model turned it on there.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: "#/components/schemas/CustomMethodFields" }
+                - type: object
+                  required: [model_id]
+                  properties:
+                    model_id: { type: string, format: uuid }
+      responses:
+        "201":
+          description: Registered
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CustomMethod" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { description: Not a developer of the model, or custom code is off on this server }
+
+  /api/forecasting/custom-methods/{id}:
+    put:
+      operationId: updateCustomMethod
+      tags: [Optional Services]
+      summary: "Change a custom method (developer); a change of its code or limits makes a new version, untested"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: model_id, in: query, required: true, schema: { type: string, format: uuid }, description: "A model of the tenant the caller develops" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CustomMethodFields" }
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CustomMethod" }
+        "403": { description: Not a developer of the model, or custom code is off on this server }
+        "404": { description: Not found }
+
+  /api/forecasting/custom-methods/{id}/test:
+    post:
+      operationId: testCustomMethod
+      tags: [Optional Services]
+      summary: "Test the current version in the sandbox, with made-up series (no model data); its result is taken when the job ends"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: model_id, in: query, required: true, schema: { type: string, format: uuid }, description: "A model of the tenant the caller develops" }
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CustomMethodTestStarted" }
+        "403": { description: Not a developer of the model, or custom code is off on this server }
+        "404": { description: Not found }
+
+  /api/forecasting/custom-methods/{id}/retire:
+    post:
+      operationId: retireCustomMethod
+      tags: [Optional Services]
+      summary: "Retire a custom method: no new run uses it"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: model_id, in: query, required: true, schema: { type: string, format: uuid }, description: "A model of the tenant the caller develops" }
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CustomMethod" }
+        "403": { description: Not a developer of the model, or custom code is off on this server }
+        "404": { description: Not found }
+
+  /api/forecasting/custom-methods/{id}/restore:
+    post:
+      operationId: restoreCustomMethod
+      tags: [Optional Services]
+      summary: "Make a retired custom method active again"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: model_id, in: query, required: true, schema: { type: string, format: uuid }, description: "A model of the tenant the caller develops" }
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CustomMethod" }
+        "403": { description: Not a developer of the model, or custom code is off on this server }
+        "404": { description: Not found }
+
+  /api/forecasting/remote-methods:
+    get:
+      operationId: listRemoteMethods
+      tags: [Optional Services]
+      summary: The tenant's remote methods (a developer of one of its models)
+      description: >-
+        Forecasting services outside this server that the tenant's developers
+        registered (stage 5c), answering the remote protocol (mvx-forecast/1).
+        A credential is never answered: credential_set says whether one is kept.
+      parameters:
+        - { name: model_id, in: query, required: true, schema: { type: string, format: uuid }, description: "A model of the tenant the caller develops" }
+      responses:
+        "200":
+          description: The registrations
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  remote_methods: { type: array, items: { $ref: "#/components/schemas/RemoteMethod" } }
+                  protocol: { type: string }
+        "403": { description: Not a developer of the model }
+    post:
+      operationId: registerRemoteMethod
+      tags: [Optional Services]
+      summary: Register a remote method for the tenant (developer)
+      description: >-
+        The endpoint is checked as a connector's is (HTTPS, a public address).
+        The secret is kept sealed and sent only as the auth header's value on
+        the gateway's own calls. It runs once its version passed a test and a
+        developer of a model turned it on there.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: "#/components/schemas/RemoteMethodFields" }
+                - type: object
+                  required: [model_id]
+                  properties:
+                    model_id: { type: string, format: uuid }
+      responses:
+        "201":
+          description: Registered
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RemoteMethod" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { description: Not a developer of the model }
+
+  /api/forecasting/remote-methods/{id}:
+    put:
+      operationId: updateRemoteMethod
+      tags: [Optional Services]
+      summary: Change a remote method (developer); a change of what it is called with makes a new version, untested
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: model_id, in: query, required: true, schema: { type: string, format: uuid }, description: "A model of the tenant the caller develops" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RemoteMethodFields" }
+      responses:
+        "200":
+          description: The remote method
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RemoteMethod" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { description: Not a developer of the model }
+        "404": { description: Not found }
+
+  /api/forecasting/remote-methods/{id}/test:
+    post:
+      operationId: testRemoteMethod
+      tags: [Optional Services]
+      summary: Test the current version with made-up series (no model data)
+      description: >-
+        The answer is checked against the protocol: every series answered, the horizon's values, the levels it says it gives. A version runs only once it passed.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: model_id, in: query, required: true, schema: { type: string, format: uuid }, description: "A model of the tenant the caller develops" }
+      responses:
+        "200":
+          description: The test
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RemoteMethodTestAnswer" }
+        "403": { description: Not a developer of the model }
+        "404": { description: Not found }
+
+  /api/forecasting/remote-methods/{id}/retire:
+    post:
+      operationId: retireRemoteMethod
+      tags: [Optional Services]
+      summary: "Retire a remote method: no new run uses it"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: model_id, in: query, required: true, schema: { type: string, format: uuid }, description: "A model of the tenant the caller develops" }
+      responses:
+        "200":
+          description: The remote method
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RemoteMethod" }
+        "403": { description: Not a developer of the model }
+        "404": { description: Not found }
+
+  /api/forecasting/remote-methods/{id}/restore:
+    post:
+      operationId: restoreRemoteMethod
+      tags: [Optional Services]
+      summary: Make a retired remote method active again
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: model_id, in: query, required: true, schema: { type: string, format: uuid }, description: "A model of the tenant the caller develops" }
+      responses:
+        "200":
+          description: The remote method
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RemoteMethod" }
+        "403": { description: Not a developer of the model }
+        "404": { description: Not found }
+
+  /api/forecasting/remote-methods/{id}/calls:
+    get:
+      operationId: listRemoteMethodCalls
+      tags: [Optional Services]
+      summary: "The latest calls the gateway made to it: when, for which job, how it went and how much went each way (what was sent is not kept)"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: model_id, in: query, required: true, schema: { type: string, format: uuid }, description: "A model of the tenant the caller develops" }
+      responses:
+        "200":
+          description: The calls
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RemoteMethodCalls" }
+        "403": { description: Not a developer of the model }
+        "404": { description: Not found }
+
+  /api/forecasting/accuracy:
+    get:
+      operationId: getForecastAccuracy
+      tags: [Optional Services]
+      summary: A model's saved forecasts against the actuals that came in since
+      description: >-
+        For the model's developers (QAL-01). The latest 30 saved forecasts, each
+        measured as the person it ran for in the model's live revision: per
+        method (and the selected and reconciled values), the values compared,
+        WAPE (absolute errors over the actual total), bias (errors over the same
+        total), MAE and, for the selected values, how often the actuals fell
+        inside each interval. Totals per method over all runs. A run is measured
+        again only when its actuals changed.
+      parameters:
+        - { name: model_id, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: The runs and the methods
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+
+  /api/forecasting/jobs/{id}:
+    get:
+      operationId: getForecastJob
+      tags: [Optional Services]
+      summary: One forecasting job, with its service's state
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: The job
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServiceJob" }
+
+  /api/forecasting/jobs/{id}/cancel:
+    post:
+      operationId: cancelForecastJob
+      tags: [Optional Services]
+      summary: Stop a forecasting job
+      description: >-
+        A waiting job is cancelled at once; a running one when its worker next
+        renews its lease, or when it is next claimed if its worker is gone.
+        409 when it has finished already.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: The job
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServiceJob" }
 
   /api/developer/model-links:
     get:
@@ -10377,6 +12823,8 @@ paths:
         `from` is written to the same cell of `to` (values a table of records posts stay with their
         records). Each is checked as a typed value is (access rules, workflow locks, closed and
         posted cells), all or nothing. At most 20,000 values; `metric_ids` and `only` narrow the copy.
+        As after a batch of cells, the revision recalculates after the answer and the `grid_change`
+        automation rules of each metric whose values changed fire.
       requestBody:
         required: true
         content:
@@ -10404,6 +12852,9 @@ paths:
                 properties:
                   cells:   { type: integer }
                   dry_run: { type: boolean }
+                  recalculating:
+                    type: boolean
+                    description: The revision recalculates after the answer, as after a batch of cells; grid reads say so meanwhile.
         "400": { $ref: "#/components/responses/BadRequest" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404":

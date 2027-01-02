@@ -71,7 +71,7 @@ the Community Edition is a licence key and running the platform yourself.
 | `max_metrics_per_model` | Metrics in a model's largest revision |
 | `max_members_per_dimension` | Members of one dimension |
 | `max_fact_rows_per_model` | `runtime.fact_input` rows of a model, all revisions |
-| `max_ai_messages_per_day` | User messages to the AI assistant today (UTC) |
+| `max_ai_messages_per_day` | User messages to the AI Developer today (UTC); the AI Advisor has limits of its own ([AI_KEYS.md](AI_KEYS.md#the-ai-advisors-keys)) |
 | `max_integration_runs_per_day` | Integration runs today (UTC) |
 | `max_storage_mb` | Bytes the tenant's data occupies, in MB (see below) |
 

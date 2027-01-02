@@ -104,7 +104,7 @@ export function useBusinessAdminSection({ enabled, setTab, roles }: SectionInput
           {cur === "values" && !ctx?.no_revision && (
             <ManageValues view={tabView(active) === "freeze" ? "freeze" : "copy"} onView={(v) => setTab(valuesView(v))} />
           )}
-          {cur === "models" && <AppsTab />}
+          {cur === "models" && <AppsTab canDescribe />}
           </Suspense>
         </PageLayout>
       );

@@ -487,6 +487,12 @@ Access can be narrower still. Under **Business Admin › Access Rules**, pick a 
 
 **Developer › AI Developer** builds the same things you can build by hand. It needs an AI provider key: if none is set up for your workspace, add your own in its **Settings** (one key for the whole workspace, under **Tenant admin › AI keys**, needs the Enterprise Edition). Describe what you want, review its action plan step by step and press **Confirm & Execute**. Its changes land in a separate AI draft revision: **Use as working revision** makes you build in it, **Set active** under **Developer › Models** makes it live, and it has no more power than you do.`, 288)
 
+	p.text(`## Forecasts, plans and the AI Advisor
+
+Where the server runs forecasting, a **Forecast** widget on a dashboard forecasts a metric from the model's own history: press **Run forecast**, compare the algorithms by how well each did on past data, and save the forecast into the plan. An **Optimisation** widget finds the best plan within a limit — the most margin within a capacity, say — with **Run optimisation**. A developer adds both under **Developer › Dashboards** and chooses what they may be saved into.
+
+Where the AI Advisor is turned on, **User › AI Advisor chat** answers questions about the model from what you may see. Each answer lists **What it read**, and it changes numbers only by proposals you **Approve**. An **AI Advisor insights** widget keeps what it finds on your dashboards. It needs an AI key and a developer's settings: [the AI Advisor](`+publicDocs+`AI_ADVISOR.md) and [forecasting and optimisation](`+publicDocs+`FORECASTING.md) explain both.`, 230)
+
 	p.text(`## Three more guides
 
 Next to this model sit three more, one for each role your account holds: the `+dashLink("Developer guide", DeveloperGuideName, devFirstPage)+`, the `+dashLink("Business admin guide", BusinessAdminGuideName, baFirstPage)+` and the `+dashLink("Tenant admin guide", TenantAdminGuideName, taFirstPage)+`. A link opens a guide's first page. You can also pick one in the **Model** list at the top of **User › Dashboards**, or press **Open** beside its name under **Business Admin › My models**.

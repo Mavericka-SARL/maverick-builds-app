@@ -14,3 +14,8 @@ web/e2e/.cache/
 bin/
 coverage.out
 *.log
+
+# Python environments and caches (forecasting/).
+**/__pycache__/
+**/.venv/
+**/.pytest_cache/

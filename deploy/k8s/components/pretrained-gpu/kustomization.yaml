@@ -1,0 +1,7 @@
+# The pretrained engine on an NVIDIA GPU: list it after ../pretrained. Its
+# GPU image (scripts/build-images.sh --gpu), on an x86-64 node whose GPU the
+# cluster offers as nvidia.com/gpu (the NVIDIA device plugin or GPU Operator).
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+  - path: deployment-patch.yaml

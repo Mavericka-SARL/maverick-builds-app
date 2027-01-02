@@ -1,6 +1,6 @@
 import { lazy, Suspense, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { api, type AITargetModel, type DashboardDef, type DevDimension, type DevModel, type GridDef } from "../../api/client";
+import { api, type AITargetModel, type DashboardDef, type DashboardWidget, type DevDimension, type DevModel, type GridDef } from "../../api/client";
 import { ErrorState, LoadingState, Tabs } from "../../ui";
 import { ArchitectureScheme } from "./AIArchitecture";
 
@@ -50,7 +50,7 @@ function ModelMap({ model, grids, dims, revisionId }: { model: DevModel; grids: 
   return (
     <div style={{ marginTop: 16 }}>
       <p className="mvx-admin-muted" style={{ margin: "0 0 12px" }}>
-        The model as it is in this revision: its dimensions, the grids they shape with the metrics each holds, and the dashboards that show those grids.
+        The model as it is in this revision: its dimensions, the grids they shape with the metrics each holds, and the dashboards that show those grids or save into them.
       </p>
       <ArchitectureScheme target={target} tools />
     </div>
@@ -58,6 +58,22 @@ function ModelMap({ model, grids, dims, revisionId }: { model: DevModel; grids: 
 }
 
 /** The model as the Model Map draws it (the shape of an AI plan's target). */
+// The grids a widget saves into (owner, 2026-12-30): an Optimisation
+// widget's plan goes into its own grid; a Forecast widget's values and
+// accuracy figures into their metrics, on the widget's grid when it holds
+// the metric, else on every grid that does.
+function savesInto(w: DashboardWidget, grids: GridDef[]): string[] {
+  const props = w.widget_props;
+  if (w.widget_type === "optimisation" && props?.optimisation && w.ref_id) return [w.ref_id];
+  const fc = w.widget_type === "forecast" ? props?.forecast : undefined;
+  if (!fc) return [];
+  const metrics = [...(fc.destinations ?? []).map(d => d.metric_id), ...(fc.accuracy ?? []).map(a => a.metric_id)];
+  return metrics.flatMap(m => {
+    const own = grids.find(g => g.id === w.ref_id && g.metric_ids.includes(m));
+    return own ? [own.id] : grids.filter(g => g.metric_ids.includes(m)).map(g => g.id);
+  });
+}
+
 function modelMapOf(model: DevModel, grids: GridDef[], dims: DevDimension[], dashboards: DashboardDef[]): AITargetModel {
   const dimName = new Map(dims.map(d => [d.id, d.label || d.name]));
   const metric = new Map(model.metrics.map(m => [m.id, m]));
@@ -87,7 +103,8 @@ function modelMapOf(model: DevModel, grids: GridDef[], dims: DevDimension[], das
     })),
     pages: dashboards.map(d => {
       const shown = [...new Set((d.widgets ?? []).map(w => (w.ref_id ? gridName.get(w.ref_id) : undefined)).filter((n): n is string => !!n))];
-      return { name: d.name, grids: shown, guide: (d.widgets ?? []).length > 0 && (d.widgets ?? []).every(w => w.widget_type === "text") };
+      const saves = [...new Set((d.widgets ?? []).flatMap(w => savesInto(w, grids)).map(id => gridName.get(id)).filter((n): n is string => !!n))];
+      return { name: d.name, grids: shown, saves, guide: (d.widgets ?? []).length > 0 && (d.widgets ?? []).every(w => w.widget_type === "text") };
     }),
   };
 }

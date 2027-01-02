@@ -119,6 +119,11 @@ func ReadTools() []providers.ToolDef {
 			Parameters:  noParams,
 		},
 	}
+	tools = append(tools, providers.ToolDef{
+		Name:        "describe_advisor_setup",
+		Description: "The AI Advisor's setup in this model and how it has done: its chat and notification switches, where its proposed values may be saved, what it may do per business role, the business roles with their descriptions, what its investigations found by rule and what people did with it (counts), and each forecasting algorithm on or off with how often it was chosen and its backtest accuracy. Read it before proposing the AI Advisor's setup.",
+		Parameters:  noParams,
+	})
 	for _, d := range append(integrationToolDefs(), connectorToolDefs()...) {
 		tools = append(tools, providers.ToolDef{Name: d.Name, Description: d.Description, Parameters: json.RawMessage(d.Parameters)})
 	}
@@ -285,6 +290,7 @@ var WriteToolNames = []string{
 	"create_file_integration", "import_file_data", "write_input_values", "create_export_integration", "update_integration", "delete_integration",
 	"create_api_integration", "update_api_integration", "create_connection", "update_connection", "run_integration", "trigger_automation_rule",
 	"recalculate_revision", "clear_input_values", "fill_sample_values", "save_records", "delete_records",
+	"set_advisor_settings", "set_advisor_policy", "set_forecast_algorithm",
 }
 
 // proposeActionsTool is the single write-side tool the LLM can call.
@@ -371,6 +377,11 @@ func (e *ToolExecutor) execute(ctx context.Context, name string, args json.RawMe
 		return e.listWorkflowRoles(ctx)
 	case "list_automation_rules":
 		return e.listAutomationRules(ctx)
+	case "describe_advisor_setup":
+		if e.hooks.AdvisorSetup == nil {
+			return "", errors.New("the AI Advisor's setup is read through the gateway, which is not here")
+		}
+		return e.hooks.AdvisorSetup(ctx, e.modelID)
 	case "get_form":
 		return e.getForm(ctx, args)
 	case "list_form_integrations":
@@ -879,7 +890,7 @@ func (e *ToolExecutor) listDashboards(ctx context.Context) (string, error) {
 		LEFT JOIN model.dashboard_folder f ON f.id = d.folder_id
 		LEFT JOIN model.dashboard_widget w ON w.dashboard_id = d.id
 		LEFT JOIN model.metric_def md ON w.widget_type = 'metric_kpi' AND md.id::text = w.ref_id
-		LEFT JOIN model.grid_def gd ON w.widget_type IN ('chart','grid','import') AND gd.id::text = w.ref_id
+		LEFT JOIN model.grid_def gd ON w.widget_type IN ('chart','grid','import','forecast','optimisation') AND gd.id::text = w.ref_id
 		LEFT JOIN model.form_def fd ON w.widget_type IN ('form', 'board') AND fd.id::text = w.ref_id
 		WHERE d.model_id=$1::uuid
 		  AND (d.revision_id = $2::uuid OR d.revision_id IS NULL)

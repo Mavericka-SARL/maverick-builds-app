@@ -16,9 +16,9 @@ import { WorkflowPropertiesPanel } from "./WorkflowPropertiesPanel";
 // ── WorkflowDef normalization ─────────────────────────────────────────────────
 
 const STEP_TYPE_INT_MAP: Record<string, StepType> = {
-  "1": "task", "2": "approval", "3": "notification", "4": "condition", "5": "join",
+  "1": "task", "2": "approval", "3": "notification", "4": "condition", "5": "join", "6": "forecast", "7": "optimise",
 };
-const VALID_STEP_TYPES = new Set<string>(["task", "approval", "notification", "condition", "join"]);
+const VALID_STEP_TYPES = new Set<string>(["task", "approval", "notification", "condition", "join", "forecast", "optimise"]);
 
 function normalizeStepType(type: unknown): StepType {
   const s = String(type ?? "");
@@ -361,7 +361,7 @@ export function WorkflowEditor({ defId, applicationId, revisionId, onBack }: Edi
           <div style={{ padding: "10px 12px", borderTop: "1px solid var(--color-border)" }}>
             <div style={{ fontSize: 11, color: "var(--color-disabled)", marginBottom: 6, fontWeight: 600, textTransform: "uppercase" }}>Add step</div>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
-              {(["task", "approval", "condition", "notification", "join"] as StepType[]).map(type => (
+              {(["task", "approval", "condition", "notification", "join", "forecast", "optimise"] as StepType[]).map(type => (
                 <button key={type} onClick={() => addStep(type)} style={{ padding: "6px 4px", border: "1px solid var(--color-border)", borderRadius: 6, background: "var(--color-surface)", fontSize: 12, cursor: "pointer", color: "var(--color-text-strong)" }}>
                   <StepTypeIcon type={type} size={13} /> {STEP_TYPE_LABELS[type]}
                 </button>
@@ -392,6 +392,7 @@ export function WorkflowEditor({ defId, applicationId, revisionId, onBack }: Edi
               step={selectedStep}
               allSteps={effective.steps}
               applicationId={applicationId}
+              revisionId={revisionId}
               onChange={patch => updateStep(selectedStep.id, patch)}
               onDelete={() => removeStep(selectedStep.id)}
               onClose={() => setSelectedStepId(null)}

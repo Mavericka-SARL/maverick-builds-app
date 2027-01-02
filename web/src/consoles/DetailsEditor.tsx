@@ -8,6 +8,9 @@ import { PercentConversionPanel } from "./PercentConversionPanel";
 // The server's limits (internal/gateway/details_patch.go).
 const MAX_NAME = 120;
 const MAX_DESCRIPTION = 300;
+// A model's description is the business context the AI Advisor reads (D14):
+// paragraphs; lists show its first.
+const MAX_MODEL_DESCRIPTION = 20000;
 
 /**
  * Rename an application or a model, or say what it is for. For the tenant or
@@ -29,6 +32,8 @@ export function DetailsEditor({
   dateFormat,
   percentMode,
   canRename = true,
+  canDescribe,
+  appId,
   onClose,
 }: {
   kind: "application" | "model";
@@ -42,6 +47,10 @@ export function DetailsEditor({
   /** A model's percent mode, shown with its conversion; undefined: not shown here. */
   percentMode?: "units" | "fractions";
   canRename?: boolean;
+  /** A model's developers and business admins describe it too (G10). */
+  canDescribe?: boolean;
+  /** The model's application, when it is not the one open. */
+  appId?: string;
   onClose: () => void;
 }) {
   const qc = useQueryClient();
@@ -54,6 +63,8 @@ export function DetailsEditor({
       const body = { name: newName.trim(), description: newDescription.trim() };
       if (canRename && (body.name !== name || body.description !== description)) {
         await inTenant(() => (kind === "application" ? api.updateAdminApplication(id, body) : api.updateAdminModel(id, body)));
+      } else if (describes && kind === "model" && body.description !== description) {
+        await inTenant(() => api.setModelDescription(id, body.description, appId));
       }
       if (dateFormat !== undefined && newDateFormat !== dateFormat) {
         await inTenant(() => api.setModelDateFormat(id, newDateFormat));
@@ -66,6 +77,8 @@ export function DetailsEditor({
     },
   });
   const noun = kind === "application" ? "Application" : "Model";
+  const describes = canRename || !!canDescribe;
+  const maxDescription = kind === "model" ? MAX_MODEL_DESCRIPTION : MAX_DESCRIPTION;
 
   return (
     <div
@@ -74,14 +87,18 @@ export function DetailsEditor({
       aria-label={`Edit ${kind} ${name}`}
       role="group"
     >
-      {canRename && (<>
+      {canRename && (
         <Field label={`${noun} name`} required>
           <TextInput value={newName} maxLength={MAX_NAME} autoFocus onChange={(e) => setNewName(e.target.value)} />
         </Field>
-        <Field label="Description" description={`What it is for, shown under its name (${newDescription.length}/${MAX_DESCRIPTION}).`}>
-          <Textarea value={newDescription} maxLength={MAX_DESCRIPTION} rows={2} onChange={(e) => setNewDescription(e.target.value)} />
+      )}
+      {describes && (
+        <Field label="Description" description={kind === "model"
+          ? `What the model is for and how the business plans with it. Lists show its first paragraph; the AI Advisor reads all of it (${newDescription.length.toLocaleString()}/${maxDescription.toLocaleString()}).`
+          : `What it is for, shown under its name (${newDescription.length}/${maxDescription}).`}>
+          <Textarea value={newDescription} maxLength={maxDescription} rows={kind === "model" ? 6 : 2} onChange={(e) => setNewDescription(e.target.value)} />
         </Field>
-      </>)}
+      )}
       {dateFormat !== undefined && (
         <Field label="Date format" description="How dates read for everyone using this model: grids, tables of records, KPIs and date fields.">
           <Select value={newDateFormat} onChange={(e) => setNewDateFormat(e.target.value)} style={{ maxWidth: 320 }}>

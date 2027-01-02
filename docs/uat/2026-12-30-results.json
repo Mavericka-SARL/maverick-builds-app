@@ -1,0 +1,324 @@
+{
+  "environment": {
+    "console": "http://localhost:5191",
+    "gateway": "http://localhost:8151",
+    "mode": "development personas",
+    "browser": "Chromium",
+    "model": "Demand & Promotion; Wide test (100 metrics, 30 dimensions)"
+  },
+  "stats": {
+    "startTime": "2026-12-30T11:32:54.541Z",
+    "duration": 61662.708,
+    "expected": 30,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "independent_optimisation_results": [
+    {
+      "solver": "highs",
+      "capacity": 5896,
+      "expected": 74015.80000000003,
+      "actual": 74015.8,
+      "job_id": "e955858b-b4e1-43a4-8ee0-2a21bd4e7058"
+    },
+    {
+      "solver": "cp_sat",
+      "capacity": 5896,
+      "expected": 74015.80000000003,
+      "actual": 74015.8,
+      "job_id": "1ae03645-f2e4-4734-9d11-22dd61ae4dae"
+    }
+  ],
+  "cases": [
+    {
+      "id": "DES-01",
+      "title": "DES-01 Forecast and Optimisation are separate searchable widget types",
+      "status": "passed",
+      "duration_ms": 1991,
+      "file": "designer.spec.ts",
+      "line": 13,
+      "errors": []
+    },
+    {
+      "id": "DES-02",
+      "title": "DES-02 Forecast settings search model grids and existing metrics; Escape keeps the property panel",
+      "status": "passed",
+      "duration_ms": 1655,
+      "file": "designer.spec.ts",
+      "line": 27,
+      "errors": []
+    },
+    {
+      "id": "DES-03",
+      "title": "DES-03 Optimisation settings use model inputs, Library solvers and developer-controlled limits",
+      "status": "passed",
+      "duration_ms": 2099,
+      "file": "designer.spec.ts",
+      "line": 47,
+      "errors": []
+    },
+    {
+      "id": "DES-04",
+      "title": "DES-04 Large model lists are searchable and compact; Escape does not close settings",
+      "status": "passed",
+      "duration_ms": 1723,
+      "file": "designer.spec.ts",
+      "line": 66,
+      "errors": []
+    },
+    {
+      "id": "FCT-01",
+      "title": "FCT-01 Restricted planner sees only authorised members and existing forecast destinations",
+      "status": "passed",
+      "duration_ms": 51,
+      "file": "forecast.spec.ts",
+      "line": 9,
+      "errors": []
+    },
+    {
+      "id": "FCT-02",
+      "title": "FCT-02 Forecast rejects hidden slices, excessive horizons, foreign metrics and unoffered methods",
+      "status": "passed",
+      "duration_ms": 85,
+      "file": "forecast.spec.ts",
+      "line": 21,
+      "errors": []
+    },
+    {
+      "id": "FCT-03",
+      "title": "FCT-03 Real forecast compares baseline, chooses by backtest, returns intervals and traceable provenance",
+      "status": "passed",
+      "duration_ms": 4098,
+      "file": "forecast.spec.ts",
+      "line": 36,
+      "errors": []
+    },
+    {
+      "id": "FCT-04",
+      "title": "FCT-04 Preview writes nothing and refuses adjustments outside the forecast",
+      "status": "passed",
+      "duration_ms": 2369,
+      "file": "forecast.spec.ts",
+      "line": 67,
+      "errors": []
+    },
+    {
+      "id": "FCT-05",
+      "title": "FCT-05 Save adjusted forecast and accuracy into existing metrics, read back exact values, then restore",
+      "status": "passed",
+      "duration_ms": 3337,
+      "file": "forecast.spec.ts",
+      "line": 82,
+      "errors": []
+    },
+    {
+      "id": "FCT-06",
+      "title": "FCT-06 Other users cannot open or save this planner's run",
+      "status": "passed",
+      "duration_ms": 2120,
+      "file": "forecast.spec.ts",
+      "line": 120,
+      "errors": []
+    },
+    {
+      "id": "FCT-07",
+      "title": "FCT-07 Saved settings belong to their user and can be removed",
+      "status": "passed",
+      "duration_ms": 41,
+      "file": "forecast.spec.ts",
+      "line": 131,
+      "errors": []
+    },
+    {
+      "id": "FCT-08",
+      "title": "FCT-08 Planner can run, zoom, switch methods and drag points; preview follows without saving",
+      "status": "passed",
+      "duration_ms": 7733,
+      "file": "forecast.spec.ts",
+      "line": 140,
+      "errors": []
+    },
+    {
+      "id": "FCT-09",
+      "title": "FCT-09 History changed after the read is warned about; the original forecast saves without rerunning",
+      "status": "passed",
+      "duration_ms": 3493,
+      "file": "forecast.spec.ts",
+      "line": 180,
+      "errors": []
+    },
+    {
+      "id": "FCT-10",
+      "title": "FCT-10 The chart's plan and save preview follow values changed elsewhere",
+      "status": "passed",
+      "duration_ms": 9411,
+      "file": "forecast.spec.ts",
+      "line": 209,
+      "errors": []
+    },
+    {
+      "id": "LIB-01",
+      "title": "LIB-01 Developer finds all Library tabs, method metadata and searchable lists",
+      "status": "passed",
+      "duration_ms": 907,
+      "file": "library.spec.ts",
+      "line": 4,
+      "errors": []
+    },
+    {
+      "id": "LIB-02",
+      "title": "LIB-02 Developer switches a method off/on and pins it; changes persist and are audited",
+      "status": "passed",
+      "duration_ms": 1327,
+      "file": "library.spec.ts",
+      "line": 27,
+      "errors": []
+    },
+    {
+      "id": "LIB-03",
+      "title": "LIB-03 Remote registration keeps credentials private and reports tested version and call evidence",
+      "status": "passed",
+      "duration_ms": 748,
+      "file": "library.spec.ts",
+      "line": 58,
+      "errors": []
+    },
+    {
+      "id": "LIB-04",
+      "title": "LIB-04 Custom methods show passing and rejected sandbox tests with reasons",
+      "status": "passed",
+      "duration_ms": 729,
+      "file": "library.spec.ts",
+      "line": 77,
+      "errors": []
+    },
+    {
+      "id": "LIB-05",
+      "title": "LIB-05 Recent runs can be searched and show revision and execution times",
+      "status": "passed",
+      "duration_ms": 871,
+      "file": "library.spec.ts",
+      "line": 91,
+      "errors": []
+    },
+    {
+      "id": "LIB-06",
+      "title": "LIB-06 Business user cannot change model methods or register code",
+      "status": "passed",
+      "duration_ms": 8,
+      "file": "library.spec.ts",
+      "line": 106,
+      "errors": []
+    },
+    {
+      "id": "LIB-07",
+      "title": "LIB-07 Remote method runs its protocol test and logs status without returning a credential",
+      "status": "passed",
+      "duration_ms": 39,
+      "file": "library.spec.ts",
+      "line": 112,
+      "errors": []
+    },
+    {
+      "id": "LIB-08",
+      "title": "LIB-08 Custom method is retested by the actual sandbox worker",
+      "status": "passed",
+      "duration_ms": 1568,
+      "file": "library.spec.ts",
+      "line": 125,
+      "errors": []
+    },
+    {
+      "id": "OPT-01-highs",
+      "title": "OPT-01-highs Real solver returns the independently calculated optimum and respects every bound",
+      "status": "passed",
+      "duration_ms": 1266,
+      "file": "optimisation.spec.ts",
+      "line": 28,
+      "errors": []
+    },
+    {
+      "id": "OPT-01-cp_sat",
+      "title": "OPT-01-cp_sat Real solver returns the independently calculated optimum and respects every bound",
+      "status": "passed",
+      "duration_ms": 2259,
+      "file": "optimisation.spec.ts",
+      "line": 28,
+      "errors": []
+    },
+    {
+      "id": "OPT-02",
+      "title": "OPT-02 Planner changes capacity for one run and cannot change the definition",
+      "status": "passed",
+      "duration_ms": 1269,
+      "file": "optimisation.spec.ts",
+      "line": 52,
+      "errors": []
+    },
+    {
+      "id": "OPT-03",
+      "title": "OPT-03 Impossible minimum reports infeasible, identifies a limit and cannot be saved",
+      "status": "passed",
+      "duration_ms": 1163,
+      "file": "optimisation.spec.ts",
+      "line": 65,
+      "errors": []
+    },
+    {
+      "id": "OPT-04",
+      "title": "OPT-04 Restricted market and other users/widgets cannot run, read or save another plan",
+      "status": "passed",
+      "duration_ms": 1105,
+      "file": "optimisation.spec.ts",
+      "line": 77,
+      "errors": []
+    },
+    {
+      "id": "OPT-05",
+      "title": "OPT-05 Off or mismatched pinned solver refuses a new run",
+      "status": "passed",
+      "duration_ms": 235,
+      "file": "optimisation.spec.ts",
+      "line": 92,
+      "errors": []
+    },
+    {
+      "id": "OPT-06",
+      "title": "OPT-06 Preview is read-only; save writes exact plan values as the planner, then restores",
+      "status": "passed",
+      "duration_ms": 3245,
+      "file": "optimisation.spec.ts",
+      "line": 107,
+      "errors": []
+    },
+    {
+      "id": "OPT-07",
+      "title": "OPT-07 Planner runs from the dashboard, reads visual explanations and searches plan values",
+      "status": "passed",
+      "duration_ms": 3974,
+      "file": "optimisation.spec.ts",
+      "line": 131,
+      "errors": []
+    }
+  ],
+  "earlier_runs": [
+    {
+      "what": "First execution, 30 December 2026 morning",
+      "stats": {
+        "startTime": "2026-12-30T09:26:10.058Z",
+        "duration": 78071.591,
+        "expected": 29,
+        "skipped": 0,
+        "unexpected": 1,
+        "flaky": 0
+      },
+      "failed": [
+        {
+          "id": "DES-04",
+          "title": "DES-04 Large model lists are searchable and compact; Escape does not close settings"
+        }
+      ]
+    }
+  ]
+}

@@ -15,6 +15,8 @@ export function triggerTypeFromWorkflow(triggerEvent: string): string {
   if (triggerEvent === "form.update" || triggerEvent.endsWith(".updated")) return "record_updated";
   if (triggerEvent === "grid.change" || triggerEvent.endsWith(".changed")) return "grid_change";
   if (triggerEvent === "api.workflow.start") return "api";
+  if (triggerEvent === "forecast.finished" || triggerEvent.endsWith(".forecast.finished")) return "forecast_finished";
+  if (triggerEvent === "optimisation.finished" || triggerEvent.endsWith(".optimisation.finished")) return "optimisation_finished";
   if (triggerEvent.endsWith(".import.completed")) return "integration_completed";
   if (triggerEvent.endsWith(".import.failed")) return "integration_failed";
   return "manual";
@@ -22,7 +24,7 @@ export function triggerTypeFromWorkflow(triggerEvent: string): string {
 
 // The events that name no source: a rule made from them fires for any form
 // or any integration run, which is what they say.
-const ANY_SOURCE_EVENTS = new Set(["form.submit", "form.approve", "form.update", "grid.change", "integration.import.completed", "integration.import.failed"]);
+const ANY_SOURCE_EVENTS = new Set(["form.submit", "form.approve", "form.update", "grid.change", "forecast.finished", "optimisation.finished", "integration.import.completed", "integration.import.failed"]);
 
 export interface RuleTriggerFromWorkflow {
   trigger_type: string;
@@ -58,6 +60,8 @@ export const STEP_TYPE_LABELS: Record<StepType, string> = {
   condition: "Condition",
   notification: "Notification",
   join: "Join",
+  forecast: "Run forecast",
+  optimise: "Run optimisation",
 };
 
 export const STATUS_TONES: Record<string, { tone: DesignTone; label: string }> = {

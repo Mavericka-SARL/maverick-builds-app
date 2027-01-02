@@ -8,6 +8,25 @@ import (
 
 // Handler handles operations described by OpenAPI v3 specification.
 type Handler interface {
+	// ActOnAdvisorInsight implements actOnAdvisorInsight operation.
+	//
+	// Read, acknowledge, dismiss, resolve or reopen one of the caller's insights.
+	//
+	// POST /api/advisor/insights/{id}/{act}
+	ActOnAdvisorInsight(ctx context.Context, req OptActOnAdvisorInsightReq, params ActOnAdvisorInsightParams) (ActOnAdvisorInsightRes, error)
+	// ActOnAdvisorProposal implements actOnAdvisorProposal operation.
+	//
+	// Approve (checked again, then written once, as the caller), reject, mark done or propose back one
+	// of the caller's proposals.
+	//
+	// POST /api/advisor/proposals/{id}/{act}
+	ActOnAdvisorProposal(ctx context.Context, req OptActOnAdvisorProposalReq, params ActOnAdvisorProposalParams) (ActOnAdvisorProposalRes, error)
+	// ActOnDeveloperAdvisorInsight implements actOnDeveloperAdvisorInsight operation.
+	//
+	// Withdraw an insight from everyone it is for, restore it, or tell them of it now (D31).
+	//
+	// POST /api/developer/advisor-insights/{id}/{act}
+	ActOnDeveloperAdvisorInsight(ctx context.Context, req OptActOnDeveloperAdvisorInsightReq, params ActOnDeveloperAdvisorInsightParams) (ActOnDeveloperAdvisorInsightRes, error)
 	// ActivateRevision implements activateRevision operation.
 	//
 	// Make a revision the model's active revision.
@@ -23,6 +42,26 @@ type Handler interface {
 	//
 	// POST /api/admin/users/{id}/roles
 	AddAdminUserRole(ctx context.Context, req *AddUserRoleRequest, params AddAdminUserRoleParams) (AddAdminUserRoleRes, error)
+	// AddAdvisorDocument implements addAdvisorDocument operation.
+	//
+	// A pdf, docx, xlsx, csv, txt or md file of at most 10 MB; its text is extracted for the Advisor.
+	// Linked to models of the workspace (several, one copy); read by everyone who can open one, unless
+	// narrowed to some business roles (D26).
+	//
+	// POST /api/business-admin/documents
+	AddAdvisorDocument(ctx context.Context, req *AddAdvisorDocumentReq) (AddAdvisorDocumentRes, error)
+	// AddAdvisorDocumentVersion implements addAdvisorDocumentVersion operation.
+	//
+	// Upload a new version of an internal document, in effect from its date (business admins).
+	//
+	// POST /api/business-admin/documents/{id}/versions
+	AddAdvisorDocumentVersion(ctx context.Context, req *AddAdvisorDocumentVersionReq, params AddAdvisorDocumentVersionParams) (AddAdvisorDocumentVersionRes, error)
+	// AddAdvisorMemory implements addAdvisorMemory operation.
+	//
+	// Add an item the AI Advisor keeps about the caller.
+	//
+	// POST /api/advisor/memory
+	AddAdvisorMemory(ctx context.Context, req *AddAdvisorMemoryReq) (AddAdvisorMemoryRes, error)
 	// AddBARoleMember implements addBARoleMember operation.
 	//
 	// Add a user to a business role.
@@ -37,6 +76,12 @@ type Handler interface {
 	//
 	// POST /api/dimensions/{dimId}/members
 	AddBusinessMember(ctx context.Context, req *BusinessMemberRequest, params AddBusinessMemberParams) (AddBusinessMemberRes, error)
+	// AddDeveloperAdvisorInsight implements addDeveloperAdvisorInsight operation.
+	//
+	// Add an insight by hand, one copy for each person it is for who may see it (D31).
+	//
+	// POST /api/developer/advisor-insights
+	AddDeveloperAdvisorInsight(ctx context.Context, req *AddDeveloperAdvisorInsightReq, params AddDeveloperAdvisorInsightParams) (AddDeveloperAdvisorInsightRes, error)
 	// AddGridDimension implements addGridDimension operation.
 	//
 	// Every metric of the grid takes the dimension. Values already typed into them are filed under
@@ -85,6 +130,13 @@ type Handler interface {
 	//
 	// PATCH /api/admin/model-links/{id}
 	AdminSwitchModelLink(ctx context.Context, req *AdminSwitchModelLinkReq, params AdminSwitchModelLinkParams) (AdminSwitchModelLinkRes, error)
+	// AnswerAdvisorInsightMapping implements answerAdvisorInsightMapping operation.
+	//
+	// Yes keeps the link for the caller's next investigations; no keeps that it does not, and closes the
+	// finding. Each person's own.
+	//
+	// POST /api/advisor/insights/{id}/mapping
+	AnswerAdvisorInsightMapping(ctx context.Context, req *AnswerAdvisorInsightMappingReq, params AnswerAdvisorInsightMappingParams) (AnswerAdvisorInsightMappingRes, error)
 	// ApproveAiPlan implements approveAiPlan operation.
 	//
 	// A new plan, and one re-cut at the developer's request, waits (task_plan.pending_approval);
@@ -125,12 +177,31 @@ type Handler interface {
 	//
 	// POST /api/developer/form-integrations/{id}/backfill
 	BackfillFormMapping(ctx context.Context, params BackfillFormMappingParams) (*PostingReport, error)
+	// CancelForecastJob implements cancelForecastJob operation.
+	//
+	// A waiting job is cancelled at once; a running one when its worker next renews its lease, or when
+	// it is next claimed if its worker is gone. 409 when it has finished already.
+	//
+	// POST /api/forecasting/jobs/{id}/cancel
+	CancelForecastJob(ctx context.Context, params CancelForecastJobParams) (*ServiceJob, error)
+	// CancelForecastWidgetRun implements cancelForecastWidgetRun operation.
+	//
+	// Stop one of the caller's forecast runs.
+	//
+	// POST /api/dashboard-widgets/{id}/forecast/runs/{jobId}/cancel
+	CancelForecastWidgetRun(ctx context.Context, params CancelForecastWidgetRunParams) (CancelForecastWidgetRunRes, error)
 	// CancelIntegrationRun implements cancelIntegrationRun operation.
 	//
 	// Cancel a queued run immediately, or request cooperative cancellation of a running one.
 	//
 	// POST /api/developer/integration-runs/{runId}/cancel
 	CancelIntegrationRun(ctx context.Context, params CancelIntegrationRunParams) (CancelIntegrationRunRes, error)
+	// CancelOptimisationWidgetRun implements cancelOptimisationWidgetRun operation.
+	//
+	// Cancel one of the caller's optimisation runs that has not finished.
+	//
+	// POST /api/dashboard-widgets/{id}/optimisation/runs/{jobId}/cancel
+	CancelOptimisationWidgetRun(ctx context.Context, params CancelOptimisationWidgetRunParams) (CancelOptimisationWidgetRunRes, error)
 	// CancelWorkflowInstance implements cancelWorkflowInstance operation.
 	//
 	// Withdraws the instance's open steps (they leave every inbox) and marks the instance and the
@@ -218,7 +289,9 @@ type Handler interface {
 	// In the live revision of the model the admin has open, every value typed into a cell of `from` is
 	// written to the same cell of `to` (values a table of records posts stay with their records). Each
 	// is checked as a typed value is (access rules, workflow locks, closed and posted cells), all or
-	// nothing. At most 20,000 values; `metric_ids` and `only` narrow the copy.
+	// nothing. At most 20,000 values; `metric_ids` and `only` narrow the copy. As after a batch of cells,
+	//  the revision recalculates after the answer and the `grid_change` automation rules of each metric
+	// whose values changed fire.
 	//
 	// POST /api/business-admin/copy-values
 	CopyBAValues(ctx context.Context, req *CopyBAValuesReq) (CopyBAValuesRes, error)
@@ -232,6 +305,12 @@ type Handler interface {
 	//
 	// POST /api/forms/{id}/records/copy
 	CopyFormRecords(ctx context.Context, req *CopyFormRecordsReq, params CopyFormRecordsParams) (CopyFormRecordsRes, error)
+	// CorrectDeveloperAdvisorInsight implements correctDeveloperAdvisorInsight operation.
+	//
+	// Correct an insight, every copy of it, and what its notifications say (D31).
+	//
+	// PATCH /api/developer/advisor-insights/{id}
+	CorrectDeveloperAdvisorInsight(ctx context.Context, req *CorrectDeveloperAdvisorInsightReq, params CorrectDeveloperAdvisorInsightParams) (CorrectDeveloperAdvisorInsightRes, error)
 	// CreateAPIToken implements createAPIToken operation.
 	//
 	// Make a personal API token for a script; the answer carries the token, once.
@@ -302,6 +381,12 @@ type Handler interface {
 	//
 	// POST /api/admin/users/
 	CreateAdminUserTrailingSlash(ctx context.Context, req *CreateAdminUserTrailingSlashReq) (*CreateAdminUserTrailingSlashOK, error)
+	// CreateAdvisorConversation implements createAdvisorConversation operation.
+	//
+	// A new conversation of the caller with the AI Advisor in a model.
+	//
+	// POST /api/advisor/conversations
+	CreateAdvisorConversation(ctx context.Context, req *CreateAdvisorConversationReq) (CreateAdvisorConversationRes, error)
 	// CreateAiSession implements createAiSession operation.
 	//
 	// A session belongs to the model it is created in; requests on it that resolve another model are
@@ -496,6 +581,30 @@ type Handler interface {
 	//
 	// DELETE /api/admin/users/{id}
 	DeleteAdminUser(ctx context.Context, params DeleteAdminUserParams) (DeleteAdminUserRes, error)
+	// DeleteAdvisorConversation implements deleteAdvisorConversation operation.
+	//
+	// Delete one of the caller's conversations, its messages and the evidence kept with them.
+	//
+	// DELETE /api/advisor/conversations/{id}
+	DeleteAdvisorConversation(ctx context.Context, params DeleteAdvisorConversationParams) (DeleteAdvisorConversationRes, error)
+	// DeleteAdvisorFeedback implements deleteAdvisorFeedback operation.
+	//
+	// The caller removes a piece of their feedback; the AI Advisor no longer reads it.
+	//
+	// DELETE /api/advisor/feedback/{id}
+	DeleteAdvisorFeedback(ctx context.Context, params DeleteAdvisorFeedbackParams) (DeleteAdvisorFeedbackRes, error)
+	// DeleteAdvisorMemory implements deleteAdvisorMemory operation.
+	//
+	// Remove an item the AI Advisor keeps about the caller.
+	//
+	// DELETE /api/advisor/memory/{id}
+	DeleteAdvisorMemory(ctx context.Context, params DeleteAdvisorMemoryParams) (DeleteAdvisorMemoryRes, error)
+	// DeleteAdvisorName implements deleteAdvisorName operation.
+	//
+	// The memory route lists them (names); their next investigation is not told it.
+	//
+	// DELETE /api/advisor/names/{id}
+	DeleteAdvisorName(ctx context.Context, params DeleteAdvisorNameParams) (DeleteAdvisorNameRes, error)
 	// DeleteAiDocument implements deleteAiDocument operation.
 	//
 	// Delete a document from a session.
@@ -571,6 +680,12 @@ type Handler interface {
 	//
 	// DELETE /api/developer/folders/{id}
 	DeleteFolder(ctx context.Context, params DeleteFolderParams) (*DeleteFolderOK, error)
+	// DeleteForecastWidgetPreset implements deleteForecastWidgetPreset operation.
+	//
+	// Delete one of the caller's saved settings.
+	//
+	// DELETE /api/dashboard-widgets/{id}/forecast/presets/{presetId}
+	DeleteForecastWidgetPreset(ctx context.Context, params DeleteForecastWidgetPresetParams) error
 	// DeleteForm implements deleteForm operation.
 	//
 	// Within the caller's builder scope (403 for a table outside it, 404 for one that does not exist).
@@ -700,6 +815,19 @@ type Handler interface {
 	//
 	// POST /api/developer/integration-connections/{id}/oauth/disconnect
 	DisconnectIntegrationOAuth(ctx context.Context, params DisconnectIntegrationOAuthParams) (DisconnectIntegrationOAuthRes, error)
+	// DownloadAdvisorDocumentVersion implements downloadAdvisorDocumentVersion operation.
+	//
+	// Download one version of an internal document as uploaded (business admins and developers).
+	//
+	// GET /api/business-admin/documents/{id}/versions/{version}/file
+	DownloadAdvisorDocumentVersion(ctx context.Context, params DownloadAdvisorDocumentVersionParams) (DownloadAdvisorDocumentVersionRes, error)
+	// DownloadAdvisorProposalCells implements downloadAdvisorProposalCells operation.
+	//
+	// One of the caller's value proposals as a file, every cell with its metric, a column per dimension
+	// (member name and code), the value now, the proposed one and the change.
+	//
+	// GET /api/advisor/proposals/{id}/cells
+	DownloadAdvisorProposalCells(ctx context.Context, params DownloadAdvisorProposalCellsParams) (DownloadAdvisorProposalCellsRes, error)
 	// DownloadAiConversion implements downloadAiConversion operation.
 	//
 	// Download a converted file, rebuilt from its attachment.
@@ -841,6 +969,58 @@ type Handler interface {
 	//
 	// GET /api/admin/me
 	GetAdminMe(ctx context.Context) (*GetAdminMeOK, error)
+	// GetAdvisorActionPolicy implements getAdvisorActionPolicy operation.
+	//
+	// The SOW's actions with their defaults; "configurable" ones are off until set; two are prohibited
+	// and stay so. A person holding several business roles gets the most cautious (D25). Nothing grants
+	// beyond the model's access rules.
+	//
+	// GET /api/developer/action-policy
+	GetAdvisorActionPolicy(ctx context.Context, params GetAdvisorActionPolicyParams) (GetAdvisorActionPolicyRes, error)
+	// GetAdvisorChat implements getAdvisorChat operation.
+	//
+	// Whether the AI Advisor can answer the caller in the model, and their conversations.
+	//
+	// GET /api/advisor
+	GetAdvisorChat(ctx context.Context, params GetAdvisorChatParams) (GetAdvisorChatRes, error)
+	// GetAdvisorConversation implements getAdvisorConversation operation.
+	//
+	// One of the caller's conversations with its messages.
+	//
+	// GET /api/advisor/conversations/{id}
+	GetAdvisorConversation(ctx context.Context, params GetAdvisorConversationParams) (GetAdvisorConversationRes, error)
+	// GetAdvisorEvidence implements getAdvisorEvidence operation.
+	//
+	// The tool results one of the caller's answers rests on, in order.
+	//
+	// GET /api/advisor/messages/{id}/evidence
+	GetAdvisorEvidence(ctx context.Context, params GetAdvisorEvidenceParams) (GetAdvisorEvidenceRes, error)
+	// GetAdvisorInsightLink implements getAdvisorInsightLink operation.
+	//
+	// Checks again that the caller may open the model and see what the finding is about, and names the
+	// first dashboard open to them that shows it, with its members as filters; "stale" says why it
+	// cannot be opened.
+	//
+	// GET /api/advisor/insights/{id}/link
+	GetAdvisorInsightLink(ctx context.Context, params GetAdvisorInsightLinkParams) (GetAdvisorInsightLinkOK, error)
+	// GetAdvisorMemory implements getAdvisorMemory operation.
+	//
+	// What the AI Advisor keeps about the caller in a model (MEM-01).
+	//
+	// GET /api/advisor/memory
+	GetAdvisorMemory(ctx context.Context, params GetAdvisorMemoryParams) (GetAdvisorMemoryRes, error)
+	// GetAdvisorNotifyPref implements getAdvisorNotifyPref operation.
+	//
+	// How the caller hears of the AI Advisor's findings in a model (UX-03).
+	//
+	// GET /api/advisor/notify-pref
+	GetAdvisorNotifyPref(ctx context.Context, params GetAdvisorNotifyPrefParams) (GetAdvisorNotifyPrefRes, error)
+	// GetAdvisorSettings implements getAdvisorSettings operation.
+	//
+	// Whether the AI Advisor chat is on in the model (the model's developers).
+	//
+	// GET /api/developer/advisor-settings
+	GetAdvisorSettings(ctx context.Context, params GetAdvisorSettingsParams) (GetAdvisorSettingsRes, error)
 	// GetAiSession implements getAiSession operation.
 	//
 	// Get a session with its full message and document history.
@@ -867,6 +1047,13 @@ type Handler interface {
 	//
 	// GET /api/ai/sessions/{id}/workbook-map
 	GetAiWorkbookMap(ctx context.Context, params GetAiWorkbookMapParams) (GetAiWorkbookMapRes, error)
+	// GetApplicationAdvisorKey implements getApplicationAdvisorKey operation.
+	//
+	// Never the key itself (has_key says whether one is stored). Which key a call uses, highest first -
+	// the tenant's when enforced, the application's, the tenant's, the server's environment key (D2).
+	//
+	// GET /api/developer/advisor-key
+	GetApplicationAdvisorKey(ctx context.Context, params GetApplicationAdvisorKeyParams) (GetApplicationAdvisorKeyRes, error)
 	// GetApprovalChanges implements getApprovalChanges operation.
 	//
 	// When a run whose context names Dimension members (a period) finishes approved, the inputs and
@@ -947,6 +1134,56 @@ type Handler interface {
 	//
 	// GET /api/developer/model
 	GetDeveloperModel(ctx context.Context, params GetDeveloperModelParams) (*GetDeveloperModelOK, error)
+	// GetForecastAccuracy implements getForecastAccuracy operation.
+	//
+	// For the model's developers (QAL-01). The latest 30 saved forecasts, each measured as the person it
+	// ran for in the model's live revision: per method (and the selected and reconciled values), the
+	// values compared, WAPE (absolute errors over the actual total), bias (errors over the same total),
+	// MAE and, for the selected values, how often the actuals fell inside each interval. Totals per
+	// method over all runs. A run is measured again only when its actuals changed.
+	//
+	// GET /api/forecasting/accuracy
+	GetForecastAccuracy(ctx context.Context, params GetForecastAccuracyParams) (GetForecastAccuracyOK, error)
+	// GetForecastJob implements getForecastJob operation.
+	//
+	// One forecasting job, with its service's state.
+	//
+	// GET /api/forecasting/jobs/{id}
+	GetForecastJob(ctx context.Context, params GetForecastJobParams) (*ServiceJob, error)
+	// GetForecastLibrary implements getForecastLibrary operation.
+	//
+	// For the model's developers (LIB-02). Each method and reconciliation of the running engine's
+	// catalogue with the model's setting (on or off, pinned version) and whether it can run now. A
+	// method without a setting is on. The settings are kept with the model, whichever revision is live;
+	// changes lists the latest changes from the audit log, each with the setting before and after, who
+	// changed it and the revision live then.
+	//
+	// GET /api/forecasting/library
+	GetForecastLibrary(ctx context.Context, params GetForecastLibraryParams) (GetForecastLibraryOK, error)
+	// GetForecastWidgetRun implements getForecastWidgetRun operation.
+	//
+	// One of the caller's forecast runs, with its result.
+	//
+	// GET /api/dashboard-widgets/{id}/forecast/runs/{jobId}
+	GetForecastWidgetRun(ctx context.Context, params GetForecastWidgetRunParams) (*ServiceJob, error)
+	// GetForecastWidgetRunPlan implements getForecastWidgetRunPlan operation.
+	//
+	// For each series and forecast period, the destination's value now (null when blank), so the widget
+	// shows the plan beside the forecast and follows every change to it: a save, or a value typed
+	// elsewhere.
+	//
+	// GET /api/dashboard-widgets/{id}/forecast/runs/{jobId}/plan
+	GetForecastWidgetRunPlan(ctx context.Context, params GetForecastWidgetRunPlanParams) (GetForecastWidgetRunPlanRes, error)
+	// GetForecastWidgetSetup implements getForecastWidgetSetup operation.
+	//
+	// For anyone who may open the widget's dashboard (D10: with the runs, presets, preview and save
+	// routes below, the only forecasting routes a business user reaches). The metrics, filters and
+	// members offered are those the caller may see; the methods, those the widget offers, the running
+	// engine has and the model has on; the destinations, where a result may be saved. configured is
+	// false until the developer sets the widget up.
+	//
+	// GET /api/dashboard-widgets/{id}/forecast
+	GetForecastWidgetSetup(ctx context.Context, params GetForecastWidgetSetupParams) (GetForecastWidgetSetupRes, error)
 	// GetFormRecord implements getFormRecord operation.
 	//
 	// For a caller who reaches the record's table's application the way the business console opens it
@@ -977,6 +1214,12 @@ type Handler interface {
 	//
 	// GET /api/grid/series
 	GetGridSeries(ctx context.Context, params GetGridSeriesParams) (GetGridSeriesRes, error)
+	// GetInsightsResearch implements getInsightsResearch operation.
+	//
+	// Where the caller's look outside stands, and how many findings and searches it made.
+	//
+	// GET /api/dashboard-widgets/{id}/insights/research
+	GetInsightsResearch(ctx context.Context, params GetInsightsResearchParams) (GetInsightsResearchRes, error)
 	// GetIntegration implements getIntegration operation.
 	//
 	// One integration; rest_api returns the typed definition + schedule + tested flag.
@@ -1028,6 +1271,18 @@ type Handler interface {
 	//
 	// GET /api/developer/model-check
 	GetModelCheck(ctx context.Context, params GetModelCheckParams) (GetModelCheckRes, error)
+	// GetModelDescription implements getModelDescription operation.
+	//
+	// A model's description, with its history (the model's business admins and developers).
+	//
+	// GET /api/business-admin/models/{id}/description
+	GetModelDescription(ctx context.Context, params GetModelDescriptionParams) (GetModelDescriptionRes, error)
+	// GetModelDescriptionSuggestion implements getModelDescriptionSuggestion operation.
+	//
+	// Where the caller's draft stands, and the draft once it is written.
+	//
+	// GET /api/business-admin/models/{id}/description/suggest/{job}
+	GetModelDescriptionSuggestion(ctx context.Context, params GetModelDescriptionSuggestionParams) (GetModelDescriptionSuggestionRes, error)
 	// GetMyIntegrationRun implements getMyIntegrationRun operation.
 	//
 	// Whoever started the run reads its status, the values written and skipped, and the error; the full
@@ -1053,6 +1308,28 @@ type Handler interface {
 	//
 	// GET /api/notifications/settings
 	GetNotificationSettings(ctx context.Context) (GetNotificationSettingsRes, error)
+	// GetOptimisationWidgetRun implements getOptimisationWidgetRun operation.
+	//
+	// One of the caller's optimisation runs, with its result once finished.
+	//
+	// GET /api/dashboard-widgets/{id}/optimisation/runs/{jobId}
+	GetOptimisationWidgetRun(ctx context.Context, params GetOptimisationWidgetRunParams) (GetOptimisationWidgetRunRes, error)
+	// GetOptimisationWidgetRunPlan implements getOptimisationWidgetRunPlan operation.
+	//
+	// For each cell the run decided, its value now (null when blank), so the widget shows the plan in
+	// the model beside the run's and follows every change to it.
+	//
+	// GET /api/dashboard-widgets/{id}/optimisation/runs/{jobId}/plan
+	GetOptimisationWidgetRunPlan(ctx context.Context, params GetOptimisationWidgetRunPlanParams) (GetOptimisationWidgetRunPlanRes, error)
+	// GetOptimisationWidgetSetup implements getOptimisationWidgetSetup operation.
+	//
+	// For anyone who may open the widget's dashboard (D23): what it decides, its objective and limits
+	// named (and which limits' numbers may be changed), the slice they may narrow with the members they
+	// can see, the fixed slice, the solver and whether the engine is running. configured is false until
+	// the developer sets the widget up.
+	//
+	// GET /api/dashboard-widgets/{id}/optimisation
+	GetOptimisationWidgetSetup(ctx context.Context, params GetOptimisationWidgetSetupParams) (GetOptimisationWidgetSetupRes, error)
 	// GetPrivacyPage implements getPrivacyPage operation.
 	//
 	// The privacy notice as a plain HTML page, readable without JavaScript (public; routed to the
@@ -1102,6 +1379,12 @@ type Handler interface {
 	//
 	// GET /api/records/{id}/related
 	GetRelatedRecords(ctx context.Context, params GetRelatedRecordsParams) (GetRelatedRecordsRes, error)
+	// GetRoleDescription implements getRoleDescription operation.
+	//
+	// A business role's description for the AI Advisor, with its history (business admins and developers).
+	//
+	// GET /api/business-admin/roles/{id}/description
+	GetRoleDescription(ctx context.Context, params GetRoleDescriptionParams) (GetRoleDescriptionRes, error)
 	// GetSecurityAlerts implements getSecurityAlerts operation.
 	//
 	// Whether a check that starts to fail is e-mailed too — the tenant's for its administrators;
@@ -1123,6 +1406,21 @@ type Handler interface {
 	//
 	// GET /api/admin/security-check/report
 	GetSecurityReport(ctx context.Context, params GetSecurityReportParams) (GetSecurityReportRes, error)
+	// GetServiceJobLimits implements getServiceJobLimits operation.
+	//
+	// The tenant's own limits (null: the installation's), the limits that count now, the jobs open now,
+	// and the installation's limits: the default, and the most a tenant may allow.
+	//
+	// GET /api/admin/service-limits
+	GetServiceJobLimits(ctx context.Context) (GetServiceJobLimitsRes, error)
+	// GetServicesStatus implements getServicesStatus operation.
+	//
+	// For anyone signed in. Each optional service is not_installed (its token is not set on the gateway),
+	//  running (a worker asked for work within the last minute) or stopped. A widget says so when its
+	// service is stopped, instead of waiting in silence.
+	//
+	// GET /api/services/status
+	GetServicesStatus(ctx context.Context) (GetServicesStatusOK, error)
 	// GetSignInPolicy implements getSignInPolicy operation.
 	//
 	// Whether two-step sign-in is required — of a tenant's people for its administrators; without a
@@ -1157,6 +1455,13 @@ type Handler interface {
 	//
 	// GET /api/admin/ai-settings
 	GetTenantAISettings(ctx context.Context) (GetTenantAISettingsRes, error)
+	// GetTenantAdvisorKey implements getTenantAdvisorKey operation.
+	//
+	// Never the key itself (has_key says whether one is stored). Which key a call uses, highest first -
+	// the tenant's when enforced, the application's, the tenant's, the server's environment key (D2).
+	//
+	// GET /api/admin/advisor-key
+	GetTenantAdvisorKey(ctx context.Context) (GetTenantAdvisorKeyRes, error)
 	// GetTermsPage implements getTermsPage operation.
 	//
 	// The terms of service as a plain HTML page, readable without JavaScript (public; routed to the
@@ -1246,6 +1551,13 @@ type Handler interface {
 	//
 	// GET /api/developer/workflows/{id}/usage
 	GetWorkflowUsage(ctx context.Context, params GetWorkflowUsageParams) ([]WorkflowDefUsage, error)
+	// GiveAdvisorFeedback implements giveAdvisorFeedback operation.
+	//
+	// The caller's verdict on one of the AI Advisor's answers to them, with why and what it should have
+	// said (MEM-02).
+	//
+	// POST /api/advisor/feedback
+	GiveAdvisorFeedback(ctx context.Context, req *GiveAdvisorFeedbackReq) (GiveAdvisorFeedbackRes, error)
 	// GrantAdminUserAppAccess implements grantAdminUserAppAccess operation.
 	//
 	// Requires platform_admin or tenant_admin. A developer may administer users but not decide who
@@ -1412,6 +1724,31 @@ type Handler interface {
 	//
 	// GET /api/admin/workspaces
 	ListAdminWorkspaces(ctx context.Context) ([]AdminWorkspace, error)
+	// ListAdvisorDocuments implements listAdvisorDocuments operation.
+	//
+	// A model's internal documents for the AI Advisor, with their versions, and the workspace's others
+	// to link (business admins and developers).
+	//
+	// GET /api/business-admin/documents
+	ListAdvisorDocuments(ctx context.Context, params ListAdvisorDocumentsParams) (ListAdvisorDocumentsRes, error)
+	// ListAdvisorInsights implements listAdvisorInsights operation.
+	//
+	// The caller's insights for an Insights widget, only those about what they may still see.
+	//
+	// GET /api/advisor/insights
+	ListAdvisorInsights(ctx context.Context, params ListAdvisorInsightsParams) (ListAdvisorInsightsRes, error)
+	// ListAdvisorProposals implements listAdvisorProposals operation.
+	//
+	// The AI Advisor's proposals to the caller in a model, newest first.
+	//
+	// GET /api/advisor/proposals
+	ListAdvisorProposals(ctx context.Context, params ListAdvisorProposalsParams) (ListAdvisorProposalsRes, error)
+	// ListAdvisorSearches implements listAdvisorSearches operation.
+	//
+	// Every web search the model's investigations sent (D5), newest first.
+	//
+	// GET /api/developer/advisor-searches
+	ListAdvisorSearches(ctx context.Context, params ListAdvisorSearchesParams) (ListAdvisorSearchesRes, error)
 	// ListAiConversions implements listAiConversions operation.
 	//
 	// An attachment reshaped and column-mapped into the layout an import reads. Session owner only.
@@ -1532,6 +1869,14 @@ type Handler interface {
 	//
 	// GET /api/me/connections
 	ListConnectorConnections(ctx context.Context) (ListConnectorConnectionsRes, error)
+	// ListCustomMethods implements listCustomMethods operation.
+	//
+	// Custom code runs only on a self-hosted server whose operator set CUSTOM_CODE=on with the sandbox
+	// container; never on the Playground or with public sign-up (D3). allowed says whether it may here,
+	// reason why not.
+	//
+	// GET /api/forecasting/custom-methods
+	ListCustomMethods(ctx context.Context, params ListCustomMethodsParams) (ListCustomMethodsRes, error)
 	// ListDashboards implements listDashboards operation.
 	//
 	// List dashboards (with widgets) for a model, defaulting to its active revision.
@@ -1544,6 +1889,13 @@ type Handler interface {
 	//
 	// GET /api/dev/personas
 	ListDevPersonas(ctx context.Context) (ListDevPersonasRes, error)
+	// ListDeveloperAdvisorInsights implements listDeveloperAdvisorInsights operation.
+	//
+	// The AI Advisor's insights from the model's rules and developers (D31), newest first; a person's
+	// own chat findings are not listed.
+	//
+	// GET /api/developer/advisor-insights
+	ListDeveloperAdvisorInsights(ctx context.Context, params ListDeveloperAdvisorInsightsParams) (ListDeveloperAdvisorInsightsRes, error)
 	// ListDeveloperFolders implements listDeveloperFolders operation.
 	//
 	// List dashboard folders for a model.
@@ -1575,6 +1927,33 @@ type Handler interface {
 	//
 	// GET /api/admin/dormancy
 	ListDormancy(ctx context.Context) (ListDormancyRes, error)
+	// ListForecastJobs implements listForecastJobs operation.
+	//
+	// For the model's developers. 404 to anyone else.
+	//
+	// GET /api/forecasting/jobs
+	ListForecastJobs(ctx context.Context, params ListForecastJobsParams) (*ListForecastJobsOK, error)
+	// ListForecastMethods implements listForecastMethods operation.
+	//
+	// What the running engine offers (LIB-01, LIB-02): each method's name, category, version, source
+	// package and its version, licence, parameters, capabilities (intervals, covariates, the history it
+	// needs), resources, runtime, owner and scopes, and the reconciliation methods. Workers of different
+	// versions, during an upgrade, each give their own catalogue. Empty when the engine is not running.
+	//
+	// GET /api/forecasting/methods
+	ListForecastMethods(ctx context.Context) (*ListForecastMethodsOK, error)
+	// ListForecastWidgetPresets implements listForecastWidgetPresets operation.
+	//
+	// The caller's saved settings in the widget's model.
+	//
+	// GET /api/dashboard-widgets/{id}/forecast/presets
+	ListForecastWidgetPresets(ctx context.Context, params ListForecastWidgetPresetsParams) error
+	// ListForecastWidgetRuns implements listForecastWidgetRuns operation.
+	//
+	// Newest first, at most 20, without results; started from any Forecast widget of the model.
+	//
+	// GET /api/dashboard-widgets/{id}/forecast/runs
+	ListForecastWidgetRuns(ctx context.Context, params ListForecastWidgetRunsParams) (*ListForecastWidgetRunsOK, error)
 	// ListFormMappings implements listFormMappings operation.
 	//
 	// List table-to-metric mappings for a model.
@@ -1660,6 +2039,12 @@ type Handler interface {
 	//
 	// GET /api/notifications
 	ListNotifications(ctx context.Context) ([]Notification, error)
+	// ListOptimisationWidgetRuns implements listOptimisationWidgetRuns operation.
+	//
+	// The caller's own optimisation runs in the widget's model, newest first.
+	//
+	// GET /api/dashboard-widgets/{id}/optimisation/runs
+	ListOptimisationWidgetRuns(ctx context.Context, params ListOptimisationWidgetRunsParams) (*ListOptimisationWidgetRunsOK, error)
 	// ListPlans implements listPlans operation.
 	//
 	// The edition catalog in display order (platform_admin and tenant_admin; internal/plan).
@@ -1680,6 +2065,21 @@ type Handler interface {
 	//
 	// GET /api/grids
 	ListReadableGrids(ctx context.Context, params ListReadableGridsParams) (ListReadableGridsRes, error)
+	// ListRemoteMethodCalls implements listRemoteMethodCalls operation.
+	//
+	// The latest calls the gateway made to it: when, for which job, how it went and how much went each
+	// way (what was sent is not kept).
+	//
+	// GET /api/forecasting/remote-methods/{id}/calls
+	ListRemoteMethodCalls(ctx context.Context, params ListRemoteMethodCallsParams) (ListRemoteMethodCallsRes, error)
+	// ListRemoteMethods implements listRemoteMethods operation.
+	//
+	// Forecasting services outside this server that the tenant's developers registered (stage 5c),
+	// answering the remote protocol (mvx-forecast/1). A credential is never answered: credential_set
+	// says whether one is kept.
+	//
+	// GET /api/forecasting/remote-methods
+	ListRemoteMethods(ctx context.Context, params ListRemoteMethodsParams) (ListRemoteMethodsRes, error)
 	// ListRevisions implements listRevisions operation.
 	//
 	// List revisions for a model.
@@ -1756,6 +2156,12 @@ type Handler interface {
 	//
 	// POST /api/notifications/mark-read
 	MarkNotificationRead(ctx context.Context, req *MarkNotificationReadRequest) (*MarkNotificationReadOK, error)
+	// PostAdvisorMessage implements postAdvisorMessage operation.
+	//
+	// The caller's message; a turn of the AI Advisor is queued to answer it as them.
+	//
+	// POST /api/advisor/conversations/{id}/messages
+	PostAdvisorMessage(ctx context.Context, req *PostAdvisorMessageReq, params PostAdvisorMessageParams) (PostAdvisorMessageRes, error)
 	// PreviewExportIntegration implements previewExportIntegration operation.
 	//
 	// Render a file_export spec against a grid without saving — the columns, the first rows (default
@@ -1764,6 +2170,17 @@ type Handler interface {
 	//
 	// POST /api/developer/integrations/export-preview
 	PreviewExportIntegration(ctx context.Context, req *PreviewExportIntegrationReq) (PreviewExportIntegrationRes, error)
+	// PreviewForecastWidgetSave implements previewForecastWidgetSave operation.
+	//
+	// The destination's metric and fixed members, each cell with its new value and the value it holds
+	// now (the first 1,000 shown), the cells the caller's rights or a lock would refuse (a dry run of
+	// the save), the run's record (run): when it was queued, started, read its data and finished, and
+	// its revision; and whether the data the forecast learnt from changed since the engine read it
+	// (data_changed, checked again by values, with data_changed_warning to show). A change is a warning,
+	// not a refusal.
+	//
+	// POST /api/dashboard-widgets/{id}/forecast/runs/{jobId}/preview
+	PreviewForecastWidgetSave(ctx context.Context, req *ForecastWidgetSave, params PreviewForecastWidgetSaveParams) (PreviewForecastWidgetSaveRes, error)
 	// PreviewFormMapping implements previewFormMapping operation.
 	//
 	// Preview the fact rows a mapping would currently produce, without writing them.
@@ -1777,6 +2194,13 @@ type Handler interface {
 	//
 	// POST /api/import/reshape-preview
 	PreviewImportReshape(ctx context.Context, req *PreviewImportReshapeReq) (PreviewImportReshapeRes, error)
+	// PreviewOptimisationWidgetRun implements previewOptimisationWidgetRun operation.
+	//
+	// With the run's record and whether the data it was made from changed since the engine read it
+	// (data_changed, data_changed_warning: a warning, not a refusal).
+	//
+	// POST /api/dashboard-widgets/{id}/optimisation/runs/{jobId}/preview
+	PreviewOptimisationWidgetRun(ctx context.Context, params PreviewOptimisationWidgetRunParams) (PreviewOptimisationWidgetRunRes, error)
 	// PromoteAiDraft implements promoteAiDraft operation.
 	//
 	// Hand the session's AI draft to the developer as their working revision (not the active one —
@@ -1843,6 +2267,22 @@ type Handler interface {
 	//
 	// POST /api/developer/revisions/{id}/recalculate
 	RecalculateRevision(ctx context.Context, params RecalculateRevisionParams) (RecalculateRevisionRes, error)
+	// RegisterCustomMethod implements registerCustomMethod operation.
+	//
+	// The code defines forecast(series, horizon, season_length, levels) and may import only numpy,
+	// pandas, scipy, statsmodels and the standard library's math and data modules. It runs once its
+	// version passed a test in the sandbox and a developer of a model turned it on there.
+	//
+	// POST /api/forecasting/custom-methods
+	RegisterCustomMethod(ctx context.Context, req *RegisterCustomMethodReq) (RegisterCustomMethodRes, error)
+	// RegisterRemoteMethod implements registerRemoteMethod operation.
+	//
+	// The endpoint is checked as a connector's is (HTTPS, a public address). The secret is kept sealed
+	// and sent only as the auth header's value on the gateway's own calls. It runs once its version
+	// passed a test and a developer of a model turned it on there.
+	//
+	// POST /api/forecasting/remote-methods
+	RegisterRemoteMethod(ctx context.Context, req *RegisterRemoteMethodReq) (RegisterRemoteMethodRes, error)
 	// RejectAiProposal implements rejectAiProposal operation.
 	//
 	// Reject a pending proposal without executing it.
@@ -1872,6 +2312,18 @@ type Handler interface {
 	//
 	// DELETE /api/admin/users/{id}/roles/{role}
 	RemoveAdminUserRole(ctx context.Context, params RemoveAdminUserRoleParams) (RemoveAdminUserRoleRes, error)
+	// RemoveAdvisorDocument implements removeAdvisorDocument operation.
+	//
+	// Remove an internal document with all its versions (business admins).
+	//
+	// DELETE /api/business-admin/documents/{id}
+	RemoveAdvisorDocument(ctx context.Context, params RemoveAdvisorDocumentParams) (RemoveAdvisorDocumentRes, error)
+	// RemoveApplicationAdvisorKey implements removeApplicationAdvisorKey operation.
+	//
+	// Remove the AI Advisor's key and limits - an application's, by its developer.
+	//
+	// DELETE /api/developer/advisor-key
+	RemoveApplicationAdvisorKey(ctx context.Context, params RemoveApplicationAdvisorKeyParams) (RemoveApplicationAdvisorKeyRes, error)
 	// RemoveBARoleMember implements removeBARoleMember operation.
 	//
 	// Remove a user from a business role.
@@ -1910,6 +2362,18 @@ type Handler interface {
 	//
 	// DELETE /api/admin/sso
 	RemoveSso(ctx context.Context) (RemoveSsoRes, error)
+	// RemoveTenantAdvisorKey implements removeTenantAdvisorKey operation.
+	//
+	// Remove the AI Advisor's key and limits - the tenant's, by its tenant admin, in every edition.
+	//
+	// DELETE /api/admin/advisor-key
+	RemoveTenantAdvisorKey(ctx context.Context) (RemoveTenantAdvisorKeyRes, error)
+	// RenameAdvisorConversation implements renameAdvisorConversation operation.
+	//
+	// Rename one of the caller's conversations.
+	//
+	// PATCH /api/advisor/conversations/{id}
+	RenameAdvisorConversation(ctx context.Context, req *RenameAdvisorConversationReq, params RenameAdvisorConversationParams) (RenameAdvisorConversationRes, error)
 	// RenameAiSession implements renameAiSession operation.
 	//
 	// Rename a session (an explicit rename always wins over auto-naming), or set its call budget.
@@ -1988,12 +2452,36 @@ type Handler interface {
 	//
 	// POST /api/ai/sessions/{id}/restore
 	RestoreAiSession(ctx context.Context, params RestoreAiSessionParams) (RestoreAiSessionRes, error)
+	// RestoreCustomMethod implements restoreCustomMethod operation.
+	//
+	// Make a retired custom method active again.
+	//
+	// POST /api/forecasting/custom-methods/{id}/restore
+	RestoreCustomMethod(ctx context.Context, params RestoreCustomMethodParams) (RestoreCustomMethodRes, error)
+	// RestoreRemoteMethod implements restoreRemoteMethod operation.
+	//
+	// Make a retired remote method active again.
+	//
+	// POST /api/forecasting/remote-methods/{id}/restore
+	RestoreRemoteMethod(ctx context.Context, params RestoreRemoteMethodParams) (RestoreRemoteMethodRes, error)
 	// RestoreWorkflow implements restoreWorkflow operation.
 	//
 	// Restore an archived workflow definition to draft.
 	//
 	// POST /api/developer/workflows/{id}/restore
 	RestoreWorkflow(ctx context.Context, params RestoreWorkflowParams) (RestoreWorkflowRes, error)
+	// RetireCustomMethod implements retireCustomMethod operation.
+	//
+	// Retire a custom method: no new run uses it.
+	//
+	// POST /api/forecasting/custom-methods/{id}/retire
+	RetireCustomMethod(ctx context.Context, params RetireCustomMethodParams) (RetireCustomMethodRes, error)
+	// RetireRemoteMethod implements retireRemoteMethod operation.
+	//
+	// Retire a remote method: no new run uses it.
+	//
+	// POST /api/forecasting/remote-methods/{id}/retire
+	RetireRemoteMethod(ctx context.Context, params RetireRemoteMethodParams) (RetireRemoteMethodRes, error)
 	// RevokeAPIToken implements revokeAPIToken operation.
 	//
 	// Revoke one of the caller's personal API tokens; it stops working at once.
@@ -2056,6 +2544,24 @@ type Handler interface {
 	//
 	// PUT /api/ai/settings
 	SaveAiSettings(ctx context.Context, req *AiSaveSettingsRequest) (*SaveAiSettingsOK, error)
+	// SaveForecastWidgetPreset implements saveForecastWidgetPreset operation.
+	//
+	// Save the caller's settings under a name (the same name replaces them).
+	//
+	// POST /api/dashboard-widgets/{id}/forecast/presets
+	SaveForecastWidgetPreset(ctx context.Context, req *SaveForecastWidgetPresetReq, params SaveForecastWidgetPresetParams) error
+	// SaveForecastWidgetRun implements saveForecastWidgetRun operation.
+	//
+	// All or nothing, through the same checks as a value the caller types (access rules, workflow locks,
+	// closed and posted cells). Whether the data the forecast learnt from changed since the engine read
+	// it is checked again first; a change is answered as a warning (data_changed, data_changed_warning)
+	// and the result is saved as it is, never refused or run again for it. The audit event names the run,
+	//  its data cutoff, its methods, when it was queued, started, read its data and finished, its
+	// revision and that check (data_changed_since_read: yes, no or unknown); the run records the save
+	// with the same.
+	//
+	// POST /api/dashboard-widgets/{id}/forecast/runs/{jobId}/save
+	SaveForecastWidgetRun(ctx context.Context, req *ForecastWidgetSave, params SaveForecastWidgetRunParams) (SaveForecastWidgetRunRes, error)
 	// SaveIntegrationTemplate implements saveIntegrationTemplate operation.
 	//
 	// Its target is kept by name and its config as it is (it names metrics, dimensions and fields). A
@@ -2063,6 +2569,14 @@ type Handler interface {
 	//
 	// POST /api/developer/integration-templates
 	SaveIntegrationTemplate(ctx context.Context, req *SaveIntegrationTemplateReq) (SaveIntegrationTemplateRes, error)
+	// SaveOptimisationWidgetRun implements saveOptimisationWidgetRun operation.
+	//
+	// All or nothing, through the same checks as a value the caller types. The data is checked again
+	// first; a change is told, never a refusal. Audited with the widget, the run, its status, objective,
+	// solver, times and revision; the run records the save.
+	//
+	// POST /api/dashboard-widgets/{id}/optimisation/runs/{jobId}/save
+	SaveOptimisationWidgetRun(ctx context.Context, params SaveOptimisationWidgetRunParams) (SaveOptimisationWidgetRunRes, error)
 	// ScimCreateGroup implements scimCreateGroup operation.
 	//
 	// Create a business role with members (SCIM bearer token).
@@ -2200,6 +2714,30 @@ type Handler interface {
 	//
 	// PUT /api/admin/models/{id}/active-revision
 	SetActiveRevision(ctx context.Context, req *ActiveRevisionRequest, params SetActiveRevisionParams) (SetActiveRevisionRes, error)
+	// SetAdvisorActionPolicy implements setAdvisorActionPolicy operation.
+	//
+	// Set one action's mode for one business role, or for every role (the model's developers).
+	//
+	// PUT /api/developer/action-policy
+	SetAdvisorActionPolicy(ctx context.Context, req *SetAdvisorActionPolicyReq, params SetAdvisorActionPolicyParams) (SetAdvisorActionPolicyRes, error)
+	// SetAdvisorNotifyPref implements setAdvisorNotifyPref operation.
+	//
+	// Choose how the caller hears of the AI Advisor's findings in a model.
+	//
+	// PUT /api/advisor/notify-pref
+	SetAdvisorNotifyPref(ctx context.Context, req *SetAdvisorNotifyPrefReq, params SetAdvisorNotifyPrefParams) (SetAdvisorNotifyPrefRes, error)
+	// SetAdvisorSettings implements setAdvisorSettings operation.
+	//
+	// Turn the AI Advisor chat on or off in the model (the model's developers).
+	//
+	// PUT /api/developer/advisor-settings
+	SetAdvisorSettings(ctx context.Context, req *SetAdvisorSettingsReq, params SetAdvisorSettingsParams) (SetAdvisorSettingsRes, error)
+	// SetApplicationAdvisorKey implements setApplicationAdvisorKey operation.
+	//
+	// Set the AI Advisor's key, provider, model or call limits - an application's, by its developer.
+	//
+	// PUT /api/developer/advisor-key
+	SetApplicationAdvisorKey(ctx context.Context, req *SetApplicationAdvisorKeyReq, params SetApplicationAdvisorKeyParams) (SetApplicationAdvisorKeyRes, error)
 	// SetBARoleDashboards implements setBARoleDashboards operation.
 	//
 	// Dashboard_ids is the role's full set of dashboards within one revision: those of revision_id when
@@ -2217,6 +2755,13 @@ type Handler interface {
 	//
 	// POST /api/developer/models/{id}/set-default
 	SetDefaultModel(ctx context.Context, params SetDefaultModelParams) (SetDefaultModelRes, error)
+	// SetForecastLibraryMethod implements setForecastLibraryMethod operation.
+	//
+	// A method turned off is offered to nobody and refused in any request; a pinned one runs only while
+	// the engine offers that version, and is refused otherwise, with that said.
+	//
+	// PUT /api/forecasting/library/{methodId}
+	SetForecastLibraryMethod(ctx context.Context, req *SetForecastLibraryMethodReq, params SetForecastLibraryMethodParams) (SetForecastLibraryMethodRes, error)
 	// SetModelDateFormat implements setModelDateFormat operation.
 	//
 	// Date_format is one of DD/MM/YYYY, MM/DD/YYYY, YYYY-MM-DD, DD.MM.YYYY, D MMM YYYY, or "" to leave
@@ -2226,6 +2771,13 @@ type Handler interface {
 	//
 	// PUT /api/developer/models/{id}/date-format
 	SetModelDateFormat(ctx context.Context, req *SetModelDateFormatReq, params SetModelDateFormatParams) (SetModelDateFormatRes, error)
+	// SetModelDescription implements setModelDescription operation.
+	//
+	// Write a model's description (G10), as its tenant's administrators can on PATCH
+	// /api/admin/models/{id}.
+	//
+	// PUT /api/business-admin/models/{id}/description
+	SetModelDescription(ctx context.Context, req *SetModelDescriptionReq, params SetModelDescriptionParams) (SetModelDescriptionRes, error)
 	// SetRoleAccessRules implements setRoleAccessRules operation.
 	//
 	// Every member of the role holds these rules as their own; where one of them and a person's own rule
@@ -2233,6 +2785,19 @@ type Handler interface {
 	//
 	// PUT /api/business-admin/roles/{id}/access-rules
 	SetRoleAccessRules(ctx context.Context, req *SetUserAccessRulesRequest, params SetRoleAccessRulesParams) (SetRoleAccessRulesRes, error)
+	// SetRoleDescription implements setRoleDescription operation.
+	//
+	// Write a business role's free-text description (ROL-01); it guides the Advisor and grants nothing.
+	//
+	// PUT /api/business-admin/roles/{id}/description
+	SetRoleDescription(ctx context.Context, req *SetRoleDescriptionReq, params SetRoleDescriptionParams) (SetRoleDescriptionRes, error)
+	// SetTenantAdvisorKey implements setTenantAdvisorKey operation.
+	//
+	// Set the AI Advisor's key, provider, model or call limits - the tenant's, by its tenant admin, in
+	// every edition.
+	//
+	// PUT /api/admin/advisor-key
+	SetTenantAdvisorKey(ctx context.Context, req *SetTenantAdvisorKeyReq) (SetTenantAdvisorKeyRes, error)
 	// SetUserAccessRules implements setUserAccessRules operation.
 	//
 	// Replace the full set of a user's dimension/metric access rules.
@@ -2254,6 +2819,44 @@ type Handler interface {
 	//
 	// GET /api/sso/discover
 	SsoDiscover(ctx context.Context, params SsoDiscoverParams) (SsoDiscoverRes, error)
+	// StartForecastJob implements startForecastJob operation.
+	//
+	// For the model's developers. The job runs as the caller: every read it makes is made as them, under
+	// their access rules at that moment. Refused with 503 (code service_not_installed or
+	// service_stopped) when forecasting is not installed or not running: nothing is queued in silence. A
+	// `forecast` job's input is a ForecastInput, checked here (unknown fields refused; the grid, target
+	// and features belong to the model; the methods are in the running engine's library) and again by
+	// the engine against the data. A list of jobs leaves out their results; GET one job for its result.
+	//
+	// POST /api/forecasting/jobs
+	StartForecastJob(ctx context.Context, req *StartForecastJobReq, params StartForecastJobParams) (StartForecastJobRes, error)
+	// StartForecastRun implements startForecastRun operation.
+	//
+	// For the model's developers (AUT-01). The same definition a rule, a schedule, a workflow step or a
+	// dashboard button runs, started now as the caller: the same job. When it says where, the result is
+	// saved as the caller once it ends, all or nothing. Whether the data it learnt from changed
+	// meanwhile is checked first: a change is told in the save's note and record, never a reason to run
+	// it again. The save is in the job's applications and the audit log. 503 when forecasting is not
+	// installed or not running.
+	//
+	// POST /api/forecasting/runs
+	StartForecastRun(ctx context.Context, req *ForecastDefinition, params StartForecastRunParams) (StartForecastRunRes, error)
+	// StartForecastWidgetRun implements startForecastWidgetRun operation.
+	//
+	// The choices are checked against the widget and against what the caller may see, then sent to the
+	// forecasting service as a forecast job (the same request as POST /api/forecasting/jobs), which
+	// reads as the caller. Refused with 503 when the engine is not installed or not running.
+	//
+	// POST /api/dashboard-widgets/{id}/forecast/runs
+	StartForecastWidgetRun(ctx context.Context, req *ForecastWidgetRun, params StartForecastWidgetRunParams) (StartForecastWidgetRunRes, error)
+	// StartInsightsResearch implements startInsightsResearch operation.
+	//
+	// Outside news for the dashboard of an AI Advisor insights widget whose research is on; an
+	// investigation for the caller, with web research about the figures the widget shows and the members
+	// chosen.
+	//
+	// POST /api/dashboard-widgets/{id}/insights/research
+	StartInsightsResearch(ctx context.Context, req *StartInsightsResearchReq, params StartInsightsResearchParams) (StartInsightsResearchRes, error)
 	// StartIntegrationOAuth implements startIntegrationOAuth operation.
 	//
 	// Begin the OAuth 2.0 authorization-code consent for a connection of that auth type: records the
@@ -2262,6 +2865,16 @@ type Handler interface {
 	//
 	// POST /api/developer/integration-connections/{id}/oauth/start
 	StartIntegrationOAuth(ctx context.Context, req OptStartIntegrationOAuthReq, params StartIntegrationOAuthParams) (StartIntegrationOAuthRes, error)
+	// StartOptimisationWidgetRun implements startOptimisationWidgetRun operation.
+	//
+	// A job of kind optimise. The definition is checked again against the grid as the caller sees it;
+	// the engine reads every value it needs in one read as the caller, and answers the solver's status
+	// (optimal, feasible at the time limit with its gap, infeasible, unbounded, or no plan found in
+	// time), the objective, each limit's groups and each decision before and after. The engine must be
+	// running (503 when it is not).
+	//
+	// POST /api/dashboard-widgets/{id}/optimisation/runs
+	StartOptimisationWidgetRun(ctx context.Context, req *OptimisationWidgetRun, params StartOptimisationWidgetRunParams) (StartOptimisationWidgetRunRes, error)
 	// StartWorkflowInstance implements startWorkflowInstance operation.
 	//
 	// Start a workflow instance from a published workflow definition.
@@ -2274,6 +2887,13 @@ type Handler interface {
 	//
 	// POST /api/workflow/submit
 	SubmitBudget(ctx context.Context, req *SubmitBudgetRequest) (SubmitBudgetRes, error)
+	// SuggestModelDescription implements suggestModelDescription operation.
+	//
+	// The AI Advisor drafts the model's description from the model as the caller may read it (a
+	// suggestion; nothing is saved).
+	//
+	// POST /api/business-admin/models/{id}/description/suggest
+	SuggestModelDescription(ctx context.Context, params SuggestModelDescriptionParams) (SuggestModelDescriptionRes, error)
 	// SwitchModelLinkSource implements switchModelLinkSource operation.
 	//
 	// The source side's switch, held by the developers of the model the link reads. It applies to every
@@ -2300,6 +2920,13 @@ type Handler interface {
 	//
 	// POST /api/ai/settings/test
 	TestAiSettings(ctx context.Context, req OptAiTestSettingsRequest) (*TestAiSettingsOK, error)
+	// TestCustomMethod implements testCustomMethod operation.
+	//
+	// Test the current version in the sandbox, with made-up series (no model data); its result is taken
+	// when the job ends.
+	//
+	// POST /api/forecasting/custom-methods/{id}/test
+	TestCustomMethod(ctx context.Context, params TestCustomMethodParams) (TestCustomMethodRes, error)
 	// TestGoogleConnection implements testGoogleConnection operation.
 	//
 	// Prove the stored key by obtaining an access token from Google; nothing is read (developers and
@@ -2321,6 +2948,13 @@ type Handler interface {
 	//
 	// POST /api/developer/integration-connections/{id}/test
 	TestIntegrationConnection(ctx context.Context, params TestIntegrationConnectionParams) (TestIntegrationConnectionRes, error)
+	// TestRemoteMethod implements testRemoteMethod operation.
+	//
+	// The answer is checked against the protocol: every series answered, the horizon's values, the
+	// levels it says it gives. A version runs only once it passed.
+	//
+	// POST /api/forecasting/remote-methods/{id}/test
+	TestRemoteMethod(ctx context.Context, params TestRemoteMethodParams) (TestRemoteMethodRes, error)
 	// TestRunWorkflow implements testRunWorkflow operation.
 	//
 	// Test mode is a property of the instance (workflow_instance.test_run), not a context flag. The run
@@ -2386,6 +3020,19 @@ type Handler interface {
 	//
 	// PATCH /api/admin/users/{id}
 	UpdateAdminUser(ctx context.Context, req *UpdateAdminUserRequest, params UpdateAdminUserParams) (UpdateAdminUserRes, error)
+	// UpdateAdvisorDocument implements updateAdvisorDocument operation.
+	//
+	// Rename an internal document, or change the models it is linked to or the roles it is narrowed to
+	// (business admins).
+	//
+	// PATCH /api/business-admin/documents/{id}
+	UpdateAdvisorDocument(ctx context.Context, req *UpdateAdvisorDocumentReq, params UpdateAdvisorDocumentParams) (UpdateAdvisorDocumentRes, error)
+	// UpdateAdvisorMemory implements updateAdvisorMemory operation.
+	//
+	// Correct, stop or restart an item the AI Advisor keeps about the caller.
+	//
+	// PATCH /api/advisor/memory/{id}
+	UpdateAdvisorMemory(ctx context.Context, req *UpdateAdvisorMemoryReq, params UpdateAdvisorMemoryParams) (UpdateAdvisorMemoryRes, error)
 	// UpdateAuditSettings implements updateAuditSettings operation.
 	//
 	// Set how long audit events are kept; 0 forever, otherwise at least 30 days (administrators;
@@ -2424,6 +3071,12 @@ type Handler interface {
 	//
 	// PUT /api/admin/connector-settings
 	UpdateConnectorSettings(ctx context.Context, req *UpdateConnectorSettingsReq) (UpdateConnectorSettingsRes, error)
+	// UpdateCustomMethod implements updateCustomMethod operation.
+	//
+	// Change a custom method (developer); a change of its code or limits makes a new version, untested.
+	//
+	// PUT /api/forecasting/custom-methods/{id}
+	UpdateCustomMethod(ctx context.Context, req *CustomMethodFields, params UpdateCustomMethodParams) (UpdateCustomMethodRes, error)
 	// UpdateDashboard implements updateDashboard operation.
 	//
 	// Rename, retag, move a dashboard between folders, or set its selector bar.
@@ -2533,12 +3186,26 @@ type Handler interface {
 	//
 	// PUT /api/notifications/settings
 	UpdateNotificationSettings(ctx context.Context, req *NotificationSettings) (UpdateNotificationSettingsRes, error)
+	// UpdateRemoteMethod implements updateRemoteMethod operation.
+	//
+	// Change a remote method (developer); a change of what it is called with makes a new version,
+	// untested.
+	//
+	// PUT /api/forecasting/remote-methods/{id}
+	UpdateRemoteMethod(ctx context.Context, req *RemoteMethodFields, params UpdateRemoteMethodParams) (UpdateRemoteMethodRes, error)
 	// UpdateSecurityAlerts implements updateSecurityAlerts operation.
 	//
 	// E-mail the administrators when a check starts to fail, whatever is chosen for e-mail, or no longer.
 	//
 	// PUT /api/admin/security-alerts
 	UpdateSecurityAlerts(ctx context.Context, req *UpdateSecurityAlertsReq) (UpdateSecurityAlertsRes, error)
+	// UpdateServiceJobLimits implements updateServiceJobLimits operation.
+	//
+	// The tenant's limit is from 1 to the installation's; one person's from 1 to the tenant's. null goes
+	// back to the installation's. The change is audited with the limits before and after.
+	//
+	// PUT /api/admin/service-limits
+	UpdateServiceJobLimits(ctx context.Context, req *UpdateServiceJobLimitsReq) (UpdateServiceJobLimitsRes, error)
 	// UpdateSignInPolicy implements updateSignInPolicy operation.
 	//
 	// Require two-step sign-in, or no longer; refused to an administrator without it themselves.

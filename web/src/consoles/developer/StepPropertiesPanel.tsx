@@ -1,7 +1,11 @@
 import type { WorkflowStepDef } from "../../api/client";
+import { useDemo } from "../../api/useDemo";
+import { ForecastDefinitionEditor } from "./ForecastDefinitionEditor";
+import { OptimisationDefinitionEditor } from "./OptimisationDefinitionEditor";
 import { StepTypeIcon, Field } from "./WorkflowShared";
 import { STEP_TYPE_LABELS, inputStyle } from "./workflowConstants";
 import { RolePicker } from "./RolePicker";
+import { Txt } from "../../ui";
 
 const CONDITION_OPERATORS = [
   { value: "equals", label: "equals" },
@@ -121,10 +125,12 @@ function ParallelRoutesEditor({ step, routeOptions, onChange }: {
   );
 }
 
-export function StepPropertiesPanel({ step, allSteps, applicationId, onChange, onDelete, onClose }: {
+export function StepPropertiesPanel({ step, allSteps, applicationId, revisionId, onChange, onDelete, onClose }: {
   step: WorkflowStepDef;
   allSteps: WorkflowStepDef[];
   applicationId: string;
+  /** The working revision, whose grids a "Run forecast" step reads. */
+  revisionId?: string;
   onChange: (patch: Partial<WorkflowStepDef>) => void;
   onDelete: () => void;
   onClose: () => void;
@@ -344,6 +350,10 @@ export function StepPropertiesPanel({ step, allSteps, applicationId, onChange, o
           </>
         )}
 
+        {(step.type === "forecast" || step.type === "optimise") && (
+          <ForecastStepFields step={step} revisionId={revisionId} routeOptions={routeOptions} onChange={onChange} />
+        )}
+
         {step.type === "join" && (
           <Field label="Next step">
             <select value={step.routes?.next ?? ""} onChange={e => onChange({ routes: { ...step.routes, next: e.target.value } })} style={inputStyle}>
@@ -353,5 +363,46 @@ export function StepPropertiesPanel({ step, allSteps, applicationId, onChange, o
         )}
       </div>
     </div>
+  );
+}
+
+// A "Run forecast" step (stage 4 of docs/ADVISOR_FORECASTING_PLAN.md): it
+// runs a forecast by itself, saves it where it says, and goes on when it is
+// done, or along its failure route. A "Run optimisation" step the same way,
+// its plan saved into its cells (owner, 2026-12-30). It runs as the person who started the
+// run; a run no person started (a schedule, an import nobody started) runs
+// it as the developer who saved the workflow last.
+function ForecastStepFields({ step, revisionId, routeOptions, onChange }: {
+  step: WorkflowStepDef;
+  revisionId?: string;
+  routeOptions: { value: string; label: string }[];
+  onChange: (patch: Partial<WorkflowStepDef>) => void;
+}) {
+  const { data: ctx } = useDemo(revisionId, { staleTime: 60_000 });
+  const rev = revisionId ?? ctx?.revision_id ?? "";
+  return (
+    <>
+      <div style={{ fontSize: 12, color: "var(--color-text-muted)" }}>
+        Runs as the person who started this run; a run no person started, as the developer who saved the workflow last. A test run {step.type === "optimise" ? "plans" : "forecasts"} but saves nothing.
+        <Txt>{step.type === "optimise" ? " A run with no plan (infeasible, or none in time) goes the failed way." : ""}</Txt>
+      </div>
+      {step.type === "optimise"
+        ? <OptimisationDefinitionEditor revisionId={rev} modelId={ctx?.model_id ?? ""} value={step.optimisation} onChange={optimisation => onChange({ optimisation })} />
+        : <ForecastDefinitionEditor revisionId={rev} modelId={ctx?.model_id ?? ""} value={step.forecast} onChange={forecast => onChange({ forecast })} />}
+      <Field label="When done →">
+        <select value={step.routes?.done ?? ""} onChange={e => onChange({ routes: { ...step.routes, done: e.target.value } })} style={inputStyle}>
+          {routeOptions.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+        </select>
+      </Field>
+      <Field label="If it fails →">
+        <select value={step.routes?.failed ?? ""} onChange={e => {
+          const routes = { ...step.routes };
+          if (e.target.value) routes.failed = e.target.value; else delete routes.failed;
+          onChange({ routes });
+        }} style={inputStyle}>
+          {routeOptions.map(o => <option key={o.value} value={o.value}>{o.value === "" ? "— the run fails, and its starter is told —" : o.label}</option>)}
+        </select>
+      </Field>
+    </>
   );
 }

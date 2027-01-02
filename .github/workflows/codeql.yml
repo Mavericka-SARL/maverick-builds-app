@@ -1,6 +1,7 @@
 name: CodeQL
 
-# GitHub's static analysis of the Go and TypeScript code. Findings appear under
+# GitHub's static analysis of the Go, TypeScript and Python code (forecasting and
+# its sandbox, forecasting/). Findings appear under
 # Security > Code scanning.
 on:
   push:
@@ -35,6 +36,8 @@ jobs:
             # Not autobuild: it would run the Makefile's default target.
             build-mode: manual
           - language: javascript-typescript
+            build-mode: none
+          - language: python
             build-mode: none
     steps:
       - uses: actions/checkout@v6

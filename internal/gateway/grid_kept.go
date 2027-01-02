@@ -136,7 +136,7 @@ func (h *handler) gridMetricRows(ctx context.Context, modelID, revisionID, gridI
 				       rev.format, rev.format_decimals, rev.format_currency, rev.time_summary,
 				       COALESCE(rev.picklist_dimension_id::text,''), rev.highlight_rules, rev.closed_when, rev.row_style, NULLIF(rev.input_rules, '{}'::jsonb),
 				       COALESCE(rev.agg_numerator_metric_id::text,''), COALESCE(rev.agg_denominator_metric_id::text,''),
-				       rev.picklist_allow_parents
+				       rev.picklist_allow_parents, rev.blank_as_zero
 				FROM model.grid_metric gm
 				JOIN model.metric_def orig ON orig.id = gm.metric_id
 				JOIN model.metric_def rev
@@ -151,7 +151,7 @@ func (h *handler) gridMetricRows(ctx context.Context, modelID, revisionID, gridI
 				       format, format_decimals, format_currency, time_summary,
 				       COALESCE(picklist_dimension_id::text,''), highlight_rules, closed_when, row_style, NULLIF(input_rules, '{}'::jsonb),
 				       COALESCE(agg_numerator_metric_id::text,''), COALESCE(agg_denominator_metric_id::text,''),
-				       picklist_allow_parents
+				       picklist_allow_parents, blank_as_zero
 				FROM model.metric_def WHERE model_id=$1::uuid AND revision_id=$2::uuid
 				ORDER BY is_input DESC, name`, []any{modelID, revisionID}
 		}
@@ -165,7 +165,7 @@ func (h *handler) gridMetricRows(ctx context.Context, modelID, revisionID, gridI
 			var mr metricRow
 			var allowParents bool
 			if err := r.Scan(&mr.ID, &mr.Name, &mr.IsInput, &mr.Formula, &mr.AggRule, &mr.Format, &mr.FormatDecimals, &mr.FormatCurrency, &mr.TimeSummary, &mr.PicklistDimensionID, &mr.HighlightRules, &mr.ClosedWhen, &mr.RowStyle, &mr.InputRules,
-				&mr.AggNumeratorMetricID, &mr.AggDenominatorMetricID, &allowParents); err != nil {
+				&mr.AggNumeratorMetricID, &mr.AggDenominatorMetricID, &allowParents, &mr.BlankAsZero); err != nil {
 				return nil, err
 			}
 			mr.Label = toLabel(mr.Name)

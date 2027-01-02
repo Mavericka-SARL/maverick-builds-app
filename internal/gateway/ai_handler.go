@@ -2611,7 +2611,10 @@ func (h *handler) aiTestSettings(w http.ResponseWriter, r *http.Request) {
 		APIKey          string  `json:"api_key"`
 		ReasoningEffort *string `json:"reasoning_effort"`
 	}
-	_ = json.NewDecoder(r.Body).Decode(&req)
+	if err := h.decodeKnownFields(r, &req); isUnknownField(err) {
+		jsonErr(w, err, http.StatusBadRequest)
+		return
+	}
 
 	// The person's own settings and key (personalCtx).
 	pctx := personalCtx(ctx, a)
@@ -2692,7 +2695,10 @@ func (h *handler) aiListModels(w http.ResponseWriter, r *http.Request) {
 		Provider string `json:"provider"`
 		APIKey   string `json:"api_key"`
 	}
-	_ = json.NewDecoder(r.Body).Decode(&req)
+	if err := h.decodeKnownFields(r, &req); isUnknownField(err) {
+		jsonErr(w, err, http.StatusBadRequest)
+		return
+	}
 	pctx := personalCtx(ctx, a)
 	store := h.aiChatStore(pctx)
 	settings, _ := store.GetSettings(pctx, a.UserID)
@@ -3120,6 +3126,14 @@ func (h *handler) aiSettings(w http.ResponseWriter, r *http.Request) {
 // plan limits on metrics and members, and form-record posting.
 func (h *handler) aiWriteHooks(modelID, userID string) aiassistant.Hooks {
 	return aiassistant.Hooks{
+		CheckRule: func(ctx context.Context, revisionID string, rc aiassistant.RuleCheck) (json.RawMessage, error) {
+			return h.aiCheckRule(ctx, modelID, revisionID, rc)
+		},
+		CheckWidget:        h.aiCheckWidget,
+		CheckWorkflowSteps: h.aiCheckWorkflowSteps,
+		SetAdvisor: func(ctx context.Context, tool string, params json.RawMessage) (string, error) {
+			return h.aiSetAdvisor(ctx, modelID, userID, tool, params, false)
+		},
 		Remeasure: func(ctx context.Context) {
 			h.remeasureStorage(ctx, h.customerOfModel(ctx, modelID))
 		},

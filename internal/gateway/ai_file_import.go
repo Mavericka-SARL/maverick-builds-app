@@ -582,6 +582,7 @@ func (h *handler) aiPreviewExport(r *http.Request, gridID, name string, spec dat
 // aiReadHooks binds the read tools' gateway operations to this chat request.
 func (h *handler) aiReadHooks(r *http.Request, sessionID, modelID, userID string) aiassistant.ReadHooks {
 	return aiassistant.ReadHooks{
+		AdvisorSetup: h.aiAdvisorSetup,
 		HeavyTurn: func(ctx context.Context) (context.Context, func(), error) {
 			act, _ := h.resolveActor(ctx, r)
 			return h.heavyTurn(ctx, act)

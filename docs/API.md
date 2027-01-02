@@ -103,6 +103,13 @@ platform administrator's audit export naming no tenant spans every database
 (`tenant_id` on each row); a paged pull names the tenant.
 | `/api/notifications`, `…/mark-read` | list and mark read (own notifications only) | authenticated |
 | `/api/notifications/settings*` | per-tenant e-mail delivery settings and a test send | `platform_admin` or `tenant_admin` |
+| `/api/advisor`, `/api/advisor/*` | the AI Advisor: conversations and their messages, what an answer read, proposals (approve, reject, undo; their cells as CSV or Excel), insights, memory and feedback, how findings reach the person; each person's own only | authenticated + model access |
+| `/api/dashboard-widgets/{id}/forecast*`, `…/optimisation*`, `…/insights/research` | a Forecast or Optimisation widget's runs (start, preview, save, cancel) and saved choices; the AI Advisor insights widget's outside research | dashboard + member + metric access |
+| `/api/forecasting/*` | the Library: algorithms and their settings per model, remote and custom algorithms, runs and their accuracy | `developer` |
+| `/api/developer/advisor-*`, `/api/developer/action-policy` | the AI Advisor's key and limits, settings, action policy, insights added or corrected by hand, and the log of its web searches | `developer` |
+| `/api/business-admin/documents*`, `…/models/{id}/description*`, `…/roles/{id}/description` | business context: a model's description, its documents and who may read them, role descriptions | `business_admin` (reading: also `developer`) |
+| `/api/admin/advisor-key`, `/api/admin/service-limits` | the tenant's AI Advisor key and limits; how many forecasts and optimisations may wait or run at once | `platform_admin` or `tenant_admin` |
+| `GET /api/services/status` | whether the optional services run and answer | authenticated |
 | `/api/admin/security-check*` | the Security check page: a tenant's checks, or without a named tenant the installation's; confirming one that only a person can verify ([SECURITY_CHECK.md](SECURITY_CHECK.md)) | `tenant_admin` (own tenant) or `platform_admin` |
 | `GET /api/workflow/definitions/{id}` | one published workflow with its steps (name, type, instructions, role names, deadlines, routing — never conditions or recipients) | authenticated + model access |
 | `GET /api/workflow/definitions/{id}/start-defaults` | the values its context variables default to (`values`), and the reason of each default that could not be worked out (`errors`); only for someone who may start it |
@@ -192,6 +199,18 @@ Known gaps: import does not refuse a calculated (non-input) metric, and
 rejecting them.
 
 HTTP errors are returned as JSON (`{"error": "..."}`) by the gateway helpers.
+
+## The services listener
+
+The optional services (forecasting and the AI Advisor) reach the
+gateway on a listener of its own, not the API's port: `SERVICE_PORT` (8092 in
+Compose). A worker signs in with its service's token, claims a job
+(`POST /v1/claim`), and then, for that job only, renews its lease, reads what
+its person may read, reports changes and finishes it
+(`/v1/jobs/{id}/lease`, `/read`, `/changes`, `/finish`); a remote algorithm,
+the AI provider's sandbox and the AI Advisor's calls go through
+`/v1/jobs/{id}/remote/{method}`, `/provider/{method}` and `/advisor/*`. These
+routes are in `internal/gateway/services.go` and not in `api/openapi.yaml`.
 
 ## OpenAPI status
 

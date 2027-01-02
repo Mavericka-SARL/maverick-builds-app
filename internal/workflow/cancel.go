@@ -103,6 +103,7 @@ func (s *Store) CancelInstance(ctx context.Context, instanceID, userID, reason s
 	}
 	// The records the run was about go back to their creators as drafts.
 	s.driveRecords(ctx, instanceID, runCancelled, userID)
+	s.workflowEvent(ctx, instanceID, EventCancelled, "", userID)
 
 	if testRun {
 		return res, nil

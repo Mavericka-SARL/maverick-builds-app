@@ -1,0 +1,59 @@
+# The forecasting engine: forecasting and optimisation jobs, each in a process
+# of its own. It needs nothing but the gateway: remote and provider-hosted
+# algorithms are called by the gateway, never by the engine.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: forecasting
+  labels:
+    app: forecasting
+    app.kubernetes.io/name: forecasting
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: forecasting
+  template:
+    metadata:
+      labels:
+        app: forecasting
+        app.kubernetes.io/name: forecasting
+        app.kubernetes.io/component: optional-service
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: forecasting
+          image: registry.example.com/mavericks/forecasting:latest
+          env:
+            - {name: GATEWAY_SERVICE_URL, value: "http://gateway-services:8092"}
+            - name: FORECASTING_TOKEN
+              valueFrom: {secretKeyRef: {name: mavericks-services, key: FORECASTING_TOKEN}}
+            - name: WORKER_ID
+              valueFrom: {fieldRef: {fieldPath: metadata.name}}
+            - {name: JOB_MEMORY_MB, value: "1536"}
+            - {name: WORKER_CONCURRENCY, value: "1"}
+          ports:
+            - {name: health, containerPort: 8080}
+          readinessProbe:
+            httpGet: {path: /healthz, port: health}
+            periodSeconds: 15
+          livenessProbe:
+            httpGet: {path: /healthz, port: health}
+            periodSeconds: 30
+            failureThreshold: 5
+          resources:
+            requests: {cpu: 250m, memory: 1Gi}
+            limits: {cpu: "2", memory: 2Gi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 65534
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 512Mi}

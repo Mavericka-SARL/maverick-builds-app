@@ -337,7 +337,26 @@ func otherTablesBytes(ctx context.Context, db DB) (int64, error) {
 // sharedStorageBytes is the sum of the tenant's models (ModelStorage).
 func sharedStorageBytes(ctx context.Context, db DB, customerID string) (int64, error) {
 	models, err := ModelStorage(ctx, db, customerID)
-	return total(models), err
+	if err != nil {
+		return 0, err
+	}
+	docs, err := documentBytes(ctx, db, customerID)
+	return total(models) + docs, err
+}
+
+// documentBytes is the size of the AI Advisor's documents in the tenant's
+// workspaces, each version's file and its text: up to 10 MB a file, data the
+// tenant chose to keep, so it counts in a shared database as it does in a
+// tenant's own.
+func documentBytes(ctx context.Context, db DB, customerID string) (int64, error) {
+	var b int64
+	err := db.QueryRow(ctx, `
+		SELECT COALESCE(sum(v.size_bytes::bigint + octet_length(v.text)), 0)::bigint
+		FROM service.document_version v
+		JOIN service.document d ON d.id = v.document_id
+		JOIN core.workspace w ON w.id = d.workspace_id
+		WHERE w.customer_id = $1::uuid`, customerID).Scan(&b)
+	return b, err
 }
 
 func total(models map[string]int64) int64 {

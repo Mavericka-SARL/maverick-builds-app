@@ -59,6 +59,7 @@ export type { PageLayoutProps, PageWidth, SectionHeaderProps } from "./PageLayou
 export { Toolbar, ToolbarGroup, FilterBar, FilterBarGroup, FilterChip } from "./Toolbar";
 export type { ToolbarGroupProps, ToolbarProps } from "./Toolbar";
 export { SearchInput } from "./SearchInput";
+export { SearchSelect } from "./SearchSelect";
 export { TagInput, TagFilter } from "./TagInput";
 export { SegmentedControl } from "./SegmentedControl";
 export type { Segment, SegmentedControlProps } from "./SegmentedControl";

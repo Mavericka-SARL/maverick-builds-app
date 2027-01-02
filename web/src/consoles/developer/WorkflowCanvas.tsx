@@ -128,6 +128,12 @@ export function ProcessCanvas({ steps, selectedId, onSelect }: {
                     <div style={{ fontSize: 11, color: "var(--color-danger)" }}>Reject → {row[0].routes?.reject ? routeLabel(row[0].routes.reject, names) : "?"}</div>
                   </div>
                 )}
+                {(row[0].type === "forecast" || row[0].type === "optimise") && (
+                  <div style={{ display: "flex", gap: 40, marginTop: 8 }}>
+                    <div style={{ fontSize: 11, color: "var(--color-success)" }}>Done → {row[0].routes?.done ? routeLabel(row[0].routes.done, names) : "?"}</div>
+                    <div style={{ fontSize: 11, color: "var(--color-danger)" }}>Failed → {row[0].routes?.failed ? routeLabel(row[0].routes.failed, names) : "the run fails"}</div>
+                  </div>
+                )}
               </>
             )}
           </div>

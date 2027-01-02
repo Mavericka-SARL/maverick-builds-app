@@ -117,3 +117,7 @@ localhost:18443 {
 
 	reverse_proxy keycloak:8080
 }
+
+# Sites setup.sh adds (sites/*.caddy): the services listener for an engine on
+# another machine (./setup.sh remote-engines). None by default.
+import sites/*.caddy
